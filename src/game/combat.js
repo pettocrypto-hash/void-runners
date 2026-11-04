@@ -1,0 +1,80 @@
+// Combat: damage to enemies (crits from world.rng, knockback, hit flash, 'hit' events) and kills
+// (loot, combo, enemyKills, splitter children, 'kill' event with flags).
+import { CONFIG } from '../config.js';
+import { TAU } from '../core/math.js';
+import { dropLoot } from './pickups.js';
+import { spawnEnemy } from './enemies.js';
+import { bossKilled } from './bosses.js';
+
+/** Result of the last damageEnemy() call: true when it was a critical hit. */
+export const lastHit = { crit: false, killed: false, dealt: 0 };
+
+/**
+ * Damages enemy `e` by `amount` (already multiplied by stats.damage). (kx, ky) is the knockback
+ * direction (any length, normalised here), `kb` the knockback speed, `src` the WeaponInstance
+ * (its `damage` counter is credited). Returns the damage dealt.
+ */
+export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
+  if (!e.alive) return 0;
+  const s = world.stats;
+  const crit = world.rng.next() < s.crit;
+  let dmg = crit ? amount * s.critMult : amount;
+  dmg = Math.round(dmg);
+  if (dmg < 1) dmg = 1;
+  const before = e.hp;
+  e.hp -= dmg;
+  e.flash = 0.12;
+  const dealt = dmg < before ? dmg : before;
+  world.damageDealt += dealt;
+  if (src !== null) src.damage += dealt;
+  world.events.emit('hit', e.x, e.y - e.r * 0.6, dmg, crit ? 1 : 0, 0, e.color);
+  if (kb > 0) {
+    const l = Math.sqrt(kx * kx + ky * ky);
+    if (l > 0) {
+      const f = (kb * s.knockback * (1 - e.kbRes)) / l;
+      e.kbx += kx * f;
+      e.kby += ky * f;
+    }
+  }
+  lastHit.crit = crit;
+  lastHit.dealt = dealt;
+  lastHit.killed = false;
+  if (e.hp <= 0) {
+    killEnemy(world, e, true);
+    lastHit.killed = true;
+  }
+  return dealt;
+}
+
+/** Kills `e`: loot (bosses: chest, credit cache, XP, final portal via bosses.js), counters, combo, splitter children, 'kill' event. */
+export function killEnemy(world, e, allowSplit = true) {
+  if (!e.alive) return;
+  e.alive = false;
+  e.hp = 0;
+  e.tele = 0;
+  world.kills++;
+  world.enemyKills[e.type] = (world.enemyKills[e.type] || 0) + 1;
+  const combo = world.combo;
+  combo.count++;
+  combo.timer = CONFIG.combo.window;
+  if (combo.count > combo.best) combo.best = combo.count;
+  if (e.boss > 0) bossKilled(world, e);
+  else dropLoot(world, e);
+  const flags = (e.elite ? 1 : 0) | (e.boss === 1 ? 2 : 0) | (e.boss === 2 ? 4 : 0);
+  world.events.emit('kill', e.x, e.y, e.r, flags, 0, e.color);
+
+  const c = e.cfg;
+  if (allowSplit && c.splitMax > 0 && !e.child) {
+    const rng = world.rngAI; // depends on what the player kills: keep it off rngSpawn
+    const n = rng.int(c.splitMin, c.splitMax) + (e.elite ? 2 : 0);
+    const a0 = rng.angle();
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i * TAU) / n;
+      const ch = spawnEnemy(world, c.childType, e.x + Math.cos(a) * e.r * 0.7, e.y + Math.sin(a) * e.r * 0.7, false, true, c);
+      if (ch === null) break;
+      ch.kbx = Math.cos(a) * 160;
+      ch.kby = Math.sin(a) * 160;
+      ch.spawnT = 0.35; // already "materialised": skip most of the fade-in
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "tracks": [
+    "boss",
+    "menu",
+    "zone1",
+    "zone2",
+    "zone3"
+  ],
+  "versions": {
+    "boss": "ea82145f72",
+    "menu": "0c43df6813",
+    "zone1": "e4bbda1b3a",
+    "zone2": "c7612f64e1",
+    "zone3": "4226725d3e"
+  },
+  "mix": {
+    "boss": {
+      "start": 17.7,
+      "loop": [
+        19.311,
+        190.295
+      ]
+    },
+    "menu": {
+      "gainDb": -3
+    },
+    "zone1": {
+      "loop": [
+        14.745,
+        176.156
+      ]
+    },
+    "zone2": {
+      "loop": [
+        26.088,
+        189.262
+      ]
+    },
+    "zone3": {
+      "loop": [
+        13.687,
+        169.98
+      ]
+    }
+  }
+}

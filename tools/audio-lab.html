@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOID RUNNERS – Audio-Labor</title>
+<style>
+  body { background: #07040f; color: #e8f6ff; font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  button { font: inherit; margin: 3px; padding: 8px 12px; background: #1d1145; color: #e8f6ff; border: 1px solid #3ef6ff; border-radius: 8px; }
+  button.ui { border-color: #ffd23f; }
+  h2 { font-size: 15px; margin: 18px 0 6px; color: #3ef6ff; }
+  pre { white-space: pre-wrap; font-size: 12px; color: #8a94b8; }
+  .bad { color: #ff4d79; }
+</style>
+</head>
+<body>
+<h1>Audio-Labor</h1>
+<p>Klick zum Anhören (echte Wiedergabe; gelb = UI-Klänge über <code>audio.ui()</code>). Offline-Analyse:
+<code>window.__audioLab.run()</code> rendert jeden Klang (nach 1 s Vorlauf, damit der Kompressor eingeschwungen ist), jeden
+Song und zwei echte Kampfszenen (Bot-Run, früh und spät) ohne Lautsprecher und meldet Pegel und Probleme;
+<code>__audioLab.combat()</code> nur die Kampfszenen, <code>__audioLab.selfTest()</code> die Musik-Wiedergabe.</p>
+<h2>Effekte</h2><div id="fx"></div>
+<h2>Musik (Suno-Datei, wenn in tracks.json, sonst prozedural)</h2><div id="music"></div>
+<button id="stop">Musik aus</button>
+<label><input type="range" id="int" min="0" max="1" step="0.05" value="0.6"> Intensität</label>
+<h2>Analyse</h2><pre id="out">–</pre>
+<script type="module">
+import { createAudio } from '../src/services/audio.js';
+
+const live = createAudio({ settings: { music: true, sfx: true }, base: '../assets/music/' }); // the lab lives in tools/
+const KILL_PITCH_MAX = Math.pow(2, 5 / 12); // the kill pop's ceiling at a long combo
+
+// Every sound and its variants with the mix group whose targets it must meet (see GROUPS).
+// [label, effect, args, group]; effects missing here are measured as group 'other' and reported.
+const VARIANTS = [
+  ['plasma', 'plasma', [], 'small'],
+  ['plasmaStorm', 'plasmaStorm', [], 'small'],
+  ['needle', 'needle', [], 'small'],
+  ['hit', 'hit', [1], 'small'],
+  ['crit', 'crit', [1], 'small'],
+  ['kill', 'kill', [1, 1], 'small'],
+  ['kill:combo', 'kill', [KILL_PITCH_MAX, 1.5], 'small'],
+  ['xp', 'xp', [0, 1], 'small'],
+  ['xp:top', 'xp', [14, 1], 'small'],
+  ['credit', 'credit', [], 'small'],
+  ['chain', 'chain', [false], 'small'],
+  ['chain:evo', 'chain', [true], 'small'],
+  ['enemyFire', 'enemyFire', [], 'small'],
+  ['mine', 'mine', [], 'small'],
+  ['cache', 'cache', [], 'medium'],
+  ['heal', 'heal', [], 'medium'],
+  ['magnet', 'magnet', [], 'medium'],
+  ['hurt', 'hurt', [], 'medium'],
+  ['wave', 'wave', [false], 'medium'],
+  ['wave:evo', 'wave', [true], 'medium'],
+  ['beam', 'beam', [false], 'medium'],
+  ['beam:evo', 'beam', [true], 'medium'],
+  ['blast', 'blast', [false], 'medium'],
+  ['blast:evo', 'blast', [true], 'medium'],
+  ['eliteKill', 'eliteKill', [], 'medium'],
+  ['portalWarn', 'portalWarn', [], 'medium'],
+  ['portalEnter', 'portalEnter', [], 'medium'],
+  ['portalClose:0', 'portalClose', [0], 'medium'],
+  ['portalClose:1', 'portalClose', [1], 'medium'],
+  ['chest', 'chest', [], 'medium'],
+  ['bossKill:mini', 'bossKill', [false], 'big'],
+  ['bossKill:zone', 'bossKill', [true], 'big'],
+  ['levelup', 'levelup', [], 'big'],
+  ['evolve', 'evolve', [], 'big'],
+  ['death', 'death', [], 'big'],
+  ['revive', 'revive', [false], 'big'],
+  ['revive:auto', 'revive', [true], 'big'],
+  ['portalOpen', 'portalOpen', [false], 'big'],
+  ['portalOpen:final', 'portalOpen', [true], 'big'],
+  ['extract', 'extract', [], 'big'],
+  ['spawnBoss:mini', 'spawnBoss', [1], 'big'],
+  ['spawnBoss:zone', 'spawnBoss', [2], 'big'],
+  ['bossPhase:mini', 'bossPhase', [1, 1], 'big'],
+  ['bossPhase:zone', 'bossPhase', [2, 1], 'big'],
+  ['bossPhase:zone2', 'bossPhase', [2, 2], 'big'],
+  ['tap', 'tap', [], 'tap'],
+  ['toggle', 'toggle', [], 'tap'],
+  ['open', 'open', [], 'tap'],
+  ['close', 'close', [], 'tap'],
+  ['pick', 'pick', [], 'ui'],
+  ['reroll', 'reroll', [], 'ui'],
+  ['buy', 'buy', [], 'ui'],
+  ['error', 'error', [], 'ui'],
+  ['start', 'start', [], 'ui'],
+  ['swap', 'swap', [], 'ui'],
+  ['claim', 'claim', [], 'ui'],
+  ['mission', 'mission', [], 'ui'],
+  ['achievement', 'achievement', [], 'ui'],
+  ['tierUp', 'tierUp', [], 'ui'],
+  ['reward', 'reward', [], 'ui'],
+  ['purchase', 'purchase', [], 'ui'],
+  ['claim:repeat', 'claim', [1], 'ui'], // the same celebration again within 1.5 s: a short chime
+  ['achievement:repeat5', 'achievement', [5], 'ui'],
+  ['combo:0', 'combo', [0], 'ui'],
+  ['combo:3', 'combo', [3], 'ui'],
+  ['combo:6', 'combo', [6], 'ui'],
+  ['count', 'count', [0], 'count'],
+  ['count:end', 'count', [1], 'count'],
+];
+const UI_SOUNDS = new Set(['tap', 'toggle', 'open', 'close', 'pick', 'reroll', 'buy', 'error', 'start', 'swap', 'claim', 'mission', 'achievement', 'tierUp', 'reward', 'purchase', 'combo', 'count']);
+
+// Mix targets (the LEVEL_DB comment in src/services/audio.js): peak dBFS with the compressor settled,
+// vsMusic = loudest 100 ms (K-weighted) minus the music's loudness (K-weighted, integrated) in LU.
+const GROUPS = {
+  small: { peak: [-26, -17], vsMusic: [-12, 99] },
+  medium: { peak: [-18, -10], vsMusic: [-12, 99] },
+  big: { peak: [-12, -4], vsMusic: [-12, 99] },
+  tap: { peak: [-30, -20], vsMusic: [-12, 99] },
+  ui: { peak: [-22, -12], vsMusic: [-12, 99] },
+  count: { peak: [-42, -30], vsMusic: [-40, -10] },
+  other: { peak: [-42, -4], vsMusic: [-40, 99] },
+};
+
+const fxDiv = document.getElementById('fx');
+for (const [label, name, args] of VARIANTS) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (UI_SOUNDS.has(name)) b.className = 'ui';
+  b.onclick = () => {
+    live.unlock();
+    if (UI_SOUNDS.has(name)) live.ui(name, args[0]);
+    else live.play(name, ...args);
+  };
+  fxDiv.appendChild(b);
+}
+const musicDiv = document.getElementById('music');
+for (const name of live.songs) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => { live.unlock(); live.music(name); };
+  musicDiv.appendChild(b);
+}
+document.getElementById('stop').onclick = () => live.music(null);
+document.getElementById('int').oninput = (e) => live.setIntensity(+e.target.value);
+live.setIntensity(0.6);
+
+const PRE = 1; // s of silence before a sound: a fresh compressor starts up to 13 dB low (measured)
+
+// Noise voices start at random offsets, so a peak wanders by up to 4 dB between runs: renders use a
+// seeded Math.random (restored afterwards; the live buttons keep the real one) and an effect counts
+// with the loudest of three seeds.
+const realRandom = Math.random;
+function seeded(seed = 0x5eed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+async function withSeed(fn, seed) {
+  Math.random = seeded(seed);
+  try {
+    return await fn();
+  } finally {
+    Math.random = realRandom;
+  }
+}
+const r1 = (x) => Math.round(x * 10) / 10;
+
+// Phone speaker model: small speakers roll off below ~300–700 Hz, so a sound whose weight sits in
+// sub-bass sines vanishes on the device the game is made for while the music and the high combat
+// bed survive. run() measures every effect and the songs a second time through a 2nd-order 500 Hz
+// high-pass (RBJ, Q 0.7071) in front of the K-weighting: vsMusicPhone.
+const PHONE_HP = 500;
+
+/** RBJ high-pass biquad [b0, b1, b2, a1, a2]. */
+function highPass(f, q, sr) {
+  const w = (2 * Math.PI * f) / sr;
+  const cw = Math.cos(w);
+  const al = Math.sin(w) / (2 * q);
+  const a0 = 1 + al;
+  return [(1 + cw) / 2 / a0, -(1 + cw) / a0, (1 + cw) / 2 / a0, (-2 * cw) / a0, (1 - al) / a0];
+}
+
+/**
+ * BS.1770 K-weighting (high shelf + high pass, RBJ biquads) of one channel from sample `start`;
+ * phone: the phone speaker model first.
+ */
+function kWeight(d, sr, start, phone = false) {
+  const out = new Float32Array(Math.max(0, d.length - start));
+  const stages = phone ? [highPass(PHONE_HP, Math.SQRT1_2, sr)] : [];
+  {
+    const A = Math.pow(10, 3.999843853973347 / 40);
+    const w = (2 * Math.PI * 1681.974450955533) / sr;
+    const cw = Math.cos(w);
+    const al = Math.sin(w) / (2 * 0.7071752369554196);
+    const sa = 2 * Math.sqrt(A) * al;
+    const a0 = A + 1 - (A - 1) * cw + sa;
+    stages.push([A * (A + 1 + (A - 1) * cw + sa) / a0, (-2 * A * (A - 1 + (A + 1) * cw)) / a0, (A * (A + 1 + (A - 1) * cw - sa)) / a0,
+      (2 * (A - 1 - (A + 1) * cw)) / a0, (A + 1 - (A - 1) * cw - sa) / a0]);
+  }
+  stages.push(highPass(38.13547087602444, 0.5003270373238773, sr));
+  for (let i = start; i < d.length; i++) out[i - start] = d[i];
+  for (const [b0, b1, b2, a1, a2] of stages) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < out.length; i++) {
+      const x = out[i];
+      const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      out[i] = y;
+    }
+  }
+  return out;
+}
+
+/** Sum over channels of the K-weighted squares, from `fromSec` (phone: through the speaker model). */
+function kSquares(buf, fromSec, phone = false) {
+  const start = Math.floor(fromSec * buf.sampleRate);
+  let sq = null;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const k = kWeight(buf.getChannelData(ch), buf.sampleRate, start, phone);
+    if (!sq) sq = new Float64Array(k.length);
+    for (let i = 0; i < k.length; i++) sq[i] += k[i] * k[i];
+  }
+  return sq || new Float64Array(0);
+}
+
+const lufs = (meanSq) => (meanSq > 0 ? r1(-0.691 + 10 * Math.log10(meanSq)) : -120);
+
+/** Loudness of sliding windows (`win` s, hop `hop` s) → list of LUFS values. */
+function windows(sq, sr, win, hop) {
+  const w = Math.max(1, Math.floor(win * sr));
+  const h = Math.max(1, Math.floor(hop * sr));
+  const out = [];
+  let acc = 0;
+  for (let i = 0; i < sq.length; i++) {
+    acc += sq[i];
+    if (i >= w) acc -= sq[i - w];
+    if (i >= w - 1 && (i - (w - 1)) % h === 0) out.push(lufs(acc / w));
+  }
+  return out;
+}
+
+function analyse(buf, fromSec = 0) {
+  const start = Math.floor(fromSec * buf.sampleRate);
+  let peak = 0;
+  let sum = 0;
+  let nan = 0;
+  let n = 0;
+  let lastLoud = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = start; i < d.length; i++) {
+      const v = d[i];
+      if (!Number.isFinite(v)) { nan++; continue; }
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+      if (a > 0.003 && i > lastLoud) lastLoud = i;
+      sum += v * v;
+      n++;
+    }
+  }
+  const rms = Math.sqrt(sum / Math.max(1, n));
+  const db = (x) => (x > 0 ? Math.round(20 * Math.log10(x) * 10) / 10 : -120);
+  // loudness: loudest 100 ms (short sounds) and the whole span (music), K-weighted (LUFS-like),
+  // full range and through the phone speaker model
+  const loud = (phone) => {
+    const sq = kSquares(buf, fromSec, phone);
+    let total = 0;
+    for (let i = 0; i < sq.length; i++) total += sq[i];
+    const w100 = windows(sq, buf.sampleRate, 0.1, 0.01);
+    return [w100.length ? Math.max(...w100) : -120, lufs(total / Math.max(1, sq.length))];
+  };
+  const [loud100, loudness] = loud(false);
+  const [loud100Phone, loudnessPhone] = loud(true);
+  return {
+    peak: Math.round(peak * 1000) / 1000, peakDb: db(peak), rmsDb: db(rms), nan,
+    tail: Math.round(((lastLoud - start) / buf.sampleRate) * 100) / 100,
+    loud100, loudness, loud100Phone, loudnessPhone,
+  };
+}
+
+async function renderEffect(name, args) {
+  let res = null;
+  for (const seed of [11, 22, 33]) {
+    const r = await withSeed(async () => {
+      const off = new OfflineAudioContext(2, 44100 * (PRE + 3), 44100);
+      const a = createAudio({ context: off });
+      off.suspend(PRE).then(() => {
+        try {
+          a.play(name, ...args);
+        } finally {
+          off.resume();
+        }
+      });
+      return analyse(await off.startRendering(), PRE);
+    }, seed);
+    if (!res) res = r;
+    else {
+      if (r.peak > res.peak) Object.assign(res, { peak: r.peak, peakDb: r.peakDb });
+      res.loud100 = Math.max(res.loud100, r.loud100);
+      res.loud100Phone = Math.max(res.loud100Phone, r.loud100Phone);
+      res.nan += r.nan;
+    }
+  }
+  return res;
+}
+
+function renderSong(name, level) {
+  return withSeed(async () => {
+    const off = new OfflineAudioContext(2, 44100 * (PRE + 10), 44100);
+    const a = createAudio({ context: off });
+    a.scheduleSong(name, 4, level, PRE);
+    return analyse(await off.startRendering(), PRE);
+  });
+}
+
+// a Suno track listed in assets/music/tracks.json, through the same mix chain as the synth music
+async function renderFile(name) {
+  const off = new OfflineAudioContext(2, 44100 * 40, 44100);
+  const a = createAudio({ context: off, base: '../assets/music/' });
+  a.music(name);
+  for (let i = 0; i < 200 && a.state().mode !== 'file'; i++) await new Promise((r) => setTimeout(r, 50));
+  if (a.state().mode !== 'file') return null;
+  return analyse(await off.startRendering(), 10); // skip the intro
+}
+
+/**
+ * Loudness the combat sounds are heard over: the in-game songs (files when listed, else synth);
+ * key 'loudnessPhone' for the phone speaker model.
+ */
+async function gameMusicRef(files = null, songs = null, key = 'loudness') {
+  const refs = [];
+  for (const k of ['zone1', 'zone2', 'zone3', 'boss']) {
+    let r = files ? files[k] : await renderFileIfListed(k);
+    if (!r) r = songs ? songs[k + '@0.9'] : await renderSong(k, 0.9);
+    if (r) refs.push(r[key]);
+  }
+  return refs.length ? r1(refs.reduce((s, v) => s + v, 0) / refs.length) : -28;
+}
+
+/** RBJ low-pass biquad [b0, b1, b2, a1, a2]. */
+function lowPass(f, q, sr) {
+  const w = (2 * Math.PI * f) / sr;
+  const cw = Math.cos(w);
+  const al = Math.sin(w) / (2 * q);
+  const a0 = 1 + al;
+  return [(1 - cw) / 2 / a0, (1 - cw) / a0, (1 - cw) / 2 / a0, (-2 * cw) / a0, (1 - al) / a0];
+}
+
+/** Sum over channels of the squares after the biquad `stages`. */
+function bandSquares(buf, stages) {
+  let sq = null;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const out = Float32Array.from(buf.getChannelData(ch));
+    for (const [b0, b1, b2, a1, a2] of stages) {
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < out.length; i++) {
+        const x = out[i];
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        out[i] = y;
+      }
+    }
+    if (!sq) sq = new Float64Array(out.length);
+    for (let i = 0; i < out.length; i++) sq[i] += out[i] * out[i];
+  }
+  return sq || new Float64Array(0);
+}
+
+const median = (list) => {
+  const s = list.slice().sort((x, y) => x - y);
+  return s.length ? s[s.length >> 1] : -120;
+};
+
+/**
+ * Loop seam of a song file: the game loops it over tracks.json mix.<song>.loop [start, end], or over
+ * the whole file without one – then its outro and quiet intro come round every ~3 min. Rendered
+ * with a plain looping buffer source from 10 s before the wrap to 14 s after it; 1 s windows (hop
+ * 0.25 s) of the full band (K-weighted) and of the kick and bass (< 150 Hz) against the body (the
+ * median 1 s window inside the loop region). dip: the deepest full-band window within ±3 s of the
+ * wrap (LU under the body); lowGap: the longest stretch (s) from 3 s before to 10 s after the wrap
+ * with the low band more than 6 dB under its body.
+ */
+async function seamCheck(name, info, version) {
+  const url = '../assets/music/' + name + '.mp3' + (typeof version === 'string' && version ? '?v=' + encodeURIComponent(version) : '');
+  const ab = await fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+  if (!ab) return null;
+  const sr = 44100;
+  const buf = await new OfflineAudioContext(2, sr, sr).decodeAudioData(ab);
+  const l = info && Array.isArray(info.loop) ? info.loop : null;
+  const loop = l && +l[1] - +l[0] >= 10 ? [+l[0], Math.min(+l[1], buf.duration)] : null;
+  const ls = loop ? loop[0] : 0;
+  const le = loop ? loop[1] : buf.duration;
+  const off = new OfflineAudioContext(2, sr * 24, sr);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  if (loop) {
+    src.loopStart = ls;
+    src.loopEnd = le;
+  }
+  src.connect(off.destination);
+  src.start(0, le - 10);
+  const seam = await off.startRendering();
+  const LOW = [lowPass(150, Math.SQRT1_2, sr), lowPass(150, Math.SQRT1_2, sr)];
+  const bodyFull = median(windows(kSquares(buf, 0), sr, 1, 0.5).slice(Math.ceil(ls / 0.5), Math.floor((le - 1) / 0.5)));
+  const bodyLow = median(windows(bandSquares(buf, LOW), sr, 1, 0.5).slice(Math.ceil(ls / 0.5), Math.floor((le - 1) / 0.5)));
+  const full = windows(kSquares(seam, 0), sr, 1, 0.25); // window i covers i·0.25 … i·0.25 + 1 s
+  const low = windows(bandSquares(seam, LOW), sr, 1, 0.25);
+  let dip = 0;
+  let lowGap = 0;
+  let run = 0;
+  for (let i = 0; i < full.length; i++) {
+    const mid = i * 0.25 + 0.5 - 10; // window centre relative to the wrap (s)
+    if (mid >= -3 && mid <= 3) dip = Math.min(dip, full[i] - bodyFull);
+    if (mid >= -3 && mid <= 10) {
+      run = low[i] < bodyLow - 6 ? run + 0.25 : 0;
+      lowGap = Math.max(lowGap, run);
+    }
+  }
+  return { loop, duration: r1(buf.duration), dip: r1(dip), lowGap: r1(lowGap) };
+}
+
+let listedTracks = null;
+async function renderFileIfListed(name) {
+  if (listedTracks === null) {
+    const j = await fetch('../assets/music/tracks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    listedTracks = new Set(j && Array.isArray(j.tracks) ? j.tracks : []);
+  }
+  return listedTracks.has(name) ? renderFile(name) : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Combat scenes: a real bot run (god mode, heat 6, both arsenal weapons buyable) is simulated to
+// `at` s, every weapon evolved, then `seconds` are rendered in lockstep: each 1/60 s the offline
+// context suspends, the sim steps once and audio.consume() gets the real events – the same path as
+// the game. Rendered twice: effects alone (bed loudness, counts) and mixed with the zone's synth
+// song (peaks).
+const META = { add: {}, pct: {}, rerolls: 0, revives: 0, retention: 0, weapons: ['railgun', 'mines'] };
+
+function drive(sim, world, inp) {
+  if (world.state === 'levelup') sim.applyChoice(world, sim.botChoose(world));
+  else if (world.state === 'portal') sim.chooseExtraction(world, false);
+  else if (world.state === 'dead') sim.revivePlayer(world, 1);
+  if (world.state === 'playing') sim.stepWorld(world, 1 / 60, sim.botInput(world, inp));
+}
+
+async function renderScene(sim, { at, seconds, heat, seed, song, withMusic }) {
+  const world = sim.createWorld({ seed, characterId: 'vex', zoneIndex: 0, heat, meta: META, view: { w: 400, h: 866 } });
+  sim.cheats.toggleGod(world);
+  const inp = { mx: 0, my: 0 };
+  for (let i = 0, n = Math.round(at * 60); i < n; i++) {
+    drive(sim, world, inp);
+    world.events.clear();
+  }
+  sim.cheats.evolveAll(world);
+  world.events.clear();
+  const off = new OfflineAudioContext(2, 44100 * (PRE + seconds + 1), 44100);
+  const a = createAudio({ context: off });
+  if (withMusic) a.scheduleSong(song, Math.ceil(seconds / 2.5) + 1, 0.85, PRE);
+  const ev = { kill: 0, hit: 0, crit: 0, xp: 0, enemies: 0, frames: 0 };
+  const frames = Math.round(seconds * 60);
+  for (let f = 0; f < frames; f++) {
+    off.suspend(PRE + f / 60).then(() => {
+      try {
+        drive(sim, world, inp);
+        const q = world.events;
+        for (let i = 0; i < q.count; i++) {
+          const e = q.items[i];
+          if (e.type === 'kill') ev.kill++;
+          else if (e.type === 'hit') {
+            ev.hit++;
+            if (e.a === 1) ev.crit++;
+          } else if (e.type === 'xp') ev.xp++;
+        }
+        ev.enemies += world.enemies.count;
+        ev.frames++;
+        a.consume(q, world);
+        q.clear();
+      } finally {
+        off.resume();
+      }
+    });
+  }
+  const buf = await off.startRendering();
+  return { buf, ev, stats: a.stats(), world };
+}
+
+async function scene(sim, opts, musicRef) {
+  const fx = await withSeed(() => renderScene(sim, { ...opts, withMusic: false }));
+  const mix = await withSeed(() => renderScene(sim, { ...opts, withMusic: true }));
+  const s = opts.seconds;
+  const per = (n) => r1(n / s);
+  const fired = {};
+  let small = 0;
+  for (const [k, v] of Object.entries(fx.stats.fired)) {
+    fired[k] = per(v);
+    if (SMALL.has(k)) small += v;
+  }
+  const bed = windows(kSquares(fx.buf, PRE), 44100, 0.4, 0.1).sort((x, y) => x - y);
+  const q = (p) => bed[Math.min(bed.length - 1, Math.floor(p * bed.length))];
+  const m = analyse(mix.buf, PRE);
+  let clipped = 0;
+  for (let ch = 0; ch < 2; ch++) for (const v of mix.buf.getChannelData(ch)) if (Math.abs(v) > 0.99) clipped++;
+  return {
+    at: opts.at, seconds: s,
+    build: fx.world.weapons.map((w) => w.id + (w.evolved ? '*' : '')).join(' '),
+    enemies: Math.round(fx.ev.enemies / Math.max(1, fx.ev.frames)),
+    events: { killsPerS: per(fx.ev.kill), hitsPerS: per(fx.ev.hit), critsPerS: per(fx.ev.crit), xpPerS: per(fx.ev.xp) },
+    soundsPerS: fired, smallPerS: per(small), dropped: fx.stats.dropped, peakVoices: fx.stats.peakVoices,
+    bed: { median: q(0.5), p80: q(0.8), p95: q(0.95), max: bed.length ? bed[bed.length - 1] : -120, vsMusic: r1(q(0.5) - musicRef) },
+    mix: { peakDb: m.peakDb, loudness: m.loudness, clipped },
+  };
+}
+const SMALL = new Set(['plasma', 'plasmaStorm', 'needle', 'hit', 'crit', 'kill', 'xp', 'credit', 'mine', 'enemyFire']);
+
+/**
+ * Combat mix check: early skirmish (1:15, heat 6), mid run (4:00, heat 2) and a late horde (7:00,
+ * heat 6, ~490 enemies). Returns { musicRef, early, mid, late, problems }.
+ */
+async function combat(musicRef = null) {
+  const sim = await import('../src/game/index.js');
+  const problems = [];
+  if (musicRef === null) musicRef = await gameMusicRef();
+  const early = await scene(sim, { at: 75, seconds: 8, heat: 6, seed: 'lab-horde', song: 'zone1' }, musicRef);
+  const mid = await scene(sim, { at: 240, seconds: 10, heat: 2, seed: 'lab-mid', song: 'zone1' }, musicRef);
+  const late = await scene(sim, { at: 420, seconds: 12, heat: 6, seed: 'lab-horde', song: 'zone1' }, musicRef);
+  for (const [name, r] of [['früh', early], ['mitte', mid], ['spät', late]]) {
+    if (r.mix.clipped > 0 || r.mix.peakDb > -1) problems.push(`Kampf ${name}: übersteuert (${r.mix.peakDb} dBFS, ${r.mix.clipped} Samples)`);
+    if (r.smallPerS > 31) problems.push(`Kampf ${name}: ${r.smallPerS} kleine Klänge/s (Budget 30)`);
+    // the bed (median) sits around the music, most of the time (p80) it leaves the music room,
+    // highlights (max of 400 ms) stay within reach
+    if (r.bed.median > musicRef + 3) problems.push(`Kampf ${name}: Effekte übertönen die Musik (Median ${r.bed.median} LUFS, Musik ${musicRef})`);
+    if (r.bed.p80 > musicRef + 5) problems.push(`Kampf ${name}: Effekte meist über der Musik (p80 ${r.bed.p80} LUFS, Musik ${musicRef})`);
+    if (r.bed.max > musicRef + 12) problems.push(`Kampf ${name}: Spitze ${r.bed.max} LUFS weit über der Musik (${musicRef})`);
+    if (r.bed.median < musicRef - 12) problems.push(`Kampf ${name}: Effekte zu leise (Median ${r.bed.median} LUFS, Musik ${musicRef})`);
+  }
+  if (late.enemies < 250) problems.push(`Kampf spät: keine Horde (${late.enemies} Gegner)`);
+  for (const [name, r] of [['Mitte', mid], ['Horde', late]]) {
+    if (r.bed.median > early.bed.median + 3) problems.push(`Kampf: ${name} ${r1(r.bed.median - early.bed.median)} LU lauter als das Scharmützel (ermüdend)`);
+  }
+  const res = { musicRef, early, mid, late, problems };
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+  return res;
+}
+
+async function run() {
+  const effects = {};
+  const problems = [];
+  const seen = new Set(VARIANTS.map((v) => v[1]));
+  const list = VARIANTS.slice();
+  for (const name of live.effects) if (!seen.has(name)) list.push([name, name, [], 'other']);
+  for (const [label, name, args, group] of list) {
+    const r = await renderEffect(name, args);
+    r.group = group;
+    effects[label] = r;
+    if (group === 'other') problems.push(label + ': keine Mix-Gruppe im Labor');
+    if (r.nan) problems.push(label + ': NaN');
+    if (r.peak < 0.005) problems.push(label + ': stumm');
+    if (r.peak > 0.99) problems.push(label + ': übersteuert');
+  }
+  const songs = {};
+  for (const name of live.songs) {
+    for (const level of [0.2, 0.9]) {
+      const r = await renderSong(name, level);
+      songs[name + '@' + level] = r;
+      if (r.nan) problems.push(name + ': NaN');
+      if (r.peak < 0.01) problems.push(name + '@' + level + ': stumm');
+      if (r.peak > 0.99) problems.push(name + '@' + level + ': übersteuert');
+    }
+  }
+  const files = {};
+  const listed = await fetch('../assets/music/tracks.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  for (const name of (listed && Array.isArray(listed.tracks) ? listed.tracks : [])) {
+    const r = await renderFile(name);
+    if (!r) { problems.push(name + '.mp3: nicht geladen'); continue; }
+    const lo = songs[name + '@0.2'];
+    const hi = songs[name + '@0.9'];
+    if (lo && hi) r.vsSynthDb = Math.round((r.rmsDb - (lo.rmsDb + hi.rmsDb) / 2) * 10) / 10;
+    files[name] = r;
+    if (r.nan) problems.push(name + '.mp3: NaN');
+    if (r.peak > 0.99) problems.push(name + '.mp3: übersteuert');
+    if (Math.abs(r.vsSynthDb || 0) > 4) problems.push(name + '.mp3: ' + r.vsSynthDb + ' dB gegenüber der Synth-Musik');
+  }
+  // the music every effect has to be heard over: the in-game songs (files when present, else synth)
+  const musicRef = await gameMusicRef(files, songs);
+  const musicRefPhone = await gameMusicRef(files, songs, 'loudnessPhone');
+  // menu, shop and results play the menu song: the UI sounds (but the in-run combo) are heard over it
+  const menuSrc = files.menu || songs['menu@0.9'] || null;
+  const menuRef = menuSrc ? menuSrc.loudness : musicRef;
+  const menuRefPhone = menuSrc ? menuSrc.loudnessPhone : musicRefPhone;
+  for (const [label, r] of Object.entries(effects)) {
+    const g = GROUPS[r.group];
+    const inMenu = (r.group === 'ui' || r.group === 'tap' || r.group === 'count') && !label.startsWith('combo');
+    r.vsMusic = r1(r.loud100 - (inMenu ? menuRef : musicRef));
+    r.vsMusicPhone = r1(r.loud100Phone - (inMenu ? menuRefPhone : musicRefPhone));
+    if (r.peakDb < g.peak[0] || r.peakDb > g.peak[1]) problems.push(`${label}: Spitze ${r.peakDb} dBFS außerhalb ${g.peak[0]}…${g.peak[1]} (${r.group})`);
+    if (r.vsMusic < g.vsMusic[0]) problems.push(`${label}: über der Musik kaum hörbar (${r.vsMusic} LU)`);
+    if (r.vsMusic > g.vsMusic[1]) problems.push(`${label}: zu deutlich über der Musik (${r.vsMusic} LU)`);
+    // the same on a phone speaker: every sound but the count tick stays audible, a big moment
+    // stays above the music (its weight must not live in sub-bass alone)
+    if (r.group !== 'count' && r.vsMusicPhone < g.vsMusic[0]) problems.push(`${label}: auf dem Handy kaum hörbar (${r.vsMusicPhone} LU)`);
+    if (r.group === 'big' && r.vsMusicPhone < 0) problems.push(`${label}: großer Moment auf dem Handy unter der Musik (${r.vsMusicPhone} LU)`);
+  }
+  // UI sounds stay below the combat highlights
+  const bigFloor = Math.min(...Object.values(effects).filter((r) => r.group === 'big').map((r) => r.peakDb));
+  for (const [label, r] of Object.entries(effects)) {
+    if ((r.group === 'ui' || r.group === 'tap') && r.peakDb > bigFloor) problems.push(`${label}: UI-Klang lauter als der leiseste große Kampfmoment (${r.peakDb} > ${bigFloor})`);
+  }
+  // loop seams: with loop points the wrap must keep the song's energy (no hole, the beat stays);
+  // a song without them loops through its outro and intro – noted, the numbers show the hole
+  const seams = {};
+  const notes = [];
+  for (const name of Object.keys(files)) {
+    const s = await seamCheck(name, listed.mix && listed.mix[name], listed.versions && listed.versions[name]);
+    if (!s) continue;
+    seams[name] = s;
+    if (!s.loop) notes.push(`${name}.mp3: keine Schleifenpunkte (tracks.json mix.${name}.loop) – Naht ${s.dip} LU, Bass ${s.lowGap} s weg`);
+    else {
+      if (s.dip < -4) problems.push(`${name}.mp3: Loch an der Schleifen-Naht (${s.dip} LU unter dem Song)`);
+      if (s.lowGap > 1) problems.push(`${name}.mp3: Beat fehlt an der Schleifen-Naht (${s.lowGap} s)`);
+    }
+  }
+  const fight = await combat(musicRef);
+  problems.push(...fight.problems);
+  const res = {
+    musicRef, menuRef, phone: { highPass: PHONE_HP, musicRef: musicRefPhone, menuRef: menuRefPhone },
+    effects, songs, files, seams, combat: { early: fight.early, mid: fight.mid, late: fight.late }, notes, problems,
+  };
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+  return res;
+}
+
+// Live music check (real playback): switching, resume vs restart, start offsets, memory (only the
+// audible song may stay decoded), suspend/resume, music toggle, rapid switches. Returns { steps, problems }.
+async function selfTest() {
+  const a = createAudio({ settings: { music: true, sfx: true }, base: '../assets/music/' });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const steps = [];
+  const problems = [];
+  const snap = (label) => {
+    const s = a.state();
+    steps.push({ label, track: s.track, mode: s.mode, pos: s.position, fading: s.fading.join(' '), decoded: s.decoded.join(' '), ctx: s.context });
+    return { ...s, ctx: s.context };
+  };
+  const until = async (fn, ms = 8000) => {
+    for (let t = 0; t < ms; t += 50) {
+      if (fn(a.state())) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  const check = (ok, msg) => {
+    if (!ok) problems.push(msg);
+  };
+  // after a crossfade only the audible song may stay decoded
+  const settled = async (track) => {
+    await sleep(1300);
+    const s = snap(track + ' settled');
+    check(s.fading.length === 0, track + ': blendet noch aus: ' + s.fading.join(' '));
+    check(s.decoded.length === 1 && s.decoded[0] === track, track + ': entpackt im Speicher: ' + s.decoded.join(' '));
+    return s;
+  };
+  const listed = await fetch('../assets/music/tracks.json', { cache: 'no-cache' }).then((r) => r.json());
+  const startOf = (t) => (listed.mix && listed.mix[t] && listed.mix[t].start) || 0;
+
+  a.unlock();
+  a.music('menu');
+  check(await until((s) => s.track === 'menu' && s.mode === 'file'), 'menu startet nicht');
+  snap('menu');
+  await sleep(2000);
+  const m = snap('menu +2s');
+  check(m.position >= 1.5, 'menu läuft nicht weiter: ' + m.position);
+
+  a.music('zone1', { restart: true });
+  check(await until((s) => s.track === 'zone1'), 'zone1 startet nicht');
+  await settled('zone1');
+  await sleep(1000);
+  const z = snap('zone1 +2.3s');
+
+  a.music('boss', { restart: true });
+  check(await until((s) => s.track === 'boss'), 'boss startet nicht');
+  const b = snap('boss (restart)');
+  check(Math.abs(b.position - startOf('boss')) < 1, 'boss beginnt nicht am Start-Offset: ' + b.position);
+  await settled('boss');
+
+  a.music('zone1');
+  check(await until((s) => s.track === 'zone1'), 'zone1 kommt nicht zurück');
+  const z2 = snap('zone1 (resume)');
+  check(z2.position >= z.position - 0.5 && z2.position < z.position + 3, `zone1 setzt nicht fort: ${z.position} → ${z2.position}`);
+  await settled('zone1');
+
+  // NOCHMAL while the results' menu song still decodes: the zone song that is still audible begins
+  // anew, and the menu decode that lands afterwards is not kept
+  a.music('menu');
+  a.music('zone1', { restart: true });
+  await sleep(200);
+  const zr = snap('zone1 restart (menu decoding)');
+  check(zr.track === 'zone1' && zr.position < 1, 'zone1 beginnt nicht von vorn: ' + zr.position);
+  await sleep(2500); // the menu decode lands meanwhile
+  await settled('zone1');
+
+  a.music('boss');
+  check(await until((s) => s.track === 'boss'), 'boss (resume) startet nicht');
+  const b2 = snap('boss (resume)');
+  check(b2.position > startOf('boss') + 1, 'boss setzt nicht fort: ' + b2.position);
+
+  a.suspend();
+  await sleep(400);
+  const s1 = snap('suspended');
+  await sleep(600);
+  const s2 = snap('suspended +0.6s');
+  check(s1.context === 'suspended' && s2.position === s1.position, `suspend hält nicht an: ${s1.position} → ${s2.position}`);
+  a.resume();
+  await sleep(800);
+  const r1 = snap('resumed');
+  check(r1.context === 'running' && r1.position > s2.position, 'resume spielt nicht weiter');
+
+  a.setMusicEnabled(false);
+  await sleep(1400);
+  const off = snap('music off');
+  check(!off.playing && off.decoded.length === 0, 'Musik aus: spielt oder belegt noch Speicher: ' + off.decoded.join(' '));
+  a.setMusicEnabled(true);
+  check(await until((s) => s.track === 'boss' && s.playing), 'Musik an spielt nicht weiter');
+  const on = snap('music on');
+  check(on.position >= r1.position, 'Musik an setzt nicht fort: ' + on.position);
+
+  a.music('zone2');
+  a.music('zone3');
+  a.music('menu');
+  check(await until((s) => s.track === 'menu'), 'schnelle Wechsel enden nicht bei menu');
+  await settled('menu');
+
+  // a song wanted only while it decoded is not kept (first tap on START, a quick NEUSTART)
+  a.music('zone1', { restart: true });
+  await sleep(30);
+  a.music('boss');
+  check(await until((s) => s.track === 'boss'), 'Wechsel während des Entpackens endet nicht bei boss');
+  await settled('boss');
+
+  // prepare(): the boss song decoded ahead of the zone boss – the switch is instant (its drop lands
+  // under the banner), afterwards only the audible song stays; a prepared song nobody switched to
+  // is dropped with the next switch
+  a.music('zone1');
+  check(await until((s) => s.track === 'zone1'), 'zone1 kommt vor prepare nicht zurück');
+  await settled('zone1');
+  a.prepare('boss');
+  check(await until((s) => s.decoded.includes('boss')), 'prepare entpackt boss nicht vorab');
+  const pr = snap('boss prepared');
+  check(pr.track === 'zone1' && pr.prepared === 'boss', `prepare: ${pr.track} / ${pr.prepared}`);
+  a.music('boss', { restart: true });
+  const sw = snap('boss (prepared, at once)');
+  check(sw.track === 'boss' && Math.abs(sw.position - startOf('boss')) < 0.5, `vorbereiteter boss startet nicht sofort: ${sw.track} ${sw.position}`);
+  await settled('boss');
+  a.prepare('zone2');
+  a.music('menu');
+  check(await until((s) => s.track === 'menu'), 'menu nach prepare kommt nicht');
+  await sleep(1500);
+  await settled('menu');
+
+  a.music(null);
+  await sleep(1400);
+  const none = snap('music(null)');
+  check(!none.playing && none.decoded.length === 0, 'music(null) räumt nicht auf: ' + none.decoded.join(' '));
+
+  // an idle screen without music: the context sleeps after a few silent seconds, input wakes it
+  for (let i = 0; i < 50 && !a.state().sleeping; i++) {
+    a.idle(true);
+    await sleep(100);
+  }
+  const asleep = snap('idle: asleep');
+  check(asleep.sleeping && asleep.ctx === 'suspended', 'Leerlauf: der Kontext schläft nicht: ' + asleep.ctx);
+  a.idle(false);
+  check(await until((s) => s.context === 'running' && !s.sleeping, 2000), 'Leerlauf: der Kontext wacht nicht auf');
+  snap('idle: awake');
+
+  const fetched = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\.mp3/.test(n));
+  steps.push({ label: 'mp3 requests', list: fetched.map((n) => n.replace(/^.*\/music\//, '')) });
+  a.destroy();
+  const res = { steps, problems };
+  document.getElementById('out').textContent = JSON.stringify(res, null, 1);
+  return res;
+}
+
+window.__audioLab = { run, combat, live, selfTest };
+</script>
+</body>
+</html>

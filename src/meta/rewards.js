@@ -1,0 +1,137 @@
+// Rewards (ARCHITECTURE §14.5): the single path through which credits, pass XP and skins reach the
+// profile – daily bonus, missions, daily challenge, mining, achievements, pass tiers, purchases. Pure:
+// mutates only the profile passed in, no DOM, no clock (`now` in ms is passed in).
+//
+//   grantReward(profile, reward, now) → { credits, passXp, skin, duplicate, tierUps }
+//        reward = { credits?, passXp?, skin? }; what was actually granted: credits via
+//        shop.grantCredits (balance capped at MAX_CREDITS; whole credits ≥ 0, never a deduction),
+//        passXp via battlepass.addPassXp (tierUps = pass tiers gained), skin via cosmetics.grantSkin
+//        (an owned skin pays CONFIG.cosmetics.duplicateCredits instead – granted there, counted in
+//        `credits` here, duplicate: true); an unknown skin grants nothing (skin: null)
+//   applyPurchase(profile, id, now, { season, restored }?) → { ok, id, changed, reward }
+//        the profile side of a store purchase or restore (PurchaseService onGrant): 'noads' →
+//        purchases.noads; 'starter' → purchases.starter + CONFIG.products.starter.grants (credits +
+//        skin, the skin gets selected) – once per profile, a restore on the same profile grants
+//        nothing twice; 'pass' → battlepass.grantPremium (purchases.passSeasons, premium active when
+//        it is the current season; season = opts.season or the season of `now`; restored as the
+//        service reported it: false = a purchase just completed on this device, whose season may
+//        have ended meanwhile → it counts for the current season; true / missing = a restore).
+//        changed = something new; reward = grantReward's result (starter) or null; unknown id → ok false
+//   markOfferShown(profile, id = 'starter') → boolean      true = newly marked (one-time offer)
+//   offerDue(profile) → 'starter' | null    starter pack offer: after the products.starter.offerAfterRuns-th
+//        run, once, never when owned (the menu shows it, main.js marks it shown)
+//   isNoAds(profile) → boolean
+import { CONFIG } from '../config.js';
+import { addPassXp, grantPremium, seasonInfo } from './battlepass.js';
+import { grantSkin, selectSkin } from './cosmetics.js';
+import { MAX_CREDITS } from './profile.js';
+import { creditsOf, grantCredits } from './shop.js';
+
+const MAX_XP = 1e9; // pass XP granted at once
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Whole amount ≥ 0 from a finite number (anything else → 0), capped at max. */
+function whole(v, max) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0;
+}
+
+export function grantReward(profile, reward, now) {
+  const out = { credits: 0, passXp: 0, skin: null, duplicate: false, tierUps: 0 };
+  if (!isObj(profile) || !isObj(reward)) return out;
+  const credits = whole(reward.credits, MAX_CREDITS);
+  if (credits > 0) {
+    const before = creditsOf(profile);
+    out.credits = grantCredits(profile, credits) - before;
+  }
+  const xp = whole(reward.passXp, MAX_XP);
+  if (xp > 0) {
+    const r = addPassXp(profile, xp, now);
+    out.passXp = isObj(r) ? whole(r.added, MAX_XP) : 0;
+    out.tierUps = isObj(r) ? whole(r.tierUps, MAX_XP) : 0;
+  }
+  if (typeof reward.skin === 'string' && reward.skin) {
+    const g = grantSkin(profile, reward.skin, now);
+    if (isObj(g) && g.ok) {
+      out.skin = reward.skin;
+      out.duplicate = g.duplicate === true;
+      // a duplicate is paid out by grantSkin itself (through grantReward) – only counted here
+      if (out.duplicate) out.credits += whole(g.credits, MAX_CREDITS);
+    }
+  }
+  return out;
+}
+
+function purchasesOf(profile) {
+  if (!isObj(profile.purchases)) profile.purchases = { noads: false, starter: false, passSeasons: [] };
+  const p = profile.purchases;
+  if (!Array.isArray(p.passSeasons)) p.passSeasons = [];
+  return p;
+}
+
+export function isNoAds(profile) {
+  return isObj(profile) && isObj(profile.purchases) && profile.purchases.noads === true;
+}
+
+export function markOfferShown(profile, id = 'starter') {
+  if (!isObj(profile) || id !== 'starter') return false;
+  if (!isObj(profile.ads)) profile.ads = { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null };
+  if (!isObj(profile.ads.offerShown)) profile.ads.offerShown = { starter: false };
+  if (profile.ads.offerShown[id] === true) return false;
+  profile.ads.offerShown[id] = true;
+  return true;
+}
+
+export function offerDue(profile) {
+  if (!isObj(profile)) return null;
+  const def = isObj(CONFIG.products) && isObj(CONFIG.products.starter) ? CONFIG.products.starter : null;
+  if (!def) return null;
+  const after = Number(def.offerAfterRuns);
+  const runs = isObj(profile.stats) && Number.isFinite(Number(profile.stats.runs)) ? Number(profile.stats.runs) : 0;
+  if (!(Number.isFinite(after) && after > 0) || runs < after) return null;
+  if (isObj(profile.purchases) && profile.purchases.starter === true) return null;
+  if (isObj(profile.ads) && isObj(profile.ads.offerShown) && profile.ads.offerShown.starter === true) return null;
+  return 'starter';
+}
+
+export function applyPurchase(profile, id, now, opts) {
+  const out = { ok: false, id: typeof id === 'string' ? id : null, changed: false, reward: null };
+  if (!isObj(profile) || typeof id !== 'string' || !isObj(CONFIG.products) || !hasOwn(CONFIG.products, id)) return out;
+  const pu = purchasesOf(profile);
+  if (id === 'noads') {
+    out.ok = true;
+    if (pu.noads !== true) {
+      pu.noads = true;
+      out.changed = true;
+    }
+    return out;
+  }
+  if (id === 'starter') {
+    out.ok = true;
+    markOfferShown(profile, 'starter'); // owned: never offer it again
+    if (pu.starter === true) return out;
+    pu.starter = true;
+    out.changed = true;
+    const grants = isObj(CONFIG.products.starter.grants) ? CONFIG.products.starter.grants : {};
+    out.reward = grantReward(profile, { ...grants }, now);
+    if (out.reward.skin && !out.reward.duplicate) selectSkin(profile, out.reward.skin); // bought to be seen
+    return out;
+  }
+  if (id === 'pass') {
+    const o = isObj(opts) ? opts : {};
+    const s = Number(o.season);
+    const season = Number.isInteger(s) && s >= 1 ? s : seasonInfo(now).season;
+    const had = pu.passSeasons.indexOf(season) >= 0;
+    // restored passed through as is: only an explicit false (a purchase this device just completed)
+    // may carry a season that ended meanwhile into the current one – never a restore or a missing flag
+    grantPremium(profile, season, now, { restored: o.restored });
+    out.ok = true;
+    out.changed = !had;
+    return out;
+  }
+  return out;
+}

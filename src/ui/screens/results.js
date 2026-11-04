@@ -1,0 +1,770 @@
+// Results screen after a run: "SIGNAL VERLOREN" (dead), "RUN AUFGEGEBEN" (abandoned) or
+// "EXTRAKTION ERFOLGREICH" (extracted), credits count-up (collected → kept), the stage-2 reward
+// block, stats grid, weapon/passive list and a huge one-tap "NOCHMAL" (+ "MENÜ" with onMenu).
+// Enter/Space restarts.
+//
+//   ui.showResults(summary, { onRestart, onMenu?, notes?, reward?, explainDeath?, armMs?,
+//                             onDouble?, doubleAvailable?, noAds? })
+//   ui.updateResults(reward)          // after CREDITS VERDOPPELN: kept credits + balance count up
+//
+// reward (RunReward §13.4, from meta/progression.applyRunResult): { credits, balance, heatBefore,
+// heatAfter, zoneUnlocked, records: [{ key, value, prev }], firstExtraction, firstBossKill,
+// duplicate } → "Kontostand" counting up to the new balance (+credited), heat before → after
+// (up amber, down red), a "NEUE ZONE FREI" banner, REKORD ribbons on the stat tiles / credits and
+// short notes for the first extraction / first boss kill. The first-death explanation ("Nur 30 %
+// behalten – extrahiere für 100 %") shows with explainDeath: true, reward.firstDeath: true or a
+// note of kind 'explain' – directly under the credits card, so it is visible without scrolling
+// even with three header notes and every stage-3 row below it (§14.1).
+// Stage 3 (§14.5/§14.7): reward.notes (near misses, 'near' first in the header, visible without
+// scrolling; merged with opts.notes, duplicates dropped), reward.daily (score, rank, best, daily
+// reward), reward.passXp / passTierUps, reward.missions (completed), reward.achievements
+// (unlocked) and reward.collectionNew as compact rows/chips. CREDITS VERDOPPELN ▶ (inside the
+// credits card) with opts.onDouble when opts.doubleAvailable === true (or, if that option is left
+// out, reward.adDouble.available); opts.noAds drops the play icon. A tap calls onDouble() (may
+// return a Promise: the button waits; { ok: false } / false re-enables it); main.js then calls
+// updateResults(reward with the new balance) → doubled state with a count-up; notes that reward
+// no longer carries (recomputed with the doubled balance) leave the header, new ones join it.
+// Time tiles use "m:ss" (ARCHITECTURE §14.1).
+// Stage 4 (§15.4): every count-up frame that shows a new number ticks onSfx('count', progress)
+// (throttled to ≈ 15 per second in ui/sfx.js); the reward rows (pass XP, missions, achievements, new
+// collection entries) appear one after another ROW_GAP_MS apart and each plays its sound when it
+// appears – 'tierUp' (pass row with a new tier), 'mission', 'achievement' – so there is never more
+// than one row sound per 250 ms. Leaving the screen cancels whatever has not played yet. NOCHMAL
+// ('start') stays armed after ARM_MS like before and sits in the thumb zone; MENÜ plays 'close'.
+//
+// The restart button arms after ARM_MS so a frantic tap during the death moment cannot skip
+// the screen; the entrance animation ends at the same time, so the delay is not noticeable.
+
+import { icon, hasIcon } from '../icons.js';
+import {
+  clamp01,
+  createCountUp,
+  easeOutCubic,
+  esc,
+  fmtBig,
+  fmtDur,
+  fmtHeat,
+  fmtInt,
+  h,
+  hexToRgb,
+  isFailure,
+  isThenable,
+  nbsp,
+  now,
+  prefersReducedMotion,
+} from '../dom.js';
+import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
+import { normRunExtras } from '../models.js';
+
+const ARM_MS = 520;
+const LEAVE_MS = 220;
+const COUNT_MS = 900;
+const KEPT_DELAY_MS = 420;
+const KEPT_MS = 800;
+const BAL_DELAY_MS = 900;
+const BAL_MS = 750;
+const MAX_NOTES = 5;
+const MAX_CHIPS = 8;
+export const ROW_START_MS = 700; // first reward row (the credits are counting by then)
+export const ROW_GAP_MS = 300; // ≥ 250 ms between two row sounds
+const LATE_ROW_MS = 350; // an achievement the doubled credits unlocked: after the engine's 'reward' sound
+
+const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const NOTE_RANK = { warn: 0, record: 1, near: 2, good: 3, info: 4, explain: 5 };
+
+function noteOf(n) {
+  const note = typeof n === 'string' ? { text: n } : n && typeof n === 'object' ? n : null;
+  return note && note.text ? note : null;
+}
+
+/** opts.notes + reward.notes: duplicates (same text) dropped, warnings first, near misses early. */
+function mergeNotes(...lists) {
+  const seen = new Set();
+  const out = [];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const n of list) {
+      const note = noteOf(n);
+      if (!note) continue;
+      const key = String(note.text);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(note);
+    }
+  }
+  const rank = (n) => (n.kind in NOTE_RANK ? NOTE_RANK[n.kind] : 4);
+  return out.map((n, i) => ({ n, i })).sort((a, b) => rank(a.n) - rank(b.n) || a.i - b.i).map((x) => x.n);
+}
+
+/** The texts of a notes list (strings or { text }). */
+function noteTexts(list) {
+  const out = new Set();
+  if (Array.isArray(list)) {
+    for (const n of list) {
+      const note = noteOf(n);
+      if (note) out.add(String(note.text));
+    }
+  }
+  return out;
+}
+
+function noteHtml(note) {
+  if (!note || !note.text || note.kind === 'explain') return '';
+  const kind = /^(record|near|good|warn|info)$/.test(note.kind) ? note.kind : 'info';
+  const ic = note.icon && hasIcon(note.icon) ? note.icon : kind === 'record' ? 'trophy' : kind === 'near' ? 'arrowUp' : kind === 'warn' ? 'warn' : 'star';
+  // nbsp: "7 % HP", "10 s", "37 Credits" never wrap apart (the notes come as plain text)
+  return `<span class="vr-note k-${kind}">${icon(ic, null, { glow: false })}<span>${esc(nbsp(note.text))}</span></span>`;
+}
+
+function weaponsHtml(s) {
+  const ws = Array.isArray(s.weapons) ? s.weapons : [];
+  let out = '';
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    if (!w || !w.id) continue;
+    const evoId = w.evolved ? evolutionOf(w.id)?.id : '';
+    const id = evoId || w.id;
+    const color = itemColor(id) || kindColor('weapon');
+    const lvl = Math.max(1, w.level | 0);
+    out +=
+      `<li class="vr-w${w.evolved ? ' is-evo' : ''}" style="--c:${color};--c-rgb:${hexToRgb(color)};--i:${i}">` +
+      `<span class="vr-w-ico">${icon(itemIcon(id), color)}</span>` +
+      `<span class="vr-w-main"><span class="vr-w-name">${esc(itemName(id))}</span>` +
+      `<span class="vr-w-lvl">${w.evolved ? '<span class="vr-evo-badge">★ EVO</span>' : ''}Stufe ${lvl}</span></span>` +
+      '</li>';
+  }
+  return out;
+}
+
+function passivesHtml(s) {
+  const ps = s.passives && typeof s.passives === 'object' ? s.passives : {};
+  let out = '';
+  for (const id in ps) {
+    const lvl = ps[id] | 0;
+    if (lvl <= 0) continue;
+    const color = itemColor(id) || kindColor('passive');
+    out +=
+      `<span class="vr-inv-tile is-passive" style="--c:${color};--c-rgb:${hexToRgb(color)}" title="${esc(itemName(id))}">` +
+      `${icon(itemIcon(id), color, { glow: false })}<b>${lvl}</b></span>`;
+  }
+  return out;
+}
+
+/** "Heat 2 → 3" with direction (extraction raises heat: amber, risk and reward; death lowers it: red). */
+function heatChangeHtml(before, after) {
+  const b = num(before);
+  const a = num(after);
+  if (a === b) {
+    return `<span class="vr-rw-heat is-same">${icon('heat', null, { glow: false })}<span>Heat bleibt <b>${esc(fmtHeat(a))}</b></span></span>`;
+  }
+  const up = a > b;
+  return (
+    `<span class="vr-rw-heat ${up ? 'is-up' : 'is-down'}">${icon('heat', null, { glow: false })}` +
+    `<span>Heat ${esc(fmtHeat(b))} → <b>${esc(fmtHeat(a))}</b></span>${icon(up ? 'arrowUp' : 'arrowDown', null, { glow: false, cls: 'vr-rw-dir' })}</span>`
+  );
+}
+
+/** Daily result card: score, rank, best (+ "NEUER BESTWERT"), the day's first-run reward. */
+function dailyHtml(d) {
+  if (!d) return '';
+  const rank = d.rank > 0 ? `Platz <b>${d.rank}</b>${d.boardSize > 1 ? ` von ${d.boardSize}` : ''}` : '';
+  const best = d.best > 0 && !d.isBest ? `Bestwert <b>${fmtInt(d.best)}</b>` : '';
+  const meta = [rank, best].filter(Boolean).join('<i>·</i>');
+  const r = d.reward;
+  const rw = r
+    ? `<div class="vr-rd-reward">${icon('gift', null, { glow: false })}<span>Tagesbelohnung</span>` +
+      (r.credits ? `<b>${icon('credits', null, { glow: false })}+${fmtInt(r.credits)}</b>` : '') +
+      (r.passXp ? `<b class="is-xp">+${fmtInt(r.passXp)} Pass-XP</b>` : '') +
+      '</div>'
+    : '';
+  return (
+    `<div class="vr-rd${d.isBest ? ' is-best' : ''}">` +
+    `<div class="vr-rd-top">${icon('daily', null, { glow: false })}<span>DAILY-ERGEBNIS</span>${d.isBest ? '<em class="vr-rd-new">NEUER BESTWERT</em>' : ''}</div>` +
+    `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(d.score)}</b><small>Punkte</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
+    rw +
+    '</div>'
+  );
+}
+
+function rewardBits(r) {
+  if (!r) return '';
+  let s = '';
+  if (r.credits) s += `<b class="vr-pg-cr">${icon('credits', null, { glow: false })}+${fmtInt(r.credits)}</b>`;
+  if (r.passXp) s += `<b class="vr-pg-xp">+${fmtInt(r.passXp)} XP</b>`;
+  if (r.skin) {
+    const sk = skinInfo(r.skin);
+    const c = (sk && sk.color) || '#ffd23f';
+    s += `<b class="vr-pg-skin" style="--s:${c}">${icon('ship', c, { glow: false })}${esc(sk ? sk.name : r.skin)}</b>`;
+  }
+  return s;
+}
+
+/** Row attributes: its sound (data-sfx) and its entrance delay (--d), see ROW_START_MS / ROW_GAP_MS. */
+function rowAttrs(k, sound) {
+  return `${sound ? ` data-sfx="${sound}"` : ''} style="--d:${ROW_START_MS + k * ROW_GAP_MS}ms"`;
+}
+
+function achievementRow(a, attrs = '') {
+  return (
+    `<li class="vr-pg is-ach" data-ach="${esc(a.id)}"${attrs}>${icon('trophy', null, { glow: false })}<span class="vr-pg-t"><small>Erfolg</small>${esc(a.name)}</span>` +
+    `<span class="vr-pg-rw">${a.rewardText ? `<b>${esc(a.rewardText)}</b>` : rewardBits(a.reward)}</span></li>`
+  );
+}
+
+/**
+ * Pass XP, completed missions, unlocked achievements and new collection entries (compact). Each row
+ * enters ROW_GAP_MS after the previous one; rows with a sound carry it in data-sfx.
+ */
+function progressHtml(x) {
+  let rows = '';
+  let k = 0;
+  if (x.passXp > 0 || x.passTierUps > 0) {
+    const up = x.passTierUps > 0 ? `<em class="vr-pg-up">${icon('arrowUp', null, { glow: false })}${x.passTier > 0 ? `Stufe ${x.passTier}` : x.passTierUps > 1 ? `+${x.passTierUps} Stufen` : 'Neue Stufe'}</em>` : '';
+    rows += `<li class="vr-pg is-pass"${rowAttrs(k++, x.passTierUps > 0 ? 'tierUp' : '')}>${icon('pass', null, { glow: false })}<span class="vr-pg-t">Battle Pass</span><b class="vr-pg-xp">+${fmtInt(x.passXp)} XP</b>${up}</li>`;
+  }
+  for (const m of x.missions) {
+    rows +=
+      `<li class="vr-pg is-mission"${rowAttrs(k++, 'mission')}>${icon('check', null, { glow: false })}<span class="vr-pg-t"><small>Mission erfüllt</small>${esc(m.text)}</span>` +
+      `<span class="vr-pg-rw">${rewardBits({ credits: m.reward, passXp: m.passXp })}</span></li>`;
+  }
+  for (const a of x.achievements) rows += achievementRow(a, rowAttrs(k++, 'achievement'));
+  if (x.collectionNew.length) {
+    const list = x.collectionNew.slice(0, MAX_CHIPS);
+    let chips = '';
+    for (const c of list) {
+      const info = entryInfo(c.id);
+      const color = info.color || '#3ef6ff';
+      const ic = hasIcon(info.icon) ? info.icon : hasIcon(c.id) ? c.id : 'book';
+      chips += `<span class="vr-pg-chip" style="--c:${color}">${icon(ic, color, { glow: false })}${esc(c.name || info.name)}</span>`;
+    }
+    const more = x.collectionNew.length - list.length;
+    if (more > 0) chips += `<span class="vr-pg-chip is-more">+${more} weitere</span>`;
+    rows += `<li class="vr-pg is-book"${rowAttrs(k++, '')}>${icon('book', null, { glow: false })}<span class="vr-pg-t"><small>Neu im Sammelbuch</small><span class="vr-pg-chips">${chips}</span></span></li>`;
+  }
+  return rows ? `<ul class="vr-prog">${rows}</ul>` : '';
+}
+
+export function createResults(layer, ctx) {
+  const root = h('div', 'vr-screen vr-results');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.hidden = true;
+  layer.appendChild(root);
+
+  let open = false;
+  let opts = {};
+  let armedAt = 0;
+  let leaveTimer = 0;
+  let raf = 0;
+  let countStart = 0;
+  let collected = 0;
+  let kept = 0;
+  let credited = 0;
+  let gain = 0; // the balance's rise shown as „+N": the run's credits + missions, achievements, daily …
+  let balFrom = 0;
+  let balTo = 0;
+  let collectedNode = null;
+  let keptNode = null;
+  let balNode = null;
+  let lastA = -1;
+  let lastB = -1;
+  let lastC = -1;
+  let doubleState = ''; // '' | 'ready' | 'busy' | 'done'
+  let gen = 0;
+  let keptCount = null;
+  let balCount = null;
+  let ownNotes = []; // this screen's own notes (first boss kill, first extraction, duplicate)
+  let rewardNotes = new Set(); // texts of the shown reward's notes
+  let staleNotes = new Set(); // reward notes a newer reward dropped (opts.notes keeps a copy)
+  let notesShown = '';
+  let rowTimers = []; // pending row sounds (cancelled when the screen goes)
+
+  function stopCount() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  }
+
+  function clearRows() {
+    for (const t of rowTimers) clearTimeout(t);
+    rowTimers = [];
+  }
+
+  /** Plays `name` after `ms`, unless the screen closed or was re-shown meanwhile. */
+  function later(name, ms) {
+    const myGen = gen;
+    rowTimers.push(
+      setTimeout(() => {
+        if (myGen === gen && open) ctx.sfx(name);
+      }, ms),
+    );
+  }
+
+  /** The reward rows' sounds, each when its row appears (data-sfx, --d from progressHtml). */
+  function scheduleRows() {
+    clearRows();
+    for (const row of root.querySelectorAll('.vr-pg[data-sfx]')) {
+      const ms = parseFloat(row.style.getPropertyValue('--d')) || ROW_START_MS;
+      later(row.getAttribute('data-sfx'), ms);
+    }
+  }
+
+  /** count-up tick for a rising number (ui/sfx.js throttles to ≈ 15 per second). */
+  const countTick = (progress, rising) => {
+    if (rising && open) ctx.tick(progress);
+  };
+
+  function tick() {
+    raf = 0;
+    if (!open || !collectedNode) return;
+    const t = now() - countStart;
+    const a = clamp01(t / COUNT_MS);
+    const b = clamp01((t - KEPT_DELAY_MS) / KEPT_MS);
+    const c = balNode ? clamp01((t - BAL_DELAY_MS) / BAL_MS) : 1;
+    const va = Math.round(collected * easeOutCubic(a));
+    const vb = Math.round(kept * easeOutCubic(b));
+    let changed = false;
+    if (va !== lastA) {
+      collectedNode.data = fmtInt(va);
+      lastA = va;
+      changed = true;
+    }
+    if (vb !== lastB) {
+      keptNode.data = fmtInt(vb);
+      lastB = vb;
+      changed = true;
+    }
+    if (balNode) {
+      const vc = Math.round(balFrom + (balTo - balFrom) * easeOutCubic(c));
+      if (vc !== lastC) {
+        balNode.data = fmtInt(vc);
+        lastC = vc;
+        changed = true;
+      }
+    }
+    // one tick per changed frame (throttled): the pitch rises over the whole count
+    if (changed && t > 0) ctx.tick(clamp01(t / (balNode ? BAL_DELAY_MS + BAL_MS : KEPT_DELAY_MS + KEPT_MS)));
+    if (a < 1 || b < 1 || c < 1) raf = requestAnimationFrame(tick);
+  }
+
+  function rewardHtml(reward, s) {
+    if (!reward || typeof reward !== 'object') return '';
+    const hasBal = reward.balance != null && Number.isFinite(Number(reward.balance));
+    const hasHeat = !s.daily && reward.heatBefore != null && reward.heatAfter != null;
+    if (!hasBal && !hasHeat) return '';
+    return (
+      '<div class="vr-reward">' +
+      (hasBal
+        ? `<span class="vr-rw-bal">${icon('credits', null, { glow: false })}<span>` +
+          `<small>Kontostand${gain > 0 && !reward.duplicate ? `<em class="vr-rw-plus">+${fmtInt(gain)}</em>` : ''}</small>` +
+          `<b class="vr-rw-b">${fmtInt(reward.balance)}</b></span></span>`
+        : '') +
+      (hasHeat ? heatChangeHtml(reward.heatBefore, reward.heatAfter) : '') +
+      '</div>'
+    );
+  }
+
+  function unlockHtml(reward) {
+    if (!reward || reward.zoneUnlocked == null || !Number.isFinite(Number(reward.zoneUnlocked))) return '';
+    const idx = Number(reward.zoneUnlocked) | 0;
+    const pal = zonePalette(idx);
+    return (
+      `<div class="vr-unlock" style="--z:${pal.accent};--z-rgb:${hexToRgb(pal.accent)};--z2:${pal.accent2}">` +
+      `${icon('unlock')}<span><small>Neue Zone frei</small><b>${esc(zoneName(idx))}</b></span></div>`
+    );
+  }
+
+  function explainHtml(s, retention) {
+    const pct = Math.round(retention * 100);
+    return (
+      `<div class="vr-explain">${icon('portal')}<p><b>Bei Tod behältst du nur ${pct}&nbsp;%.</b> ` +
+      'Flieg in ein Portal und extrahiere – dann gehören dir 100&nbsp;% deiner Credits.</p></div>'
+    );
+  }
+
+  function doubleHtml() {
+    if (!doubleState) return '';
+    const noAds = opts.noAds === true;
+    if (doubleState === 'done') {
+      return `<button type="button" class="vr-double is-done" data-act="double" disabled>${icon('check', null, { glow: false })}<span>VERDOPPELT</span><b>+${fmtInt(kept)}</b></button>`;
+    }
+    return (
+      `<button type="button" class="vr-double${doubleState === 'busy' ? ' is-busy' : ''}" data-act="double"` +
+      ` aria-label="${noAds ? 'Credits verdoppeln' : 'Credits verdoppeln mit Werbevideo'}">` +
+      `${icon('credits', null, { glow: false })}<span>CREDITS VERDOPPELN</span><b>+${fmtInt(kept)}</b>` +
+      (noAds ? '' : `<span class="vr-ad-tag">${icon('ad', null, { glow: false })}</span>`) +
+      '</button>'
+    );
+  }
+
+  function renderDouble() {
+    const slot = root.querySelector('.vr-double-slot');
+    if (slot) slot.innerHTML = doubleHtml();
+  }
+
+  /**
+   * The header's notes, merged: this screen's own, opts.notes (main.js: season end, storage
+   * warning – and a copy of the reward's notes, so a reward note a newer reward dropped is
+   * filtered out there too) and the reward's notes.
+   */
+  function headerNotes(list) {
+    const current = (n) => !noteOf(n) || !staleNotes.has(String(noteOf(n).text));
+    const fromOpts = staleNotes.size && Array.isArray(opts.notes) ? opts.notes.filter(current) : opts.notes;
+    return mergeNotes(ownNotes.filter((n) => n.kind === 'record'), fromOpts, list, ownNotes.filter((n) => n.kind !== 'record'));
+  }
+
+  const notesMarkup = (list) =>
+    list
+      .filter((n) => n.kind !== 'explain')
+      .slice(0, MAX_NOTES)
+      .map(noteHtml)
+      .join('');
+
+  /**
+   * A reward with other notes (e.g. recomputed after CREDITS VERDOPPELN: "Noch 50 Credits bis …"
+   * became "Jetzt bezahlbar: …"): the header follows. Unchanged notes touch nothing.
+   */
+  function refreshNotes(reward) {
+    if (!reward || !Array.isArray(reward.notes)) return;
+    const texts = noteTexts(reward.notes);
+    let changed = texts.size !== rewardNotes.size;
+    for (const t of rewardNotes) {
+      if (texts.has(t)) continue;
+      staleNotes.add(t);
+      changed = true;
+    }
+    if (!changed) return;
+    rewardNotes = texts;
+    const html = notesMarkup(headerNotes(reward.notes));
+    if (html === notesShown) return;
+    notesShown = html;
+    const head = root.querySelector('.vr-res-head');
+    let box = root.querySelector('.vr-notes');
+    if (!html) {
+      if (box) box.remove();
+      return;
+    }
+    if (!box && head) box = head.appendChild(h('div', 'vr-notes'));
+    if (box) box.innerHTML = html;
+  }
+
+  function show(summary, o) {
+    const s = summary && typeof summary === 'object' ? summary : {};
+    opts = o && typeof o === 'object' ? o : {};
+    clearTimeout(leaveTimer);
+    stopCount();
+    clearRows();
+    if (keptCount) keptCount.stop();
+    if (balCount) balCount.stop();
+    keptCount = balCount = null;
+    gen++;
+
+    const extracted = s.outcome === 'extracted';
+    const title = extracted ? 'EXTRAKTION ERFOLGREICH' : s.abandoned ? 'RUN AUFGEGEBEN' : 'SIGNAL VERLOREN';
+    const reward = opts.reward && typeof opts.reward === 'object' ? opts.reward : null;
+    const x = normRunExtras(reward);
+    collected = Math.max(0, Math.floor(num(s.credits)));
+    const retention = s.retention != null ? clamp01(num(s.retention)) : extracted ? 1 : 0.3;
+    kept = s.creditsKept != null ? Math.max(0, Math.floor(num(s.creditsKept))) : Math.floor(collected * retention);
+    credited = reward ? Math.max(0, Math.floor(num(reward.credits))) : 0;
+    // Kontostand counts up from the balance before the run: missions, the daily reward,
+    // achievements or a season end may pay on top of the run's credits (RunReward.balanceBefore,
+    // stage 3); without it from balance − credits (stage 2)
+    balTo = reward ? Math.max(0, Math.floor(num(reward.balance))) : 0;
+    const before = reward && reward.balanceBefore != null ? Number(reward.balanceBefore) : NaN;
+    if (!reward || reward.duplicate) balFrom = balTo;
+    else if (Number.isFinite(before) && before >= 0 && before <= balTo) balFrom = Math.floor(before);
+    else balFrom = Math.max(0, balTo - credited);
+    gain = balTo - balFrom;
+    const pct = Math.round(retention * 100);
+    const zoneDone = !!(s.zoneCleared || s.bossKilled);
+
+    // CREDITS VERDOPPELN: only with a handler, something to double and a reward that allows it
+    const allowed = opts.doubleAvailable === true || (opts.doubleAvailable == null && !!(x.adDouble && x.adDouble.available));
+    doubleState = typeof opts.onDouble === 'function' && kept > 0 && !(reward && reward.duplicate) && allowed ? 'ready' : '';
+    if (x.adDouble && x.adDouble.done && typeof opts.onDouble === 'function') doubleState = 'done';
+
+    const sub = [];
+    if (s.zoneIndex != null) sub.push(esc(zoneName(s.zoneIndex)));
+    if (s.characterId) sub.push(esc(characterName(s.characterId)));
+    if (num(s.heat) > 0) sub.push(`HEAT ${esc(fmtHeat(s.heat))}`);
+
+    const extra = [];
+    if (reward) {
+      if (reward.firstBossKill) extra.push({ text: 'Zonen-Boss besiegt!', kind: 'record', icon: 'boss' });
+      if (reward.firstExtraction) extra.push({ text: 'Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits', kind: 'good', icon: 'portal' });
+      if (reward.duplicate) extra.push({ text: 'Bereits gutgeschrieben', kind: 'info', icon: 'check' });
+    }
+    ownNotes = extra;
+    rewardNotes = noteTexts(x.notes);
+    staleNotes = new Set();
+    const notesList = headerNotes(x.notes);
+    const explain =
+      !extracted &&
+      (opts.explainDeath === true || (reward && reward.firstDeath === true) || notesList.some((n) => n && n.kind === 'explain'));
+    const notes = notesMarkup(notesList);
+    notesShown = notes;
+
+    // Badges only for beaten records: on the very first run every value is a "record" (prev 0).
+    const records = reward && Array.isArray(reward.records) ? reward.records : [];
+    const recordKeys = new Set(records.filter((r) => r && r.key && num(r.prev) > 0).map((r) => r.key));
+    const tile = (i, label, value, key) =>
+      `<div class="vr-stat${recordKeys.has(key) ? ' is-record' : ''}" style="--i:${i}"><span>${label}</span><b>${value}</b></div>`;
+
+    const weapons = weaponsHtml(s);
+    const passives = passivesHtml(s);
+    const menu = typeof opts.onMenu === 'function';
+    const kicker = s.daily
+      ? '<span class="vr-daily">TAGES-CHALLENGE</span>'
+      : extracted && zoneDone
+        ? '<span class="vr-res-done">ZONE GESCHAFFT</span>'
+        : 'RUN BEENDET';
+
+    root.className = 'vr-screen vr-results ' + (extracted ? 'is-extracted' : 'is-dead');
+    root.setAttribute('aria-label', title);
+    root.innerHTML =
+      '<div class="vr-backdrop" aria-hidden="true"></div>' +
+      '<div class="vr-res">' +
+      '<header class="vr-res-head">' +
+      `<div class="vr-res-kicker">${kicker}</div>` +
+      `<h2 class="vr-res-title" data-text="${title}">${title}</h2>` +
+      (sub.length ? `<div class="vr-res-sub">${sub.join('<i>·</i>')}</div>` : '') +
+      (notes ? `<div class="vr-notes">${notes}</div>` : '') +
+      '</header>' +
+      '<div class="vr-res-body">' +
+      unlockHtml(reward) +
+      `<div class="vr-credits${kept < collected ? ' is-loss' : ''}${recordKeys.has('credits') ? ' is-record' : ''}">` +
+      '<div class="vr-cr-part"><small>Gesammelt</small>' +
+      `<b>${icon('credits', null, { glow: false })}<span class="vr-cr-a">0</span></b></div>` +
+      `<div class="vr-cr-arrow" aria-hidden="true">${icon('arrowRight', null, { glow: false })}</div>` +
+      '<div class="vr-cr-part is-kept"><small>Behalten</small>' +
+      `<b>${icon('credits')}<span class="vr-cr-b">0</span><em>(${pct}&nbsp;%)</em><i class="vr-cr-x2" aria-hidden="true">×2</i></b></div>` +
+      `<div class="vr-double-slot">${doubleHtml()}</div>` +
+      '</div>' +
+      // first death: right under "Behalten (30 %)", visible without scrolling (§14.1) – the
+      // stage-3 rows below (balance, daily, pass, missions, achievements, book) can scroll
+      (explain ? explainHtml(s, retention) : '') +
+      rewardHtml(reward, s) +
+      dailyHtml(x.daily) +
+      progressHtml(x) +
+      '<div class="vr-stats">' +
+      tile(0, 'Zeit', fmtDur(s.time), 'time') +
+      tile(1, 'Kills', fmtInt(s.kills), 'kills') +
+      tile(2, 'Level', fmtInt(s.level || 1), 'level') +
+      tile(3, 'Beste Combo', `<small>×</small>${fmtInt(s.bestCombo)}`, 'combo') +
+      `<div class="vr-stat is-wide" style="--i:4"><span>Schaden</span><b>${fmtBig(s.damageDealt)}</b></div>` +
+      '</div>' +
+      (weapons
+        ? '<div class="vr-res-section"><div class="vr-res-label">Waffen</div>' +
+          `<ul class="vr-wlist">${weapons}</ul>` +
+          (passives ? `<div class="vr-res-passives">${passives}</div>` : '') +
+          '</div>'
+        : '') +
+      '</div>' +
+      '<footer class="vr-res-foot">' +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge" data-act="restart">${icon('restart')}<span>NOCHMAL</span></button>` +
+      (menu ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-menu" data-act="menu">${icon('home')}<span>MENÜ</span></button>` : '') +
+      '</footer>' +
+      '</div>';
+
+    // Count-up targets (text nodes, so the loop only swaps strings).
+    const a = root.querySelector('.vr-cr-a');
+    const b = root.querySelector('.vr-cr-b');
+    a.textContent = '';
+    b.textContent = '';
+    collectedNode = a.appendChild(document.createTextNode('0'));
+    keptNode = b.appendChild(document.createTextNode('0'));
+    lastA = lastB = 0;
+    const balEl = root.querySelector('.vr-rw-b');
+    balNode = null;
+    if (balEl && reward) {
+      balEl.textContent = '';
+      balNode = balEl.appendChild(document.createTextNode(fmtInt(balFrom)));
+      lastC = balFrom;
+    }
+
+    root.hidden = false;
+    open = true;
+    armedAt = now() + (Number.isFinite(opts.armMs) ? opts.armMs : ARM_MS);
+    if (prefersReducedMotion()) {
+      collectedNode.data = fmtInt(collected);
+      keptNode.data = fmtInt(kept);
+      if (balNode) balNode.data = fmtInt(balTo);
+    } else {
+      countStart = now() + 350; // starts once the panel has risen in
+      raf = requestAnimationFrame(tick);
+    }
+    scheduleRows(); // reduced motion keeps the sounds (rows only fade)
+    ctx.changed();
+  }
+
+  /**
+   * After CREDITS VERDOPPELN: the doubled state, kept credits ×2 and the balance count up. Takes
+   * the RunReward with its new balance (or the applyAdDouble result { ok, credits, balance }).
+   */
+  function update(reward) {
+    if (!open) return;
+    const r = reward && typeof reward === 'object' ? reward : {};
+    const ad = r.adDouble && typeof r.adDouble === 'object' ? r.adDouble : null;
+    const bal = Number(r.balance);
+    const hasBal = Number.isFinite(bal) && !!balNode;
+    let added = hasBal ? Math.max(0, Math.floor(bal) - balTo) : 0;
+    const doneFlag = r.doubled === true || !!(ad && (ad.done === true || ad.doubled === true));
+    // no balance to compare (e.g. the applyAdDouble result without one): doubling adds the kept credits
+    if (!added && !hasBal && (doneFlag || r.ok === true)) added = kept;
+    if (doubleState === 'done' || (!added && !doneFlag)) {
+      // nothing was credited: a cancelled ad re-arms the button, an offer that is gone removes it
+      if (doubleState !== 'done') {
+        doubleState = ad && ad.available === false ? '' : 'ready';
+        renderDouble();
+      }
+      return;
+    }
+    // finish the entrance count first, then animate from the final values
+    if (raf) {
+      stopCount();
+      collectedNode.data = fmtInt(collected);
+      keptNode.data = fmtInt(kept);
+      if (balNode) balNode.data = fmtInt(balTo);
+    }
+    // the doubled credits themselves (the balance may also hold an achievement the double unlocked)
+    const dbl = ad && ad.done === true && Number(ad.credits) > 0 ? Math.floor(Number(ad.credits)) : added;
+    if (hasBal) {
+      if (!balCount) {
+        balCount = createCountUp(balNode, 800, fmtInt, countTick);
+        balCount.set(balTo, false);
+      }
+      balTo = Math.max(0, Math.floor(bal));
+      balCount.set(balTo);
+      gain += added;
+      const plus = root.querySelector('.vr-rw-plus');
+      if (plus && added > 0) plus.textContent = '+' + fmtInt(gain);
+    }
+    if (dbl > 0 && doubleState !== 'done') {
+      if (!keptCount) {
+        keptCount = createCountUp(keptNode, 800, fmtInt, countTick);
+        keptCount.set(kept, false);
+      }
+      keptCount.set(kept + dbl);
+      credited += dbl;
+      const card = root.querySelector('.vr-credits');
+      if (card) card.classList.add('is-doubled');
+    }
+    doubleState = 'done';
+    renderDouble();
+    appendAchievements(reward);
+    refreshNotes(reward); // near misses recomputed with the doubled balance (if main.js sends them)
+  }
+
+  /** Achievements that arrived with an updated reward (the doubled credits can unlock one). */
+  function appendAchievements(reward) {
+    const list = normRunExtras(reward).achievements;
+    let rows = '';
+    for (const a of list) {
+      if (root.querySelector(`.vr-pg.is-ach[data-ach="${CSS.escape(a.id)}"]`)) continue;
+      rows += achievementRow(a);
+    }
+    if (!rows) return;
+    let prog = root.querySelector('.vr-prog');
+    if (!prog) {
+      prog = h('ul', 'vr-prog');
+      const at = root.querySelector('.vr-stats');
+      if (!at) return;
+      at.parentNode.insertBefore(prog, at);
+    }
+    prog.insertAdjacentHTML('beforeend', rows);
+    const added = prog.lastElementChild;
+    if (added) added.classList.add('is-new');
+    later('achievement', LATE_ROW_MS); // one sound for the new row(s), after the engine's 'reward'
+  }
+
+  function close() {
+    if (!open) return;
+    open = false;
+    gen++;
+    clearRows();
+    stopCount();
+    if (keptCount) keptCount.stop();
+    if (balCount) balCount.stop();
+    root.classList.add('is-leaving');
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (open) return;
+      root.hidden = true;
+      root.textContent = '';
+      collectedNode = keptNode = balNode = null;
+      keptCount = balCount = null;
+    }, LEAVE_MS);
+    ctx.changed();
+  }
+
+  function restart() {
+    if (!open || now() < armedAt) return;
+    const cb = opts.onRestart;
+    ctx.sfx('start');
+    close();
+    if (typeof cb === 'function') cb();
+  }
+
+  function menu() {
+    if (!open || now() < armedAt) return;
+    const cb = opts.onMenu;
+    if (typeof cb !== 'function') return;
+    ctx.sfx('close');
+    close();
+    cb();
+  }
+
+  function double() {
+    if (!open || now() < armedAt || doubleState !== 'ready' || typeof opts.onDouble !== 'function') return;
+    ctx.sfx('tap'); // the ad comes first; main.js plays 'reward' when the credits are doubled
+    const myGen = gen;
+    doubleState = 'busy';
+    renderDouble();
+    let res;
+    try {
+      res = opts.onDouble();
+    } catch (err) {
+      res = false;
+      console.error(err);
+    }
+    const settle = (v) => {
+      if (myGen !== gen || !open || doubleState !== 'busy') return; // updateResults already arrived
+      if (isFailure(v)) {
+        doubleState = 'ready';
+        renderDouble();
+      }
+      // success without updateResults yet: keep waiting (main.js sends the new balance)
+    };
+    if (isThenable(res)) res.then(settle, () => settle(false));
+    else settle(res);
+  }
+
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !root.contains(b)) return;
+    const act = b.getAttribute('data-act');
+    if (act === 'restart') restart();
+    else if (act === 'menu') menu();
+    else if (act === 'double') double();
+  });
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function onKey(e) {
+    if (!open) return false;
+    if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') {
+      // A focused button handles Enter/Space natively (e.g. MENÜ); don't double-fire.
+      if (e.target && e.target.closest && e.target.closest('button') && root.contains(e.target)) return false;
+      if (!e.repeat) restart();
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    show,
+    update,
+    hide: close,
+    isOpen: () => open,
+    onKey,
+  };
+}

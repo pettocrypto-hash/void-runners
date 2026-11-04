@@ -1,0 +1,511 @@
+// Settings: the rows shared by the pause screen and the menu's settings screen
+// (Musik, Soundeffekte, Vibration, Steuerung "Finger ziehen" | "Joystick", FPS anzeigen) and the
+// settings screen itself (menu gear): panel, version label (5× → opts.onDebug), big ZURÜCK.
+//
+//   ui.showSettings(settings, { onSetting(key, value), onClose, onDebug?,
+//                               profileName?, onName?(name), noAds?, onRestore?(),
+//                               fullscreen?, privacyUrl?, imprintUrl?, onPrivacyOptions?() });  ui.hideSettings();
+//
+// onSetting fires on every change; the screen keeps its own copy so toggles flip at once.
+// Escape and ZURÜCK close it (then onClose). Stacks above the menu and the shop.
+// Stage 3: the player name (3–16 characters, sanitised with dom.sanitizeName; onName(name) on
+// Enter / blur / close, invalid input is reverted), "Käufe wiederherstellen" (onRestore() may
+// return a Promise of the restored product ids: the result is shown in place, toasts wait
+// meanwhile) and a no-ads status line. showSettings while open patches values (keeps focus).
+// Stage 4 (§15.3): opts.fullscreen = true | false adds the switch row "Vollbild" (the current state;
+// null / undefined / anything else hides it) → onSetting('fullscreen', on). The row flips at once;
+// main.js re-sends showSettings with the real state after fullscreenchange (or a refused request),
+// which patches the row in place (or adds / removes it). Not part of the saved settings.
+// Stage 4 (§15.5) „Rechtliches“ after the purchases: opts.privacyUrl / opts.imprintUrl (full https:
+// addresses, anything else = no row) become link rows „Datenschutz“ / „Impressum“ (one row
+// „Datenschutz & Impressum“ for the same address; target _blank, rel noopener), and a function
+// opts.onPrivacyOptions() adds the button row „Datenschutz-Einstellungen (Werbung)“ (the ad SDK's
+// consent form). Nothing of it → no group. A re-sent showSettings patches the group.
+// Sounds: switches and the segment 'toggle', ZURÜCK / Escape 'close', other buttons and links 'tap'.
+
+import { icon } from '../icons.js';
+import { NAME_MAX, NAME_MIN, esc, h, isFailure, isThenable, now, sanitizeName } from '../dom.js';
+import { productInfo, versionString, whenConfig } from '../data.js';
+
+const ARM_MS = 200;
+const LEAVE_MS = 200;
+const DEBUG_TAPS = 5;
+const DEBUG_WINDOW_MS = 2500;
+
+const TOGGLES = [
+  { key: 'music', label: 'Musik', icon: 'music' },
+  { key: 'sfx', label: 'Soundeffekte', icon: 'sound' },
+  { key: 'vibration', label: 'Vibration', icon: 'vibration' },
+];
+
+/** Joystick kinds (src/core/input.js): segment label and the one-line explanation below it. */
+const CONTROLS = [
+  { value: 'fixed', label: 'Fest', note: 'Joystick fest unten links' },
+  { value: 'float', label: 'Frei', note: 'Joystick dort, wo dein Daumen landet' },
+  { value: 'trail', label: 'Folgt', note: 'Joystick wandert mit dem Daumen mit' },
+];
+// anything else – also the pre-1.0 'follow' – is the fixed stick, like the profile does it
+const controlOf = (v) => (CONTROLS.some((c) => c.value === v) ? v : 'fixed');
+const controlNote = (v) => (CONTROLS.find((c) => c.value === v) || CONTROLS[0]).note;
+
+export function normalizeSettings(s) {
+  const src = s && typeof s === 'object' ? s : {};
+  return {
+    music: src.music !== false,
+    sfx: src.sfx !== false,
+    vibration: src.vibration !== false,
+    control: controlOf(src.control),
+    showFps: src.showFps === true,
+  };
+}
+
+function switchRow(t, on) {
+  return (
+    `<button type="button" class="vr-row" role="switch" aria-checked="${on}" data-key="${t.key}">` +
+    `${icon(t.icon, null, { glow: false })}<span class="vr-row-label">${t.label}</span>` +
+    '<span class="vr-switch" aria-hidden="true"><i></i></span></button>'
+  );
+}
+
+const FULLSCREEN = { key: 'fullscreen', label: 'Vollbild', icon: 'fullscreen' };
+
+/** The "Vollbild" switch row (stage 4) for fullscreen === true | false, '' otherwise. */
+export function fullscreenRowHtml(fullscreen) {
+  return typeof fullscreen === 'boolean' ? switchRow(FULLSCREEN, fullscreen) : '';
+}
+
+/**
+ * The settings rows (switches + control segment) for `state` (normalized). `extra.fullscreen`
+ * (boolean) adds the "Vollbild" row after Vibration.
+ */
+export function settingsRowsHtml(state, extra) {
+  const fs = extra && typeof extra === 'object' ? extra.fullscreen : undefined;
+  return (
+    '<div class="vr-set">' +
+    TOGGLES.map((t) => switchRow(t, state[t.key])).join('') +
+    fullscreenRowHtml(fs) +
+    '<div class="vr-row vr-row-seg">' +
+    `<div class="vr-row-head">${icon('joystick', null, { glow: false })}<span class="vr-row-label">Steuerung</span></div>` +
+    '<div class="vr-seg is-3" role="radiogroup" aria-label="Steuerung">' +
+    CONTROLS.map(
+      (c) =>
+        `<button type="button" role="radio" aria-checked="${state.control === c.value}" data-key="control" data-value="${c.value}">${c.label}</button>`,
+    ).join('') +
+    '</div>' +
+    `<div class="vr-seg-note">${controlNote(state.control)}</div>` +
+    '</div>' +
+    switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
+    '</div>'
+  );
+}
+
+/**
+ * Applies a click on a settings button to `state`, reflects it in `root` and returns
+ * { key, value } (or null when `btn` is no settings button / nothing changed).
+ */
+export function applySettingClick(root, btn, state) {
+  const key = btn.getAttribute('data-key');
+  if (!key || !(key in state)) return null;
+  const value = key === 'control' ? controlOf(btn.getAttribute('data-value')) : !state[key];
+  if (state[key] === value) return null;
+  state[key] = value;
+  if (key === 'control') {
+    root.querySelectorAll('[data-key="control"]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b.getAttribute('data-value') === value));
+    });
+    const note = root.querySelector('.vr-seg-note');
+    if (note) note.textContent = controlNote(value);
+  } else {
+    const row = root.querySelector(`.vr-row[data-key="${key}"]`);
+    if (row) row.setAttribute('aria-checked', String(value));
+  }
+  return { key, value };
+}
+
+/** Version label text; fills in once a lazily loaded config arrives. */
+export function versionLabel(root, isOpen) {
+  const ver = versionString();
+  if (!ver) {
+    whenConfig().then(() => {
+      const v = versionString();
+      const el = isOpen() ? root.querySelector('.vr-ver') : null;
+      if (v && el) el.textContent = 'VOID RUNNERS v' + v;
+    });
+  }
+  return 'VOID RUNNERS' + (ver ? ' v' + esc(ver) : '');
+}
+
+/** Counts taps on the version label: DEBUG_TAPS within DEBUG_WINDOW_MS → true. */
+export function createDebugTaps() {
+  let taps = 0;
+  let first = 0;
+  return {
+    tap() {
+      const t = now();
+      if (!taps || t - first > DEBUG_WINDOW_MS) {
+        taps = 0;
+        first = t;
+      }
+      taps++;
+      if (taps < DEBUG_TAPS) return false;
+      taps = 0;
+      return true;
+    },
+    reset() {
+      taps = 0;
+    },
+  };
+}
+
+/** A legal page address (CONFIG.legal via main.js): only a full https: URL, else ''. */
+export function legalUrl(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(s)) return '';
+  try {
+    return new URL(s).protocol === 'https:' ? s : '';
+  } catch {
+    return '';
+  }
+}
+
+function linkRow(url, label, iconId) {
+  return (
+    `<a class="vr-row vr-row-btn vr-row-link" href="${esc(url)}" target="_blank" rel="noopener">${icon(iconId, null, { glow: false })}` +
+    `<span class="vr-row-label">${label}</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</a>`
+  );
+}
+
+/**
+ * The „Rechtliches“ group (stage 4) for these settings options: link rows for valid https: addresses,
+ * the ad consent row for a function onPrivacyOptions; '' when there is nothing to show.
+ */
+export function legalHtml(o) {
+  const opt = o && typeof o === 'object' ? o : {};
+  const privacy = legalUrl(opt.privacyUrl);
+  const imprint = legalUrl(opt.imprintUrl);
+  const consent = typeof opt.onPrivacyOptions === 'function';
+  if (!privacy && !imprint && !consent) return '';
+  let rows = '';
+  if (privacy && privacy === imprint) rows += linkRow(privacy, 'Datenschutz &amp; Impressum', 'book');
+  else {
+    if (privacy) rows += linkRow(privacy, 'Datenschutz', 'book');
+    if (imprint) rows += linkRow(imprint, 'Impressum', 'info');
+  }
+  if (consent) {
+    rows +=
+      `<button type="button" class="vr-row vr-row-btn" data-act="privacy">${icon('ad', null, { glow: false })}` +
+      `<span class="vr-row-label">Datenschutz-Einstellungen (Werbung)</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>`;
+  }
+  return '<div class="vr-legal"><div class="vr-set-label">Rechtliches</div><div class="vr-set vr-set-legal">' + rows + '</div></div>';
+}
+
+/** Product names for the restore result line (CONFIG.products, else the id). */
+function productNames(ids) {
+  return ids.map((id) => (productInfo(id) && productInfo(id).name) || String(id)).join(', ');
+}
+
+export function createSettings(layer, ctx) {
+  const root = h('div', 'vr-screen vr-settings');
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', 'Einstellungen');
+  root.hidden = true;
+  layer.appendChild(root);
+
+  let open = false;
+  let opts = {};
+  let state = normalizeSettings(null);
+  let armedAt = 0;
+  let leaveTimer = 0;
+  let name = '';
+  let restoring = false;
+  let fullscreen = null; // stage 4: null = no row, else the shown state
+  let legalShown = ''; // stage 4: the „Rechtliches“ group as rendered ('' = none)
+  const debugTaps = createDebugTaps();
+
+  const fullscreenOf = (o) => (typeof o.fullscreen === 'boolean' ? o.fullscreen : null);
+
+  /** The "Vollbild" row follows a re-sent showSettings: patched, added (after Vibration) or removed. */
+  function patchFullscreen(next) {
+    const row = root.querySelector('.vr-row[data-key="fullscreen"]');
+    if (next === null) {
+      if (row) row.remove();
+    } else if (row) {
+      row.setAttribute('aria-checked', String(next));
+    } else {
+      const after = root.querySelector('.vr-row[data-key="vibration"]');
+      if (after) after.insertAdjacentHTML('afterend', fullscreenRowHtml(next));
+    }
+    fullscreen = next;
+  }
+
+  /** The „Rechtliches“ group follows a re-sent showSettings (e.g. the ad consent became required). */
+  function patchLegal() {
+    const html = legalHtml(opts);
+    if (html === legalShown) return;
+    legalShown = html;
+    const box = root.querySelector('.vr-legal');
+    if (box) box.remove();
+    const foot = root.querySelector('.vr-settings-panel > .vr-pause-foot');
+    if (html && foot) foot.insertAdjacentHTML('beforebegin', html);
+  }
+
+  const hasName = () => typeof opts.onName === 'function' || (typeof opts.profileName === 'string' && opts.profileName !== '');
+  const hasPurchases = () => typeof opts.onRestore === 'function' || typeof opts.noAds === 'boolean';
+  const NAME_HINT = `${NAME_MIN}–${NAME_MAX} Zeichen · für die Bestenliste`;
+
+  function nameHtml() {
+    if (!hasName()) return '';
+    const editable = typeof opts.onName === 'function';
+    return (
+      '<div class="vr-name">' +
+      `<label class="vr-row vr-row-name">${icon('user', null, { glow: false })}<span class="vr-row-label">Name</span>` +
+      `<input class="vr-name-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off"` +
+      ` autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="vr-name-hint"${editable ? '' : ' readonly'}` +
+      ' aria-label="Name für die Bestenliste"></label>' +
+      `<div class="vr-name-hint" id="vr-name-hint">${NAME_HINT}</div>` +
+      '</div>'
+    );
+  }
+
+  function noAdsHtml() {
+    return opts.noAds === true
+      ? `<div class="vr-row vr-row-info is-on">${icon('noads', null, { glow: false })}<span class="vr-row-label">Werbefrei aktiv – danke!</span>${icon('check', null, { glow: false, cls: 'vr-row-ok' })}</div>`
+      : `<div class="vr-row vr-row-info">${icon('ad', null, { glow: false })}<span class="vr-row-label">Werbung nur freiwillig für Boni – selten eine kurze nach einem Tod</span></div>`;
+  }
+
+  function purchasesHtml() {
+    if (!hasPurchases()) return '';
+    return (
+      '<div class="vr-set-label">Käufe</div>' +
+      '<div class="vr-set vr-set-buy">' +
+      (typeof opts.onRestore === 'function'
+        ? `<button type="button" class="vr-row vr-row-btn${restoring ? ' is-busy' : ''}" data-act="restore">${icon('restore', null, { glow: false })}` +
+          `<span class="vr-row-label">Käufe wiederherstellen</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>` +
+          '<div class="vr-restore-status" aria-live="polite"></div>'
+        : '') +
+      `<div class="vr-noads">${noAdsHtml()}</div>` +
+      '</div>'
+    );
+  }
+
+  function render() {
+    root.className = 'vr-screen vr-settings';
+    root.innerHTML =
+      '<div class="vr-backdrop" aria-hidden="true"></div>' +
+      '<div class="vr-scroll"><div class="vr-panel vr-settings-panel">' +
+      `<header class="vr-settings-head">${icon('gear')}<h2 class="vr-settings-title">EINSTELLUNGEN</h2></header>` +
+      nameHtml() +
+      settingsRowsHtml(state, { fullscreen }) +
+      purchasesHtml() +
+      legalShown +
+      `<footer class="vr-pause-foot"><button type="button" class="vr-ver" data-act="version">${versionLabel(root, () => open)}</button></footer>` +
+      '</div>' +
+      '<div class="vr-settings-foot">' +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>ZURÜCK</span></button>` +
+      '</div></div>';
+  }
+
+  function show(settings, o) {
+    const nextOpts = o && typeof o === 'object' ? o : {};
+    if (open) {
+      // re-sent while open (e.g. Werbefrei after a restore): patch, never steal the input focus
+      opts = nextOpts;
+      state = normalizeSettings(settings);
+      const box = root.querySelector('.vr-noads');
+      if (box) box.innerHTML = noAdsHtml();
+      const input = root.querySelector('.vr-name-in');
+      const pn = typeof opts.profileName === 'string' ? opts.profileName : name;
+      if (input && document.activeElement !== input && pn !== name) {
+        name = pn;
+        input.value = pn;
+      }
+      for (const t of ['music', 'sfx', 'vibration', 'showFps']) {
+        const row = root.querySelector(`.vr-row[data-key="${t}"]`);
+        if (row) row.setAttribute('aria-checked', String(state[t]));
+      }
+      root.querySelectorAll('[data-key="control"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.control)));
+      // a re-send without the key (e.g. after a restore) keeps the row; null removes it
+      if ('fullscreen' in opts) patchFullscreen(fullscreenOf(opts));
+      patchLegal();
+      return;
+    }
+    opts = nextOpts;
+    state = normalizeSettings(settings);
+    fullscreen = fullscreenOf(opts);
+    legalShown = legalHtml(opts);
+    name = typeof opts.profileName === 'string' ? opts.profileName : '';
+    restoring = false;
+    clearTimeout(leaveTimer);
+    render();
+    root.hidden = false;
+    open = true;
+    armedAt = now() + ARM_MS;
+    debugTaps.reset();
+    ctx.changed();
+  }
+
+  function hide() {
+    if (!open) return;
+    commitName(); // a name typed without Enter still counts
+    open = false;
+    const input = root.querySelector('.vr-name-in');
+    if (input && document.activeElement === input) input.blur();
+    root.classList.add('is-leaving');
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (open) return;
+      root.hidden = true;
+      root.textContent = '';
+    }, LEAVE_MS);
+    ctx.changed();
+  }
+
+  function closeAction() {
+    if (!open) return;
+    const cb = opts.onClose;
+    ctx.sfx('close');
+    hide();
+    if (typeof cb === 'function') cb();
+  }
+
+  /** "Vollbild": flips at once (browsers need the gesture), main.js re-sends the real state. */
+  function toggleFullscreen(row) {
+    const on = !(row.getAttribute('aria-checked') === 'true');
+    fullscreen = on;
+    row.setAttribute('aria-checked', String(on));
+    ctx.sfx('toggle');
+    if (typeof opts.onSetting === 'function') opts.onSetting('fullscreen', on);
+  }
+
+  function nameHint(text, kind) {
+    const el = root.querySelector('.vr-name-hint');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'vr-name-hint' + (kind ? ' is-' + kind : '');
+  }
+
+  /** Sanitises the typed name; a valid new one goes to onName, an invalid one is reverted. */
+  function commitName() {
+    const input = root.querySelector('.vr-name-in');
+    if (!input || !open || typeof opts.onName !== 'function') return;
+    const raw = input.value;
+    const clean = sanitizeName(raw);
+    if (!clean) {
+      input.value = name;
+      if (raw.trim() !== name) nameHint(`Mindestens ${NAME_MIN} Zeichen: Buchstaben, Ziffern, - _ .`, 'warn');
+      return;
+    }
+    input.value = clean;
+    if (clean === name) return;
+    name = clean;
+    const res = opts.onName(clean);
+    if (isFailure(res)) nameHint('Name konnte nicht gespeichert werden', 'warn');
+    else nameHint('Gespeichert', 'ok');
+  }
+
+  function restore(btn) {
+    if (restoring || typeof opts.onRestore !== 'function') return;
+    const status = root.querySelector('.vr-restore-status');
+    const say = (text, kind) => {
+      if (status) {
+        status.textContent = text;
+        status.className = 'vr-restore-status is-on' + (kind ? ' is-' + kind : '');
+      }
+    };
+    let res;
+    try {
+      res = opts.onRestore();
+    } catch {
+      res = false;
+    }
+    const done = (v) => {
+      restoring = false;
+      if (!open) return;
+      btn.classList.remove('is-busy');
+      if (isFailure(v)) say('Wiederherstellen fehlgeschlagen – bitte später erneut versuchen.', 'warn');
+      else if (Array.isArray(v)) say(v.length ? `Wiederhergestellt: ${productNames(v)}` : 'Keine Käufe gefunden.', v.length ? 'ok' : '');
+      else say('Käufe geprüft.', 'ok');
+    };
+    if (isThenable(res)) {
+      restoring = true;
+      btn.classList.add('is-busy');
+      say('Käufe werden geprüft …');
+      res.then(done, () => done(false));
+    } else done(res);
+  }
+
+  root.addEventListener('click', (e) => {
+    // „Rechtliches“ links open the page in a new tab / the browser (the tap that opened the screen does not)
+    const link = e.target.closest('a.vr-row-link');
+    if (link && root.contains(link)) {
+      if (!open || now() < armedAt) e.preventDefault();
+      else ctx.sfx('tap');
+      return;
+    }
+    if (!open || now() < armedAt) return;
+    const b = e.target.closest('button');
+    if (!b || !root.contains(b)) return;
+    const act = b.getAttribute('data-act');
+    if (act === 'close') return closeAction();
+    if (act === 'privacy') {
+      ctx.sfx('tap');
+      if (typeof opts.onPrivacyOptions === 'function') opts.onPrivacyOptions();
+      return;
+    }
+    if (act === 'version') {
+      ctx.sfx('tap');
+      if (debugTaps.tap() && typeof opts.onDebug === 'function') opts.onDebug();
+      return;
+    }
+    if (act === 'restore') {
+      ctx.sfx('tap');
+      return restore(b);
+    }
+    if (b.getAttribute('data-key') === 'fullscreen') return toggleFullscreen(b);
+    const change = applySettingClick(root, b, state);
+    ctx.sfx(change ? 'toggle' : 'tap');
+    if (change && typeof opts.onSetting === 'function') opts.onSetting(change.key, change.value);
+  });
+  root.addEventListener('contextmenu', (e) => {
+    if (!(e.target && e.target.tagName === 'INPUT')) e.preventDefault();
+  });
+  root.addEventListener('change', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('vr-name-in')) commitName();
+  });
+  root.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (!t || !t.classList || !t.classList.contains('vr-name-in')) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      t.blur(); // → change → commitName
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      t.value = name;
+      t.blur();
+    }
+  });
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t && t.classList && t.classList.contains('vr-name-in')) nameHint(NAME_HINT, '');
+  });
+
+  function onKey(e) {
+    if (!open) return false;
+    if (e.key === 'Escape' || e.key === 'Backspace') {
+      if (!e.repeat) closeAction();
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    show,
+    hide,
+    back: () => (open ? (closeAction(), true) : false),
+    isOpen: () => open,
+    onKey,
+  };
+}

@@ -1,0 +1,12 @@
+node_modules/
+www/
+# local tool settings (Claude Code preview config) – not part of the game
+.claude/
+# signing keys / service configs – the repo is public and served by GitHub Pages
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+GoogleService-Info.plist
+# the original design prompt – a private working document, not part of the game
+void-runners-prompt.md

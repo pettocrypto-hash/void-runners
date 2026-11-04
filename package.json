@@ -1,0 +1,18 @@
+{
+  "name": "void-runners",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VOID RUNNERS – mobiles Neon-Roguelite als PWA",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "serve": "node tools/serve.mjs 5173",
+    "serve:lan": "node tools/serve.mjs 5173 --lan",
+    "test": "node --test tests/*.test.mjs",
+    "build:sw": "node tools/build-sw.mjs",
+    "check:sw": "node tools/build-sw.mjs --check",
+    "build:www": "node tools/build-www.mjs"
+  }
+}

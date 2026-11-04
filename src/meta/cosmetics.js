@@ -1,0 +1,253 @@
+// Cosmetic ship skins (ARCHITECTURE §14.1, §14.5): ownership, selection, credit purchases and the
+// colours a run uses. Purely visual – a skin never changes a stat. Pure: mutates only the profile
+// passed in, no DOM, no clock; every reward goes through rewards.grantReward. Tolerates a profile
+// that is not normalised yet (missing containers are created by the writing functions).
+//
+//   SKIN_IDS = CONFIG.cosmetics.skins keys (config order, 'default' first)
+//   ownedSkins(profile) → [id]                 'default' + owned known skins, config order
+//   ownsSkin(profile, id) → boolean            'default' always
+//   isRewardSkin(id) → boolean                 a skin a reward can grant (known, not 'default')
+//   grantSkin(profile, id, now?) → { ok, duplicate, credits }
+//        new skin → added (not selected); already owned → duplicate: true and
+//        CONFIG.cosmetics.duplicateCredits credited here (grantReward) – the caller must not pay
+//        `credits` again, it is only the information; unknown id or 'default' → ok: false
+//   selectSkin(profile, id) → boolean          owned skins only ('default' always); true = selected
+//   selectedSkinId(profile) → id               the selection if owned and known, else 'default'
+//   skinCost(id) → number | null               credit price of a shop skin (source 'shop', cost > 0)
+//   canBuySkin(profile, id) / buySkin(profile, id) → { ok, reason, cost, level }
+//        reason null | 'owned' | 'credits' | 'unknown' | 'notForSale'; a bought skin is selected
+//        right away (like a bought runner); level = 1 when owned afterwards (shop result shape)
+//   skinFor(profile) → { color, trail } | null  null for 'default' (= the character colour)
+//   skinsView(profile, now?) → [{ id, name, desc, color, trail, owned, selected, source, sourceText,
+//                          cost, costText, affordable, missing, missingText }]   (ShopModel.skins)
+//        sourceText: 'Standard' | 'Starterpaket' | 'Battle Pass · Stufe 10' |
+//                    'Premium-Pass · Stufe 5' | 'Erfolg „Phantom“' | 'Shop'; a pass skin of another
+//                    season theme names that theme instead of the tier: 'Battle Pass „Tiefsee“'
+//        stage 4: pass skins of season themes that have not started yet are left out (no list of
+//        28 unreachable skins, no spoilers) unless owned; now (ms, default profile.lastSeenAt) and the
+//        profile's pass season (a profile ahead of the clock) decide the current season
+//   rewardText(reward, { owned }?) → '1.500 Credits + Skin „Veteran“' ('' for an empty reward);
+//        owned: true (the skin is owned already, granting it pays duplicateCredits) →
+//        'Skin „Gold-Chrom“ – besitzt du (+300 Credits)'
+import { CONFIG } from '../config.js';
+import { seasonInfo, seasonTheme, themeOfSkin } from './battlepass.js';
+import { grantReward } from './rewards.js';
+import { creditsOf } from './shop.js';
+
+export const SKIN_IDS = Object.freeze(Object.keys(CONFIG.cosmetics.skins));
+
+const DEFAULT_SKIN = 'default';
+const SOURCE_TEXT = {
+  default: 'Standard',
+  starter: 'Starterpaket',
+  pass: 'Battle Pass',
+  premium: 'Premium-Pass',
+  achievement: 'Erfolg',
+  shop: 'Shop',
+};
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isSkin(id) {
+  return typeof id === 'string' && hasOwn(CONFIG.cosmetics.skins, id);
+}
+
+function skinDef(id) {
+  return isSkin(id) ? CONFIG.cosmetics.skins[id] : null;
+}
+
+/** Whole number with German thousands dots: 12500 → '12.500'. */
+function fmtInt(n) {
+  const v = Math.trunc(Number(n) || 0);
+  const digits = String(Math.abs(v));
+  let out = '';
+  for (let i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    out += digits[i];
+  }
+  return (v < 0 ? '-' : '') + out;
+}
+
+function duplicateCredits() {
+  const n = Number(CONFIG.cosmetics.duplicateCredits);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** profile.cosmetics, created / repaired in place (writers only). */
+function cosmeticsOf(profile) {
+  if (!isObj(profile.cosmetics)) profile.cosmetics = { owned: [DEFAULT_SKIN], selected: DEFAULT_SKIN };
+  const c = profile.cosmetics;
+  if (!Array.isArray(c.owned)) c.owned = [DEFAULT_SKIN];
+  if (typeof c.selected !== 'string') c.selected = DEFAULT_SKIN;
+  return c;
+}
+
+/** Adds id to a list kept in config order (ids the config does not know stay at the end). */
+function addInOrder(list, id) {
+  const out = Array.isArray(list) ? list.slice() : [];
+  if (out.indexOf(DEFAULT_SKIN) < 0) out.unshift(DEFAULT_SKIN);
+  if (out.indexOf(id) < 0) out.push(id);
+  const rank = (v) => {
+    const i = SKIN_IDS.indexOf(v);
+    return i < 0 ? SKIN_IDS.length : i;
+  };
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
+export function ownsSkin(profile, id) {
+  if (!isSkin(id)) return false;
+  if (id === DEFAULT_SKIN) return true;
+  const c = isObj(profile) && isObj(profile.cosmetics) ? profile.cosmetics : null;
+  return !!c && Array.isArray(c.owned) && c.owned.indexOf(id) >= 0;
+}
+
+export function isRewardSkin(id) {
+  return isSkin(id) && id !== DEFAULT_SKIN;
+}
+
+export function ownedSkins(profile) {
+  return SKIN_IDS.filter((id) => ownsSkin(profile, id));
+}
+
+export function grantSkin(profile, id, now) {
+  if (!isObj(profile) || !isSkin(id) || id === DEFAULT_SKIN) return { ok: false, duplicate: false, credits: 0 };
+  if (ownsSkin(profile, id)) {
+    const credits = duplicateCredits();
+    if (credits > 0) grantReward(profile, { credits }, now);
+    return { ok: true, duplicate: true, credits };
+  }
+  const c = cosmeticsOf(profile);
+  c.owned = addInOrder(c.owned, id);
+  return { ok: true, duplicate: false, credits: 0 };
+}
+
+export function selectedSkinId(profile) {
+  const c = isObj(profile) && isObj(profile.cosmetics) ? profile.cosmetics : null;
+  const id = c ? c.selected : null;
+  return ownsSkin(profile, id) ? id : DEFAULT_SKIN;
+}
+
+export function selectSkin(profile, id) {
+  if (!isObj(profile) || !ownsSkin(profile, id)) return false;
+  cosmeticsOf(profile).selected = id;
+  return true;
+}
+
+export function skinCost(id) {
+  const def = skinDef(id);
+  if (!def || def.source !== 'shop') return null;
+  const n = Number(def.cost);
+  return typeof def.cost === 'number' && Number.isFinite(n) && n > 0 ? Math.ceil(n) : null;
+}
+
+export function canBuySkin(profile, id) {
+  if (!isObj(profile) || !isSkin(id)) return { ok: false, reason: 'unknown', cost: null, level: 0 };
+  const cost = skinCost(id);
+  if (ownsSkin(profile, id)) return { ok: false, reason: 'owned', cost, level: 1 };
+  if (cost === null) return { ok: false, reason: 'notForSale', cost: null, level: 0 };
+  if (creditsOf(profile) < cost) return { ok: false, reason: 'credits', cost, level: 0 };
+  return { ok: true, reason: null, cost, level: 0 };
+}
+
+export function buySkin(profile, id) {
+  const check = canBuySkin(profile, id);
+  if (!check.ok) return check;
+  profile.credits = creditsOf(profile) - check.cost;
+  const c = cosmeticsOf(profile);
+  c.owned = addInOrder(c.owned, id);
+  c.selected = id; // a new look is what the player wants to fly next
+  return { ok: true, reason: null, cost: check.cost, level: 1 };
+}
+
+export function skinFor(profile) {
+  const id = selectedSkinId(profile);
+  if (id === DEFAULT_SKIN) return null;
+  const def = skinDef(id);
+  if (!def || typeof def.color !== 'string') return null;
+  return { color: def.color, trail: typeof def.trail === 'string' ? def.trail : def.color };
+}
+
+/** The pass season the profile is in at `now`: the clock's, or the profile's own when it is ahead. */
+function currentSeason(profile, now) {
+  let t = Number(now);
+  if (typeof now !== 'number' || !Number.isFinite(t) || t < 0) t = isObj(profile) && Number.isFinite(Number(profile.lastSeenAt)) ? Number(profile.lastSeenAt) : 0;
+  const stored = isObj(profile) && isObj(profile.pass) && Number.isInteger(profile.pass.season) ? profile.pass.season : 0;
+  return Math.max(seasonInfo(t).season, stored);
+}
+
+/** Where a skin comes from, for the shop list ('Battle Pass · Stufe 10'); season = the current one. */
+function sourceText(id, season) {
+  const def = skinDef(id);
+  const source = def ? def.source : '';
+  const base = hasOwn(SOURCE_TEXT, source) ? SOURCE_TEXT[source] : 'Spezial';
+  if (source === 'pass' || source === 'premium') {
+    const slot = themeOfSkin(id);
+    if (!slot) return base;
+    // this season's skins with their tier; another theme's skins name the theme (its tiers only
+    // matter while it runs – and the line stays short enough for one row at 360 px)
+    if (slot.index === seasonTheme(season).index || !slot.name) return base + ' · Stufe ' + slot.tier;
+    return base + ' „' + slot.name + '“';
+  }
+  if (source === 'achievement') {
+    const a = Array.isArray(CONFIG.achievements) ? CONFIG.achievements.find((x) => isObj(x) && isObj(x.reward) && x.reward.skin === id) : null;
+    return a ? base + ' „' + a.name + '“' : base;
+  }
+  return base;
+}
+
+/** A pass skin of a season theme that has not run yet (theme i first runs in season i + 1). */
+function notYetInPass(id, season) {
+  const slot = themeOfSkin(id);
+  return slot !== null && slot.index + 1 > season;
+}
+
+export function skinsView(profile, now) {
+  const credits = creditsOf(profile);
+  const selected = selectedSkinId(profile);
+  const season = currentSeason(profile, now);
+  return SKIN_IDS.filter((id) => ownsSkin(profile, id) || !notYetInPass(id, season)).map((id) => {
+    const def = CONFIG.cosmetics.skins[id];
+    const owned = ownsSkin(profile, id);
+    const cost = skinCost(id);
+    const missing = !owned && cost !== null && credits < cost ? cost - credits : 0;
+    return {
+      id,
+      name: def.name,
+      desc: def.desc,
+      color: def.color || null,
+      trail: def.trail || def.color || null,
+      owned,
+      selected: id === selected,
+      source: def.source,
+      sourceText: sourceText(id, season),
+      cost,
+      costText: cost === null ? null : fmtInt(cost),
+      affordable: !owned && cost !== null && credits >= cost,
+      missing,
+      missingText: missing > 0 ? fmtInt(missing) : null,
+    };
+  });
+}
+
+export function rewardText(reward, opts) {
+  if (!isObj(reward)) return '';
+  const parts = [];
+  const credits = Number(reward.credits);
+  if (Number.isFinite(credits) && credits > 0) parts.push(fmtInt(credits) + ' Credits');
+  const def = skinDef(reward.skin);
+  if (def) {
+    let text = 'Skin „' + def.name + '“';
+    if (isObj(opts) && opts.owned === true) {
+      const dup = duplicateCredits();
+      text += dup > 0 ? ' – besitzt du (+' + fmtInt(dup) + ' Credits)' : ' – besitzt du';
+    }
+    parts.push(text);
+  }
+  const xp = Number(reward.passXp);
+  if (Number.isFinite(xp) && xp > 0) parts.push(fmtInt(xp) + ' Pass-XP');
+  return parts.join(' + ');
+}

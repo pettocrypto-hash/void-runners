@@ -1,0 +1,62 @@
+// Stat derivation: character base ⊕ meta bonuses (stage 2) ⊕ passives → world.stats (ARCHITECTURE §5.5).
+// Recomputed on every build change (never per frame). Modifier format: { add: {stat: n}, pct: {stat: n} }.
+import { CONFIG } from '../config.js';
+
+const ADD = {};
+const PCT = {};
+
+function applyMods(mods) {
+  if (!mods) return;
+  const add = mods.add;
+  const pct = mods.pct;
+  if (add) for (const k in add) if (k in ADD) ADD[k] += add[k];
+  if (pct) for (const k in pct) if (k in PCT) PCT[k] += pct[k];
+}
+
+/** Creates a stats object holding every base key (stable shape). */
+export function createStats() {
+  const s = {};
+  const base = CONFIG.stats.base;
+  for (const k in base) s[k] = base[k];
+  return s;
+}
+
+/**
+ * Recomputes world.stats in place from character, meta and passives and keeps the player's
+ * max HP in sync (gaining max HP also heals by the same amount).
+ */
+export function recomputeStats(world) {
+  const base = CONFIG.stats.base;
+  for (const k in base) {
+    ADD[k] = 0;
+    PCT[k] = 0;
+  }
+  applyMods(world.character.mods);
+  if (world.meta) applyMods(world.meta);
+  for (const id in world.passives) {
+    const def = CONFIG.passives[id];
+    const lvl = world.passives[id];
+    for (let i = 0; i < lvl && i < def.levels.length; i++) applyMods(def.levels[i]);
+  }
+  const s = world.stats;
+  for (const k in base) s[k] = (base[k] + ADD[k]) * (1 + PCT[k]);
+
+  const mn = CONFIG.stats.min;
+  const mx = CONFIG.stats.max;
+  for (const k in mn) if (s[k] < mn[k]) s[k] = mn[k];
+  for (const k in mx) if (s[k] > mx[k]) s[k] = mx[k];
+  if (s.armor < 0) s.armor = 0;
+  if (s.regen < 0) s.regen = 0;
+  if (s.crit < 0) s.crit = 0;
+  s.maxHp = Math.round(s.maxHp);
+  s.amount = Math.round(s.amount);
+
+  const p = world.player;
+  if (p) {
+    const old = p.maxHp;
+    p.maxHp = s.maxHp;
+    if (old > 0 && s.maxHp > old) p.hp += s.maxHp - old;
+    if (p.hp > p.maxHp) p.hp = p.maxHp;
+  }
+  return s;
+}

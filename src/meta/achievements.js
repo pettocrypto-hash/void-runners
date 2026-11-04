@@ -1,0 +1,221 @@
+// Achievements "Erfolge" (ARCHITECTURE §14.1, §14.4, §14.5): CONFIG.achievements are thresholds on
+// profile values; each one unlocks once and pays its reward right away (rewards.grantReward).
+// Pure: mutates only the profile passed in, no DOM, no clock – `now` (ms) is passed in.
+//
+//   achievementValue(profile, stat) → number        the profile value a `stat` reads (mapping below)
+//   checkAchievements(profile, now) → [{ id, name, desc, reward, rewardText, icon }]
+//        newly unlocked ones, reward granted; profile.achievements[id] = unlockedAtMs (≥ 1). Loops
+//        until nothing new unlocks (a reward can push another value over its threshold).
+//   achievementsView(profile) → [{ id, name, desc, icon, unlocked, unlockedAt, progress, target, pct,
+//                                  progressText, reward, rewardText }]   config order
+//        progress = min(value, target) (= target once unlocked), pct whole % (100 only when reached),
+//        progressText '7 / 10', '5:12 / 8:00' (times), '48 / 50 %' (collection)
+//   achievementCounts(profile) → { unlocked, total, ready }   ready = reached but not yet checked
+//   isAchievementUnlocked(profile, id) → boolean
+//
+// Stat mapping (ARCHITECTURE §14.4): extractions, kills, miniBossKills, evolutions, creditsEarned
+// = profile.stats.*; zoneClear<i> = zoneBest[i].cleared (1 / 0); bestHeat = profile.bestHeat;
+// bestCombo / bestLevel / bestTime = profile.best.combo / .level / .time; collectEvolutions =
+// collected evolutions (collection.js); charactersOwned = owned runners (free ones included);
+// collectionPct = collection.js pct; dailyDays = profile.daily.days; loginClaims = profile.login.claims;
+// stage 4: overclock = the bought Kernboost level (shop.overclockLevel).
+import { CONFIG } from '../config.js';
+import { collectionCount, collectionPct } from './collection.js';
+import { rewardText } from './cosmetics.js';
+import { grantReward } from './rewards.js';
+import { overclockLevel, ownsCharacter } from './shop.js';
+
+const MAX_COUNT = Number.MAX_SAFE_INTEGER;
+const MAX_TIME_MS = 8.64e15;
+const STAT_ICONS = {
+  extractions: 'portal',
+  kills: 'skull',
+  miniBossKills: 'hunter',
+  evolutions: 'evolve',
+  creditsEarned: 'credits',
+  bestHeat: 'heat',
+  bestCombo: 'combo',
+  bestLevel: 'xp',
+  bestTime: 'clock',
+  collectEvolutions: 'evolve',
+  charactersOwned: 'ship',
+  collectionPct: 'book',
+  dailyDays: 'daily',
+  loginClaims: 'gift',
+  overclock: 'turbo',
+};
+const ZONE_CLEAR_RE = /^zoneClear(\d{1,2})$/;
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Finite number ≥ 0 (anything else → 0). */
+function num(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MAX_COUNT, v) : 0;
+}
+
+/** Whole number with German thousands dots: 12500 → '12.500'. */
+function fmtInt(n) {
+  const digits = String(Math.max(0, Math.floor(Number(n) || 0)));
+  let out = '';
+  for (let i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    out += digits[i];
+  }
+  return out;
+}
+
+/** Seconds → 'm:ss'. */
+function fmtTime(s) {
+  const t = Math.max(0, Math.floor(Number(s) || 0));
+  const sec = t % 60;
+  return Math.floor(t / 60) + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+function list() {
+  return Array.isArray(CONFIG.achievements) ? CONFIG.achievements.filter((a) => isObj(a) && typeof a.id === 'string') : [];
+}
+
+function sub(profile, key) {
+  return isObj(profile) && isObj(profile[key]) ? profile[key] : {};
+}
+
+export function achievementValue(profile, stat) {
+  if (!isObj(profile) || typeof stat !== 'string') return 0;
+  switch (stat) {
+    case 'extractions':
+    case 'kills':
+    case 'miniBossKills':
+    case 'evolutions':
+    case 'creditsEarned':
+      return Math.floor(num(sub(profile, 'stats')[stat]));
+    case 'bestHeat':
+      return Math.floor(num(profile.bestHeat));
+    case 'bestCombo':
+      return Math.floor(num(sub(profile, 'best').combo));
+    case 'bestLevel':
+      return Math.floor(num(sub(profile, 'best').level));
+    case 'bestTime':
+      return num(sub(profile, 'best').time);
+    case 'collectEvolutions':
+      return collectionCount(profile, 'evolutions');
+    case 'charactersOwned': {
+      let n = 0;
+      for (const id in CONFIG.characters) if (ownsCharacter(profile, id)) n++;
+      return n;
+    }
+    case 'collectionPct':
+      return collectionPct(profile);
+    case 'dailyDays':
+      return Math.floor(num(sub(profile, 'daily').days));
+    case 'loginClaims':
+      return Math.floor(num(sub(profile, 'login').claims));
+    case 'overclock':
+      return overclockLevel(profile);
+    default: {
+      const m = ZONE_CLEAR_RE.exec(stat);
+      if (!m) return 0;
+      const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(m[1])] : null;
+      return isObj(zb) && zb.cleared === true ? 1 : 0;
+    }
+  }
+}
+
+function target(a) {
+  const n = Number(a.n);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function iconOf(a) {
+  if (typeof a.icon === 'string') return a.icon;
+  if (ZONE_CLEAR_RE.test(a.stat)) return 'boss';
+  return hasOwn(STAT_ICONS, a.stat) ? STAT_ICONS[a.stat] : 'trophy';
+}
+
+function unlockedAt(profile, id) {
+  const map = sub(profile, 'achievements');
+  if (!hasOwn(map, id)) return null;
+  const v = map[id];
+  if (v === true) return 1;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+export function isAchievementUnlocked(profile, id) {
+  return unlockedAt(profile, id) !== null;
+}
+
+function copyReward(r) {
+  return isObj(r) ? { ...r } : {};
+}
+
+function stamp(now) {
+  const n = Number(now);
+  return Number.isFinite(n) && n >= 1 && n <= MAX_TIME_MS ? Math.floor(n) : 1; // ≥ 1: never "0 = not yet"
+}
+
+export function checkAchievements(profile, now) {
+  if (!isObj(profile)) return [];
+  const all = list();
+  const out = [];
+  // a reward can lift another value (credits → creditsEarned, a skin → …): repeat until stable
+  for (let pass = 0; pass <= all.length; pass++) {
+    let found = false;
+    for (const a of all) {
+      if (isAchievementUnlocked(profile, a.id)) continue;
+      if (achievementValue(profile, a.stat) < target(a)) continue;
+      if (!isObj(profile.achievements)) profile.achievements = {};
+      profile.achievements[a.id] = stamp(now); // marked before paying: a re-entrant check skips it
+      const reward = copyReward(a.reward);
+      grantReward(profile, copyReward(reward), now);
+      out.push({ id: a.id, name: a.name, desc: a.desc, reward, rewardText: rewardText(reward), icon: iconOf(a) });
+      found = true;
+    }
+    if (!found) break;
+  }
+  return out;
+}
+
+function fmtValue(stat, v) {
+  if (stat === 'bestTime') return fmtTime(v);
+  return fmtInt(v);
+}
+
+export function achievementsView(profile) {
+  return list().map((a) => {
+    const goal = target(a);
+    const at = unlockedAt(profile, a.id);
+    const unlocked = at !== null;
+    const value = achievementValue(profile, a.stat);
+    const progress = unlocked ? goal : Math.min(value, goal);
+    const pct = unlocked || value >= goal ? 100 : Math.min(99, Math.floor((value * 100) / goal));
+    const reward = copyReward(a.reward);
+    return {
+      id: a.id,
+      name: a.name,
+      desc: a.desc,
+      icon: iconOf(a),
+      unlocked,
+      unlockedAt: at,
+      progress,
+      target: goal,
+      pct,
+      progressText: fmtValue(a.stat, progress) + ' / ' + fmtValue(a.stat, goal) + (a.stat === 'collectionPct' ? ' %' : ''),
+      reward,
+      rewardText: rewardText(reward),
+    };
+  });
+}
+
+export function achievementCounts(profile) {
+  const all = list();
+  let unlocked = 0;
+  let ready = 0;
+  for (const a of all) {
+    if (isAchievementUnlocked(profile, a.id)) unlocked++;
+    else if (achievementValue(profile, a.stat) >= target(a)) ready++;
+  }
+  return { unlocked, total: all.length, ready };
+}

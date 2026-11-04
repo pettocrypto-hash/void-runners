@@ -1,0 +1,414 @@
+// Run results → profile (ARCHITECTURE §13.4, §14.5). Pure: no DOM, no Date – main.js passes `now` (ms).
+//
+//   applyRunResult(profile, summary, { now, hints = false }) → RunReward   mutates profile,
+//                                                     idempotent per runId
+//   RunReward = { credits (the run's kept credits, credited), balance (after everything below),
+//                 heatBefore, heatAfter, zoneUnlocked: index | null,
+//                 records: [{ key: 'time' | 'kills' | 'level' | 'combo' | 'credits', value, prev }],
+//                 firstExtraction, firstBossKill, duplicate,
+//                 firstDeath,                    (extra, for the one-time death explanation)
+//                 // stage 3
+//                 runId, balanceBefore, bonusCredits (missions, daily, achievements, season end:
+//                 balanceBefore + credits + bonusCredits = balance – count the balance up from there),
+//                 missions: [{ id, text, reward, passXp }]          newly completed (credited),
+//                 achievements: [{ id, name, desc, reward, rewardText, icon }]   newly unlocked (paid),
+//                 collectionNew: [{ category, id, name, icon, color }],
+//                 passXp (all pass XP this result brought: run + missions + daily), passTierUps,
+//                 passTier (the pass tier after this result, 0..pass.tiers),
+//                 passSeason: null | { endedSeason, season, granted }   (a season ended meanwhile:
+//                                                     its open rewards were paid automatically),
+//                 daily: recordDaily(…) | null       (daily runs: score, best, rank, board, reward),
+//                 notes: [{ text, kind, icon }]      the first-death explanation (kind 'explain', only
+//                                                     with opts.hints) + nearMissNotes (≤ 3),
+//                 adDouble: { available, credits, done } }   "CREDITS VERDOPPELN": available when the
+//                                                     run credited something and was not doubled yet
+//   applyAdDouble(profile, reward, { ad = true }?) → { ok, credits, balance, achievements }
+//        rewarded ad "Credits verdoppeln": credits the run's kept credits once more – once per runId
+//        (profile.ads.doubled) and once per reward object; updates reward.balance / reward.adDouble
+//        (ui.updateResults(reward)); stats.adsWatched + 1 (not with ad: false – Werbefrei, no video
+//        was shown), stats.creditsEarned grows
+//   noteRewardedAd(profile) → n        stats.adsWatched + 1 (revive / reroll placements)
+//   noteInterstitial(profile)          ads.runsSinceInterstitial = 0 (an interstitial was shown)
+//   refreshMeta(profile, now) → { season: null | { endedSeason, season, granted }, achievements }
+//        boot, return to the foreground, a new day, after purchases: clock guard (lastSeenAt),
+//        mining start, pass season (syncSeason), today's missions (ensureMissions), achievements.
+//        The day state runs on `now` (like applyRunResult); lastSeenAt is bookkeeping and only the
+//        fallback for a broken `now` – a future lastSeenAt (a stage-2 updatedAt written with the
+//        clock ahead, a corrupt save) never pins the missions day or the pass season
+//   markSeen(profile, what, now) → boolean     'missions' | 'achievements' | 'collection': the screen
+//        was opened – the menu badge of it clears (MenuModel missions.badge, achievements.badge,
+//        collectionBadge)
+//   heatInfo(heat) → { creditsMul, enemiesPct, hpPct, speedPct, dmgPct }
+//                    what world.mods applies at this heat (game/world.js heatMods): creditsMul =
+//                    1 + heat × CONFIG.heat.credits (×1,75 at heat 3); the rest whole % over heat 0:
+//                    enemiesPct = heat × heat.spawnRate (spawns, +45 % at heat 3), hpPct = heat × heat.hp
+//                    (enemy and boss HP, +36 %), speedPct = heat × heat.speed (enemy speed, +9 %),
+//                    dmgPct = heat × heat.damage (enemy and boss damage, +15 %)
+//   nextHeat(heat, outcome, daily) → heat after a run: 'extracted' + heat.extract, otherwise
+//                                    + heat.death, clamped 0..heat.max; daily runs keep it
+//   RECORD_KEYS = ['time', 'kills', 'level', 'combo', 'credits']
+//
+// applyRunResult rules:
+// - summary.runId equal to profile.lastRunId → nothing changes, { duplicate: true, credits: 0 } (all
+//   stage-3 lists empty, adDouble unavailable). Without a runId every call counts (main.js always
+//   passes one). Not an object → no change.
+// - credits += summary.creditsKept (whole credits ≥ 0; missing → ⌊credits × retention⌋), the
+//   balance is capped at MAX_CREDITS; stats.creditsEarned counts what was credited for the run.
+// - heat (not for daily runs): extraction CONFIG.heat.extract (+1), death heat.death (−1), clamped
+//   0..heat.max; bestHeat follows. A run given up via the pause menu arrives as outcome 'dead'.
+// - summary.bossKilled (or zoneCleared) in a zone the player had unlocked → zonesUnlocked =
+//   max(zonesUnlocked, zoneIndex + 2), capped at the zone count; zoneUnlocked = the index that just
+//   opened, else null. Counts even if the player died after the kill. A boss in a zone the player
+//   has not unlocked (a daily run there) unlocks nothing and does not mark that zone cleared either –
+//   normalizeProfile derives unlocks from cleared zones on the next load.
+// - stats: runs, deaths | extractions, kills, playTime (+time), creditsEarned, bossKills,
+//   miniBossKills, chestsOpened, evolutions (+summary.evolutions.length), dailyRuns.
+// - records (best over all zones): time, kills, level, combo (summary.bestCombo) and credits
+//   (credits kept); listed when value > prev – on the first run prev is 0 for every key, the UI may
+//   hide those. zoneBest[zoneIndex]: best time, best kept credits, cleared (boss killed while the
+//   zone was unlocked).
+// - firstExtraction / firstBossKill / firstDeath: the first one ever (one-time explanations).
+// - stage 3, in this order: pass season sync → today's missions drawn (before heat moves, so the
+//   draw matches what the menu showed) → the stage-2 part → missions progress (applyRunToMissions) →
+//   daily board + daily reward (recordDaily, daily runs) → collection (updateCollection) → run pass XP
+//   (runPassXp → addPassXp) → achievements (checkAchievements, after stats / records / collection) →
+//   ads.runsSinceInterstitial + 1 → notes.
+// - lastRunId = summary.runId, updatedAt = now, lastSeenAt follows.
+import { CONFIG } from '../config.js';
+import { dayIndex, dayKey, isDayKey } from '../core/time.js';
+import { achievementCounts, checkAchievements } from './achievements.js';
+import { addPassXp, runPassXp, syncSeason, tierForXp } from './battlepass.js';
+import { collectionCount, updateCollection } from './collection.js';
+import { recordDaily } from './daily.js';
+import { applyRunToMissions, ensureMissions } from './missions.js';
+import { nearMissNotes } from './nearmiss.js';
+import { MAX_CREDITS, normalizeRunId, touchClock } from './profile.js';
+import { grantReward } from './rewards.js';
+import { creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
+
+export const RECORD_KEYS = Object.freeze(['time', 'kills', 'level', 'combo', 'credits']);
+
+const MAX_COUNT = Number.MAX_SAFE_INTEGER;
+const MAX_RUN_TIME = 1e7; // s
+const MAX_TIME_MS = 8.64e15;
+const MAX_ADS_COUNTER = 1e6;
+
+const round1 = (v) => Math.round(v * 10) / 10;
+const round2 = (v) => Math.round(v * 100) / 100;
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Whole count ≥ 0 from a finite number (anything else → 0), capped at max. */
+function count(v, max = MAX_COUNT) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(max, Math.floor(v)) : 0;
+}
+
+function seconds(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? round2(Math.min(MAX_RUN_TIME, v)) : 0;
+}
+
+function validNow(v) {
+  const n = Number(v);
+  return typeof v === 'number' && Number.isFinite(n) && n >= 0 && n <= MAX_TIME_MS ? Math.floor(n) : null;
+}
+
+function heatMax() {
+  const m = Math.floor(Number(CONFIG.heat.max));
+  return m > 0 ? m : 0;
+}
+
+function clampHeat(v) {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.max(0, Math.min(heatMax(), n)) : 0;
+}
+
+export function nextHeat(heat, outcome, daily) {
+  const h = clampHeat(heat);
+  if (daily) return h;
+  const d = Number(outcome === 'extracted' ? CONFIG.heat.extract : CONFIG.heat.death);
+  return clampHeat(h + (Number.isFinite(d) ? d : 0));
+}
+
+/** heat × per-level rate as whole percent (rate missing or broken → 0). */
+function heatPct(h, rate) {
+  return Math.round(h * (Number(rate) || 0) * 100);
+}
+
+export function heatInfo(heat) {
+  const n = Number(heat);
+  const h = Number.isFinite(n) ? Math.max(0, Math.min(heatMax(), n)) : 0;
+  const H = CONFIG.heat;
+  return {
+    creditsMul: Math.round((1 + h * (Number(H.credits) || 0)) * 1e4) / 1e4,
+    enemiesPct: heatPct(h, H.spawnRate),
+    hpPct: heatPct(h, H.hp),
+    speedPct: heatPct(h, H.speed),
+    dmgPct: heatPct(h, H.damage),
+  };
+}
+
+function keptCredits(s) {
+  if (typeof s.creditsKept === 'number' && Number.isFinite(s.creditsKept)) return count(s.creditsKept, MAX_CREDITS);
+  const r = Number(s.retention);
+  const share = typeof s.retention === 'number' && r >= 0 && r <= 1 ? r : s.outcome === 'extracted' ? 1 : deathRetention();
+  return Math.min(MAX_CREDITS, Math.floor(count(s.credits, MAX_CREDITS) * share));
+}
+
+function container(profile, key) {
+  if (!isObj(profile[key])) profile[key] = {};
+  return profile[key];
+}
+
+function bump(obj, key, n) {
+  obj[key] = Math.min(MAX_COUNT, count(obj[key]) + n);
+}
+
+function adsOf(profile) {
+  if (!isObj(profile.ads)) profile.ads = { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null };
+  return profile.ads;
+}
+
+function passXpOf(profile) {
+  return isObj(profile.pass) ? count(profile.pass.xp) : 0;
+}
+
+/** Season end paid out meanwhile → { endedSeason, season, granted }, else null. */
+function seasonResult(sync) {
+  return isObj(sync) && sync.rolledOver ? { endedSeason: sync.endedSeason, season: sync.season, granted: Array.isArray(sync.granted) ? sync.granted : [] } : null;
+}
+
+/** First death (once per profile, not daily): what death costs and how to avoid it. */
+function deathExplanation(profile, summary) {
+  if (summary.outcome === 'extracted' || summary.daily === true) return null;
+  if (isObj(profile.hints) && profile.hints.death === true) return null;
+  const r = Number(summary.retention);
+  const share = typeof summary.retention === 'number' && r > 0 && r <= 1 ? r : deathRetention();
+  if (!isObj(profile.hints)) profile.hints = {};
+  profile.hints.death = true;
+  return { text: 'Nur ' + Math.round(share * 100) + ' % behalten – extrahiere für 100 %', kind: 'explain', icon: 'portal' };
+}
+
+export function applyRunResult(profile, summary, opts) {
+  const heatBefore = isObj(profile) ? clampHeat(profile.heat) : 0;
+  const balance = creditsOf(profile);
+  const reward = {
+    credits: 0,
+    balance,
+    heatBefore,
+    heatAfter: heatBefore,
+    zoneUnlocked: null,
+    records: [],
+    firstExtraction: false,
+    firstBossKill: false,
+    duplicate: false,
+    firstDeath: false,
+    runId: null,
+    balanceBefore: balance,
+    bonusCredits: 0,
+    missions: [],
+    achievements: [],
+    collectionNew: [],
+    passXp: 0,
+    passTierUps: 0,
+    passTier: 0,
+    passSeason: null,
+    daily: null,
+    notes: [],
+    adDouble: { available: false, credits: 0, done: false },
+  };
+  if (!isObj(profile) || !isObj(summary)) return reward;
+  const runId = normalizeRunId(summary.runId);
+  reward.runId = runId;
+  if (runId !== null && profile.lastRunId === runId) {
+    reward.duplicate = true;
+    return reward;
+  }
+  const o = isObj(opts) ? opts : {};
+  const now = validNow(o.now);
+  // stage-3 parts need a time: a broken `now` falls back to the last time this profile saw
+  const t = now !== null ? now : touchClock(profile, 0);
+
+  // stage 3, before anything moves: a season that ended meanwhile is paid out first, today's
+  // missions are drawn with the heat the menu showed
+  reward.passSeason = seasonResult(syncSeason(profile, t));
+  ensureMissions(profile, t);
+  const balanceBefore = creditsOf(profile);
+  const passBefore = passXpOf(profile);
+
+  const extracted = summary.outcome === 'extracted';
+  const daily = summary.daily === true;
+  const kept = keptCredits(summary);
+  const time = seconds(summary.time);
+  const bossKilled = summary.bossKilled === true || summary.zoneCleared === true;
+  const zi = Number(summary.zoneIndex);
+  const zoneIndex = Number.isInteger(zi) && zi >= 0 && zi < CONFIG.zones.length ? zi : -1;
+  const stats = container(profile, 'stats');
+  const best = container(profile, 'best');
+
+  // credits
+  profile.credits = Math.min(MAX_CREDITS, balanceBefore + kept);
+  reward.credits = profile.credits - balanceBefore;
+
+  // heat
+  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily);
+  profile.heat = reward.heatAfter;
+  profile.bestHeat = Math.max(clampHeat(profile.bestHeat), reward.heatAfter);
+
+  // zone unlock (only from a zone the player had access to: a daily run elsewhere skips nothing)
+  const had = zonesUnlockedOf(profile);
+  profile.zonesUnlocked = had;
+  if (bossKilled && zoneIndex >= 0 && zoneIndex < had) {
+    const next = Math.min(Math.max(1, CONFIG.zones.length), zoneIndex + 2);
+    if (next > had) {
+      profile.zonesUnlocked = next;
+      reward.zoneUnlocked = next - 1;
+    }
+  }
+
+  // one-time flags, read before the counters move
+  reward.firstExtraction = extracted && count(stats.extractions) === 0;
+  reward.firstBossKill = bossKilled && count(stats.bossKills) === 0;
+  reward.firstDeath = !extracted && count(stats.deaths) === 0;
+
+  // statistics
+  bump(stats, 'runs', 1);
+  bump(stats, 'deaths', extracted ? 0 : 1);
+  bump(stats, 'extractions', extracted ? 1 : 0);
+  bump(stats, 'kills', count(summary.kills));
+  const play = Number(stats.playTime);
+  stats.playTime = round1((Number.isFinite(play) && play > 0 ? play : 0) + time);
+  bump(stats, 'creditsEarned', reward.credits);
+  bump(stats, 'bossKills', bossKilled ? 1 : 0);
+  bump(stats, 'miniBossKills', count(summary.miniBossKills));
+  bump(stats, 'chestsOpened', count(summary.chestsOpened));
+  bump(stats, 'evolutions', Array.isArray(summary.evolutions) ? summary.evolutions.length : 0);
+  bump(stats, 'dailyRuns', daily ? 1 : 0);
+
+  // records
+  const values = { time, kills: count(summary.kills), level: count(summary.level), combo: count(summary.bestCombo), credits: kept };
+  for (const key of RECORD_KEYS) {
+    const p = Number(best[key]);
+    const prev = Number.isFinite(p) && p > 0 ? p : 0;
+    const value = values[key];
+    if (value > prev) {
+      reward.records.push({ key, value, prev });
+      best[key] = value;
+    } else {
+      best[key] = prev;
+    }
+  }
+
+  // per-zone bests
+  if (zoneIndex >= 0) {
+    if (!Array.isArray(profile.zoneBest)) profile.zoneBest = [];
+    while (profile.zoneBest.length <= zoneIndex) profile.zoneBest.push({ time: 0, credits: 0, cleared: false });
+    if (!isObj(profile.zoneBest[zoneIndex])) profile.zoneBest[zoneIndex] = { time: 0, credits: 0, cleared: false };
+    const zb = profile.zoneBest[zoneIndex];
+    zb.time = Math.max(seconds(zb.time), time);
+    zb.credits = Math.max(count(zb.credits, MAX_CREDITS), kept);
+    zb.cleared = zb.cleared === true || (bossKilled && zoneIndex < had);
+  }
+
+  // stage 3: missions, daily, collection, pass, achievements (after stats, records and collection)
+  reward.missions = applyRunToMissions(profile, summary, t);
+  if (daily) reward.daily = recordDaily(profile, summary, t);
+  reward.collectionNew = updateCollection(profile, summary);
+  const runXp = runPassXp(summary);
+  if (runXp > 0) addPassXp(profile, runXp, t);
+  reward.achievements = checkAchievements(profile, t);
+  const passAfter = passXpOf(profile);
+  reward.passXp = Math.max(0, passAfter - passBefore);
+  reward.passTierUps = Math.max(0, tierForXp(passAfter) - tierForXp(passBefore));
+  reward.passTier = tierForXp(passAfter);
+  const ads = adsOf(profile);
+  ads.runsSinceInterstitial = Math.min(MAX_ADS_COUNTER, count(ads.runsSinceInterstitial) + 1);
+
+  if (runId !== null) profile.lastRunId = runId;
+  if (now !== null) profile.updatedAt = now;
+  touchClock(profile, t);
+
+  reward.balance = creditsOf(profile);
+  reward.balanceBefore = balance;
+  reward.bonusCredits = Math.max(0, reward.balance - balance - reward.credits);
+  reward.adDouble = { available: reward.credits > 0 && (runId === null || ads.doubled !== runId), credits: reward.credits, done: false };
+
+  const explain = o.hints === true ? deathExplanation(profile, summary) : null;
+  if (explain) reward.notes.push(explain);
+  for (const n of nearMissNotes(profile, summary, reward)) reward.notes.push(n);
+  return reward;
+}
+
+export function applyAdDouble(profile, reward, opts) {
+  const out = { ok: false, credits: 0, balance: creditsOf(profile), achievements: [] };
+  if (!isObj(profile) || !isObj(reward) || reward.duplicate === true) return out;
+  const credits = count(reward.credits, MAX_CREDITS);
+  if (credits <= 0) return out;
+  const runId = normalizeRunId(reward.runId);
+  const ads = adsOf(profile);
+  const ad = isObj(reward.adDouble) ? reward.adDouble : null;
+  if ((runId !== null && ads.doubled === runId) || (ad && ad.done === true)) return out;
+  const t = touchClock(profile, 0);
+  const g = grantReward(profile, { credits }, t);
+  ads.doubled = runId;
+  const stats = container(profile, 'stats');
+  if (!(isObj(opts) && opts.ad === false)) bump(stats, 'adsWatched', 1);
+  bump(stats, 'creditsEarned', g.credits);
+  out.ok = true;
+  out.credits = g.credits;
+  out.achievements = checkAchievements(profile, t);
+  out.balance = creditsOf(profile);
+  // the results screen counts up from here (ui.updateResults(reward))
+  reward.balance = out.balance;
+  reward.adDouble = { available: false, credits: g.credits, done: true };
+  return out;
+}
+
+export function noteRewardedAd(profile) {
+  if (!isObj(profile)) return 0;
+  const stats = container(profile, 'stats');
+  bump(stats, 'adsWatched', 1);
+  return stats.adsWatched;
+}
+
+export function noteInterstitial(profile) {
+  if (!isObj(profile)) return;
+  adsOf(profile).runsSinceInterstitial = 0;
+}
+
+export function refreshMeta(profile, now) {
+  const out = { season: null, achievements: [] };
+  if (!isObj(profile)) return out;
+  // the day state runs on the validated now (like applyRunResult): every block only moves forward
+  // on its own (§14.1), so the largest time ever seen adds no protection – it would only pin a
+  // future day or season; lastSeenAt is bookkeeping and the fallback for a broken now
+  const v = validNow(now);
+  const seen = touchClock(profile, v !== null ? v : 0);
+  const t = v !== null ? v : seen;
+  if (!isObj(profile.mining)) profile.mining = { lastAt: 0 };
+  if (!(Number(profile.mining.lastAt) > 0)) profile.mining.lastAt = t; // the bot starts now
+  out.season = seasonResult(syncSeason(profile, t));
+  ensureMissions(profile, t);
+  out.achievements = checkAchievements(profile, t);
+  return out;
+}
+
+export function markSeen(profile, what, now) {
+  if (!isObj(profile)) return false;
+  if (!isObj(profile.seen)) profile.seen = { missions: null, achievements: 0, collection: 0 };
+  const s = profile.seen;
+  let v;
+  if (what === 'missions') {
+    // the day whose missions are shown: today, or a later stored day (clock behind)
+    const today = dayKey(typeof now === 'number' && Number.isFinite(now) ? now : touchClock(profile, 0));
+    const day = isObj(profile.missions) ? profile.missions.day : null;
+    v = isDayKey(day) && dayIndex(day) >= dayIndex(today) ? day : today;
+  }
+  else if (what === 'achievements') v = achievementCounts(profile).unlocked;
+  else if (what === 'collection') v = collectionCount(profile);
+  else return false;
+  if (s[what] === v) return false;
+  s[what] = v;
+  return true;
+}

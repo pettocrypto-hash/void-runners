@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#07040f" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="VOID RUNNERS" />
+    <meta name="application-name" content="VOID RUNNERS" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="description" content="VOID RUNNERS – Einhand-Survivors-Roguelite im Neon-Look. Überleben, aufleveln, extrahieren." />
+    <title>VOID RUNNERS</title>
+    <!-- favicon: PNG for browsers without SVG favicons (tools/make-icons.mjs), the SVG below wins elsewhere -->
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/icons/favicon-32.png" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307040f'/%3E%3Cpath d='M32 9 L53 53 L32 42 L11 53 Z' fill='%2300f0ff' fill-opacity='.18' stroke='%2300f0ff' stroke-width='5' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='33' r='5' fill='%23ff2bd6'/%3E%3C/svg%3E"
+    />
+    <!-- PWA (stage 4): installable app, home-screen icon (iOS), offline via sw.js (src/core/pwa.js) -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="./css/style.css" />
+    <link rel="stylesheet" href="./css/ui.css" />
+    <!-- main.js imports the meta layer dynamically (a broken module degrades instead of blocking the
+         boot); preloading it here keeps that from costing an extra round trip on the first start. -->
+    <link rel="modulepreload" href="./src/core/storage.js" />
+    <link rel="modulepreload" href="./src/meta/profile.js" />
+    <link rel="modulepreload" href="./src/meta/shop.js" />
+    <link rel="modulepreload" href="./src/meta/progression.js" />
+    <link rel="modulepreload" href="./src/meta/views.js" />
+    <!-- stage 3: retention meta modules and the (mock) services -->
+    <link rel="modulepreload" href="./src/core/time.js" />
+    <link rel="modulepreload" href="./src/meta/daily.js" />
+    <link rel="modulepreload" href="./src/meta/login.js" />
+    <link rel="modulepreload" href="./src/meta/missions.js" />
+    <link rel="modulepreload" href="./src/meta/mining.js" />
+    <link rel="modulepreload" href="./src/meta/nearmiss.js" />
+    <link rel="modulepreload" href="./src/meta/collection.js" />
+    <link rel="modulepreload" href="./src/meta/achievements.js" />
+    <link rel="modulepreload" href="./src/meta/battlepass.js" />
+    <link rel="modulepreload" href="./src/meta/cosmetics.js" />
+    <link rel="modulepreload" href="./src/meta/rewards.js" />
+    <link rel="modulepreload" href="./src/services/ads.js" />
+    <link rel="modulepreload" href="./src/services/purchases.js" />
+    <link rel="modulepreload" href="./src/services/leaderboard.js" />
+    <!-- stage 4: sound, haptics and the PWA glue (imported dynamically too: a broken one only switches its feature off) -->
+    <link rel="modulepreload" href="./src/services/audio.js" />
+    <link rel="modulepreload" href="./src/services/haptics.js" />
+    <link rel="modulepreload" href="./src/core/pwa.js" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Spielfeld"></canvas>
+      <!-- menu / results → run: the field fades in from the app background (main.js fadeInRun) -->
+      <div id="fade" class="app-fade" aria-hidden="true"></div>
+      <div id="ui"></div>
+      <div id="debug" hidden></div>
+    </div>
+    <!-- Shown by css/style.css only while a phone is held sideways (main.js pauses the run). -->
+    <div class="rotate-hint" role="status">
+      <span class="rotate-hint-icon" aria-hidden="true"></span>
+      <span>Bitte ins Hochformat drehen</span>
+    </div>
+    <noscript><p class="boot-error">VOID RUNNERS braucht JavaScript.</p></noscript>
+    <script>
+      // Boot watchdog: if the module graph fails to load (or throws) before the game booted,
+      // show a short notice instead of a black screen. Details only with ?debug=1.
+      (function () {
+        var shown = false;
+        function show(detail) {
+          if (shown || window.__vrBooted) return;
+          shown = true;
+          var box = document.createElement('div');
+          box.className = 'boot-error';
+          box.setAttribute('role', 'alert');
+          box.textContent = 'VOID RUNNERS konnte nicht starten. Tippen zum Neuladen.';
+          if (/[?&]debug=1/.test(location.search) && detail) {
+            var pre = document.createElement('pre');
+            pre.textContent = detail;
+            box.appendChild(pre);
+          }
+          box.addEventListener('click', function () {
+            location.reload();
+          });
+          document.body.appendChild(box);
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            var t = e.target;
+            if (t && t.tagName === 'SCRIPT') show('Laden fehlgeschlagen: ' + (t.src || 'Skript'));
+            else if (e.message) show(e.message + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));
+          },
+          true
+        );
+      })();
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

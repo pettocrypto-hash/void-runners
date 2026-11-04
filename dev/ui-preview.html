@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#07040f" />
+    <title>VOID RUNNERS – UI-Vorschau</title>
+    <link rel="stylesheet" href="../css/ui.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #030208;
+        color: #e8f6ff;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      /* Mirrors the engine layout: a portrait column, centred on desktop. */
+      #app {
+        position: relative;
+        width: 100%;
+        max-width: 480px;
+        height: 100%;
+        margin: 0 auto;
+        overflow: hidden;
+        background: #07040f;
+        box-shadow: 0 0 0 1px #1d1145;
+      }
+      #bg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+      }
+      #ui {
+        position: absolute;
+        inset: 0;
+      }
+      /* Index page (no ?screen=) */
+      .pv-index {
+        position: absolute;
+        inset: 0;
+        z-index: 50;
+        overflow: auto;
+        padding: 28px 20px;
+        background: rgba(3, 2, 10, 0.9);
+      }
+      .pv-index h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        letter-spacing: 0.12em;
+      }
+      .pv-index p {
+        margin: 0 0 18px;
+        color: #929ec6;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .pv-index a {
+        display: block;
+        margin: 0 0 8px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        border: 1px solid rgba(62, 246, 255, 0.35);
+        background: rgba(14, 12, 40, 0.85);
+        color: #e8f6ff;
+        text-decoration: none;
+        font-weight: 700;
+      }
+      .pv-index a small {
+        display: block;
+        margin-top: 3px;
+        font-weight: 400;
+        color: #929ec6;
+      }
+      /* Icon sheet (?screen=icons) */
+      .pv-icons {
+        position: absolute;
+        inset: 0;
+        z-index: 50;
+        overflow: auto;
+        padding: 16px 12px;
+        background: #07040f;
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+        gap: 6px;
+        align-content: start;
+      }
+      .pv-icons div {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        padding: 8px 2px 6px;
+        border-radius: 10px;
+        background: rgba(14, 12, 40, 0.85);
+        border: 1px solid rgba(140, 160, 255, 0.16);
+        font-size: 10px;
+        color: #929ec6;
+        text-align: center;
+        word-break: break-all;
+      }
+      .pv-icons .vr-icon {
+        width: 32px;
+        height: 32px;
+      }
+      .pv-icons .small .vr-icon {
+        width: 18px;
+        height: 18px;
+      }
+      .pv-bar {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        z-index: 60;
+        display: none;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        max-width: 300px;
+        gap: 6px;
+      }
+      .pv-bar button {
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(62, 246, 255, 0.4);
+        background: #0e0c28;
+        color: #e8f6ff;
+        font: 600 12px system-ui, sans-serif;
+      }
+      body.pv-tools .pv-bar {
+        display: flex;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="bg" aria-hidden="true"></canvas>
+      <div id="ui"></div>
+    </div>
+    <div class="pv-bar">
+      <button type="button" data-pv="levelup">Level-up</button>
+      <button type="button" data-pv="evolution">Evolution</button>
+      <button type="button" data-pv="results">Ergebnis</button>
+      <button type="button" data-pv="pause">Pause</button>
+      <button type="button" data-pv="toast">Toast</button>
+      <button type="button" data-pv="menu">Menü</button>
+      <button type="button" data-pv="portal">Portal</button>
+      <button type="button" data-pv="boss">Boss</button>
+      <button type="button" data-pv="menu3">Menü 3</button>
+      <button type="button" data-pv="pass">Pass</button>
+      <button type="button" data-pv="revive">Revive</button>
+      <button type="button" data-pv="results3">Ergebnis 3</button>
+    </div>
+    <script type="module" src="./ui-preview.js"></script>
+  </body>
+</html>

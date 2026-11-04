@@ -1,0 +1,300 @@
+// World creation, fixed-step update order (ARCHITECTURE §5.2 / §13.2) and run summary (§5.8 / §13.2).
+import { CONFIG } from '../config.js';
+import { RNG } from '../core/rng.js';
+import { SpatialGrid } from '../core/grid.js';
+import { EventQueue } from '../core/events.js';
+import { createPlayer, updatePlayer, xpForLevel, reviveCore } from './player.js';
+import { createStats, recomputeStats } from './stats.js';
+import { createEnemyPools, updateEnemies, updateEnemyBullets } from './enemies.js';
+import { createDirector, updateSpawner, updateDirectorValues } from './spawner.js';
+import { createBulletPool, updateBullets } from './projectiles.js';
+import { createPickupPool, updatePickups } from './pickups.js';
+import { updateWeapons } from './weapons.js';
+import { addWeapon, checkLevelUp, checkChest } from './upgrades.js';
+import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
+import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
+
+function heatMods(zone, heat) {
+  const h = CONFIG.heat;
+  return {
+    hp: (zone.hpMul ?? 1) * (1 + heat * h.hp),
+    bossHp: (zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
+    damage: (zone.damageMul ?? 1) * (1 + heat * h.damage),
+    speed: 1 + heat * h.speed,
+    spawn: 1 + heat * h.spawnRate,
+    spawnMax: 1 + heat * h.spawnRate * 0.5,
+    // XP of normal enemies (zone only: heat already adds spawns); offsets the zone's tougher horde
+    xp: zone.xpMul ?? 1,
+    // every credit source (drops, caches, chests, credit cards) × heat bonus × zone.creditMul
+    credits: (zone.creditMul ?? 1) * (1 + heat * h.credits),
+  };
+}
+
+/**
+ * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
+ *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null }
+ * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
+ *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id] }
+ * daily (stage 3): the fair daily challenge always plays at heat 0 without meta bonuses (no shop
+ *   stats, rerolls, Phönix, vault or arsenal weapons), whatever the caller passes; auto-aim uses the
+ *   fixed CONFIG.targeting.dailyView, so a seed plus the same inputs give the same run on every screen.
+ * skin (stage 3, purely visual): { color, trail } | null → player.color / player.trailColor
+ *   (default: the character colour for both; a skin without trail uses its ship colour).
+ */
+export function createWorld(opts = {}) {
+  const seed = opts.seed ?? 'dev';
+  const characterId = CONFIG.characters[opts.characterId] ? opts.characterId : 'vex';
+  const zoneIndex = Math.max(0, Math.min(CONFIG.zones.length - 1, opts.zoneIndex | 0));
+  const daily = !!opts.daily;
+  const heat = daily ? 0 : Math.max(0, Math.min(CONFIG.heat.max, +opts.heat || 0));
+  const meta = daily ? null : opts.meta || null;
+  const zone = CONFIG.zones[zoneIndex];
+  const rng = new RNG(seed);
+  const pools = createEnemyPools();
+  const enemyKills = {};
+  for (const type in CONFIG.enemies) enemyKills[type] = 0;
+  for (let i = 0; i < BOSS_TYPES.length; i++) enemyKills[BOSS_TYPES[i]] = 0;
+  const run = CONFIG.run;
+  const metaRetention = meta && +meta.retention > 0 ? +meta.retention : 0;
+
+  const world = {
+    seed,
+    rng,
+    // Separate streams keep a seed's run stable (daily seed): rngSpawn is consumed ONLY by director
+    // group decisions with a fixed number of draws per group, so how the player moves or kills never
+    // shifts which enemies come. Everything whose draw count depends on play uses rngAI.
+    rngSpawn: rng.fork('spawn'),
+    rngCards: rng.fork('cards'),
+    rngLoot: rng.fork('loot'),
+    rngAI: rng.fork('ai'), // per-enemy AI/cosmetic draws, splitter splits, pack scatter, cheats
+    rngEvents: rng.fork('events'), // scripted events: director events, portal and boss spawns (fixed draws)
+    rngBoss: rng.fork('boss'), // boss attack details (play-dependent)
+    runId: opts.runId ?? null,
+    time: 0,
+    tick: 0,
+    state: 'playing',
+    view: {
+      w: (opts.view && opts.view.w) || CONFIG.view.width,
+      h: (opts.view && opts.view.h) || CONFIG.view.height,
+    },
+    zoneIndex,
+    zone,
+    heat,
+    daily,
+    characterId,
+    character: CONFIG.characters[characterId],
+    meta,
+    mods: heatMods(zone, heat),
+    player: createPlayer(characterId, opts.skin),
+    enemies: pools.enemies,
+    bullets: createBulletPool(),
+    enemyBullets: pools.enemyBullets,
+    pickups: createPickupPool(),
+    grid: new SpatialGrid(CONFIG.limits.gridCell, CONFIG.limits.enemies),
+    weapons: [],
+    passives: {},
+    stats: createStats(),
+    level: 1,
+    xp: 0,
+    xpToNext: xpForLevel(1),
+    pendingLevelUps: 0,
+    levelChoices: [],
+    choiceSource: 'level', // 'level' | 'chest' (offer of the current 'levelup' state)
+    rerolls: CONFIG.run.freeRerolls + ((meta && meta.rerolls) | 0),
+    adRerolls: 0, // stage 3: rerolls granted by rewarded ads this run (grantRerolls, ≤ CONFIG.ads.rerollsPerRun)
+    autoRevives: Math.max(0, (meta && meta.revives) | 0), // Phönix-Protokoll revives left
+    retention: Math.min(run.retentionMax, run.deathRetention + metaRetention), // credit share kept on death
+    abandoned: false,
+    kills: 0,
+    credits: 0,
+    combo: { count: 0, timer: 0, best: 0 },
+    damageDealt: 0,
+    damageTaken: 0,
+    enemyKills,
+    evolutions: [],
+    revives: 0,
+    events: new EventQueue(CONFIG.limits.events),
+    debug: { god: false },
+    director: createDirector(),
+    mergeT: 0,
+    bot: null, // autoplay scratch state + optional policy (bot.js: extractAt, extractFinal)
+    // stage 2: extraction (extraction.js)
+    portal: null, // null | { x, y, r, life, maxLife, final, charge, index, id }
+    portalsOpened: 0,
+    portalsDeclined: 0,
+    extractedAt: null,
+    nextPortalAt: firstPortalAt(),
+    // stage 2: bosses (bosses.js) and chests
+    boss: null, // the boss shown in bossBar (enemy object) or null
+    bossBar: null, // null | { name, title, kind, hp, maxHp, phase, color, accent }
+    bossState: createBossState(), // internal
+    nextMiniBossAt: CONFIG.bosses.miniFirstAt,
+    zoneBossDone: false,
+    miniBossKills: 0,
+    bossKilled: false,
+    pendingChests: 0,
+    chestsOpened: 0,
+  };
+  recomputeStats(world);
+  world.player.hp = world.stats.maxHp;
+  world.player.maxHp = world.stats.maxHp;
+  addWeapon(world, world.character.startWeapon);
+  updateDirectorValues(world);
+  return world;
+}
+
+function rebuildGrid(world) {
+  const grid = world.grid;
+  grid.clear();
+  const pool = world.enemies;
+  for (let i = 0; i < pool.count; i++) {
+    const e = pool.items[i];
+    if (e.alive) grid.insert(e);
+  }
+}
+
+function updateCombo(world, dt) {
+  const c = world.combo;
+  if (c.timer > 0) {
+    c.timer -= dt;
+    if (c.timer <= 0) {
+      c.timer = 0;
+      c.count = 0;
+    }
+  }
+}
+
+function checkDeath(world) {
+  const p = world.player;
+  if (p.hp > 0 || !p.alive) return false;
+  if (world.debug.god) {
+    p.hp = 1;
+    return false;
+  }
+  if (world.autoRevives > 0) {
+    // Phönix-Protokoll: automatic revive (event revive, a = 1), the run goes on
+    world.autoRevives--;
+    reviveCore(world, CONFIG.player.phoenixHp, true);
+    return false;
+  }
+  p.hp = 0;
+  p.alive = false;
+  p.vx = 0;
+  p.vy = 0;
+  world.state = 'dead';
+  world.events.emit('death', p.x, p.y, 0, 0, 0, null);
+  return true;
+}
+
+/** One fixed simulation step. No-op unless world.state === 'playing'. */
+export function stepWorld(world, dt, input) {
+  if (world.state !== 'playing') return;
+  world.time += dt;
+  world.tick++;
+  updatePlayer(world, dt, input);
+  updateSpawner(world, dt);
+  rebuildGrid(world);
+  updateEnemies(world, dt);
+  updateWeapons(world, dt);
+  updateBullets(world, dt);
+  updateEnemyBullets(world, dt);
+  updatePickups(world, dt);
+  updateBosses(world, dt);
+  updateExtraction(world, dt);
+  updateCombo(world, dt);
+  world.enemies.sweep();
+  world.bullets.sweep();
+  world.enemyBullets.sweep();
+  world.pickups.sweep();
+  // death (or automatic revive) first, then the portal decision, then chests before level-ups
+  if (checkDeath(world)) return;
+  if (checkPortal(world)) return;
+  if (!checkChest(world)) checkLevelUp(world);
+}
+
+/**
+ * 'playing' | 'levelup' | 'portal' → 'dead' ("RUN AUFGEBEN" counts as a death; never auto-revived).
+ * Returns false in any other state.
+ */
+export function abandonRun(world) {
+  const s = world.state;
+  if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return false;
+  const p = world.player;
+  world.abandoned = true;
+  p.hp = 0;
+  p.alive = false;
+  p.vx = 0;
+  p.vy = 0;
+  world.state = 'dead';
+  world.events.emit('death', p.x, p.y, 0, 0, 0, null);
+  return true;
+}
+
+/**
+ * Stage 3 (§14.3): what the player was close to when the run ended – for the near-miss notes
+ * ("Das Portal war nur 6 s entfernt", "OVERSEER hatte nur noch 9 % HP"). portalOpen: a portal was
+ * open; nextPortalIn: s until the next scheduled portal (0.1 s steps, null if none is scheduled);
+ * boss: the boss in the boss bar (kind 1 mini-boss / 2 zone boss, hpFrac 0..1) or null.
+ */
+function deathContext(world) {
+  const next = world.nextPortalAt - world.time;
+  const bar = world.bossBar;
+  return {
+    portalOpen: world.portal !== null,
+    nextPortalIn: Number.isFinite(next) ? Math.round(Math.max(0, next) * 10) / 10 : null,
+    boss:
+      bar === null
+        ? null
+        : {
+            name: bar.name,
+            title: bar.title,
+            kind: bar.kind,
+            hpFrac: bar.maxHp > 0 ? Math.max(0, Math.min(1, bar.hp / bar.maxHp)) : 0,
+          },
+  };
+}
+
+/** RunSummary (§5.8 + §13.2 + §14.3). A run that has not ended yet reports outcome 'dead'. */
+export function getRunSummary(world) {
+  const outcome = world.state === 'extracted' ? 'extracted' : 'dead';
+  const retention = outcome === 'extracted' ? 1 : world.retention;
+  const credits = Math.floor(world.credits);
+  const weapons = [];
+  for (let i = 0; i < world.weapons.length; i++) {
+    const w = world.weapons[i];
+    weapons.push({ id: w.id, level: w.level, evolved: w.evolved, damage: Math.round(w.damage) });
+  }
+  return {
+    outcome,
+    time: world.time,
+    kills: world.kills,
+    level: world.level,
+    credits,
+    // in whole percent: 180 × 0.35 is 62.999… in binary floating point (the vault promises 35 %)
+    creditsKept: Math.floor((credits * Math.round(retention * 100)) / 100),
+    retention,
+    heat: world.heat,
+    bestCombo: world.combo.best,
+    damageDealt: Math.round(world.damageDealt),
+    zoneIndex: world.zoneIndex,
+    characterId: world.characterId,
+    seed: world.seed,
+    daily: world.daily,
+    weapons,
+    passives: { ...world.passives },
+    evolutions: world.evolutions.slice(),
+    enemyKills: { ...world.enemyKills },
+    miniBossKills: world.miniBossKills,
+    bossKilled: world.bossKilled,
+    runId: world.runId,
+    extractedAt: world.extractedAt,
+    portalsOpened: world.portalsOpened,
+    portalsDeclined: world.portalsDeclined,
+    chestsOpened: world.chestsOpened,
+    zoneCleared: world.bossKilled,
+    revivesUsed: world.revives,
+    abandoned: world.abandoned,
+    deathContext: outcome === 'dead' ? deathContext(world) : null, // stage 3 (near-miss notes)
+  };
+}
+

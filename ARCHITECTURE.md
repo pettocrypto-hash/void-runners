@@ -1,0 +1,2000 @@
+# VOID RUNNERS – Architektur
+
+Einhand-Survivors-Roguelite im Neon-Look, Hochformat, als PWA. Dieses Dokument ist die
+Architekturübersicht **und** der verbindliche Vertrag zwischen den Modulen. Wer eine hier
+festgelegte Schnittstelle ändert, passt dieses Dokument im selben Schritt an.
+
+## 1. Leitplanken
+
+- **Technik:** HTML5-Canvas 2D + DOM-Overlays, native ES-Module, **kein Build-Schritt, keine
+  Abhängigkeiten**. Läuft statisch (GitHub Pages), als PWA und später via Capacitor als App.
+- **60 FPS auf Mittelklasse-Handys:** Objekt-Pools, Fixed Timestep (60 Hz), vorgerenderte
+  Glow-Sprites (kein `shadowBlur` pro Frame), Device-Pixel-Ratio auf 2 begrenzt, keine
+  Allokationen in heißen Schleifen.
+- **Reine Simulation:** `src/game/**` kennt kein DOM, kein `window`, kein Canvas, kein
+  `Math.random`, kein `Date`. Zufall kommt nur aus `world.rng*` (`src/core/rng.js`). Dadurch
+  läuft die Simulation headless in Node (Tests, Balancing-Bot) und ein Seed reproduziert einen
+  Run (Daily Challenge).
+- **Präsentation liest, Simulation schreibt:** Renderer, FX, Audio, Haptik und UI lesen den
+  World-State und konsumieren `world.events`. Sie verändern Sim-State nur über die
+  exportierten Sim-Funktionen (`applyChoice`, `revivePlayer`, …).
+- **Balancing** steht ausschließlich in `src/config.js`.
+- **Konventionen:** englische Bezeichner und Kommentare, **UI-Texte auf Deutsch**. 2 Leerzeichen,
+  einfache Anführungszeichen, Semikolons, relative Imports mit `.js`-Endung. Weltkoordinaten:
+  y zeigt nach unten, Winkel per `Math.atan2(dy, dx)`, Geschwindigkeiten in Einheiten/Sekunde.
+
+## 2. Verzeichnisstruktur
+
+(Zahl = Stufe, in der die Datei entsteht; alle vier Stufen sind gebaut – Release 1.0.0)
+
+```
+index.html                 1  Canvas + #fade + UI-Root, lädt css/*.css und src/main.js (+ modulepreload der dynamischen Module; Stufe 4: Manifest, Theme-Farbe)
+css/style.css              1  Reset, App-Layout, Canvas, Safe-Areas, Debug-Overlay (Engine)
+css/ui.css                 1  HUD, Karten, Screens, Buttons, Animationen (UI; Stufe 2: Menü, Shop, Portal …; Stufe 3: Hub, Sheets)
+manifest.webmanifest       4  PWA-Manifest: Vollbild, Hochformat, Icons, Screenshots, launch_handler (§15.3)
+sw.js                      4  Service Worker: Precache (von tools/build-sw.mjs erzeugt), Musik-Cache, sichere Updates (§15.3)
+assets/icons/ assets/music/ assets/screens/   4  App-Icons (per Skript), Musik (tracks.json + 5 MP3), Install-Screenshots
+src/
+  main.js                  1  Bootstrap: Canvas/DPR, Loop, Szenen menu | run | results, Verdrahtung aller Schichten
+  config.js                1  ALLE Balancing- und Inhaltswerte
+  core/                       gemeinsame Bausteine (rein, auch in Node nutzbar)
+    pool.js  rng.js  math.js  grid.js  events.js   1  (vorhanden, siehe §4)
+    loop.js                1  Fixed-Timestep-Loop, Pause, timeScale, Hit-Stop
+    input.js               1  Touch/Maus/Tastatur → Bewegungsvektor (fester / freier / folgender Joystick)
+    storage.js             2  generischer Spielstand: JSON + Version, Migration, Backup, entprellt, Mehrfenster-Erkennung (§10)
+    time.js                3  Tages-Schlüssel (lokal/UTC), Countdowns (§14.2)
+    host.js                3  isDevHost: Entwicklungs-Host oder Release (Cheats, __vr, Debug-Uhr; §14.2)
+    pwa.js                 4  Service-Worker-Registrierung, Update beim nächsten Start, Vollbild im Browser-Tab (§15.3)
+  game/                       REINE Simulation (kein DOM)
+    index.js               1  öffentliche Sim-API (Fassade, §5.1)
+    world.js               1  createWorld / stepWorld / abandonRun / getRunSummary, Update-Reihenfolge
+    player.js  stats.js    1  Spieler, Stat-Ableitung (Charakter + Meta + Passive)
+    enemies.js spawner.js  1  Gegner-KI, Wellen-Regie (Zeit, Heat, Zone)
+    weapons.js projectiles.js combat.js pickups.js   1  (Stufe 2: Railgun-Strahlen, Minen, Truhe, Credit-Cache)
+    upgrades.js            1  Level-up-/Truhen-Karten (geseedet), Anwenden, Evolution, Arsenal-Sperre
+    bot.js  cheats.js      1  Test-Bot (headless + ?bot=1, Portal-Entscheidung), Debug-Cheats
+    extraction.js          2  Portale: Zeitplan, Platzierung, Ladung, Entscheidung, chooseExtraction
+    bosses.js              2  JÄGER + Zonen-Bosse: Zeitplan, KI, Muster, Phasen, Beute (Truhe, Cache, finales Portal)
+  render/                     Canvas-Darstellung (liest nur)
+    renderer.js camera.js sprites.js fx.js   1  (Stufe 2: Portal, Bosse, Telegraphen, Minen, Menü-Hintergrund)
+  ui/                         DOM-Overlays
+    ui.js hud.js icons.js hints.js toasts.js data.js dom.js   1
+    banner.js buy.js models.js                2  Boss-Banner (Stufe 4: Evolutions-Banner), Preis-Knopf (scharf → kaufen), Modell-Normalisierer
+    sfx.js                                    4  UI-Klänge: ein Klang pro Interaktion → onSfx(name, arg) (§15.1)
+    screens/levelup.js results.js pause.js    1  (Stufe 2: TRUHE, Belohnung, RUN AUFGEBEN)
+    screens/menu.js shop.js portal.js settings.js   2  (Stufe 3: Hub-Kacheln, Mining, SKINS/PREMIUM, Name, Käufe)
+    screens/shell.js daily.js missions.js login.js collection.js achievements.js pass.js offer.js revive.js   3
+  meta/                       Fortschritt außerhalb des Runs (rein, in Node testbar)
+    profile.js shop.js progression.js views.js   2  Profil (v2 seit Stufe 3), Käufe/Boni, Run-Ergebnis, Anzeige-Modelle
+    daily.js login.js missions.js mining.js nearmiss.js rewards.js   3  Daily, Tagesbonus, Missionen, Mining-Bot, Fast-geschafft, Belohnungen/Käufe
+    collection.js achievements.js battlepass.js cosmetics.js   3  Sammelbuch, Erfolge, Battle Pass, Skins
+  services/
+    ads.js purchases.js leaderboard.js   3  Mock-Implementierungen hinter festen Schnittstellen (§14.6)
+    audio.js haptics.js                  4  WebAudio-Effekte + Musik (Dateien oder Synth), Vibration (§10, §15.2)
+  debug/debug.js           1  FPS-/Entity-Anzeige, Cheat-Panel (nur Entwicklungs-Hosts), Debug-Uhr
+dev/ui-preview.html|js     1  UI-Vorschau ohne Spiel + UI-Selbsttest
+tests/sim.test.mjs         1  node --test: Simulation headless (Balance, Determinismus, Stufe-2-Systeme)
+tests/meta.test.mjs        2  node --test: Storage, Profil, Shop, Run-Ergebnis, Views (Stufe 3: Zeit, Daily, Login, Missionen, Mining …)
+tests/rewards.test.mjs     3  node --test: Sammelbuch, Erfolge, Battle Pass, Skins
+tests/services.test.mjs    3  node --test: Werbe-/Kauf-Mock (Fake-DOM), Interstitial-Regeln, Bestenliste
+tests/pwa.test.mjs         4  node --test: Precache-Liste, sw.js-Protokoll im Fake-Worker, Manifest, Icons, index.html, core/pwa.js (Persistenz, App/iOS-Tab)
+tools/serve.mjs browser-check.mjs   Dev-Server (npm run serve → http://localhost:5173), Headless-Chrome-Check (§11; Stufe 4: --offline, --install …)
+tools/build-www.mjs        3  kopiert das Spiel nach www/ (Capacitor-webDir, sauberes Deploy)
+tools/build-sw.mjs         4  schreibt Precache-Liste + VERSION in sw.js (npm run build:sw, --check = npm run check:sw)
+tools/make-icons.mjs encode-music.mjs audio-lab.html   4  App-Icons (deckende als RGB ohne Alphakanal, verlustfrei gefiltert), Musik kodieren (tracks.json, --loop), Pegel- und Musik-Labor
+```
+
+## 3. Datenfluss
+
+```
+Pointer/Tastatur ─► input.js ─► { mx, my }
+                                   │
+loop.js (rAF) ─ Akkumulator, feste 1/60 s ─► stepWorld(world, DT, input)      [src/game]
+                                   │  verändert world.*, schreibt world.events
+                                   ▼
+        fx.consume(events) · audio.consume(events) · haptics.consume(events) · events.clear()
+                                   ▼
+        renderer.draw(world, fx) · ui.hud.update(world)          (einmal pro rAF-Frame)
+                                   ▼
+world.state wechselt: 'levelup' | 'portal' | 'dead' | 'extracted'
+   └► main.js zeigt den passenden Screen ─► Callback ─► applyChoice() / chooseExtraction() / abandonRun() / …
+Run-Ende ─► sofort (commitRun, auch aus hidden/pagehide): getRunSummary(world) ─► applyRunResult(profile, summary)
+          ─► storage.save() ─► 1 s Todes-/Extraktions-FX ─► showResults(…, { reward })
+          (Stufe 3: im selben Schritt Missionen, Daily, Sammelbuch, Pass, Erfolge, Interstitial-Zähler,
+           Notizen; ein Tod mit Werbe-Wiederbelebungsangebot wird erst nach der Entscheidung gebucht, §14.8)
+```
+
+- Events werden über alle Sim-Schritte eines Frames gesammelt und **einmal pro Frame**
+  konsumiert und geleert. Jeder Verbraucher (Ansagen je Event, `fx.consume`, ab Stufe 4 `audio`/`haptics`)
+  läuft in einem eigenen `try/catch`, `events.clear()` läuft immer: ein werfender Handler kostet nur seine
+  eigene Wirkung, nie den Run. Headless-Tests leeren nach jedem Schritt.
+- Hit-Stop, Zeitlupe und Screenshake entscheidet die Präsentation (fx/main) anhand der Events
+  über `loop.hitStop(s)` bzw. `loop.timeScale`. Die Simulation kennt keine Echtzeit.
+- Pausiert die Sim (Level-up, Pause-Menü, App im Hintergrund), läuft der Render-Loop weiter.
+  Deckt ein Screen (Level-up, Pause, Ergebnis) das Bild länger als 1,5 s ab, behält der Canvas
+  sein letztes Bild, bis der Screen schließt oder neue Events kommen.
+
+## 4. Core-Module (vorhanden – nicht umschreiben, höchstens erweitern)
+
+| Modul | API |
+|---|---|
+| `core/pool.js` | `new Pool(capacity, factory)` → `.spawn()` (Objekt mit `alive=true`, neuer `id`, oder `null` wenn voll; **alle anderen Felder setzt der Aufrufer**), `.sweep()` einmal pro Schritt, `.clear()`, `.items`, `.count`, `.full`; `isLive(obj, id)` für langlebige Referenzen (z. B. Zielsuche). Iteration: `for (i < pool.count) { o = items[i]; if (!o.alive) continue; … }` |
+| `core/rng.js` | `new RNG(seed)` → `.next()` [0,1), `.range(a,b)`, `.int(a,b)` inkl., `.chance(p)`, `.sign()`, `.angle()`, `.pick(arr)`, `.weighted({key: w} \| [[key, w]])`, `.shuffle(arr)`, `.fork(label)`; `hashString(str)` |
+| `core/math.js` | `TAU, clamp, lerp, invLerp, dist2, dist, len, approach, wrapAngle, angleLerp, damp, easeOutCubic, easeInCubic, easeInOutSine, easeOutBack` |
+| `core/grid.js` | `new SpatialGrid(cellSize=64, capacity=2048)` → `.clear()`, `.insert(obj{x,y,r})`, `.query(x, y, r, out)` (Kandidaten, Aufrufer prüft Distanz), `.queryInto(x, y, r, out) → n` (allokationsfrei: schreibt `out[0..n)`, kürzt `out` nie – **in heißen Schleifen verwenden**; `query()` leert per `length = 0`, wodurch V8 den Speicher verwirft und jeder Aufruf neu alloziert), `.nearest(x, y, maxDist, filter?)` |
+| `core/events.js` | `new EventQueue(cap)` → `.emit(type, x, y, v, a, b, ref)`, `.items`, `.count`, `.clear()` |
+
+## 5. Simulations-Vertrag (`src/game`)
+
+### 5.1 Öffentliche API – `src/game/index.js`
+
+```js
+createWorld(opts?) → World
+  // opts: { seed = 'dev' (string|number), runId = null (eindeutige Run-ID, main.js), characterId = 'vex',
+  //         zoneIndex = 0, heat = 0, meta = null (MetaBonuses), view = { w: 400, h: 720 }, daily = false,
+  //         skin = null ({ color, trail } – nur Optik, Stufe 3) }
+  // daily: true erzwingt heat 0 und meta null (egal was übergeben wird) und zielt im festen
+  // CONFIG.targeting.dailyView statt in world.view (gleicher Seed + gleiche Eingaben ⇒ gleicher Run auf
+  // jedem Bildschirm, §14.3)
+stepWorld(world, dt, input)        // dt = 1/60; input = { mx, my }, Länge ≤ 1. No-op außer state === 'playing'
+applyChoice(world, index) → Card|null   // nur in state 'levelup' (Level-up- ODER Truhen-Angebot, world.choiceSource);
+                                        // nächstes offenes Angebot oder zurück zu 'playing'
+rerollChoices(world) → boolean          // verbraucht world.rerolls; false (nichts verbraucht), wenn keiner übrig
+                                        // ist oder kein anderes Angebot möglich ist; teilt neue Karten vor alten aus
+canReroll(world) → boolean              // Reroll übrig UND Angebot änderbar – nur dann zeigt die UI „NEU MISCHEN“
+grantRerolls(world, n = 1) → n          // Stufe 3, Rewarded-Reroll: gewährt 0..n (höchstens CONFIG.ads.rerollsPerRun je
+                                        // Run, world.adRerolls zählt mit; in der Daily immer 0)
+canAdReroll(world) → boolean            // 'levelup', kein Reroll übrig, ein Werbe-Reroll übrig, Angebot änderbar
+adRerollsLeft(world) → n                // übrige Werbe-Rerolls dieses Runs (Daily: 0)
+revivePlayer(world, hpFraction = 0.5)   // 'dead' → 'playing', Gegner in der Nähe zurückstoßen, i-Frames;
+                                        // verweigert (false) bei aufgegebenen Runs (kennt die Daily nicht:
+                                        // main.js bietet dort keine Werbe-Wiederbelebung an)
+chooseExtraction(world, extract) → boolean  // nur in state 'portal' (true = Entscheidung angewendet):
+                                        // true → 'extracted' (Event extract, portalClose a=2);
+                                        // false → portalClose a=1, 'playing', i-Frames, Rückstoß
+abandonRun(world) → boolean             // 'playing' | 'levelup' | 'portal' → 'dead' (Event death, nie Auto-Revive)
+isWeaponUnlocked(world, id) → boolean   // Arsenal-Waffen (CONFIG.weapons[id].unlock) nur mit meta.weapons
+getRunSummary(world) → RunSummary
+xpForLevel(level) → XP für level → level + 1
+// zusätzlich re-exportiert: botInput, botChoose, botPortal (bot.js) und `cheats` (Namespace von cheats.js)
+```
+
+- `opts.meta` = MetaBonuses aus `meta/shop.computeMetaBonuses`: `{ add: { stat: n }, pct: { stat: n },
+  rerolls, revives, retention, weapons: [id] }`. `add/pct` im Format von Charakteren und Passiven
+  (`final = (base + Σadd) × (1 + Σpct)`); `rerolls` zusätzlich zu `CONFIG.run.freeRerolls`; `revives` =
+  automatische Wiederbelebungen (Phönix); `retention` = Bonus-Anteil bei Tod
+  (`world.retention = min(run.retentionMax, run.deathRetention + retention)`); `weapons` = gekaufte
+  Arsenal-Waffen (nur sie kommen als Karte).
+- Tod hat Vorrang vor Portal-Entscheidung, Truhe und Level-up im selben Schritt; offene Level-ups öffnen
+  sich im ersten Schritt nach `revivePlayer()`. Truhen haben Vorrang vor offenen Level-ups.
+- Eine Extraktion setzt `state = 'extracted'`; `getRunSummary` liefert dann `outcome: 'extracted'` mit
+  `retention: 1`. Die Sim kennt kein Profil: Heat-Änderungen und Gutschriften macht `meta/progression`.
+
+`src/game/bot.js`: `botInput(world, out) → out` (setzt `out.mx/out.my`, weicht Gegnern und
+Boss-Telegraphen aus, sammelt XP, hält Bosse im Bild, fliegt in ein Portal, durch das er extrahieren will),
+`botChoose(world) → index` und `botPortal(world) → boolean` (nur die Entscheidung – der Aufrufer wendet sie
+mit `chooseExtraction` an). Politik: `world.bot.extractAt` / `extractFinal` (Tests), sonst
+`CONFIG.bot.extractAt` (Portal 3) bzw. immer beim finalen Portal. Genutzt von Tests und `?bot=1`.
+
+`src/game/cheats.js`: `toggleGod(world) → bool`, `levelUp(world, n=1)`, `addCredits(world, n)`,
+`skipTime(world, s)` (nur Schwierigkeit; übersprungene Regie-Events, Portale und Boss-Termine entfallen),
+`killAll(world)` (mit Beute, ohne Teilen), `spawn(world, type, n=1, elite=false)`,
+`maxWeapons(world, evolve=false)` (nur freigeschaltete Waffen), `evolveAll(world)` (ergänzt fehlende
+Evo-Passive), `heal(world)`, `openPortal(world)` (normales Portal in der Portal-Box um den Spieler, ersetzt ein offenes),
+`spawnBoss(world, 'mini' | 'zone')`, `giveChest(world)` (Truhe auf dem Spieler).
+
+### 5.2 World
+
+```js
+world = {
+  seed, runId, rng, rngSpawn, rngCards, rngLoot, rngAI, rngEvents, rngBoss,   // getrennte Ströme (rng.fork), siehe unten
+  time: 0, tick: 0,                          // Sim-Zeit (s), läuft nur in 'playing'
+  state: 'playing',                          // 'playing' | 'levelup' | 'portal' | 'dead' | 'extracted'
+  view: { w, h },                            // sichtbarer Ausschnitt in Welteinheiten; main.js setzt ihn bei Resize
+  zoneIndex, zone,                           // zone = CONFIG.zones[zoneIndex]
+  heat: 0, daily: false,
+  player,                                    // §5.3
+  enemies, bullets, enemyBullets, pickups,   // Pools (§5.3)
+  grid,                                      // SpatialGrid der Gegner, jeden Schritt neu aufgebaut
+  weapons: [WeaponInstance], passives: { [id]: level }, stats,   // §5.5
+  level: 1, xp: 0, xpToNext, pendingLevelUps: 0,
+  levelChoices: [Card], rerolls,             // rerolls = CONFIG.run.freeRerolls + meta.rerolls
+  adRerolls: 0,                              // per Werbung erhaltene Rerolls (Stufe 3, grantRerolls)
+  choiceSource: 'level',                     // 'level' | 'chest' – Herkunft des offenen Angebots (UI: Titel „TRUHE“)
+  kills: 0, credits: 0,                      // credits = im Run gesammelt (vor Todesabzug)
+  combo: { count: 0, timer: 0, best: 0 },    // Treffer am Spieler setzen count zurück (CONFIG.combo.breakOnHurt)
+  damageDealt: 0, damageTaken: 0, enemyKills: { [type]: n }, evolutions: [], revives: 0,
+  retention,                                 // Credit-Anteil bei Tod in diesem Run (0,3 + Meta-Bonus, max. 0,5)
+  autoRevives, abandoned: false,             // übrige Phönix-Wiederbelebungen; Run aufgegeben
+  // Extraktion (extraction.js)
+  portal: null,                              // null | { x, y, r, life (s übrig), maxLife, final, charge (0..1), index, id }
+                                             //   index = laufende Nummer (portalsOpened: 1, 2, …; übersprungene Termine zählen nicht)
+  portalsOpened: 0, portalsDeclined: 0, extractedAt: null,   // extractedAt = Sim-Zeit (s) der Extraktion
+  nextPortalAt,                              // nächster Termin (überspringt 5:00 – zwischen 4:00 und 6:00 zeigt es auf 6:00)
+  // Bosse (bosses.js) und Truhen
+  boss: null,                                // der Boss in der Leiste (Gegner-Objekt) oder null
+  bossBar: null,                             // null | { name, title, kind (1 Mini | 2 Zone), hp, maxHp, phase (0..2), color, accent }
+                                             //   EIN wiederverwendetes Objekt (Werte vergleichen, nicht die Identität)
+  nextMiniBossAt, zoneBossDone: false,       // nächster JÄGER (s); Zonen-Boss besiegt
+  miniBossKills: 0, bossKilled: false, pendingChests: 0, chestsOpened: 0,
+  events,                                    // EventQueue
+  debug: { god: false },
+  // intern (lesen erlaubt, nicht schreiben): characterId, character (CONFIG-Eintrag), meta,
+  //   mods { hp, damage, speed, spawn, spawnMax, credits, bossHp, xp } (Zone × Heat; xp = zone.xpMul),
+  //   director (Spawner-Zustand),
+  //   bossState (Boss-Slots, Zeitplan), bot (Autoplay-Scratch + Politik), mergeT
+}
+```
+
+Zufallsströme (Daily-Seed: welche Gegner wann kommen, hängt nicht von den Eingaben ab):
+`rngSpawn` nur Regie-Gruppen, 6 Ziehungen pro Gruppe; `rngEvents` Skript-Events, Portal- und
+Boss-Spawn-Positionen (feste Ziehungen pro Termin, auch wenn ein Portal übersprungen wird); `rngBoss`
+Angriffs-Details der Bosse (spielabhängig); `rngAI` Gegner-KI, Teilung, Rudel-Streuung, Cheats;
+`rngCards` Level-up- und Truhen-Karten; `rngLoot` Beute; `rng` Crits. Eine vom Lebend-Limit verzögerte
+Gruppe nutzt Mix/Elite-Chance ihres Spawn-Zeitpunkts. **Fester Sim-Rahmen:** Spawn-Ring, Recycling,
+Schützen-Orbit und Portal-Box nutzen `CONFIG.view.simWidth × simHeight` (400 × 900). Angriffe von
+Schützen, Sprintern und Bossen starten (und Bosse teleportieren) nur im Angriffs-Rahmen `simWidth ×
+[−safeUp, +safeDown]` (400 × [−180, +300]) um den Spieler – asymmetrisch, weil oben der HUD mit Boss-Leiste
+≈ 173 Einheiten eines 360 × 640-Handys verdeckt; `safeHeight` (400 × 710) nutzt nur die Boss-Leine. Ein Seed
+spielt auf jedem Seitenverhältnis gleich. Nur das Auto-Zielen liest `world.view` (in der Daily den festen
+`CONFIG.targeting.dailyView` 400 × 710).
+
+Update-Reihenfolge in `stepWorld`: Zeit → Spieler (Bewegung, Regeneration, i-Frames) →
+Spawner → Grid neu aufbauen → Gegner (KI, Separation, Kontaktschaden) → Waffen →
+Spieler-Projektile (Treffer via Grid) → Gegner-Projektile → Pickups (Magnet, Einsammeln) →
+Bosse (Zeitplan, KI, Muster, Phasen, Leiste) → Extraktion (Zeitplan, Lebenszeit, Ladung) → Combo-Timer →
+`sweep()` aller Pools → Tod-Check (Auto-Revive oder `state = 'dead'`) → nur ohne Tod: Portal-Check
+(volle Ladung → `state = 'portal'`) → sonst Truhen-Check (`'levelup'`, `choiceSource 'chest'`) →
+sonst Level-up-Check (`'levelup'`, `choiceSource 'level'`).
+
+### 5.3 Entities (Felder, die der Renderer liest, sind **fett**)
+
+- **Player:** **`x, y, r`**, `vx, vy`, **`hp, maxHp`**, **`iframes`** (s), **`facing`** (rad),
+  **`moving`**, `characterId`, **`color`** (Schiff: Charakter- oder Skin-Farbe), **`trailColor`** (Spur und
+  Triebwerk; Standard = `color`, Stufe 3), `alive`, **`shield`** (s, Nova-Bastion-Schild; gibt auch i-Frames).
+- **Enemy** (Pool `enemies`): **`type, x, y, r, color, shape`**, `vx, vy`, **`hp, maxHp`**,
+  `speed, damage, xp`, **`flash`** (Treffer-Blitz in s, zählt runter), **`spawnT`** (s seit Spawn,
+  für Einblend-Animation), **`angle`** (Rotation), **`tele, teleAngle, teleLen`** (Angriffs-Warnung,
+  `tele` 0..1, 0 = keine), **`elite`** (bool), **`boss`** (0 normal, 1 Mini-Boss, 2 Zonen-Boss),
+  sowie KI-Felder nach Bedarf (`ai, t`, Knockback, Waffen-Treffer-Cooldowns, `stunT` …).
+  Shapes: `'tri' | 'square' | 'arrow' | 'hex' | 'diamond' | 'star' | 'boss'`.
+  Telegraphen: `tele > 0` mit `teleLen ≥ 100` = Sprinter-Bahn entlang `teleAngle` (Renderer zeigt
+  Korridor + Linie + Pfeil), `teleLen` 46 = Zielanzeige des Schützen (nur Linie + Pfeil).
+  Zusätzlich **`teleKind`** (`''` = Regel oben): `'lane'` = Boss-Sprint (`teleAngle`, `teleLen` =
+  Sprintlänge), `'aim'` = Zielschuss (`teleLen` 90), `'ring'` = Rundum-Salve (Ring um den Boss wächst mit
+  `tele`, `teleLen` = Radius-Hinweis: r + 40, bei Beschwörungen r + 28), `'teleport'` = Zielmarke bei
+  **`teleX, teleY`**. `vx, vy` = eigene Bewegung ohne Rückstoß (Renderer extrapoliert damit).
+  **Bosse** sind Gegner im selben Pool: `boss` 1/2, `type` `'hunter' | 'boss1' | 'boss2' | 'boss3'`,
+  `shape` `'star'` (JÄGER) / `'boss'`, **`accent`**, **`phase`** (Boss-Phase 0..2), **`enraged`**;
+  Beschwörungen tragen `summon: true`. Bosse sind immun gegen Stun, Verlangsamung und den
+  Singularität-Sog, holen außerhalb des Bildes mindestens mit Spielertempo auf (`bosses.leash`) und
+  werden nie recycelt; höchstens 4 gleichzeitig.
+- **Spieler-Projektil** (Pool `bullets`): **`x, y, vx, vy, r, color, shape, life, maxLife`**,
+  `dmg, pierce`, `hitIds`/Treffer-Gedächtnis nach Bedarf. Shapes: `'bolt'` (Plasma, Plasma-Sturm) |
+  `'orb'` (reserviert) | `'needle'` (Orbital-Halo) | **`'mine'`** (Minenleger: `vx = vy = 0`, **`armed`**,
+  **`life, maxLife, color`**, `r` 7, **`evolved`**, **`pullR`** (Singularität-Sog), intern `radius, trigger,
+  pull, fuse`). Railgun-Strahlen sind sofort und existieren nur als Event `beam`.
+- **Gegner-Projektil** (Pool `enemyBullets`): **`x, y, vx, vy, r, color, life`**, `dmg`; Boss-Geschosse
+  zusätzlich `boss` (bool) und `homing` (rad/s, > 0 = zielsuchende Kugel, r 9). Boss-Geschosse haben
+  r 5,5–9 und die normale Gegner-Geschossfarbe; höchstens `bosses.bulletBudget` gleichzeitig.
+- **Pickup** (Pool `pickups`): **`kind`** (`'xp' | 'credit' | 'heal' | 'magnet' | 'chest'`),
+  **`x, y, r, tier`** (XP-Kristall 0/1/2; Credit-Cache der Bosse = `'credit'` mit `tier` 1, r 11),
+  **`t`** (Alter in s), `value` (Truhe: Bonus-Credits, r 13), `vx, vy`, `magnetized`.
+- **WeaponInstance:** **`id, level, evolved`**, **`color`** (wechselt bei Evolution auf die
+  Evolutionsfarbe), `kind` (`'bolt' | 'orbit' | 'chain' | 'pulse' | 'beam' | 'mine'`), `damage` (Gesamtschaden im Run),
+  `p` (aktuelle Parameter), `cd` …; Drohnen zusätzlich **`orbs: [{ x, y, r }]`** (Weltpositionen, jeden
+  Schritt von der Sim aktualisiert, der Renderer zeichnet sie; internes Feld `rad`).
+- **Auto-Zielen:** Plasma, der erste Blitzketten-Treffer und die Halo-Nadeln wählen nur Gegner im
+  sichtbaren Ausschnitt (`world.view` um den Spieler, um `CONFIG.targeting.viewInset` verkleinert) –
+  Gegner werden nicht jenseits des Bildschirmrands abgeschossen, bevor man sie sieht (Durchschlag
+  und Kettensprünge dürfen weiter reichen). Umgekehrt kreisen Schützen im Hochformat-Ausschnitt und
+  feuern nur aus der Auto-Ziel-Box. Bosse zählen bei der Zielwahl (Plasma, Railgun, erster
+  Kettentreffer) nur mit `CONFIG.targeting.bossBias` (0,3) ihrer Entfernung – die Waffen arbeiten sichtbar
+  am Boss, Kanonenfutter direkt daneben gewinnt trotzdem.
+
+Pool-Kapazitäten (Richtwerte, in `CONFIG.limits`): Gegner 500, Spieler-Projektile 600,
+Gegner-Projektile 300, Pickups 600 (darüber werden XP-Kristalle zusammengelegt).
+
+### 5.4 Events (`world.events.emit(type, x, y, v, a, b, ref)`)
+
+| type | x, y | v | a | ref |
+|---|---|---|---|---|
+| `hit` | Trefferpunkt | Schaden | 1 = Crit | Gegnerfarbe |
+| `kill` | Gegner | Radius | Flags: 1 Elite, 2 Mini-Boss, 4 Zonen-Boss | Gegnerfarbe |
+| `hurt` | Spieler | Schaden | – | – |
+| `xp` | Pickup | Menge (ohne xpGain) | Kristall-Stufe 0/1/2 | – |
+| `credit` | Pickup | Menge | Stufe (1 = Credit-Cache) | – |
+| `heal` | Pickup | Menge | – | – |
+| `magnet` | Pickup | – | – | – |
+| `levelup` | Spieler | neues Level | – | – |
+| `fire` | Mündung | – | – | Waffen-ID (für Sound, gedrosselt) |
+| `chain` | Start | – | 1 = evolviert | Punkte-Array `[x0, y0, x1, y1, …]` (gepoolt, Ring aus 96: im selben Frame lesen, keine Referenz behalten) |
+| `wave` | Zentrum | Radius | 1 = evolviert | – |
+| `enemyFire` | Gegner | – | – | – |
+| `evolve` | Spieler | – | – | Waffen-ID |
+| `death` | Spieler | – | – | – |
+| `revive` | Spieler | – | 1 = automatisch (Phönix) | – |
+| `portalOpen` | Portal | Lebenszeit (s) | 1 = final | – |
+| `portalWarn` | Portal | – | – | – (einmal, `portal.warnAt` s vor dem Schließen) |
+| `portalEnter` | Portal | – | 1 = final | – (Ladung voll, die Entscheidung öffnet) |
+| `portalClose` | Portal | – | 0 abgelaufen, 1 abgelehnt, 2 extrahiert | – |
+| `extract` | Spieler | Run-Credits | – | – |
+| `spawnBoss` | Boss | maxHp | 1 Mini / 2 Zone | Name (String) |
+| `bossPhase` | Boss | neue Phase (1, 2) | 1 / 2 (Art) | – |
+| `chest` | Truhe | Bonus-Credits | – | – (eingesammelt) |
+| `beam` | Spieler | Länge | 1 = evolviert | Breite in Welteinheiten (schon × Fläche); `b` = Winkel (rad) |
+| `mine` | Mine | – | 1 = evolviert | – (gelegt) |
+| `blast` | Zentrum | Radius | 1 = evolviert | – |
+
+Die Sim sendet kein `heat`-Event: Heat ändert nur `meta/progression` nach dem Run.
+
+### 5.5 Stats (abgeleitet in `world.stats`, neu berechnet bei jeder Build-Änderung)
+
+`maxHp` (Basis 100) · `armor` (flach pro Treffer, min. 1 Schaden) · `regen` (HP/s) ·
+`moveSpeed` (Einheiten/s) · `magnet` (Pickup-Radius) · `damage` (×) · `cooldown` (×, < 1 = schneller) ·
+`area` (×) · `projSpeed` (×) · `duration` (×) · `amount` (+Projektile/Drohnen) · `crit` (0..1) ·
+`critMult` (Basis 2) · `xpGain` (×) · `creditGain` (×) · `luck` (×) · `knockback` (×).
+Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive.
+
+### 5.6 IDs
+
+- Waffen: `plasma` (Plasma-Bolzen), `drones` (Drohnen-Orbit), `chain` (Blitzkette), `wave` (Schockwelle);
+  Arsenal (Stufe 2, im Shop gekauft): `railgun` (Railgun, `kind 'beam'`, 1.500 Credits), `mines`
+  (Minenleger, `kind 'mine'`, 3.000 Credits).
+- Evolutionen (Waffe Stufe 5 + Passiv besessen): `plasmaStorm` ← plasma + `overclock`,
+  `droneHalo` ← drones + `lens`, `stormNet` ← chain + `sensor`, `novaBastion` ← wave + `plating`,
+  `ionLance` (Ionen-Lanze, betäubt) ← railgun + `cell`, `singularity` (Singularität, Sog) ← mines + `magnet`.
+- Passive: `servo` (Tempo), `overclock` (Feuerrate), `lens` (Reichweite/Fläche), `magnet` (Magnet),
+  `plating` (Panzerung), `sensor` (Crit), `cell` (Schaden), `nanobots` (Regeneration).
+- Gegner: `glitch` (Schwärmer), `brute` (Koloss, Tank), `dasher` (Sprinter, Anlauf + Sprint),
+  `shooter` (Schütze, Fernkampf), `splitter` (Teiler, zerfällt); Mini-Boss `hunter` (JÄGER),
+  Zonen-Bosse `boss1` (OVERSEER), `boss2` (SANDWURM), `boss3` (VOID-HERZ).
+- Charaktere: `vex` (frei), `nova` (1.500), `krait` (4.000). Zonen: Index 0..2 (NEON-DISTRIKT,
+  SYNTH-WÜSTE, VOID-KERN).
+- Shop-Upgrades (`CONFIG.shop.upgrades`, 16): `hp, damage, speed, cooldown, magnet, armor, regen, crit,
+  area, xp, credits, luck, retention` (Notfall-Tresor), `reroll` (Neu mischen), `revive` (Phönix-Protokoll),
+  `mining` (Mining-Rig, Stufe 3: nur der Mining-Bot).
+- Stufe 3: Skins `default, starter, synth, toxic, ice, gold, inferno, void, prism, veteran, sunset, matrix,
+  aurora, cobalt, volt, holo`; Produkte `noads, starter, pass`; Werbe-Platzierungen `revive, double, reroll`;
+  26 Erfolge und 13 Missionen (IDs in `CONFIG.achievements` / `CONFIG.missions.pool`).
+
+### 5.7 Level-up-Karte (Card)
+
+```js
+{ kind: 'weapon' | 'upgrade' | 'passive' | 'evolution' | 'heal' | 'credits',
+  id,              // Waffen-/Passiv-/Evolutions-ID
+  level, maxLevel, // level = Stufe NACH der Wahl (1 = neu)
+  name, desc,      // deutsch; desc beschreibt genau diese Stufe ("+1 Projektil, +15 % Schaden")
+  icon,            // Schlüssel für ui/icons.js (= id; 'heal' | 'credits' für Füllkarten)
+  color,           // Hex-Farbe
+  rarity,          // 'common' | 'rare' | 'epic' | 'legendary' (Evolution)
+  weaponId?,       // nur Evolution: Basiswaffe (level = maxLevel = 5)
+  value?,          // nur 'credits': gutgeschriebene Credits
+  steps? }         // nur Truhen-Karten: Stufen auf einmal (1 oder 2); level = Stufe NACH der Wahl
+```
+
+Füllkarten (`heal`, `credits`) haben `level = maxLevel = 0`. Ist der Build komplett, werden nur
+diese zwei Karten angeboten – der Level-up-Screen kommt mit jeder Anzahl (1–9) zurecht. Eine
+mögliche Evolution ist immer unter den Karten. **Truhen-Karten** (`choiceSource 'chest'`): bevorzugt
+eigene Waffen/Passive (`chest.ownedWeight`), je +`chest.levels` (2) Stufen auf einmal (`steps`), eine
+Seltenheitsstufe höher; `desc` fasst die Stufen zusammen (unterscheiden sich die Stufen-Texte nur in den
+Zahlen, werden diese addiert – „+50 % Sammelradius.“ –, sonst werden die Texte der Reihe nach verbunden; den
+Sprung zeigt die Stufen-Zeile „Stufe 1 → 3“); neue Waffen/Passive können auf Stufe 2 starten;
+Credits-Füllkarte × `chest.creditsMul`.
+
+### 5.8 RunSummary
+
+```js
+{ outcome: 'dead' | 'extracted', time, kills, level, credits, creditsKept, retention, heat,
+  bestCombo, damageDealt, zoneIndex, characterId, seed, daily,
+  weapons: [{ id, level, evolved, damage }], passives: { id: level }, evolutions: [id],
+  enemyKills: { type: n },        // inkl. hunter, boss1..boss3
+  miniBossKills, bossKilled,      // echt (Stufe 2)
+  runId, extractedAt,             // extractedAt: Sim-Zeit (s) oder null
+  portalsOpened, portalsDeclined, chestsOpened,
+  zoneCleared,                    // = bossKilled (Zonen-Boss besiegt, zählt auch bei späterem Tod)
+  revivesUsed,                    // manuelle + automatische Wiederbelebungen
+  abandoned,                      // „RUN AUFGEBEN“
+  deathContext }                  // Stufe 3, nur bei outcome 'dead' (sonst null):
+                                  //   { portalOpen, nextPortalIn (s, 0,1-s-Schritte, null = keins geplant),
+                                  //     boss: null | { name, title, kind: 1 | 2, hpFrac 0..1 } }
+```
+
+`retention` ist der tatsächliche Anteil (1 bei Extraktion, sonst `world.retention`),
+`creditsKept = ⌊credits × retention⌋`. Ein noch laufender Run meldet `outcome: 'dead'`.
+
+## 6. `src/config.js` – Schlüssel, die Render/UI lesen
+
+```js
+CONFIG.version            // Spielversion (String, '1.0.0'; package.json gleich halten, dann npm run build:sw)
+CONFIG.view.width         // sichtbare Breite in Welteinheiten (Hochformat, 400); view.height 720 = Headless-Standard
+CONFIG.view.simWidth|simHeight   // fester Sim-Rahmen 400 × 900 (§5.2)
+CONFIG.view.safeUp|safeDown      // Angriffs-Rahmen: 180 über, 300 unter dem Spieler; safeHeight 710 nur Boss-Leine
+CONFIG.colors             // { bg, text, textDim, player, xp: [c0, c1, c2], credit, heal, magnet, danger, gold,
+                          //   shield, enemyBullet, elite, rarity: { common, rare, epic, legendary } }
+CONFIG.zones[i]           // { id, name, palette: { bg, grid, accent, accent2 }, mix, hpMul, damageMul, xpMul,
+                          //   bossHpMul, creditMul, boss (CONFIG.bosses-Schlüssel), music (Stufe 4) }
+CONFIG.weapons[id]        // { name, desc, color, icon, kind, maxLevel, base, levels: [{ add?, desc }],
+                          //   evolution: { id, name, desc, color, icon, requires, add }, unlock? (Arsenal-Preis) }
+CONFIG.evolutions[evoId]  // abgeleitet: Evolutions-Eintrag + `weapon` (Basis-Waffen-ID)
+CONFIG.passives[id]       // { name, desc, color, icon, maxLevel, levels: [{ add?/pct?, desc }] }
+CONFIG.enemies[type]      // { name, desc, color, shape, radius, … (Splitter: childType, childRadius) }
+CONFIG.elite              // { radiusMul, … } (Renderer baut Elite-Sprites vorab)
+CONFIG.characters[id]     // { name, title, desc, color, startWeapon, cost, mods }
+CONFIG.run                // { freeRerolls, deathRetention 0.3, retentionMax 0.5, weaponSlots, passiveSlots, … }
+CONFIG.heat               // { max 10, extract +1, death −1, spawnRate, hp, speed, damage, credits } (Wirkung je Stufe)
+CONFIG.portal             // { firstAt 60, interval 60, life 20, finalLife 30, radius, box { x, up, down }, minDist,
+                          //   channel 0.5, chargeDecay, warnAt 5, resumeIframes, pushRadius, pushSpeed }
+CONFIG.bosses             // Zeitplan miniFirstAt 120 / miniEvery 120 / zoneAt 300, Regie-Dämpfung, enrage, phaseRate,
+                          //   phaseCount, bulletBudget, summonCap, leash …; je Boss (hunter, boss1..3): { name, title,
+                          //   desc, color, accent, shape, radius, hp, hpRepeat?, dmgRepeat?, speed, damage, credits,
+                          //   chestCredits, heal, spin, keepDist?, phases: [hp-Anteile], patterns: [{ kind, … }] }
+CONFIG.chest              // { levels 2, ownedWeight, newWeight, creditsMul } (Truhen-Angebot)
+CONFIG.pickups            // … + chestRadius, cacheRadius, creditPace [[s, Faktor]] (Credit-Kurve über die Run-Zeit)
+CONFIG.shop.upgrades[id]  // { name, desc, icon, color, maxLevel, cost: [Preis je Stufe], mods? | effect? }
+                          //   effect: { rerolls | revives | retention | mining } je Stufe (mining: nur Mining-Bot, nie im Run)
+CONFIG.shop.overclock     // Stufe 4: Kernboost (bis 1.0 „Übertakten“) { name, desc, icon 'turbo', color, baseCost 20000,
+                          //   growth 1.15, maxLevel 100, mods { pct { damage 0.02 } } } – frei, wenn alle Upgrades auf Max sind (§15.6)
+CONFIG.bot                // Bot-Tuning; extractAt 3 (?bot=1), portalWeight …, bossThreat, bossEngage …
+CONFIG.combo.window       // Sekunden bis die Combo verfällt (HUD: Balken = timer / window)
+CONFIG.targeting.viewInset// Auto-Zielen nur im sichtbaren Ausschnitt, um so viele Einheiten verkleinert (null = aus)
+CONFIG.targeting.bossBias // Bosse zählen bei der Zielwahl mit diesem Anteil ihrer Entfernung (0,3)
+CONFIG.targeting.dailyView// fester Auto-Ziel-Ausschnitt der Daily { w: 400, h: 710 } (gleicher Run auf jedem Gerät)
+CONFIG.limits             // Pool-Kapazitäten { enemies, bullets, enemyBullets, pickups, events, gridCell }
+CONFIG.player.radius      // Spielerradius (Sprite-Vorbau); player.phoenixHp = HP-Anteil nach Auto-Revive
+// Stufe 3 (Inhalte und Regeln §14; Meta/Dienste lesen sie, die UI über ui/data.js nur Anzeige-Fallbacks)
+CONFIG.daily              // { characters, zones (Rotation je UTC-Tag), reward 150, passXp 80,
+                          //   score { kill 2, second 15, level 100, miniBoss 1500, boss 5000, extract 3000 }, boardSize 10, historyDays 14 }
+CONFIG.login.rewards      // 7 Felder { credits, passXp? } (kumulativ, ein verpasster Tag setzt nichts zurück)
+CONFIG.missions           // { perDay 3, freeSwaps 1, passXp 50, pool: [{ id, text, textPlural?, stat, mode 'sum'|'max',
+                          //   n: [Stufen], reward: [Credits je Stufe], format?, minHeat?, minBossKills? }] }
+CONFIG.mining             // { capHours 8, rate: [Credits/h je Stufe des Upgrades 'mining' (0..5)] }
+CONFIG.pass               // { epoch '2026-11-02' (UTC), seasonDays 28, tiers 30, xpPerTier 350,
+                          //   runXp { perMinute, perKill, extract, miniBoss, boss }, free: [30], premium: [30] (null = leer),
+                          //   themes: [{ name, skins: [7 Skin-IDs] }] (Stufe 4: Saison s → Thema (s − 1) % 6, §15.6) }
+CONFIG.cosmetics          // { duplicateCredits 300, skins: { id: { name, desc, color, trail, source, cost? } } }
+CONFIG.achievements       // [{ id, name, desc, stat, n, reward { credits, skin? } }] (27 – Stufe 4: „Volle Kraft“, stat 'overclock')
+CONFIG.products           // { noads, starter (grants, offerAfterRuns 3), pass (type 'season') }: name, desc, price, type
+CONFIG.ads                // { interstitialEvery 3, interstitialMinRuns 3, reviveSeconds 5, rerollsPerRun 2,
+                          //   mockSeconds { rewarded 5, interstitial 3 } }
+CONFIG.legal              // Stufe 4: { privacyUrl, imprintUrl } – https-Adressen der Rechtstexte für die Einstellungen
+                          //   („Rechtliches“), leer = keine Zeile (§15.5)
+```
+
+## 7. Engine & Render (`main.js`, `core/loop.js`, `core/input.js`, `render/*`)
+
+- **Canvas:** füllt `#app`; Backbuffer = CSS-Größe × min(devicePixelRatio, 2). Desktop (feiner
+  Zeiger) und Bildschirme ab 4:5: zentrierte Hochformat-Spalte, damit Tests repräsentativ sind;
+  Handys im Hochformat volle Breite; Handy quer (coarse, Höhe ≤ 540 px): Hinweis „Bitte ins
+  Hochformat drehen“ (`.rotate-hint`) + Auto-Pause. Skalierung: `scale = cssWidth /
+  CONFIG.view.width`; `world.view` = sichtbarer Ausschnitt in Welteinheiten.
+- **Loop:** `requestAnimationFrame`, Akkumulator mit DT = 1/60, max. 5 Schritte pro Frame,
+  `paused`, `timeScale`, `hitStop(seconds)`; Stufe 4: `throttle(fps)` (Akku: höchstens `fps` Bildaufrufe pro
+  Sekunde über Timer + rAF, `0` = Bildschirmrate; `throttled` = aktuelle Grenze). `visibilitychange`/`pagehide`/
+  Fokusverlust (`blur`, nicht mit `?bot=1`)/Handy quer → automatische Pause.
+- **Input:** Pointer-Events nur auf dem Canvas (`touch-action: none`). Modi `fixed` („Fest“, Standard ab
+  1.0: Joystick fest unten links, Abstand zu den Safe-Area-Rändern über `setLayout`; nur Kontakte, die
+  im unteren linken Bereich beginnen, steuern – nahe am Stick sofort, weiter außen erst nach einem
+  Zug), `float` („Frei“: Ursprung am Berührungspunkt) und `trail` („Folgt“: Ursprung wandert mit;
+  hieß vor 1.0 `follow` – gespeichertes `follow` lädt als `fixed`), dazu WASD/Pfeiltasten. Ausgabe
+  `{ mx, my }` mit Totzone 10 %, volles Tempo ab 72 % des Radius (~39 px Daumenweg); der Renderer
+  zeichnet den Joystick (fest: in Ruhe gedimmt sichtbar, Knopf federt zurück) und dreht den Rumpf
+  weich zur Steuerrichtung (20/s). Weitere Kontakte (bis 5) werden verfolgt und übernehmen nur einen
+  ruhenden Stick, sobald sie einen halben Radius ziehen.
+- **Render-Ebenen:** Hintergrund (Zonenfarbe, Neon-Raster mit Parallaxe) → Portal (Wirbel, Lebensbogen,
+  Ladungsring; final golden; weiches Pulsieren 2 → 6,5 Hz vor dem Schließen) → Pickups (Truhe gold mit
+  Lichtsäule, Credit-Cache) → Gegner, darüber Bosse (`accent`, Phase/Enrage sichtbar; Treffer-Blitz als
+  Tönung 0,3, bei reduzierter Bewegung 0,15) → Telegraphen (`lane/aim/ring/teleport`) →
+  Spieler-Projektile/Minen/Drohnen/Strahlen → Spieler (+ Spur) → FX (additiv `lighter`) → Schadenszahlen →
+  **Gegner-Projektile** (oberste Welt-Ebene, Gefahr wird nie verdeckt; nach dem Tod direkt nach den
+  Telegraphen, damit die Abdunklung sie deckt) → Off-Screen-Pfeile (Boss, Elite, Truhe, Portal – auch wenn
+  der Körper hinter dem oberen HUD liegt) → Vignette (rot pulsierend bei wenig HP) → Joystick. **Menü-Hintergrund** (`renderer.drawMenu`): Zonenhintergrund mit
+  langsamer Drift und weichem Licht hinter dem Menü-Schiff, ~30 fps, keine Simulation; nach 8 s ohne Eingabe nur
+  noch ~10 Bildaufrufe/s (`loop.throttle`, §15.6). Über dem Canvas liegt `#fade` (Einblenden Menü/Ergebnis → Run,
+  nur `opacity`, unter der UI).
+- **Neon ohne Kosten:** `sprites.js` erzeugt Glow-Sprites einmalig in Offscreen-Canvases
+  (Schlüssel aus Form + Farbe + Größe, neu bei DPR/Skalierungs-Wechsel); gezeichnet wird per
+  `drawImage` mit `setTransform`, kein `save/restore` pro Entity.
+- **FX** (`fx.js`): eigene Pools für Partikel, Schadenszahlen, Ringe, Blitze; gespeist aus Events;
+  Kamera-Trauma-Shake (dosiert); Zufall hier darf `Math.random` sein (rein visuell).
+  `prefers-reduced-motion`: Trauma × 0,25, Vollbild-Blitze × 0,35 (folgt der Einstellung live).
+- **Vorbau:** `renderer.resize(cssW, cssH, dpr, rebuild?)` baut die Sprites vorab (Gegner inkl. Elite und
+  Splitter-Kinder, Gegner-Projektile, Bolzen/Drohnen/Nadeln auch in Evolutionsgröße, Schild-Ring, Pickups,
+  Telegraphen, Joystick, Schiffe aller Charaktere, zonenunabhängige Stufe-2-Sprites, beide Vignetten) – neu
+  nur bei DPR- oder Breitenwechsel bzw. `rebuild === true` (`contextrestored`); eine reine Höhenänderung
+  (Adressleiste) baut nur die Vignetten neu (`sprites.clearVignettes()`). `renderer.reset(world)` baut zu
+  jedem Run-Start JÄGER, den Boss der Zone, die Portalfarben der Zone und (Stufe 3, Skins) Schiff, Glow, Ring und
+  Spur-Punkte in `player.color`/`player.trailColor` – nach einem Resize neu, nie mitten im Run;
+  `renderer.prewarmShip(color, trail)` baut ein im Menü gewähltes Skin-Schiff sofort; `fx.prewarm()` die
+  Schadenszahlen-Atlanten und die Effektfarben aller Waffen und Evolutionen (inkl. Railgun-Strahlen); nur
+  durch Stats vergrößerte Projektile entstehen beim ersten Auftreten. Boss-Geschosse
+  nutzen ein skaliertes Einheits-Sprite, große Ringe halbe Auflösung (Atlas bei DPR 2: 5 Seiten).
+
+Modul-APIs (Stufe 1, so implementiert):
+
+```js
+createLoop({ step(dt), frame(realDt, alpha), onError? })
+  → { paused, timeScale, alpha, stats: { fps, frameMs, simMs, steps, peakMs }, start(), stop(),
+      hitStop(s), running, hitStopLeft,
+      throttle(fps), throttled }                               // DT = 1/60, max. 5 Schritte/Frame; Stufe 4: Akku-Grenze
+createInput(canvas, { mode = 'fixed', radius = 54, deadzone = 0.1, fullAt = 0.72 })
+  → { mx, my, mode, active, joystick: { active, baseX, baseY, knobX, knobY, radius, mode },
+      setMode('fixed' | 'float' | 'trail'), setLayout(cssW, cssH, safeLeft, safeBottom), reset(), destroy() }                      // Joystick in CSS-px relativ zum Canvas
+createRenderer(canvas, { config })
+  → { resize(cssW, cssH, dpr, rebuild?), setSafeArea(top, bottom), reset(world),
+      draw(world, fx, joystick | null, alpha, dt), camera, sprites, view, viewW, viewH, pxPerUnit, dpr,
+      drawMenu(menuView { palette, shipColor, trailColor?, accent, calm }, dt),   // Menü-Hintergrund (Stufe 2)
+      prewarmShip(color, trail?),    // Stufe 3: Sprites eines Skin-Schiffs (Menü-Auswahl) vorab
+      setMenuAnchor(x, y, hull),     // CSS-px des Menü-Schiffs; hull = false → nur Licht (die UI zeigt ihr Schiff)
+      setReducedMotion(on) }         // ruhigere Menü-Drift, Portal-Warnung bei 2 Hz
+createFx({ sprites, camera, config, onHitStop(s), onSlowMo(scale, s), reducedMotion? })
+  → { consume(events, world), update(dt), reset(), prewarm(), setReducedMotion(on),
+      drawRings/drawBolts/drawBeams/drawParticles/drawNumbers(ctx, view),
+      burstAt(x, y, n, color), flashA, flashColor, hurtA, warnA (roter Rand bei Boss-Ankunft), particleCount }
+createDebug(root, { loop, cheats, getWorld, getParticles, isBot, onToggleBot, onAddCredits(n) → bool,
+                    allowCheats = true,             // Stufe 3: false (Release-Host) = nur FPS/Frame-Anzeige
+                    onTimeShift(ms) → text | false, onPassXp(n) → text | false, inRun() → boolean,
+                    onCombo(n?) → text | false, onMaxUpgrades() → text | false })   // Stufe 4: Q, V
+  → { setEnabled(on), setShowFps(on), setBlocked(on), showError(msg), update(world, dt, uiBlocking), destroy() }
+```
+
+**Szenen** `boot → menu | run | results`. Boot: Canvas/Sprites sofort, die Meta-Schicht
+(`core/storage.js`, `meta/*.js`) wird parallel per dynamischem `import()` geladen (6 s Zeitlimit; fehlt ein
+Modul, startet das Spiel ohne Speichern und ohne Menü statt schwarz zu bleiben; kommt die Meta-Schicht nach
+dem Zeitlimit doch noch an, wird sie übernommen: echter Spielstand, der laufende Run wird gutgeschrieben, das
+Menü funktioniert danach; der Toast „Speichern nicht möglich“ kommt nur, wenn ein Modul wirklich fehlt) →
+`storage.load()` → Profil (Migration auf v2) → Stufe 3: Name `RUNNER-` + 4 Ziffern, falls leer →
+`refreshMeta` (Uhr-Schutz, Mining-Start, Saisonwechsel, Missionen des Tages, Erfolge) → Dienste (Werbung,
+Käufe, Bestenliste; still `purchases.restore()` bei einem frischen Spielstand, nach einem Laden aus dem Backup
+oder mit Fehlern und wenn der Store Werbefrei, das Starterpaket oder den Pass der laufenden Saison besitzt, das
+Profil aber nicht – ohne Dialog, ohne Toast). `profile.stats.runs === 0`
+(allererster Start) → sofort Run (Zone 1, VEX), sonst Menü; `?bot=1` spielt immer. Stufe 4: vor der ersten Szene
+übernimmt eine seit der letzten Sitzung wartende App-Version (`core/pwa.js activateWaitingWorker`, ein Neuladen,
+§15.3). Im Menü läuft keine Simulation (`loop.paused`), nur `renderer.drawMenu` (~30 fps, 1,5 s nach
+dem Abdecken durch Shop/Einstellungen/Sheets eingefroren; nach 8 s ohne Eingabe ~10 Bildaufrufe/s).
+
+`main.js` pro rAF-Frame im Run: `loop.step` → `stepWorld(world, 1/60, input | botInput)` solange
+`state === 'playing'`; dann Ansagen (`evolve` → `ui.showEvolution(…)`, Stufe 4; ohne Banner ein Toast, `spawnBoss` →
+`ui.showBossBanner(ref, a, bossBar.title)`, `portalOpen` → Hinweis „Flieg ins Portal – Credits sichern“
+bis zum ersten Hineinfliegen, höchstens für 2 Portale, gegenüber dem Portal platziert) →
+`fx.consume(events)` → Stufe 4: `audio.consume(events, world)`, `haptics.consume(events)` → `events.clear()` →
+Screen-Ablauf → `fx.update` → `renderer.draw` → `ui.hud.update(world)` (Daily: Punkte-Chip ≤ 2×/s) →
+`debug.update` → Musik/Ducken/Intensität (`syncAudio`) → Akku-Leerlauf (`updateIdle`). Ablauf: `levelup` → 0,25 s Highlight → Karten (Titel „TRUHE“
+bei `choiceSource 'chest'`; `onPick` → `applyChoice`; weitere offene Angebote sofort, sonst zurück ins
+Spiel); `portal` → 0,22 s Eintritts-Blitz → „NOCH EINE MINUTE?“ (`portalModel(world, profile)`) →
+`chooseExtraction` (WEITERKÄMPFEN: Zeit-Rampe wie nach WEITER); Run-Ende (`dead` | `extracted`) → im selben
+Frame `commitRun`: `getRunSummary` → `applyRunResult(profile, summary, { now })` → `storage.save` (einmal je
+Run, auch aus `visibilitychange: hidden`/`pagehide` – wer die App während der FX schließt, verliert nichts)
+→ `dead`: 1 s Todes-Explosion in Zeitlupe, `extracted`: 1 s Implosion + weißer Blitz → `showResults(summary,
+{ reward, notes, explainDeath, onRestart, onMenu, onDouble, doubleAvailable, noAds })`. Stufe 3: ein Tod, der
+noch per Werbung wiederbelebt werden kann, wird erst nach der Entscheidung gebucht (Ablauf §14.8).
+NOCHMAL = neuer Run mit derselben Auswahl (nach einer Daily: die Daily), MENÜ = Menü (Bot: Neustart nach
+2,5 s); nach einem Tod kann vorher das Interstitial kommen (§14.1). Pause → RUN
+AUFGEBEN → `abandonRun` (Todes-Ablauf, zählt als Tod); NEUSTART in der Pause verwirft den Run ohne
+Ergebnis und ohne Heat-Änderung. Rekorde zeigt der Ergebnis-Screen selbst (Abzeichen aus
+`reward.records`); `notes` trägt die Erklärung beim ersten Tod und, wenn das Speichern scheiterte, die Warnung
+„Speichern nicht möglich – Fortschritt geht beim Schließen verloren“ (`kind 'warn'`). `world.view` = sichtbarer Ausschnitt bei Zoom 1, bei Resize
+in place aktualisiert. Auto-Pause bei `visibilitychange`/`pagehide`, Fokusverlust und Handy quer,
+nur im Spiel; kommt sie während der Level-up-Karten (inkl. 150-ms-Bestätigung), holt main.js sie
+beim Zurückkehren nach, außer Fokus/Sichtbarkeit sind zurück. Escape/P toggelt Pause. Nach der
+letzten Kartenwahl läuft die Zeit über 0,5 s wieder an (0,1 → 1), nach WEITER über 0,8 s
+(0,05 → 1), ebenso nach einer Werbe-Wiederbelebung. „NEU MISCHEN“ bekommt `rerolls` nur, wenn
+`canReroll(world)` gilt; sonst „GRATIS NEU MISCHEN ▶“ (`onAdReroll`, `adRerollsLeft`), wenn
+`canAdReroll(world)` gilt (nie in der Daily).
+Zurück-Geste/-Taste: ein History-Eintrag (`pushState`, nur bei Nutzeraktivierung) fängt das erste
+Back ab: im laufenden Run → Pause; in der Pause = WEITER; Ergebnis-Screen → Menü; Menü mit offenem
+Shop/Einstellungen/Stufe-3-Sheet → schließt es; Werbe- oder Kauf-Overlay → wie dessen ✕/ABBRECHEN (keine
+Belohnung, kein Kauf); Wiederbelebungsangebot → NEIN, DANKE; im blanken Menü verlässt Back die Seite; während
+der Karten, der Portal-Entscheidung, des Interstitials und der Todes-/Extraktions-FX wird es geschluckt. Im Run wird der Eintrag in jeder Phase
+sofort neu gesetzt (zweites Back in der Pause = WEITER, Karten schlucken jedes Back). Ein Fenster, das sich im
+Menü von selbst öffnet (Tagesbonus, Angebot), wartet, solange kein Guard-Eintrag liegt und keine
+Nutzeraktivierung besteht, auf den ersten Tipp bzw. die erste Taste und kommt dann 0,45 s später – der
+Guard wird im selben Frame gesetzt, Back schließt es also, statt die Seite zu verlassen (§14.1).
+Einstellungen und gelernte Hinweise liegen im Profil (`profile.settings`, `profile.hints`; die
+Stufe-1-Schlüssel `voidrunners.settings`/`voidrunners.hints` werden einmalig migriert; der Bot zählt nie
+als „gelernt“). Speichern: `saveSoon` nach Kauf/Auswahl/Einstellung/Hinweis, `save` sofort beim Run-Ende,
+`flush` bei `pagehide` und `visibilitychange: hidden`; Backup benutzt → Toast „Spielstand
+wiederhergestellt“, Schreiben unmöglich → einmal Toast „Speichern nicht möglich“ (nach einer gelungenen
+Schreibung warnt eine neue Fehlerserie erneut). **Mehrere Fenster** (zweiter Tab, installierte App neben dem
+Browser-Tab, bfcache): vor jeder Änderung oder Anzeige des Profils (Kauf, Auswahl, Einstellung, Hinweis,
+Menü/Shop/Einstellungen, Run-Start, Run-Gutschrift) sowie bei `storage`-Event, `pageshow` (persisted) und
+Rückkehr in den Vordergrund prüft `syncProfile()` `store.changedElsewhere()` und übernimmt den fremden Stand;
+Run-Ergebnisse werden als Delta darauf gebucht, Käufe gegen den neuen Kontostand geprüft. Off-Screen-Pfeile
+halten `HUD_TOP_CSS` (118 CSS-px, mit Boss-Leiste + 38 = 156, + Safe-Area) frei. Bricht der Modulgraph vor dem Boot ab, zeigt
+`index.html` „VOID RUNNERS konnte nicht starten. Tippen zum Neuladen.“ (Details mit `?debug=1`).
+
+## 8. UI-Vertrag (`src/ui/*`, `css/ui.css`)
+
+```js
+import { createUI } from './ui/ui.js';
+const ui = createUI(document.getElementById('ui'), { onPause, config?, onSfx? });  // config: CONFIG (spart den Lazy-Import);
+                                                      // onSfx(name, arg): UI-Klänge (Stufe 4, §15.1)
+ui.hud.show(); ui.hud.hide(); ui.hud.update(world); ui.hud.isVisible();  // update jedes Frame – DOM nur bei Wertänderung
+ui.showLevelUp(choices, { onPick(index), rerolls, onReroll, level?, pending?, world?, armMs?,
+                          title?, icon?, subtitle? });  ui.hideLevelUp();   // title 'TRUHE' → Truhen-Optik
+ui.showResults(summary, { onRestart, onMenu?, notes?: [{ text, kind: 'record'|'near'|'good'|'warn'|'info'|'explain', icon? }],
+                          reward?, explainDeath?, armMs? });  ui.hideResults();   // reward = RunReward (§13.4)
+ui.showPause(settings, { onResume, onRestart, onSetting(key, value), onDebug?, onQuit?, retention? });  ui.hidePause();
+ui.showHint(id, text, { kind: 'drag' | 'arrow', dir?, pos?: 'top'|'center'|'bottom', icon?, duration? });
+ui.hideHint(id?);                                       // In-Game-Erklärungen (kein Tutorial-Text vorab)
+ui.toast(text, kind = 'info'|'good'|'warn'|'epic', { icon?, duration? }) → dismiss()   // HEAT +1, Erfolg …
+// Stufe 2
+ui.showMenu(model /* MenuModel */, { onStart(info), onShop, onCharacter(id), onZone(index), onSettings,
+                                     onBuyCharacter(id) → result? });  ui.updateMenu(model);  ui.hideMenu();
+ui.showShop(model /* ShopModel */, { onBuy(kind, id) → result?, onSelectCharacter(id), onClose, tab? });
+ui.updateShop(model);  ui.hideShop();                 // kind 'upgrade' | 'character' | 'weapon'
+ui.showSettings(settings, { onSetting(key, value), onClose, onDebug? });  ui.hideSettings();
+ui.showPortal(model /* PortalModel */, { onExtract, onContinue, armMs? });  ui.hidePortal();   // „NOCH EINE MINUTE?“
+ui.showBossBanner(name, kind /* 1 | 2 */, title?);    // ~2,2 s, nicht blockierend; obere Hinweise treten
+                                                      // so lange zurück (vr-banner-on), ihre Restzeit verlängert sich
+ui.isBlocking() → boolean;  ui.isOpen(name) → boolean;  ui.back() → boolean   // back: Angebot, Tagesbonus,
+                                                      // Einstellungen, Shop, dann die Sheets (nie das Revive-Angebot)
+ui.destroy()
+// Stufe 3 (Sheets, Revive, Verdoppeln, Gratis-Reroll, Skins, Premium, Name, Käufe): §14.7
+// Stufe 4 (§15): ui.showEvolution({ id, from, to, color, … }), ui.hud.setDailyScore(n | null), Einstellungen
+// mit { fullscreen: null | boolean, privacyUrl?, imprintUrl?, onPrivacyOptions? } (Rechtliches, §15.5),
+// showPause mit { dailyBest, dailyScore }, Pass-Kopf (theme, repeat),
+// Shop-Karte KERNBOOST (onBuy('overclock'))
+```
+
+- Screens schließen sich selbst, wenn ihre Aktion feuert, und rufen dann den Callback; ein
+  `hide*()` im Callback schadet nicht. Ein `showLevelUp()` **innerhalb** von `onPick`/`onReroll`
+  teilt immer neu aus (nächstes offenes Level-up bzw. abgelehnte Wahl).
+- Level-up: Taps erst 450 ms nach Erscheinen, Wahl braucht pointerdown + pointerup auf derselben
+  Karte, 150 ms Bestätigungs-Animation; Tasten 1–9 / R (nach 220 ms). „Stufe N“ = `opts.level` oder
+  `world.level − (pendingLevelUps − 1)`. Nach Reroll ruft main.js `showLevelUp(newChoices,
+  { …, rerolls })` mit `rerolls = canReroll(world) ? world.rerolls : 0` (0 blendet den Knopf aus).
+- Ergebnis: NOCHMAL/Enter/Leertaste nach 520 ms; MENÜ nur mit `onMenu`. Mit `reward`: Gesammelt →
+  Behalten (Prozent), Kontostand mit Gutschrift (zählt hoch), Heat vorher → nachher, „Neue Zone frei“,
+  „Zonen-Boss besiegt!“, „Erste Extraktion …“; REKORD-Abzeichen auf den Kacheln aus `reward.records`
+  (nur geschlagene Rekorde, `prev > 0`). Erklärung beim ersten Tod mit `explainDeath`,
+  `reward.firstDeath` oder einer Notiz `kind 'explain'`. Titel: EXTRAKTION ERFOLGREICH / SIGNAL VERLOREN /
+  RUN AUFGEGEBEN (`summary.abandoned`).
+- Pause, von oben: „PAUSE“ + Run-Zeile, NEUSTART / RUN AUFGEBEN (weit weg vom Daumen), die
+  Schnell-Einstellungen, unten WEITER groß in der Daumenzone (bleibt bei wenig Höhe sichtbar). Schlüssel
+  `music`, `sfx`, `vibration`, `control` (`'fixed' | 'float' | 'trail'`, Leiste „Fest · Frei · Folgt“ mit Erklärzeile), `showFps`; NEUSTART braucht einen zweiten
+  Tap innerhalb von 3 s; mit `onQuit` zusätzlich „RUN AUFGEBEN“ (zweiter Tap: „WIRKLICH AUFGEBEN? Du
+  behältst nur 30 % …“, Anteil aus `retention` bzw. `world.retention`); 5× Versionsnummer → `onDebug`.
+- **Zwei-Tap-Bestätigungen** (KAUFEN?, WIRKLICH NEUSTARTEN?/AUFGEBEN?): der zweite Tap zählt frühestens
+  `CONFIRM_MIN_MS` = 400 ms nach dem ersten (`dom.createArmer().canConfirm`); ein schneller Doppel-Tap stupst
+  den Knopf nur an (`nudge`) und kauft bzw. verwirft nie etwas.
+- **Menü** (Hub): Credits (ab 100.000 kompakt „123K“ / „1,23M“ per `dom.fmtCompact`, exakt in
+  `title`/`aria-label`) + Heat-Chip oben (Kurzwirkung „Credits ×1,25 · Gegner +15 %“, bei Heat 0
+  „Extrahieren erhöht Heat“; die volle Wirkung `heatInfo.detail` in `title`/`aria-label`), Logo, Runner-Karussell
+  (Wischen / ‹ ›, Schiff in Charakterfarbe, Startwaffe, Stat-Balken; gesperrt: gedimmt mit Schloss und
+  Preis-Knopf „KAUFEN 1.500“), 3 Zonen-Kacheln (gesperrt: Schloss + „Besiege OVERSEER“, sonst Bestzeit
+  und -Credits), SHOP (Punkt = bezahlbare Käufe) + Zahnrad, START groß in der Daumenzone. Ein
+  gezeigter, gekaufter, aber nicht gewählter Runner wird über `onCharacter` gewählt; ändert sich die
+  Auswahl von außen (Shop-Kauf, WÄHLEN), folgt das Karussell. Taps erst 250 ms nach dem Öffnen.
+- **Shop:** Tabs UPGRADES / RUNNER / ARSENAL, Zeilen mit Icon, Stufen-Punkten, „jetzt → nächste Stufe“.
+  Kaufen: erster Tap auf den Preis → „KAUFEN?“ (2,5 s scharf, Balken läuft ab), zweiter Tap (ab 400 ms) kauft;
+  nicht bezahlbar → gedimmt, Tap zeigt „Fehlen 120“; MAX/GEKAUFT. Rückmeldung (Zeile blinkt, Punkt füllt
+  sich, Mini-Toast im Shop) aus dem Vergleich alter/neuer Modelle in `updateShop`. Der Shop ist
+  deckend, das Menü wird darunter nicht gezeichnet; die Einstellungen zeigen das gedimmte Menü.
+- **Portal-Screen:** Kopf „PORTAL n · Zeit“ (final: „ZONE GESCHAFFT“), Gegenüberstellung Sichern
+  (100 %, Heat +1 in Bernstein: Risiko und Lohn) ODER Bei Tod (Anteil, Heat −1 rot), darunter was die
+  Extraktion für die nächsten Runs bedeutet (`heatStep`: „Heat +1 · Gegner: +15 % Anzahl, … · Credits +25 %“;
+  nicht bei Daily oder Max-Heat), optional „Mini-Boss JÄGER in 0:55“; EXTRAHIEREN /
+  WEITERKÄMPFEN (Tasten 1/2) mit derselben Tap-Sicherung wie die Karten (450 ms). Gleiches Modell erneut
+  gesendet = keine Wirkung.
+- **HUD (Stufe 2):** Boss-Leiste aus `world.bossBar` (Art, Name, Phasen-Rauten, HP mit nachlaufendem
+  Schadensstück; HUD-Unterkante dann 156 statt 118 CSS-px), unter 390 px Breite zeigen die Chips nur Icon +
+  Wert (ohne „HEAT“/„PORTAL“), Heat-Chip bei `world.heat > 0`, Portal-Chip: offen „PORTAL 0:14“
+  (rot pulsierend in den letzten `portal.warnAt` s, golden beim finalen Portal), sonst dezent „Portal 0:23“
+  bis `world.nextPortalAt` (nicht mehr nach Tod/Extraktion).
+- Tastatur: ein Capture-Listener; nur der oberste offene Screen bekommt Tasten, nur behandelte
+  Tasten werden gestoppt (WASD und Debug-Tasten laufen durch).
+- `#ui` bekommt die Klasse `vr-ui`, solange ein Screen offen ist zusätzlich `vr-blocking`
+  (Hinweise und Combo treten zurück). Toasts warten, solange ein Screen offen ist (Timer
+  angehalten, danach ≥ 1,2 s sichtbar); `showResults` und NEUSTART verwerfen offene Toasts.
+  Meldungen zum Run-Ende gehören deshalb in `showResults(…, { notes })`, nicht in `toast()`.
+- Level-up-Karten zeigen das Evolutions-Rezept: Waffen-/Upgrade-Karten „Evo braucht: <Passiv>“
+  (gedimmt), „Evo-Partner“/„Evolution bereit!“ (gold) oder „Keine Evo – Passiv-Slots voll“ (rot);
+  eine neue Passiv-Karte für den letzten freien Slot warnt „Letzter Slot – <Passiv> fehlt“.
+
+- `#ui` liegt über dem Canvas mit `pointer-events: none`; nur interaktive Elemente setzen
+  `pointer-events: auto`. Safe-Area über `env(safe-area-inset-*)`.
+- Tap-Ziele ≥ 48 px, Ein-Tap-Neustart, Karten fliegen gestaffelt ein, Evolution als Highlight.
+- `ui/icons.js`: `icon(id, color?, { glow?, cls?, label? }) → SVG-String` für alle Waffen,
+  Evolutionen, Passive und allgemeine Symbole (`heal, credits, heat, skull, clock, combo, pause`, …);
+  `ICON_IDS`, `hasIcon(id)`; unbekannte IDs liefern ein Ersatz-Symbol. Auch aus `ui.js` re-exportiert.
+- Neue Icons (Stufe 2): `railgun, ionLance, mines, singularity, xp, luck, vault, reroll, revive, portal, chest,
+  boss, hunter, lock, shop, gear, home, check, ship` (+ `fight, chevLeft, chevRight, arrowLeft, trophy` …).
+  Stufe 3: `mining, daily, missions, gift, pass, crown, book, ad, noads, palette, premium, restore, medal, swap,
+  edit, user, sparkle, unlock, flag` und die Gegner `glitch, brute, dasher, shooter, splitter` (Sammelbuch).
+- `ui/models.js` normalisiert Menü-/Shop-Modelle (nie dem Format trauen, nie mutieren); Zahlen bleiben
+  Zahlen, angezeigt wird über die `…Text`-Felder bzw. eigene Formatierer (`fmtInt` „1.234“).
+- Vorschau ohne Spiel: `dev/ui-preview.html?screen=hud|levelup|evolution|results|pause|hint|toast|icons|selftest`
+  (Stufe 2: `menu|shop|settings|portal|portal-final|boss|hud-boss|results-extracted|results-dead|levelup-chest`;
+  Stufe 3: `menu3|daily|missions|login|collection|achievements|pass|offer|revive|results-stage3|shop-skins|
+  shop-premium|levelup-adreroll|settings3`, dazu `results-stage3&explain=1`, `portal&daily=1`, `shop-premium&late=1`
+  (letzte Saisontage); Stufe 4: `evolution` (Banner; `&queue=1` mehrere), `levelup-evo` (die frühere
+  Evolutions-Karte), `combo`, `settings4`, `pass-theme`, `shop-overclock`, `hud-daily`, `pause-daily`;
+  `window.__uiPreview.sfx()` = Klang-Protokoll; Selbsttest 361 Prüfungen).
+- Keine externen Fonts/Bilder; Neon-Optik per CSS (`text-shadow`, `box-shadow`, Verläufe).
+
+## 9. Debug
+
+**Nur auf Entwicklungs-Hosts** (`core/host.js`: `localhost`, `127.0.0.1`, `[::1]`, `*.localhost`, `file:`; nie
+in einer nativen App-Hülle, §14.1): `?debug=1` zeigt FPS, Frame-/Sim-Zeit, Entity-Zahlen, Heat, Portal
+(Lebenszeit, Ladung) und Boss-HP sowie ein Cheat-Panel (Tastatur: `G` God-Mode, `L` Level-up, `K` alle töten,
+`T` +30 s, `B` Bot an/aus, `H` heilen, `M` alle Waffen max, `O` Portal, `X` Zonen-Boss, `J` JÄGER, `U` Truhe,
+`C` +1000 Credits ins Profil – auch im Menü; Stufe 3: `D` +1 Tag, `N` +8 h Debug-Uhr, `P` +500 Pass-XP – die
+Tasten nur außerhalb eines Runs, die Knöpfe überall; Stufe 4: `E` alle Waffen entwickeln, `Q` Combo auf den
+nächsten Meilenstein, `V` alle Shop-Upgrades auf Max – Kernboost frei). Auf allen anderen Hosts zeigen `?debug=1` und das 5×-Tippen
+nur die lesende Leistungsanzeige (FPS, Frame-/Sim-/Spitzen-ms); `?bot`, `?seed`, `?dpr` und `window.__vr` gibt es
+dort nicht. `?bot=1` lässt den Bot spielen, Karten wählen und bei Portal
+`CONFIG.bot.extractAt` (3) bzw. am finalen Portal extrahieren, danach startet nach 2,5 s ein neuer Run
+(kein Menü; Bot-Runs werden dem Profil gutgeschrieben, markieren aber nie Hinweise). `?seed=…` setzt den
+Seed. Tippt man 5× auf die Versionsnummer (Pause oder Einstellungen), erscheint der Debug-Modus. Der Bot sieht
+nie Werbung, Popups oder das Wiederbelebungsangebot. **Debug-Uhr:** `now()` = `Date.now()` + Versatz (in
+`sessionStorage`, überlebt ein Neuladen des Tabs); nur vorwärts stellen – zurückgedreht greifen die Uhr-Regeln
+(Tagesbonus, Missionen, Daily-Belohnung und Mining warten, bis die echte Zeit aufgeholt hat).
+
+Test-Hook (nur Entwicklungs-Hosts, billig): `window.__vr = { world(), report(), cheats, loop, startRun,
+profile(), store, openMenu(), openShop(tab?), openSettings(), buy(kind, id), select(kind, value), ui,` Stufe 3:
+`now(), timeShift(ms?) → Gesamtversatz, passXp(n = 500), ads, purchases, leaderboard, services, adLog,
+startDaily(), openDaily/openMissions/openLogin/openPass/openCollection/openAchievements/openOffer(),
+claimLogin(), claimMining(), claimPass(tier?, track?), purchase(id) → Promise, restore() → Promise,
+setName(name), lastResult() → { summary, reward, notes } | null, kill() }` (`kill` = HP 0, normaler Tod inkl.
+Phönix; `adLog` = jede Werbeanfrage mit Ergebnis).
+`world`/`profile` sind Funktionen (liefern die aktuellen Objekte); die `cheats` sind an die aktuelle Welt
+gebunden (`__vr.cheats.levelUp(2)` und `__vr.cheats.levelUp(world, 2)` gehen beide);
+`startRun(opts?)` startet einen neuen Run (`seed, runId, characterId, zoneIndex, heat, meta, daily, skin`;
+Standard = Profil-Auswahl); `buy`/`select` gehen denselben Weg wie die UI (speichern entprellt).
+`report()` liefert `{ state, time, level, kills, hp, maxHp, enemies, bullets, enemyBullets, pickups,
+particles, fps, frameMs, simMs, credits, combo, scene, phase, portal: { life, charge, final } | null,
+boss: { name, hp, maxHp, phase } | null, heat, profileCredits,` Stufe 3: `day, passTier, passXp, missionsDone,
+miningAmount, noAds, skin, daily, popup, overlay, runs, runsSinceInterstitial, timeShift,` Stufe 4: `musicTrack,
+audioMode, musicWant, duck, idle, loopCap, dailyScore, overclock, metaDamage, damage }` (`metaDamage` =
+Schaden-Bonus des Runs aus Upgrades + Kernboost, 0 in der Daily; `damage` = `world.stats.damage`) und wird von
+`tools/browser-check.mjs` ausgewertet. `window.__vrBooted` wird nach dem Boot gesetzt.
+Stufe 4 ergänzt `__vr` um `audio()` (`audio.state()` + `engine: { want, duck, intensity }`), `audioStats()`,
+`haptics()`, `audioUnlock()` (Headless ohne Geste), `setting(key, value)` (wie die Schalter, auch
+`'fullscreen'`), `combo(n?)`, `maxUpgrades()`, `updateReady()` (simuliert „Update wartet“), `pwa()`
+(`pwaState()` → `{ allowed, registered, controlled, waiting, installing, active, updateNotified, installed,
+persistAsked, persisted }`), `fullscreen()`, `idle()` → `{ idle, cap, fps, sinceInput }`, `idleShift(ms)`.
+`?dpr=…` überschreibt die DPR-Grenze von 2 (nur zum Testen).
+
+## 10. Meta & Dienste
+
+- **Spielstand** (`core/storage.js` generisch + `meta/profile.js`, gebaut in Stufe 2, Details §13.3): ein
+  JSON-Profil in `localStorage['voidrunners.save']` mit `version` (2 seit Stufe 3, §14.4); Migrationen `n → n+1`, danach
+  Normalisierung (Tiefen-Merge mit Defaults, Clamps); Backup unter `voidrunners.save.bak` (letzter gut
+  geladener Stand, beim allerersten Speichern angelegt), kaputter Inhalt bleibt unter
+  `voidrunners.save.corrupt`; `saveSoon` entprellt (400 ms), `flush` bei `pagehide`/hidden; ohne Speicher
+  (privater Modus, Quota) läuft alles im Speicher weiter; `changedElsewhere()` erkennt, dass ein anderes
+  Fenster des Spiels gespeichert hat (main.js lädt dann neu, bevor es etwas ändert).
+- **Meta-Logik** (`src/meta/*`) ist rein und in Node testbar (kein `Date`, `now` wird übergeben): Stufe 2
+  Profil, Shop-Käufe und Boni, Run-Ergebnis (Credits, Heat, Rekorde, Zonen), Anzeige-Modelle; Stufe 3
+  Daily Challenge, Tagesbonus, Missionen, Mining-Bot (max. 8 h, Uhr-Manipulation abgefangen),
+  Fast-geschafft-Notizen, Sammelbuch, Erfolge, Battle Pass, Skins und `rewards.js` als einziger Weg für
+  Belohnungen und Kauf-Gutschriften (APIs §14.5). `applyRunResult` bucht alles in einem idempotenten Schritt.
+- **Dienste mit fester Schnittstelle, zunächst Mock (Stufe 3, §14.6):** `AdService` (`showRewarded(placement)
+  → Promise<boolean>`, `interstitialDue(ctx)`, `showInterstitial()`; Regeln §14.1), `PurchaseService`
+  (`getProducts()`, `purchase(id)`, `restore()`; Demo-Dialog, eigener Store-Schlüssel
+  `voidrunners.mockstore`), `LeaderboardService` (`submit(board, entry)`, `top(board, n)`; lokal im Profil +
+  vorbereiteter, inaktiver Online-Adapter). Adapter-Hinweise (AdMob, Play Billing/RevenueCat, StoreKit 2,
+  Server-API) stehen als Kommentar in den Dateien, die Release-Checkliste im README.
+- **Klang (Stufe 4, §15.1/§15.2):** `services/audio.js` `createAudio({ settings: { music, sfx } })` → `unlock()`
+  (bei jeder Geste; startet den AudioContext auch nach einer iOS-Unterbrechung), `consume(events, world)`,
+  `ui(name, arg?)`, `music(track | null, { restart }?)` (`'menu'`, `'zone1'…'zone3'` aus `CONFIG.zones[i].music`,
+  `'boss'`; Dateien aus `assets/music/tracks.json` per Web Audio, sonst ein prozeduraler Synth-Song; entpackt ist
+  nur der hörbare Song, ein Song setzt dort fort, wo er aufhörte, `restart` beginnt am `tracks.json`-Start – auch
+  beim Song, der gerade läuft; `mix.<song>.loop: [Start, Ende]` = taktgenaue Schleife zwischen Intro und Outro,
+  `loopStart`/`loopEnd` der Quelle), `prefetch(track)` (im Hintergrund, ein Song nach dem anderen, der gewünschte
+  zuerst, nur mit Musik an – mit Musik aus gemerkt –, nie mit Data Saver), `prepare(track | null)` (entpackt einen
+  sicher kommenden Song vorab, gehalten bis zum nächsten `music()`; `null` verwirft ihn), `setIntensity(0..1)` (nur
+  Synth), `setMusicEnabled(on)`, `setSfxEnabled(on)`, `duck(on)`, `suspend()`/`resume()`, `idle(on)` (Leerlauf-Screen:
+  nach 3 s Stille schläft der Kontext; `idle(false)`, jeder Klang und jeder Song wecken ihn; mit Musik und Effekten
+  aus schläft er immer), `state()` → `{ ready, unlocked, track, mode: 'file' | 'synth' | null, voices, context,
+  playing, position, fading, decoded, downloaded, prepared, sleeping, suspended, sfxEnabled, musicEnabled, ducked,
+  played, dropped, peakVoices }`, `stats()` → `{ fired, dropped, peakVoices }`. Pegel je Effekt in `LEVEL_DB`,
+  gemessen mit `tools/audio-lab.html` (`__audioLab.run()` Pegel voll und durch ein Handy-Lautsprecher-Modell,
+  Kampfszenen aus echten Bot-Runs, Schleifen-Nahtstellen; `combat()` nur die Szenen, `selfTest()` Musik-Wiedergabe).
+- **Haptik (Stufe 4):** `services/haptics.js` `createHaptics({ enabled })` → `consume(events)` (höchstens ein Muster
+  pro Frame, Prioritäten), `pulse(name)` → gesendet?, `setEnabled(on)`, `state()` → `{ enabled, supported, count,
+  last, activated }`. Vor der ersten Geste sendet es nichts (Chrome protokolliert sonst jeden Aufruf).
+- **PWA (Stufe 4, §15.3):** `core/pwa.js` (Registrierung im Leerlauf nach dem Boot, nur in sicherem Kontext,
+  nie in Capacitor, auf Entwicklungs-Hosts nur mit `?sw=1`; eine wartende Version übernimmt beim nächsten Start;
+  Vollbild im Browser-Tab; `requestPersistentStorage()` → `true | false | null` (einmal je Sitzung
+  `navigator.storage.persist()`, nie wenn `persisted()` schon wahr ist, `null` ohne API, in Capacitor oder beim zweiten
+  Aufruf; wirft nie), `runsInstalled()` (Anzeigemodus fullscreen/standalone oder iOS-Home-Bildschirm, nicht ein Tab im
+  Element-Vollbild), `isIosBrowserTab()` (`navigator.standalone === false`, nie in Capacitor)), `sw.js`
+  (`vr-app-<VERSION>` Precache cache-first, `vr-music-v1` Musik), `tools/build-sw.mjs` (`npm run build:sw`,
+  `npm run check:sw`), `manifest.webmanifest`.
+
+## 11. Tests
+
+- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 177 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26; ~70 s,
+  unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
+  Stufe 4: §15.7.
+- `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
+  15 Min. (Bot, 0,2-s-Bot, mit Zufallskarten; NOVA/KRAIT; volle Runs mit Extraktion; maximales Meta-Profil)
+  ohne Exceptions, `NaN` oder Pool-Überlauf; Determinismus (gleicher Seed + Bot inkl. Bosse, Truhen,
+  Bot-Extraktion ⇒ gleiche Summary, auch über Isolates); Daily-Seed-Stabilität (Regie-, Portal- und
+  Boss-Ströme unabhängig von Eingaben); Leerlauf-Tod nach ~40–150 s; Zeitmessung pro Schritt
+  (Ø < 1 ms, p99 < 4 ms mit Bossen und allen Evolutionen); Balance: Druck ab Minute 2, Überlebens-Median
+  eines nie extrahierenden VEX-Bots 5:30–8:30, Level bei 5:00 24–44, Kampfdauer JÄGER 10–28 s und
+  OVERSEER 38–85 s (Ziele 12–25 / 40–75 s), Credit-Kurve (Ziel ≈ 40 / 120 / 250 bei 1:00 / 2:00 / 3:00,
+  voller Run ≈ 650), NOVA/KRAIT-Median ±20 % von VEX, maximales Meta-Profil stärker, jeder Run endet;
+  Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (JÄGER@2:00-Median ≤ 28 s, Zonen-Boss ≥ 50 %
+  besiegt, behaltene Credits/min ≥ Zone 1); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
+  späten Runs in Zone 3 mit Heat 10 und vollem Meta (mindestens 4 von 6 extrahiert), Preise steigen je Stufe,
+  billigste erste Stufe ≤ 150); Regie; Karten/Slots/Evolution; Rerolls/Revive/Summary; Cheats; Portale (Zeitplan ohne 5:00,
+  Lebenszeit, Warnung, finales Portal); Extraktion (Ladung → 'portal', beide Wege, Summary); Bosse
+  (Telegraphen, Phasen, Beschwörungen, Budget, Recycling-Immunität, Beute); Truhen; MetaBonuses
+  (Stats, Rerolls, Phönix, Retention-Kappe, Arsenal-Sperre, `abandonRun`); Railgun/Minen +
+  Evolutionen; Gegner-Verhalten; Auto-Zielen; fester Sim-Rahmen; Reinheit von `src/game`.
+- `tests/meta.test.mjs` (Stufe 2: 43 Tests, < 1 s): Storage mit Fake-Backend (neu, Backup einmal pro Sitzung,
+  kaputt → Backup + `.corrupt`, Legacy-Import, Migration, neuere Versionen unangetastet, Quota → im
+  Speicher + `onError` + Wiederholung, kein Backend, Entprellen/Flush, `clear`, zwei Fenster auf einem Stand:
+  `changedElsewhere`, Neuladen, beide Runs gutgeschrieben, veraltetes `saveSoon` verworfen); Profil (Clamps,
+  unbekannte IDs, `__proto__`, Hinweise/Einstellungen, Zonen-Kette beim Laden); Shop (Kosten, Max, zu wenig Credits,
+  Charaktere, Arsenal, Auswahl, Boni, Badge); `applyRunResult` (Heat-Grenzen, Daily, Idempotenz,
+  Zone frei, Rekorde, Statistik, kaputte Summaries, Credit-Kappe); Views (Formen, deutsche Zahlen,
+  Heat-Texte gegen `createWorld().mods` je Heat-Stufe);
+  Ablauf Erststart → Run → Speichern → Menü; Reinheit von `src/meta` + `core/storage.js`.
+- Browser: `npm run serve`, dann `http://localhost:5173/?debug=1&bot=1` im Handy-Viewport.
+- Headless-Browser: `node tools/browser-check.mjs --url "http://localhost:5173/?debug=1&bot=1"
+  --seconds 30 --shots 3 [--touch] [--width 360 --height 740] [--desktop] [--setup "<js>" --setup-at 1]
+  [--eval "<js>"]` startet Chrome/Edge headless (eigenes Wegwerf-Profil mit leerem `localStorage`, mobile
+  Emulation 390×844 @3; `--desktop` = Maus/Tastatur ohne Touch-Emulation, DPR 1),
+  sammelt Konsolenfehler, macht Screenshots und gibt `window.__vr.report()` aus (bzw. das Ergebnis
+  von `--eval`, Promises werden abgewartet). `--setup` läuft einmal vor den Screenshots (z. B. Tod
+  erzwingen, Portal öffnen und hineinsetzen, Shop-Käufe per DOM-Klick; ein nicht abgewarteter Rest des
+  Skripts läuft während der Screenshots weiter), sein Ergebnis steht in `setupResult`. Ein Neuladen
+  (`location.reload()`) im Setup prüft das Speichern, ein `<iframe>` derselben Seite einen zweiten Start
+  mit demselben Speicher. Exit-Code 1 bei Fehlern. Bekanntes Headless-Artefakt: Während eines
+  Screenshots kommt eine simulierte Berührung mit durch 3 geteilten Koordinaten an (Joystick sitzt im
+  Bild dann falsch) – kein Spielfehler. Auch `fps` in `report()` ist headless (Software-Rendering,
+  Screenshots) nicht aussagekräftig; maßgeblich ist `frameMs` (CPU-Zeit pro Frame).
+  Stufe 4: `--eval`/`--setup` laufen wie die DevTools-Konsole (oberstes `await` geht); `--offline` (mit `?sw=1`
+  laden, warten bis der Service Worker steuert, Netz für Seite und Worker aus, kalter Neustart direkt nach dem
+  ersten Besuch und warmer nach einem weiteren Online-Start – beide müssen fehlerfrei booten; Bericht `offline`),
+  `--install` (Manifest- und Installierbarkeits-Fehler, nur berichtet), `--autoplay` (Standard: Audio ohne Geste;
+  `--no-autoplay` wie ein echter Browser, dann entsperrt z. B. `--touch` beim Loslassen), `--reduced-motion`,
+  `--shot-format png|jpeg|webp`, `--shot-quality`, `--cpu <Faktor>` (CPU-Drosselung ab dem Start, 4 ≈ Mittelklasse-Handy),
+  `--net <kbit/s>[:<RTT ms>]` (gedrosseltes Netz der Seite, mit `--offline` auch des Workers, solange er online ist),
+  `--http-cache` (echter HTTP-Cache, 64 MB, statt keinem – nötig, um `only-if-cached`-Kopien zu sehen). Ungültige
+  Werte enden vor dem Chrome-Start mit Exit 2, ebenso ein Node ohne globales `WebSocket` (< 22). Der Bericht hat
+  zusätzlich `flags`.
+- Audio-Labor: `--url ".../tools/audio-lab.html" --eval "await __audioLab.run()"` (Pegel aller Effekte gegen die
+  Musik, Kampfszenen; `problems` muss leer sein) und `--eval "await __audioLab.selfTest()"` (Musik-Zustandsautomat,
+  `problems` leer).
+- UI-Selbsttest: `--url ".../dev/ui-preview.html?screen=selftest" --eval "window.__uiPreview.selfTest()"`
+  (Verhalten von Level-up, Truhe, Ergebnis mit Belohnung, Pause, Toasts, Hinweisen, HUD mit Boss-Leiste
+  und Portal-Chip, Banner + Hinweise, Menü, Shop, Portal-Screen, Doppel-Tap-Schutz, WEITER-Position, `nbsp`;
+  Stufe 3: alle Sheets, Revive, Verdoppeln, Gratis-Reroll, Skins/Premium, Name; Stufe 4: Klänge je Interaktion,
+  Evolutions-Banner, Combo-Meilensteine (nur neue Höhen), Vollbild-Zeile, „Rechtliches“, Pass-Thema, KERNBOOST,
+  Daily-Chip/-Pause, Leerlauf-CSS, Saison-Toast bei 320 px) – 361 Prüfungen (360 × 740 und 390 × 844).
+
+## 12. Stufenplan
+
+1. **Kern** (fertig): Loop, Input, Render, 4 Waffen (je 5 Stufen + Evolution), 8 Passive, 5 Gegnertypen,
+   Level-up-Karten, Tod-Bildschirm mit Ein-Tap-Neustart, HUD, Debug, Headless-Tests.
+2. **Extraktion & Meta** (fertig, v0.2.0): Portale alle 60 s, Heat, 30 %-Regel, Mini-Boss alle
+   2 Min., Zonen-Boss mit Truhe und finalem Portal, 3 Zonen, Speichern + Migration + Backup,
+   Meta-Shop (15 Upgrades, 2 Charaktere, 2 Arsenal-Waffen), Hauptmenü, Sofortstart beim ersten Öffnen.
+3. **Retention & Monetarisierung** (fertig, v0.3.0, §14): Daily Seed + lokale Bestenliste, Tagesbonus
+   (7 Tage, kumulativ), 3 Tagesmissionen, Mining-Bot, Fast-geschafft-Notizen, Sammelbuch, Erfolge, Battle
+   Pass (Gratis/Premium), Skins, Rewarded-/Interstitial-Mocks, Kauf-Mocks (Werbefrei, Starterpaket,
+   Premium-Pass, Wiederherstellen), Profil v2, Release-Sicherheit.
+4. **Juice, Sound & PWA** (fertig, v1.0.0, §15): Sound, Musik und Vibration verdrahtet und abgemischt,
+   Evolutions-Banner mit Zeitlupe, Combo-Meilensteine, Übergänge, installierbare Offline-PWA mit sicheren Updates
+   und Vollbild, eigene Skins je Pass-Saison, Kernboost (endlose Credit-Senke), Daily-Punkte im HUD, Akku-Leerlauf
+   im Menü.
+
+## 13. Stufe 2 – wie gebaut (Extraktion, Bosse, Arsenal, Meta, Speichern)
+
+Stand v0.2.0. Die Schnittstellen stehen jetzt in §2–§11 (Sim §5, Config §6, Engine §7, UI §8, Debug §9,
+Speicher §10, Tests §11); dieser Abschnitt fasst Spielablauf, Spielstand, Meta-Modelle und die beim Bau
+getroffenen Entscheidungen zusammen. Inhalte/Zahlen stehen in `src/config.js` (`portal`, `bosses`,
+`chest`, `shop`, `heat`, `weapons.railgun|mines`, `zones[i].boss|bossHpMul|creditMul|music`,
+`run.retentionMax`, `view.simWidth|simHeight|safeUp|safeDown|safeHeight`, `zones[i].xpMul`, `bot.extractAt`).
+
+### 13.1 Spielablauf
+
+- **Zeitplan eines Runs:** Portal bei 1:00, 2:00, 3:00, 4:00 (je `portal.life` = 20 s offen). Mini-Boss
+  JÄGER bei 2:00, 4:00, 6:00 … (gleichzeitig mit dem Portal: „fliehen oder kämpfen?“; jeder weitere JÄGER
+  hat mehr HP/Schaden: `hpRepeat`, `dmgRepeat`). Bei 5:00 kommt **statt des Portals** der Zonen-Boss
+  (`zones[i].boss`, HP × `bossHpMul`); während er lebt, dämpft die Regie die Horde (`zoneSpawnRate/Max`,
+  ab 60 s Kampf über 30 s ausgeblendet – Hinhalten lohnt nie); nach 90 s Enrage. Sein Tod: Truhe +
+  Credit-Cache + **finales Portal** (golden, `portal.finalLife` = 30 s, am Todesort, in Reichweite
+  geklemmt) + nächste Zone frei (zählt auch, wenn man danach stirbt). Ab 6:00 öffnet wieder jede Minute
+  ein Portal – auch wenn der Zonen-Boss noch lebt (Notausgang). Ein Termin, der ein noch offenes Portal
+  findet, entfällt (seine Zufallsziehungen werden trotzdem verbraucht).
+- **Extraktion:** In ein offenes Portal fliegen und `portal.channel` (0,5 s) darin bleiben
+  (Durchfliegen mit vollem Tempo löst nichts aus; außerhalb sinkt die Ladung) → Sim steht
+  (`state = 'portal'`), Screen **„NOCH EINE MINUTE?“**: **EXTRAHIEREN** (Run endet, 100 % der
+  Run-Credits, Heat +1) oder **WEITERKÄMPFEN** (Portal schließt sofort, `portal.resumeIframes` s i-Frames,
+  Gegner im `pushRadius` werden weggestoßen, Run läuft weiter). Ungenutzte Portale schließen nach ihrer
+  Lebenszeit ohne Strafe (HUD und Renderer warnen `portal.warnAt` = 5 s vorher).
+- **Tod:** Run-Credits × Retention (`run.deathRetention` 30 % + Shop „Notfall-Tresor“, max.
+  `run.retentionMax` 50 %), Heat −1 (nie unter 0). Shop „Phönix-Protokoll“: einmal pro Run automatische
+  Wiederbelebung mit `player.phoenixHp` (Event `revive`, a = 1). „RUN AUFGEBEN“ im Pausenmenü zählt als Tod
+  (nie automatisch wiederbelebt, Titel „RUN AUFGEGEBEN“).
+- **Heat (persistent im Profil, 0..`heat.max` 10):** Extraktion +1, Tod −1; Daily-Runs (Stufe 3) ändern
+  sie nie. Wirkung über `createWorld({ heat })` → `world.mods`: Spawns +15 %, HP +12 %, Tempo +3 %, Schaden
+  +5 % je Stufe; Credits × (1 + 0,25 · Heat) × `zone.creditMul`. Anzeige: Menü-Chip kurz „Credits ×1,25 ·
+  Gegner +15 %“ (`heatLabel`), vollständig „Gegner: +15 % Anzahl, +12 % HP, +3 % Tempo, +5 % Schaden · Credits
+  ×1,25“ (`heatDetail`, alle Werte aus `CONFIG.heat`); der Portal-Screen zeigt den Schritt (`heatStep`).
+- **Zonen:** Zone 1 frei; Zonen-Boss von Zone n besiegt → Zone n+1 frei (nur aus einer bereits
+  freigeschalteten Zone; `cleared` zählt nur dort, beim Laden folgen Freischaltungen nur der Kette und
+  verirrte `cleared`-Flags gesperrter Zonen werden verworfen). Auswahl im Menü.
+- **Truhe** (Pickup `kind 'chest'`, von jedem Boss): Einsammeln → Bonus-Credits sofort + Karten-Screen
+  „TRUHE“ (§5.7). Truhen haben Vorrang vor offenen Level-ups.
+- **Arsenal:** Railgun (1.500) und Minenleger (3.000) werden im Shop gekauft und kommen erst danach als
+  Level-up-Karte (`isWeaponUnlocked`). Evolutionen: Railgun + Energiezelle → Ionen-Lanze (betäubt),
+  Minenleger + Magnetfeld → Singularität (Sog).
+- **Charaktere:** VEX frei, NOVA 1.500, KRAIT 4.000; ein Kauf wählt den Runner gleich aus. KRAIT: +40 % HP,
+  +2 Panzerung, −15 % Abklingzeit, −5 % Tempo (ohne die schnellere Abklingzeit verdiente der teuerste Runner
+  mit der langsamen Schockwelle weniger als VEX).
+- **Menü (Hub):** Das allererste Öffnen startet sofort einen Run (Zone 1, VEX, kein Menü). Danach
+  startet die App im Menü. Ergebnis-Screen: NOCHMAL (gleiche Wahl, sofort) und MENÜ.
+- **Erklärungen im Spiel statt Tutorial** (einmalig, `profile.hints`): Bewegen → Zieh-Hinweis; erstes
+  Portal → „Flieg ins Portal – Credits sichern“ (bis man hineinfliegt, höchstens 2 Portale); jeder Boss →
+  Banner; Truhe → Titel „TRUHE“; erster Tod → Ergebnis erklärt „Bei Tod behältst du nur 30 % … extrahiere –
+  dann gehören dir 100 %“; erste Extraktion → Notiz „Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits“.
+- **Wirtschaft (Ziel, Heat 0, Zone 1, ohne Upgrades):** Extraktion bei 1:00 ≈ 40 Credits, 2:00 ≈ 120,
+  3:00 ≈ 250, voller Run mit Zonen-Boss ≈ 650 (gemessen 42 / 125 / 253 / 731). Das erste Upgrade ist nach
+  1–2 Runs bezahlbar. Preise (Stand Stufe 3): Stufen 1–3 ≈ ×2,75 je Stufe (Titanhülle/Nano-Reparatur/Neu
+  mischen ×3,2, Tresor ×3), die Spitzenstufen springen (Stufe 4 ≈ ×4,4, Stufe 5 ≈ ×4,1; letzte Stufe von
+  Titanhülle/Nano-Reparatur/Neu mischen/Tresor ≈ ×6; Phönix-Protokoll 30.000); alle Stufen zusammen 362.440
+  Credits. Karrieren (echte Sim + Meta, 0,2-s-Bot in der höchsten freien Zone, 55 % Portal 3 / 25 % volle
+  Runs / 20 % Tode, billigster Kauf zuerst, mit Tagesbonus, Missionen, Daily, Mining, Pass): 4 Runs + Daily
+  pro Tag → Shop nach 18–20 Tagen komplett (6,6–8,1 h Spielzeit, danach ≈ 24–31k Credits/Tag), schwache
+  Builds 33 Tage, 1 Run am Tag ≈ 66 Tage; danach halten die Sammler-Skins (50.000 / 100.000 / 200.000) die
+  Credits bis ≈ Tag 30–32 wertvoll; Tor-K = Zone 3 (≈ 6.800). Glück erhöht Heil-/Magnet-Chancen und die
+  Elite-Beute, nie die normale Credit-Drop-Chance.
+
+### 13.2 Simulation – Entscheidungen
+
+API, Felder, Entities und Events: §5. Beim Bau festgelegt:
+- `botPortal` liefert nur die Entscheidung (wie `botChoose`); main.js/Tests wenden sie mit
+  `chooseExtraction` an, dessen Rückgabe „Entscheidung angewendet“ bedeutet.
+- `world.boss` ist der Boss in der Leiste; `world.bossBar` ein wiederverwendetes Objekt. Phasen-Schwellen:
+  Zonen-Bosse 66 % / 33 %, JÄGER 50 %. Für „Zonen-Boss in X s“: `CONFIG.bosses.zoneAt − time`, solange
+  `!zoneBossDone`; nächster JÄGER: `nextMiniBossAt`.
+- Auto-Zielen bevorzugt Bosse (`targeting.bossBias`) – ohne das bekamen Bosse nur 8–17 % des Schadens.
+- Bosse: immun gegen Stun, Verlangsamung und Sog; außerhalb des Bildes holen sie mindestens mit
+  Spielertempo auf; Angriffe und Boss-Teleports nur in `simWidth × [−safeUp 180, +safeDown 300]` (oben
+  verdeckt der HUD mehr als unten der Rand), `safeHeight` nur für die Boss-Leine; höchstens 4 gleichzeitig,
+  `bulletBudget` 150 Boss-Geschosse, `summonCap` 30 Beschwörungen.
+- Zonen 2/3 wurden entschärft (`hpMul`/`damageMul` 1,4/1,1 und 2,0/1,2) und haben `bossHpMul` sowie
+  `xpMul` 1,3 / 1,7 (≈ hpMul^0,75, nur normale Gegner; Elites skalieren mit, Bosse und Teiler-Kinder nicht) –
+  ohne das hinkten Level und Boss-Kämpfe hinterher. Gemessen (mittleres Meta-Profil, 12 Seeds je Zone):
+  Level @2:00/@4:00 14/28 · 16/33 · 15/28, JÄGER@2:00 18,3 / 17,1 / 23,8 s, Zonen-Boss besiegt 11/12 · 10/12 ·
+  7/11.
+- Truhen-Karten-Texte: Stufen-Texte, die sich nur in Zahlen unterscheiden, werden addiert, sonst verbunden
+  (§5.7); drei Stufe-1-Texte wurden gekürzt, damit sie auf kurzen Bildschirmen nicht abgeschnitten werden.
+- Gemessene Balance (Bot, 24 Seeds): JÄGER 18,3 s / 18,4 s, OVERSEER 66,8 s; Überlebens-Median
+  VEX/NOVA/KRAIT 433/470/484 s ohne Extraktion; maximales Meta-Profil 613 s, OVERSEER in 23,6 s.
+  Leistung: Ø 0,010 ms pro Schritt im vollen Run, alle sechs Waffen evolviert mit 449 Gegnern Ø 0,083 ms
+  (p99 0,22 ms).
+
+### 13.3 Spielstand – `src/core/storage.js` (generisch) + `src/meta/profile.js`
+
+```js
+// core/storage.js – kennt keine Spielinhalte, wirft nie bei Speicherproblemen
+createStorage({ key, backupKey = key + '.bak', version, migrate(raw, fromVersion) → data,
+                defaults() → data, legacy?() → data | null, backend = globalThis.localStorage,
+                debounceMs = 400, onError?(err) })
+  → { load() → { data, source: 'main' | 'backup' | 'legacy' | 'new', migratedFrom: n | null, error: string | null },
+      save(data) → boolean,   // sofort (Hauptschlüssel, ersetzt ein wartendes saveSoon)
+      saveSoon(data),         // entprellt (Käufe, Auswahl, Einstellungen, Hinweise)
+      flush() → boolean,      // wartendes saveSoon sofort (pagehide / visibilitychange hidden)
+      clear(),                // Debug: Haupt-, Backup- und corrupt-Schlüssel löschen
+      changedElsewhere() → boolean,  // ein anderes Fenster hat den Hauptschlüssel seit dem letzten eigenen
+                              //   load/save geschrieben oder gelöscht (eigenes wartendes saveSoon zählt nicht)
+      pending, available,     // Getter: saveSoon wartet / letzter Schreibversuch gelang
+      backend, key, backupKey, corruptKey }
+getDefaultBackend() → localStorage | null    // abgesichert: schon der Zugriff kann werfen
+```
+- `load()`: Hauptschlüssel → bei Fehler (fehlt, kein JSON, kein Objekt, Migration wirft) Backup →
+  `legacy()` → `defaults()`. `migrate` läuft für jedes geladene Dokument (auch die aktuelle Version =
+  Normalisierung). Der erste gut geladene Hauptstand einer Sitzung wird als Backup kopiert; bei einer
+  Neuinstallation legt das erste erfolgreiche `save` das Backup an. Kaputter Inhalt bleibt unter
+  `key + '.corrupt'`; ein aus Backup/Legacy geretteter Stand wird sofort in den Hauptschlüssel geschrieben.
+  Eine neuere Version (z. B. nach einem App-Rollback) wird durchgereicht, nie gelöscht. `load()` verwirft ein
+  wartendes `saveSoon` (der Aufrufer übernimmt den geladenen Stand).
+- `onError(err)` mit `err.code` `'unavailable'` (schon beim ersten `load()`), `'write'`, `'read'`,
+  `'serialize'` – einmal pro Fehlerserie (UI: ein Toast „Speichern nicht möglich“); Werte bleiben im
+  Speicher. Volle Quota: die `.corrupt`-Kopie wird gelöscht und einmal neu versucht.
+- `meta/profile.js`: `PROFILE_VERSION = 1`, `SAVE_KEY = 'voidrunners.save'`, `LEGACY_KEYS` (Stufe 1:
+  `voidrunners.settings`, `voidrunners.hints` → einmalig als Version 0 importiert), `MAX_CREDITS`,
+  `DEFAULT_SETTINGS`, `HINT_IDS`, `defaultProfile(now)`, `migrateProfile(raw, fromVersion, { now })`
+  (stufenweise n → n+1, danach `normalizeProfile`), `normalizeProfile(p, { now })` (neues Objekt, wirft
+  nie: Tiefen-Merge mit Defaults, ganzzahlige Credits 0..MAX, Heat 0..max, Upgrade-Stufen 0..max,
+  unbekannte IDs raus, Auswahl nur Gekauftes/Freigeschaltetes, `__proto__`-Schlüssel ignoriert,
+  Freischaltungen nur entlang der Zonen-Kette, `cleared` gesperrter Zonen verworfen),
+  `readLegacy(backend)`, `createProfileStorage({ backend?, now, onError?, debounceMs? })` (verdrahtet
+  `createStorage` mit dem Profil; `clear()` löscht auch die Stufe-1-Schlüssel), `touchProfile`,
+  `setSetting`, `markHint`, `normalizeRunId`, `isFreeCharacter`, `freeCharacterIds`, `defaultCharacterId`.
+
+Profil v1:
+```js
+{ version: 1, createdAt, updatedAt,              // ms (main.js übergibt now – meta nutzt kein Date)
+  credits: 0, heat: 0, bestHeat: 0,
+  upgrades: { [id]: level },                     // alle 15 Shop-IDs, 0 = nicht gekauft
+  characters: ['vex'], weapons: [],              // gekaufte Runner / Arsenal-Waffen (Config-Reihenfolge)
+  selected: { character: 'vex', zone: 0 },
+  zonesUnlocked: 1,                              // 1..CONFIG.zones.length
+  stats: { runs, deaths, extractions, kills, playTime, creditsEarned, bossKills, miniBossKills, chestsOpened, evolutions },
+  best: { time, kills, level, combo, credits },  // Rekorde über alle Zonen (credits = behaltene Credits)
+  zoneBest: [{ time, credits, cleared }],        // je Zone
+  lastRunId: null,                               // Schutz gegen doppelte Gutschrift
+  settings: { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false },
+  hints: { move, portal, boss, chest, death, … } }   // false = noch nicht gelernt
+// Stufe 3 ergänzt per Migration 1 → 2: daily, login, missions, mining, collection, achievements, pass, purchases, ads
+```
+
+### 13.4 Meta-Logik (`src/meta/*`, rein, in Node testbar)
+
+```js
+// meta/shop.js
+upgradeLevel(profile, id) → n;  upgradeMaxLevel(id);  upgradeCost(id, level) → number | null   // Preis der Stufe level+1, null = MAX
+canBuyUpgrade(profile, id) → { ok, reason: null | 'max' | 'credits' | 'unknown', cost }
+buyUpgrade(profile, id) → { ok, reason, cost, level }                     // mutiert profile
+canBuyCharacter / buyCharacter(profile, id), canBuyWeapon / buyWeapon(profile, id)   // gleiche Rückgabe;
+                                       // schon besessen → reason 'max'; buyCharacter wählt den Runner aus
+buy(profile, kind, id)                 // kind 'upgrade' | 'character' | 'weapon' (ein Einstieg für die UI)
+selectCharacter(profile, id) → boolean;  selectZone(profile, index) → boolean
+computeMetaBonuses(profile) → MetaBonuses   // { add, pct, rerolls, revives, retention (Bonus-Anteil,
+                                            //   gekappt auf retentionMax − deathRetention), weapons }
+deathRetention(bonus), creditsOf, grantCredits(profile, n) → Kontostand, ownsCharacter, ownsWeapon,
+characterCost, weaponCost, isArsenalWeapon, arsenalWeaponIds, selectedCharacterId, selectedZoneIndex,
+zonesUnlockedOf, countAffordable
+// meta/progression.js
+applyRunResult(profile, summary, { now }) → RunReward   // idempotent je summary.runId (profile.lastRunId)
+//   RunReward = { credits (gutgeschrieben), balance, heatBefore, heatAfter, zoneUnlocked: index | null,
+//                 records: [{ key: 'time'|'kills'|'level'|'combo'|'credits', value, prev }],  // prev 0 = erster Run
+//                 firstExtraction, firstBossKill, firstDeath, duplicate }
+heatInfo(heat) → { creditsMul, enemiesPct, hpPct, speedPct, dmgPct }   // aus CONFIG.heat, ganze %
+nextHeat(heat, outcome, daily);  RECORD_KEYS
+// meta/views.js – fertige Anzeige-Modelle (Zahlen bleiben Zahlen, jede angezeigte Zahl hat ein …Text-Feld)
+menuModel(profile) → MenuModel;  shopModel(profile) → ShopModel;  portalModel(world, profile?) → PortalModel
+upgradeEffectText(id, level), heatLabel(heat) (kurz, Menü-Chip), heatDetail(heat) (vollständig),
+heatStep(from, to) → HeatStep | null, nextThreat(world), characterBars(),
+fmtInt '1.234', fmtNum, fmtSigned, fmtPct '16 %', fmtMul '×1,75', fmtTime '4:12'
+```
+
+```js
+MenuModel = { credits, creditsText, heat, bestHeat,
+  heatInfo: { creditsMul, enemiesPct, hpPct, speedPct, dmgPct, label, detail },
+  character: { id, name, title, desc, color },
+  characters: [Character],
+  zone: { index, name, palette, bossName },
+  zones: [{ index, name, palette, unlocked, selected, cleared, bossName,
+            lockText /* 'Besiege OVERSEER', null wenn frei */, best: { time, credits, timeText, creditsText } }],
+  shopBadge,     // Anzahl gerade bezahlbarer Käufe (Punkt am SHOP-Knopf)
+  version }
+Character = { id, name, title, desc, color, owned, selected, cost, costText, affordable,
+  missing, missingText,                          // fehlende Credits (0 wenn besessen/bezahlbar)
+  startWeapon: { id, name, icon, color }, bars: { hp, speed, power } }   // bars 0..1
+ShopModel = { credits, creditsText,
+  upgrades: [{ id, name, desc, icon, color, level, maxLevel, cost /* null = MAX */, costText, affordable,
+               missing, missingText, effectNow /* '+16 % max. HP' | '–' */, effectNext /* null bei MAX */ }],
+  characters: [Character],
+  weapons: [{ id, name, desc, icon, color, owned, cost, costText, affordable, missing, missingText,
+              evolution: { id, name, icon, color, requires: { id, name, icon } } }] }
+PortalModel = { credits, creditsText, keepExtract, keepExtractText, keepDeath, keepDeathText,
+  retentionPct /* ganze %, z. B. 35 */, heat, heatAfterExtract, heatAfterDeath, time, final, index, daily,
+  nextThreat: null | { kind: 'mini' | 'zone', name, inSeconds },   // nur wenn binnen 60 s Sim-Zeit fällig
+  heatStep: HeatStep | null }      // heatStep(heat, heatAfterExtract); null bei Daily und Max-Heat
+// keepDeath = ⌊credits × round(retention × 100) / 100⌋ – exakt wie getRunSummary (ganze Prozent)
+HeatStep = { from, to, enemiesPct, hpPct, speedPct, dmgPct, creditsPct,   // Differenzen, ganze %
+  riskText /* 'Gegner: +15 % Anzahl, +12 % HP, +3 % Tempo, +5 % Schaden' */, rewardText /* 'Credits +25 %' */, text }
+```
+- „Credits bei Tod“ im Shop zeigt den Gesamtwert inkl. der 30 % Basis („35 % Credits bei Tod“).
+- Stat-Balken der Runner nur aus `characters[id].mods`: hp = maxHp / (1 − Panzerung/12), speed =
+  Tempo, power = Schaden / Abklingzeit × √Fläche × Krit-Faktor × (1 + 0,25 × Anzahl); je Achse durch den
+  besten Runner geteilt, quadriert, min. 0,12 (VEX 0,35/1/0,72 · NOVA 0,26/0,83/0,87 · KRAIT 1/0,75/1).
+- Zone frei nur, wenn der Boss in einer bereits freigeschalteten Zone fällt (Daily kann keine Zone
+  überspringen; `zoneBest[i].cleared` ebenso, das Menü zeigt gesperrte Zonen nie als geschafft); Rekorde des allerersten Runs kommen mit `prev: 0` (die UI zeigt sie nicht als Rekord).
+
+### 13.5 UI – Entscheidungen
+
+API und Screens: §8. Beim Bau festgelegt: gesperrter Runner im Karussell gedimmt mit Schloss, der
+Preis-Knopf ersetzt dort den Startwaffen-Chip (gleiche Kartenhöhe beim Wischen); Level-Punkte unter dem
+Shop-Icon (lange Namen passen bei 360 px); Shop deckend (Menü darunter nicht gezeichnet), Einstellungen
+über dem gedimmten Menü mit angehaltenen Endlos-Animationen; Boss-Leiste: das weiße Schadensstück holt in
+~320-ms-Schritten auf; Zahlen bleiben mit ihrer Einheit zusammen (geschützte Leerzeichen); Toasts warten
+nicht unter dem Menü allein (sie erscheinen unter seiner oberen Leiste), wohl aber unter jedem anderen
+Screen (`vr-toasts-held`). Truhen-Karten zeigen „NEU → Stufe 2“ bzw. „Stufe 1 → 3“ (`steps`); bei ≤ 680 px
+Höhe steht das Truhen-Icon neben „TRUHE“ (ohne Untertitel), damit NEU MISCHEN ohne Scrollen passt.
+Heat-Anstieg in Bernstein (Risiko und Lohn), nicht grün; Doppel-Tap-Schutz 400 ms für alle
+Zwei-Tap-Bestätigungen; Pause mit WEITER unten in der Daumenzone; obere Hinweise treten während eines
+Boss-Banners zurück; HUD-Chips unter 390 px ohne Beschriftung; `fmtPct` und Kartentexte mit geschützten
+Leerzeichen („30 %“ bricht nie um, auch nicht in der Heat-Zeile des Portal-Screens); Kontostand im Menü ab
+100.000 kompakt, damit der Heat-Chip daneben bei 360 px seine Wirkung ganz zeigt (gemessen bis HEAT 10 und
+1,23M).
+
+### 13.6 Engine/App – Entscheidungen
+
+Ablauf und APIs: §7, Debug: §9. Beim Bau festgelegt: Meta-Schicht per dynamischem `import()` (ein
+kaputtes Modul degradiert statt den Start zu blockieren; `modulepreload` in `index.html` spart den
+Umweg); `runId` = Zeit + Zähler + Zufall (main.js); Extraktions-Verzögerung 1,0 s, 0,22 s vor der
+Portal-Entscheidung (Bot: 0,7 s); Back auf dem Ergebnis-Screen → Menü; Kauf-Toasts nur außerhalb des
+Shops (der Shop hat eigene Rückmeldung); Portal-Warnung als weiches Pulsieren statt hartem Flackern
+(reduzierte Bewegung: 2 Hz); FPS-Anzeige im Menü ausgeblendet; Run-Gutschrift und Speichern im Frame des
+Run-Endes, nicht erst nach der 1-s-FX; Back-Guard in jeder Run-Phase neu gesetzt; jeder Event-Verbraucher
+einzeln abgesichert; eine verspätete Meta-Schicht wird übernommen; mehrere Fenster gleichen sich über
+`syncProfile()` ab. Audio/Haptik kamen in Stufe 4 dazu: `audio.consume`/`haptics.consume` laufen in `frame()` je
+in einem eigenen `try/catch` vor `events.clear()` (§15.1).
+
+### 13.7 Tests
+
+Siehe §11: `tests/sim.test.mjs` (24 Tests inkl. aller Stufe-2-Systeme, Balance-, Zonen- und
+Wirtschafts-Tore) und `tests/meta.test.mjs` (43 Tests); `npm test` 67/67 grün, UI-Selbsttest 143/143 bei
+360 × 740 und 390 × 844. Browser-Abläufe (headless, §11): Erststart →
+Sofort-Run; Tod → Belohnung (30 %), Heat −1 (bei 0 geklemmt) → MENÜ; Portal → EXTRAHIEREN (100 %,
+Heat +1) bzw. WEITERKÄMPFEN; Käufe per DOM-Klick (Upgrade, NOVA, Railgun) → nächster Run mit Boni;
+Neuladen behält den Stand, kaputter Hauptschlüssel → Backup + Toast; JÄGER/Zonen-Boss/Truhe/finales
+Portal → Zone 2 frei; `?bot=1` extrahiert bei Portal 3; zwei Fenster auf einem Spielstand (iframe: Kauf in B
+→ A übernimmt ihn per `storage`-Event, Kauf in A → B sieht ihn beim Run-Start); Doppel-Tap kauft/verwirft
+nie; Layouts 360×740, 390×844, 430×932 und Desktop-Spalte.
+
+## 14. Stufe 3 – wie gebaut (Retention & faire Monetarisierung)
+
+Stand v0.3.0. Bei Widerspruch zu §1–§13 gilt dieser Abschnitt; die Schnittstellen sind zusätzlich in §2–§12
+eingetragen. Inhalte und Zahlen stehen in `src/config.js` (`daily`, `login`, `missions`, `mining`, `pass`,
+`cosmetics`, `achievements`, `products`, `ads`, `shop.upgrades.mining`, `targeting.dailyView`). Alle
+Meta-Module bleiben rein (Zeit `now` in ms wird übergeben, kein `Date`/`Math.random` in `src/meta`); Dienste
+(`src/services`) dürfen DOM und Zeit nutzen. Grundsatz **fair**: Werbung immer freiwillig (außer dem seltenen
+Interstitial nach einem Tod), keine künstliche Dringlichkeit (keine Timer oder Streichpreise im Angebot, keine
+Streak, die verfällt), keine Bezahlschranke vor Spielinhalten, nichts Käufliches in der Daily, Demo-Käufe klar
+als Test beschriftet.
+
+### 14.1 Spielablauf
+
+- **Tage:** Tagesbonus und Missionen wechseln um Mitternacht **lokaler** Zeit (Zonen-Offset des jeweiligen
+  Zeitpunkts); Daily Challenge und Pass-Saisons rechnen in **UTC**. Jeder Tageszustand läuft nur vorwärts
+  (`login.lastDay`, `missions.day`, `daily.lastRewardDay`, `mining.lastAt`, `pass.season`): eine vorgestellte
+  Uhr zahlt nur früher – danach zahlt nichts Neues, bis die echte Zeit aufgeholt hat –, eine zurückgestellte
+  zahlt nichts doppelt. Bewusst keine Toleranz für große Uhr-Korrekturen (jede Toleranz wäre durch Hin- und
+  Herstellen ausnutzbar).
+- **Erster Start bleibt unangetastet:** Die Sitzung des allerersten Starts (`stats.runs === 0` beim Booten)
+  öffnet bis zum lokalen Tageswechsel **kein** Fenster von selbst (weder Tagesbonus noch Angebot); der erste
+  Run startet sofort (Zone 1, VEX), sein Tod erklärt die 30 %-Regel, statt eine Wiederbelebung anzubieten;
+  ein Interstitial ist in den ersten Runs ohnehin ausgeschlossen, und das Ergebnis des allerersten Runs bietet
+  kein CREDITS VERDOPPELN an (es erklärt die 30 %-Regel). Ein frischer Spielstand holt gekaufte Produkte still
+  zurück (`purchases.restore()`, ohne Dialog, ohne Toast) – ebenso ein aus dem Backup oder mit Fehlern
+  geladener und einer, dem ein Kauf fehlt, den der Store besitzt (Werbefrei, Starterpaket, Pass der laufenden
+  Saison). Geschenk- und ANGEBOT-Knopf im Menü sind sichtbar, öffnen aber nichts von selbst.
+- **Automatische Fenster:** höchstens eins pro Menü-Besuch, 0,45 s nach dem Öffnen des Menüs, nie für den Bot,
+  nie über Shop, Einstellungen oder einem Sheet: der Tagesbonus, wenn abholbar (einmal je lokalem Tag und
+  Sitzung), sonst einmalig das Starterpaket nach dem `products.starter.offerAfterRuns`-ten Run (gilt als gezeigt,
+  auch wenn sofort geschlossen; danach verkauft es nur noch der PREMIUM-Tab – kein Dauer-Hinweis). Das Angebot
+  kommt nie im Menü-Besuch direkt nach einem Interstitial (Werbung und Verkauf nie direkt hintereinander; es
+  bleibt ungezeigt und kommt beim nächsten Besuch), der Tagesbonus als Geschenk schon. Solange kein Back-Guard
+  liegt (§7), wartet das Fenster auf den ersten Tipp bzw. die erste Taste und kommt 0,45 s danach.
+- **Daily Challenge:** Seed `daily-YYYY-MM-DD` (UTC); Runner und Zone rotieren per UTC-Tagesindex (die Zone
+  rückt je vollem Runner-Zyklus einen Schritt extra: alle 9 Paare in 9 Tagen) und sind „geliehen“, auch wenn
+  nicht gekauft/freigeschaltet. `createWorld({ daily: true })` erzwingt Heat 0 und `meta: null` (keine Shop-Boni,
+  keine Arsenal-Waffen); das Auto-Zielen nutzt den festen Ausschnitt `targeting.dailyView` (400 × 710), damit
+  gleicher Seed + gleiche Eingaben auf jedem Bildschirm denselben Run ergeben; der Skin ist nur Optik. Punkte
+  nach `daily.score` (Kill 2, Sekunde 15, Level 100, Mini-Boss 1.500, Zonen-Boss 5.000, Extraktion 3.000;
+  gemessen: Extraktion bei 2:00 / 3:00 / 4:00 ≈ 7.200 / 11.400 / 14.100, ein Run durch den Zonen-Boss
+  ≈ 20.000–27.000 – die Extraktion ist etwa eine Minute Punkte wert, „noch eine Minute?“ bleibt eine Frage).
+  Beliebig viele Versuche; lokale Bestenliste je UTC-Tag (beste `boardSize` eigene Versuche, Verlauf
+  `historyDays` Tage); ein Run zählt für den Tag seines Seeds (auch über Mitternacht UTC). Die Belohnung
+  (`daily.reward` Credits + `daily.passXp`) gibt es nur für den ersten beendeten Daily-Run eines UTC-Tages nach
+  `daily.lastRewardDay`. Daily-Runs ändern weder Heat noch Zonen-Freischaltungen, zählen aber für Statistik,
+  Missionen, Sammelbuch, Erfolge und Pass. In der Daily gibt es **keine** Werbe-Wiederbelebung, keine
+  Werbe-Rerolls (`grantRerolls` gibt 0) und kein Interstitial; CREDITS VERDOPPELN geht (Credits, nie Punkte).
+  NOCHMAL/NEUSTART starten wieder die Daily.
+- **Tagesbonus:** 7-Tage-Zyklus (`login.rewards`), kumulativ – ein verpasster Tag setzt nichts zurück; ein
+  Abholen je lokalem Tag. Fenster mit 7 Feldern (heute hervorgehoben, Tag 7 groß), ABHOLEN zählt hoch; der
+  Geschenk-Knopf neben SHOP öffnet es jederzeit, solange etwas abholbar ist.
+- **Tagesmissionen:** 3 je lokalem Tag, deterministisch aus dem Tag gezogen (Stufe 0..2 je Tag), Fortschritt
+  über alle Runs des Tages (`sum`) oder als Bestwert eines Runs (`max`). Statistik je Mission aus der
+  RunSummary: `kills`, `extractions`, `level`, `time`, `miniBossKills`, `bossKills`, `creditsKept`,
+  `bestCombo`, `evolutions` (Anzahl), `runs` (1), `chestsOpened`, `dailyRuns`, `extractHeat` (Heat des Runs bei
+  Extraktion, sonst 0). Die Heat-Mission kommt erst ab `max(heat, bestHeat) ≥ minHeat` und solange ihre
+  leichteste Stufe ≤ Heat + 1 ist; Stufen nur bis Ziel ≤ Heat + 1 (Heat = aktuelle Heat des nächsten Runs, eine
+  Extraktion entfernt, nie drei; gilt auch für den Tausch). Die Zonen-Boss-Mission kommt erst nach dem ersten
+  besiegten Zonen-Boss (`stats.bossKills ≥ minBossKills` = 1). Gezogen wird vor der Heat-Änderung des Runs (so
+  wie das Menü es zeigte). Erfüllt → einmal gutgeschrieben (Credits + `missions.passXp`) und im Ergebnis als
+  Zeile gezeigt. 1 Gratis-Tausch je Tag (nur offene Missionen; zwei Taps wie beim Kaufen; ein Tausch bringt nie
+  eine schwerere Stufe). Ziele gemessen: Stufe 0 ≈ ein gewöhnlicher Run eines neuen Spielers, Stufe 1 ≈ ein
+  normaler Tag, Stufe 2 ≈ ein guter Tag (≈ 500 Credits/Tag für einen regelmäßigen Spieler, ≈ 230 für einen
+  neuen – seit die Zonen-Boss-Mission auf den ersten Zonen-Boss wartet etwas mehr, nicht neu gemessen).
+- **Mining-Bot:** `mining.rate[Stufe]` Credits/h (Upgrade `mining`; wirkt nie im Run; eine höhere Stufe gilt
+  auch für schon Gesammeltes), voll nach `mining.capHours` h, auch bei geschlossenem Spiel. Er startet beim
+  ersten Laden (ein neues oder migriertes Profil bekommt kein 8-h-Geschenk aus der Vergangenheit). Abholen
+  im Menü (Streifen unter dem Kontostand, der Betrag fliegt in die Credits): `lastAt` rückt nur um die bezahlte
+  Zeit vor (kein Bruchteil geht verloren), ein voller Speicher setzt ihn auf jetzt. Uhr zurückgedreht → für
+  diese Lücke nichts („pausiert“), Sprünge nach vorn deckelt die Kapazität.
+- **Fast-geschafft** (`nearMissNotes`, höchstens 3, in dieser Reihenfolge): neuer Tagesrekord in der Daily
+  (`record`); Boss in der Leiste mit ≤ 25 % HP beim Tod („OVERSEER hatte nur noch 7 % HP“); Tod bei offenem
+  Portal oder ≤ 15 s davor („Das Portal war offen – du hättest alles behalten“ / „Das nächste Portal war nur
+  10 s entfernt“); ein Rekord zu ≥ 85 % (Zeit, Kills, Level, Combo bzw. Tagespunkte); Kontostand ≥ 75 % des
+  günstigsten offenen Kaufs („Noch 20 Credits bis Schmuggler-Chip“) und der Rest höchstens etwa zwei Runs
+  (Stufe 4: ≤ 2 × max(Credits dieses Runs, Durchschnitts-Run, 100) – sonst kämen späte Kernboost-Stufen Wochen
+  zu früh); `info` „Jetzt bezahlbar: …“. Die beiden
+  Tod-Notizen nie nach RUN AUFGEBEN. main.js ergänzt die Erklärung beim ersten Tod, „Saison n vorbei: k
+  Pass-Belohnungen erhalten“ und die Speicher-Warnung. Die Notizen stehen im Kopf des Ergebnisses (ohne
+  Scrollen sichtbar), NOCHMAL bleibt in der Daumenzone.
+- **Sammelbuch:** 29 Einträge – Waffen 6, Evolutionen 6, Passive 8, Gegner 9 (5 Typen, JÄGER, 3 Zonen-Bosse).
+  Freigeschaltet: Waffe/Passiv einmal im Run gehabt, Evolution erreicht, Gegner einmal besiegt; Gegner tragen
+  Sterne ★ / ★★ / ★★★ bei 1 / 100 / 1.000 Kills (kumulativ). % je Kategorie und gesamt (abgerundet, 100 erst
+  komplett); gesperrt = „???“ mit einem Hinweis, der den Eintrag nicht verrät („Im Shop-Arsenal kaufen
+  (1.500 Credits)“). Ein migriertes Profil beginnt leer (Stufe 2 speicherte keine Einzeldaten).
+- **Erfolge:** 26 (`CONFIG.achievements`), Belohnung beim Freischalten (Credits; „Phantom“ zusätzlich den Skin
+  „Veteran“). Geprüft nach jedem Run, Kauf, Abholen, Verdoppeln und beim Start: ein Stufe-2-Spieler bekommt
+  seine schon erreichten Erfolge beim ersten Start nachgezahlt (Toast für den ersten, dann „+N weitere
+  Erfolge“). „Im Fluss“ (×100-Combo) fällt meist im ersten Run; „Unaufhaltsam“ braucht ×500 (×300 fiel
+  ebenfalls schon im ersten Run).
+- **Battle Pass:** Saisons à `pass.seasonDays` Tage ab `pass.epoch` (UTC, Saison 1 beginnt dort), 30 Stufen,
+  Stufe = ⌊XP / `xpPerTier`⌋ (XP über Stufe 30 bleibt stehen). Pass-XP aus Runs (`pass.runXp`: 8 je Minute,
+  0,015 je Kill, Extraktion 25, Mini-Boss 15, Zonen-Boss 40), Missionen (50), Tagesbonus (Felder 3/5/7) und
+  Daily (80). Gratis- und Premium-Spur; Premium = Kauf `pass` für die laufende Saison. Abholen einzeln (eine
+  Stufe ohne Spur = beide Spuren) oder ALLE ABHOLEN. Ein neues/migriertes Profil übernimmt die laufende
+  Saison ohne Auszahlung. Saisonwechsel: erst die neue Saison setzen, dann die erreichten, offenen Belohnungen
+  der gespeicherten Saison auszahlen (Premium nur, wenn gekauft; bei mehreren übersprungenen Saisons nur die
+  gespeicherte), XP und Abholungen beginnen neu; eine Saison läuft nie rückwärts. Gemessen: ein regelmäßiger
+  Spieler (3 Runs/Tag + Missionen + Bonus + Daily ≈ 650 XP/Tag) erreicht Stufe 30 nach ≈ 17 Tagen, mit einem
+  Run am Tag ≈ Stufe 23 zum Saisonende, ein neuer Spieler ≈ 14. Jede Saison nutzt dieselben Belohnungstabellen:
+  ein Skin, den der Spieler schon besitzt, steht vor dem Abholen als „BESITZT DU · +300 Credits“ in der Zelle
+  und zahlt `cosmetics.duplicateCredits`; PREMIUM FREISCHALTEN verspricht nur noch nicht besessene Skins
+  (`premiumNewSkins`, sonst „Mehr Credits pro Stufe“). Ein Premium-Pass, dessen Kauf erst nach dem Ende seiner
+  Saison bestätigt wird, zählt vor dem Saisonwechsel: der Wechsel zahlt die erreichten Premium-Belohnungen
+  dieser Saison aus; ein neuer Kauf (`restored: false`) einer Saison, die das Profil schon ohne Premium
+  beendet hat (Kauf erst später abgeschlossen, Profil der Uhr voraus), gilt für die laufende Saison; ein
+  Wiederherstellen verschiebt nie eine alte Saison.
+- **Skins (rein kosmetisch):** Schiff- und Spurfarbe ersetzen die Charakterfarbe. Quellen: Pass (gratis
+  Synthwave/Toxin/Kryo, premium Gold-Chrom/Inferno/Void/Prisma), Starterpaket (Starter-Chrom), Erfolg
+  (Veteran), Shop für Credits (Abendrot 6.000, Matrix 12.000, Polarlicht 25.000 und die Sammler-Skins Kobalt
+  50.000, Hochspannung 100.000, Hologramm 200.000 – Credit-Abfluss, wenn die Upgrades voll sind). Ein gekaufter Skin (und der des Starterpakets) wird gleich angelegt, verliehene nicht;
+  doppelte zahlen `cosmetics.duplicateCredits`. Auswahl im Shop-Tab SKINS; das Menü zeigt den gewählten Runner
+  in Skin-Farbe; der Renderer baut das Skin-Schiff beim Run-Start vor.
+- **Werbung (Mock, fair):** Rewarded, immer freiwillig, jeder Werbe-Knopf mit kleinem Video-Symbol (mit
+  Werbefrei ohne): **Wiederbeleben** (1× pro Run, erst nach dem Phönix, nicht in der Daily, nicht nach RUN
+  AUFGEBEN, nie im allerersten Run, nie für den Bot; Angebot `ads.reviveSeconds` s mit Countdown-Ring,
+  WIEDERBELEBEN und NEIN, DANKE gleich groß; weiter mit 50 % HP), **Credits verdoppeln** (Ergebnis, behaltene
+  Credits ×2, einmal je `runId`, nie nach dem allerersten Run; danach rechnet main.js die Fast-geschafft-Notizen
+  gegen den neuen Kontostand neu), **Gratis neu mischen** (Level-up/Truhe ohne Rerolls, `ads.rerollsPerRun` je
+  Run, nie in der Daily). Ein vorzeitig geschlossenes Video gibt nichts. **Interstitial:** der Zähler
+  `ads.runsSinceInterstitial` steigt um 1 je gutgeschriebenem Run (in `applyRunResult`) und fällt auf 0, wenn
+  eins gezeigt wird (vor dem Zeigen); fällig nur nach einem Tod, nicht in der Daily, nicht mit Werbefrei, nicht
+  für den Bot, wenn mindestens `ads.interstitialMinRuns` Runs vor diesem beendet sind und der Zähler
+  ≥ `ads.interstitialEvery` ist – also frühestens nach Run 4, danach höchstens alle 3 Runs, nie nach einer
+  Extraktion. Es erscheint beim Verlassen des Ergebnisses (NOCHMAL/MENÜ), nie darüber; ✕ jederzeit (nach
+  300 ms). **Werbefrei:** keine Interstitials, Rewarded-Belohnungen sofort ohne Video (zählen nicht als
+  gesehenes Video in `stats.adsWatched`).
+- **Käufe (Mock):** Werbefrei (einmalig), Starterpaket (einmalig: 2.000 Credits + Skin „Starter-Chrom“),
+  Premium-Pass (je Saison). Der Demo-Dialog sagt „Testkauf – es wird nichts berechnet“; KAUFEN (TESTKAUF)
+  wirkt erst 400 ms nach dem Öffnen, der Fokus startet auf ABBRECHEN; Enter startet nie einen Kauf. Beim
+  Premium-Pass nennen Dialog und PREMIUM-Tab die Saison und ihre Restlaufzeit als feste Angabe („Saison 1 · noch
+  26 Tage“, kein laufender Timer) und in den letzten 3 Tagen einer Saison, was der Pass dann noch bringt („Gilt
+  nur bis Saisonende: schaltet 4 Premium-Belohnungen der erreichten Stufen frei – Saison 2 braucht einen neuen
+  Pass.“). Die Käufe liegen getrennt vom Spielstand
+  (`voidrunners.mockstore`, wie bei einem Store); „Käufe wiederherstellen“ in den Einstellungen und das stille
+  Wiederherstellen bei einem frischen Spielstand holen sie zurück (die Gutschrift ist je Profil idempotent – das
+  Starterpaket auf einem neuen Profil zahlt seine Credits einmal neu). Das Angebot hat keinen Timer und keinen
+  Streichpreis; Echtgeld-Artikel tragen nie rote Punkte.
+- **Release-Sicherheit:** Cheats, Cheat-Panel, die Profil-Debug-Tasten (C, D, N, P), die Debug-Uhr,
+  `?bot`/`?seed`/`?dpr` und `window.__vr` gibt es nur auf Entwicklungs-Hosts (`core/host.js`: `localhost`,
+  `127.0.0.1`, `[::1]`, `*.localhost`, `file:`) – nie in einer nativen App-Hülle: Capacitor liefert die App
+  von `capacitor://localhost` (iOS) bzw. `https://localhost` (Android) und setzt `window.Capacitor` vor jedem
+  Seiten-Skript. Anderswo zeigen `?debug=1` und das 5×-Tippen auf die Versionsnummer nur die lesende
+  Leistungsanzeige (FPS, Frame-Zeit).
+- **Zeitformat und Begriffe:** „m:ss“ (Ergebnis, Pause, Missionen, Bestenliste), nur der laufende HUD-Timer
+  „mm:ss“; Countdowns „45 s“ | „12:05 min“ | „3:12 h“ | „3 Tage“. Der Knopf heißt „NEU MISCHEN“, das Upgrade
+  „Neu mischen“ („+1× Neu mischen pro Run“).
+
+### 14.2 Zeit und Host – `src/core/time.js`, `src/core/host.js` (rein)
+
+```js
+// core/time.js – Date nur als Kalender für ein übergebenes ms, nie Date.now()
+DAY_MS, HOUR_MS, MINUTE_MS
+dayKey(ms, { utc = false } = {}) → 'YYYY-MM-DD'   // lokal mit dem Zonen-Offset DIESES Zeitpunkts (Sommerzeit,
+                                                  // halbe Stunden, Zonenwechsel); ungültig → '1970-01-01'
+dayIndex(key) → n | NaN;  isDayKey(v);  keyOfIndex(n);  daysBetween(fromKey, toKey) → n | NaN
+msUntilNextDay(ms, { utc = false } = {}) → ms > 0  // lokal über Sommerzeit-Wechsel (23/25 h, übersprungene Tage)
+formatCountdown(ms) → '45 s' | '12:05 min' | '3:12 h' | '3 Tage'    // Sekunden aufgerundet, ab 48 h Tage
+// core/host.js
+isDevHost(loc = location, win = window) → boolean  // Release-Sicherheit (§14.1), wirft nie
+```
+
+### 14.3 Simulation – Ergänzungen (`src/game`)
+
+- `createWorld({ daily: true })` erzwingt Heat 0 und `meta: null` (traut dem Aufrufer nicht) und zielt im
+  festen `CONFIG.targeting.dailyView` (400 × 710). Test: ein Bot-Run bis 5:30 mit 3 Bossen und ein Run mit
+  geskripteten Eingaben ergeben in den Sichten 400 × 710 / 866 / 933 identische Summaries und Positionen.
+  Auf hohen Handys werden Gegner im äußersten oberen/unteren Band in der Daily nicht automatisch anvisiert.
+- `createWorld({ skin })`: `{ color, trail } | null` → `player.color`, `player.trailColor` (nur `#rgb` /
+  `#rrggbb`; Standard die Charakterfarbe, ein Skin ohne Spur nutzt seine Schiffsfarbe); ändert den Run nicht.
+- `grantRerolls(world, n = 1) → gewährt` (höchstens `ads.rerollsPerRun` je Run, in der Daily 0),
+  `canAdReroll(world)`, `adRerollsLeft(world)`, `world.adRerolls`.
+- `getRunSummary().deathContext` (§5.8): `{ portalOpen, nextPortalIn (0,1-s-Schritte, null = keins geplant),
+  boss: null | { name, title, kind, hpFrac } }` bei `outcome 'dead'`, sonst `null`.
+- Eine von einem Boss ausgelöste Singularität-Mine detoniert sofort (Bosse lassen sich nicht ziehen).
+- Arsenal-Feinschliff (Railgun-Abfall 0,6, L2 +10, Ionen-Lanze +0,15; Minen L2 +4, L3 Radius +8, Singularität
+  +20 Schaden / +22 Radius), geprüft mit einem DPS-Tor (eine Waffe allein, relativ zu Plasma/Blitzkette:
+  Horde 0,7–1,75, Boss 0,15–1,5, evolvierte Horde ≥ 1,5 × Stufe 5). Folge für Stufe-2-Tore: maximales
+  Meta-Profil 586 s Überleben, OVERSEER in 22,0 s – alle Tore grün.
+- **Grenze:** Runs sind nur innerhalb einer JavaScript-Engine bitgleich (`Math.sin/cos/atan2/exp/log`
+  unterscheiden sich zwischen Node 24 und Chrome im letzten Bit; derselbe Daily-Seed ergab 657 bzw. 718 Kills
+  nach 150 s). Gegnertypen und Spawn-Zeiten, Portal- und Boss-Zeitplan kommen auf jedem Gerät aus dem Seed.
+  Eine Online-Bestenliste, die Runs per Replay prüft, bräuchte deterministische Trigonometrie.
+
+### 14.4 Profil v2 (Migration 1 → 2 in `meta/profile.js`)
+
+```js
+{ …v1, version: 2,
+  upgrades: { …, mining: 0 },                  // 16 Shop-IDs
+  name: null,                                  // Anzeigename (Bestenliste), 3–16 Zeichen; main.js setzt 'RUNNER-' + 4 Ziffern
+  lastSeenAt: 0,                               // ms, größter je gesehener Zeitpunkt (Uhr-Schutz, `now` der Views)
+  daily: { lastRewardDay: null, days: 0, boards: { [utcDay]: [entry] }, best: { [utcDay]: score } },
+  login: { lastDay: null, claims: 0 },         // claims % 7 = nächstes Feld (0-basiert)
+  missions: { day: null, list: [{ id, tier, progress, done }], swaps: 0 },
+  mining: { lastAt: 0 },                       // ms, ab hier wird gesammelt (0 = beim Laden auf jetzt)
+  collection: { weapons: { id: true }, evolutions: { id: true }, passives: { id: true }, enemies: { [type]: kills } },
+  achievements: { [id]: unlockedAtMs },        // ≥ 1, nur bekannte IDs
+  pass: { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } },   // Stufen-Nummern
+  cosmetics: { owned: ['default'], selected: 'default' },
+  purchases: { noads: false, starter: false, passSeasons: [] },
+  ads: { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null /* letzte runId */ },
+  seen: { missions: localDay | null, achievements: n, collection: n },   // Menü-Badges: zuletzt angesehen
+  stats: { …v1, dailyRuns, loginClaims, missionsDone, adsWatched } }
+// entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
+```
+Normalisierung wie v1 (wirft nie, löscht nie Daten, neues Objekt): Tages-Schlüssel nur echte Daten; Boards je
+Tag auf `daily.boardSize` gekappt, nur die `daily.historyDays` jüngsten Tage, `best` nie unter dem Board-Besten;
+Missionen nur bekannte IDs, ohne Doppelte, höchstens `perDay`, Stufe/Fortschritt geklemmt; `mining.lastAt` 0 →
+`now`; `lastSeenAt = max(gespeichert, updatedAt, now)`; Pass-Stufen ganzzahlig 1..30, `premium` auch wahr, wenn
+die Saison gekauft ist; `cosmetics.selected` nur Besessenes; `__proto__`-Schlüssel ignoriert. Neuere Versionen
+behalten unbekannte Felder und IDs. Erfolgs-Werte (`achievements[i].stat`): `extractions`, `kills`,
+`miniBossKills`, `evolutions`, `creditsEarned` (= `stats.*`), `zoneClear<i>` (= `zoneBest[i].cleared`),
+`bestHeat`, `bestCombo`, `bestLevel`, `bestTime` (= `bestHeat`, `best.*`), `collectEvolutions` (gesammelte
+Evolutionen), `charactersOwned` (inkl. freiem Runner), `collectionPct`, `dailyDays` (= `daily.days`),
+`loginClaims` (= `login.claims`).
+
+### 14.5 Meta-Module (`src/meta/*`, rein)
+
+```js
+// daily.js
+dailyInfo(now) → { day, seed, characterId, zoneIndex, endsInMs, title }   // title 'DAILY 03.11.'
+dailyScore(summary) → { score, parts: [{ key, label, value, points, valueText, pointsText }] }   // immer alle 6
+recordDaily(profile, summary, now) → { day, score, best, prevBest, isBest, rank, board, reward: { credits, passXp } | null }
+dailyDayOf(summary, now), dailyBoard(profile, day) → [entry], dailyBest(profile, day), dailyRewardDue(profile, day)
+// login.js
+loginStatus(profile, now) → { claimable, dayInCycle (1..7), claims, today, nextInMs, nextInText,
+                              rewards: [{ day, credits, passXp, claimed, today, text }] }
+claimLogin(profile, now) → { ok, reward: { credits, passXp } | null, dayInCycle, achievements };  loginReward(index)
+// missions.js
+ensureMissions(profile, now) → list            // zieht die Missionen des lokalen Tages, falls neu (füllt beschädigte auf)
+missionView(profile, now) → [{ id, text, icon, progress, target, done, reward, passXp, pct, progressText, rewardText }]
+applyRunToMissions(profile, summary, now) → [{ id, text, reward, passXp }]   // neu erfüllte (gutgeschrieben)
+swapMission(profile, index, now) → boolean;  swapsLeft(profile, now);  missionsDay(profile, now)
+missionStat(summary, stat);  draftMissions(profile, day)
+// mining.js
+miningStatus(profile, now) → { amount, rate, capacity, fullInMs, level, pct, full, paused, elapsedMs, capMs }
+claimMining(profile, now) → amount;  miningRate(level);  miningLevel(profile)
+// nearmiss.js
+nearMissNotes(profile, summary, reward) → [{ text, kind: 'near' | 'record' | 'info', icon }]   // ≤ 3
+// rewards.js – der einzige Weg für Belohnungen
+grantReward(profile, { credits?, passXp?, skin? }, now) → { credits, passXp, skin, duplicate, tierUps }
+applyPurchase(profile, id, now, { season, restored }?) → { ok, id, changed, reward }   // idempotent (onGrant + restore);
+//   restored wird an grantPremium durchgereicht, wie der Dienst es meldet (nie „fehlt“ → false machen)
+markOfferShown(profile, id = 'starter') → boolean;  offerDue(profile) → 'starter' | null;  isNoAds(profile)
+// collection.js
+collectionEntries() → [29 × { category, id, name, desc, icon, color, title, shape }];  COLLECTION_CATEGORIES, STAR_KILLS
+updateCollection(profile, summary) → [{ category, id, name, icon, color }]   // neu freigeschaltet
+collectionView(profile) → { pct, unlocked, total, categories: [{ id, name, icon, pct, unlocked, total,
+  entries: [{ id, name, desc, icon, color, title, shape, unlocked, hint, stars, maxStars, kills, killsText, nextStarAt }] }] }
+collectionPct(profile), collectionCount(profile, category?), starsFor(kills)
+// achievements.js
+checkAchievements(profile, now) → [{ id, name, desc, reward, rewardText, icon }]   // neu, Belohnung bezahlt
+achievementsView(profile) → [{ id, name, desc, icon, unlocked, unlockedAt, progress, target, pct, progressText, reward, rewardText }]
+achievementCounts(profile) → { unlocked, total, ready };  achievementValue(profile, stat);  isAchievementUnlocked(profile, id)
+// battlepass.js
+seasonInfo(now) → { season, startsAt, endsAt, endsInMs };  seasonBounds(season);  tierForXp(xp)
+syncSeason(profile, now) → { rolledOver, granted: [{ tier, track, credits?, skin?, text, result }], season, endedSeason }
+addPassXp(profile, xp, now) → { xp, added, tier, tierUps, sync }
+claimPass(profile, now, tier?, track?) → [{ tier, track, credits?, skin?, text, result }]   // ohne tier: alle offenen
+grantPremium(profile, season?, now, { restored }?) → boolean;  runPassXp(summary) → n
+//   trägt die Saison VOR dem Saison-Sync in purchases.passSeasons ein (ein über die Saisongrenze bestätigter Kauf
+//   zahlt beim Wechsel ihre Premium-Spur); nur restored === false (neuer Kauf auf diesem Gerät) einer Saison, die das
+//   Profil schon ohne Premium beendet hat, zählt für die laufende Saison – ein Restore (true/fehlt) nie
+passView(profile, now) → { season, startsAt, endsAt, endsInMs, tier, maxTier, xp, xpInTier, xpPerTier, xpToNext, pct,
+  maxed, premium, claimable, premiumLocked, premiumNewSkins, tiers: [{ tier, free, premium, freeText, premiumText,
+  freeClaimed, premiumClaimed, freeClaimable, premiumClaimable, reached, freeOwned, premiumOwned }] }
+//   ändert nichts, zeigt den Stand nach syncSeason; freeOwned/premiumOwned = der Skin der Stufe gehört dem Spieler
+//   schon (auch durch eine anstehende Saison-Auszahlung) – Abholen zahlt duplicateCredits, freeText/premiumText
+//   sagen es („Skin „Gold-Chrom“ – besitzt du (+300 Credits)“); premiumNewSkins = Premium-Skins der Saison, die ihm
+//   noch fehlen
+// cosmetics.js
+SKIN_IDS, ownedSkins(profile), ownsSkin(profile, id), grantSkin(profile, id, now?) → { ok, duplicate, credits }
+selectSkin(profile, id) → boolean, selectedSkinId(profile), skinCost(id), canBuySkin(profile, id)
+buySkin(profile, id) → { ok, reason: null | 'owned' | 'credits' | 'unknown' | 'notForSale', cost, level }
+skinFor(profile) → { color, trail } | null;  skinsView(profile) → ShopModel.skins;  isRewardSkin(id) → boolean
+rewardText(reward, { owned }?) → '1.500 Credits + Skin „Veteran“' (owned: '… – besitzt du (+300 Credits)')
+// shop.js (erweitert): buy(profile, 'skin', id) → cosmetics.buySkin; computeMetaBonuses ignoriert effect.mining;
+//   countAffordable (SHOP-Punkt) zählt keine Skins
+// progression.js (erweitert)
+applyRunResult(profile, summary, { now, hints = false }) → RunReward   // idempotent je runId wie bisher
+//   RunReward (Stufe 2, §13.4) += { runId, balanceBefore, bonusCredits (Missionen, Daily, Erfolge, Saisonende:
+//   balanceBefore + credits + bonusCredits = balance), missions, achievements, collectionNew, passXp (alles aus
+//   diesem Ergebnis), passTierUps, passTier, passSeason: null | { endedSeason, season, granted },
+//   daily: recordDaily(…) | null, notes (Erklärung beim ersten Tod mit hints: true + nearMissNotes),
+//   adDouble: { available, credits, done } }
+//   Reihenfolge: Saison-Sync → Missionen des Tages ziehen → Stufe-2-Teil → Missionen → Daily → Sammelbuch →
+//   Run-Pass-XP → Erfolge → ads.runsSinceInterstitial + 1 → Notizen
+applyAdDouble(profile, reward, { ad = true }?) → { ok, credits, balance, achievements }   // einmal je runId und
+//   je Reward-Objekt; aktualisiert reward.balance/adDouble; ad: false (Werbefrei) zählt kein Video
+noteRewardedAd(profile) → n;  noteInterstitial(profile)
+refreshMeta(profile, now) → { season, achievements }   // Uhr-Schutz, Mining-Start, syncSeason, ensureMissions, Erfolge
+//   – der Tageszustand läuft auf dem übergebenen now (jeder Block läuft nur vorwärts, §14.1); lastSeenAt ist nur
+//   Buchführung und der Ersatz für ein ungültiges now (ein vorgestelltes updatedAt friert keinen Tag ein)
+markSeen(profile, 'missions' | 'achievements' | 'collection', now) → boolean   // Menü-Badge gelesen
+// views.js (erweitert; jede Zahl mit …Text, deutsche Formate, pct ganze %, 100 nur wenn komplett)
+menuModel(profile, now?) += { daily: { title, day, characterId, characterName, characterColor, zoneIndex, zoneName,
+  zoneColor, endsInMs, endsInText, best, bestText, played, attempts, rewardAvailable, rewardText },
+  login: { claimable, dayInCycle }, missions: { done, total, badge }, mining: { amount, amountText, pct, full, rate,
+  rateText, capacity, capacityText, fullInMs, fullInText, paused }, pass: { season, tier, maxTier, pct, claimable,
+  premium, maxed }, collectionPct, collectionBadge, achievements: { unlocked, total, badge },
+  offer: null | { id: 'starter', name, desc, price } }
+shopModel(profile, products?, now?) += { skins: [{ id, name, desc, color, trail, owned, selected, source, sourceText,
+  cost, costText, affordable, missing, missingText }], premium: [{ id, name, desc, price, type, owned, ownedText, restorable,
+  season, endsAt, endsInMs, validText, lateText }] }   // die letzten fünf nur beim Pass (sonst null): validText
+  // 'Saison 1 · noch 26 Tage' (feste Angabe), lateText nur ungekauft in den letzten 3 Tagen der Saison
+dailyModel(profile, now) → { title, day, seed, endsInMs, endsInText, character: { id, name, title, color, borrowed },
+  zone: { index, name, palette, bossName, borrowed }, board: [{ rank, score, scoreText, time, timeText, kills, killsText,
+  level, extracted, characterId, characterName, at, name }], best, bestText, played, attempts, rewardAvailable,
+  reward: { credits, passXp, text }, rules: [{ key, label, text }], rulesText }
+missionsModel(profile, now) → { day, list: missionView(…), swapsLeft, done, total, resetInMs, resetInText }
+loginModel(profile, now) = loginStatus;  dailyScoreModel(summary) → { score, scoreText, parts }
+upgradeEffectText('mining', level) → '30 Credits/h' (auf jeder Stufe);  upgradeEffectText('reroll', 1) → '+1× Neu mischen'
+```
+Zirkuläre Importe (z. B. `rewards.js` ↔ `battlepass.js`) nur mit Funktionsdeklarationen, keine Aufrufe auf
+Modulebene.
+
+### 14.6 Dienste (`src/services/*`, feste Schnittstellen, Mock)
+
+```js
+// ads.js
+createAdService({ isNoAds() → boolean, onShow?(kind, placement), onClose?(kind, result), root = document.body }) → {
+  rewardedAvailable(placement) → boolean,       // 'revive' | 'double' | 'reroll'
+  showRewarded(placement) → Promise<boolean>,   // true nur nach Ablauf; Werbefrei: sofort true ohne Overlay
+  interstitialDue({ outcome, runs /* vor diesem Run */, runsSinceInterstitial, daily }) → boolean,
+  showInterstitial() → Promise<void>, isShowing(), back() /* wie ✕ */, destroy(),
+  privacyOptionsRequired() → boolean, showPrivacyOptions() → Promise,   // Stufe 4 (§15.5): UMP-Datenschutz-Optionen;
+                                                                       // der Mock: false / nichts
+  hidesPage? }   // nur ein natives Adapter setzt hidesPage = true (das SDK verdeckt die WebView, §14.8)
+isInterstitialDue(ctx, { noAds, ads }?) → boolean;  AD_PLACEMENTS
+// purchases.js
+createPurchaseService({ root, storeKey = 'voidrunners.mockstore', onGrant(id, { season, restored }), getSeason?() }) → {
+  getProducts({ season }?) → Promise<[{ id, name, desc, price, type, owned, grants }]>,
+  purchase(id, { season, note, lateNote }?) → Promise<{ ok, id, season?, granted?, error?: 'unknown' | 'owned' |
+                                         'season' | 'busy' | 'unavailable' | 'cancelled' }>,
+                                         // note/lateNote: Klartext für den Demo-Dialog eines Saison-Produkts
+  restore() → Promise<string[]>, owns(id, season?), isOpen(), back() /* = ABBRECHEN */, destroy() }
+// leaderboard.js
+createLeaderboard({ getProfile, save, boardSize?, historyDays? }) → { online: false,
+  submit(board /* UTC-Tag */, entry) → Promise<{ rank, best, kept }>, top(board, n = 10) → Promise<[entry]>, days() }
+createOnlineLeaderboard({ endpoint, fetchImpl?, timeoutMs?, playerId?, headers? }) → gleiche Schnittstelle + active;
+  wirft nie (Fehler: error 'inactive' | 'board' | 'network' | 'timeout' | 'http' | 'format') – vorbereitet, nicht aktiv
+normalizeEntry(entry) (Name ≤ 16 Zeichen wie im Profil), compareEntries(a, b)
+```
+Die Mock-Overlays liegen außerhalb von `#ui` (z-index 1000, eigenes einmal eingefügtes `<style>`), Neon-Optik,
+deutsch, Tap-Ziele ≥ 48 px, „WERBUNG (Demo)“ / „Testanzeige · kein echtes Video“ bzw. „Testkauf – es wird nichts
+berechnet“; nur eins zugleich; sie pausieren nichts selbst (main.js hält das Spiel an). Ohne DOM (Node) gibt
+ein Rewarded nie eine Belohnung. Die lokale Bestenliste schreibt `profile.daily.boards/best` im v2-Format und
+ignoriert einen Eintrag mit gleichem `at`, Punkten und Namen (sicher neben `recordDaily`). Adapter-Hinweise
+(AdMob mit UMP/ATT, Play Billing über RevenueCat oder cordova-plugin-purchase, StoreKit 2, Server-API) stehen
+als Kommentar in den Dateien; das README verweist darauf. `onGrant(id, { season, restored })`: `restored: false` nur
+für einen Kauf, den dieses Gerät gerade abgeschlossen hat (`purchase()`, auch ein ausstehender/Ask-to-Buy-Kauf, der
+später durchgeht – mit der gekauften Saison); alles von anderswo Synchronisierte (Wiederherstellen,
+Transaction.currentEntitlements/updates, Play queryPurchases) ist `restored: true` und verschiebt nie eine alte
+Pass-Saison in die laufende. Ein natives Werbe-Adapter mit `hidesPage = true` muss einen offenen Tod selbst
+speichern, bevor es die Wiederbeleben-Werbung zeigt.
+
+### 14.7 UI (`src/ui/*`) – Ergänzungen zu §8
+
+```js
+ui.showMenu(model, { …Stufe 2…, onDaily, onMissions, onLogin, onPass, onCollection, onAchievements,
+                     onMining /* abholen */, onOffer });  ui.updateMenu(model)   // Kachel nur mit Callback
+ui.showDaily(model, { onPlay, onClose });  ui.updateDaily(model);  ui.hideDaily()
+ui.showMissions(model, { onSwap(index) → boolean, onClose });  ui.updateMissions(model);  ui.hideMissions()
+ui.showLogin(status, { onClaim → { ok, reward }, onClose });  ui.updateLogin(status);  ui.hideLogin()
+ui.showCollection(view, { onClose });  ui.hideCollection()
+ui.showAchievements(list, { onClose });  ui.hideAchievements()
+ui.showPass(view, { onClaim(tier?, track?), onBuyPremium → Promise, onClose });  ui.updatePass(view);  ui.hidePass()
+ui.showOffer(product, { onBuy → Promise, onClose });  ui.hideOffer()
+ui.showRevive({ seconds, noAds, hpPct? }, { onAccept, onDecline });  ui.hideRevive()   // bei 0 = Ablehnen
+ui.showResults(summary, { …, reward, onDouble? → Promise, doubleAvailable?, noAds? });  ui.updateResults(reward)
+ui.showLevelUp(choices, { …, onAdReroll? → Promise, adRerollsLeft?, noAds? })
+ui.showShop(model, { …, onBuy('skin', id), onSelectSkin(id), onBuyProduct(id) → Promise, tab })   // + SKINS, PREMIUM
+ui.showSettings(settings, { …, profileName, onName(name), noAds, onRestore → Promise })
+ui.isOpen(name)   // zusätzlich 'revive' | 'daily' | 'missions' | 'login' | 'collection' | 'achievements' | 'pass' | 'offer'
+```
+- Knöpfe, deren Callback ein Promise liefert, warten darauf; `false` oder `{ ok: false }` macht sie wieder
+  scharf. Screens schließen sich vor dem Callback (wie bisher).
+- **Menü:** Kontostand + Heat oben, direkt darunter der Mining-Streifen (Füllbalken, Betrag, ABHOLEN; voll =
+  gold), Logo (unter 600 px Höhe ausgeblendet), Runner-Karussell (bis 760 px Höhe ohne Beschreibung), Zonen,
+  eine Reihe Hub-Kacheln mit Badges (DAILY mit Countdown, MISSIONEN, PASS, SAMMELBUCH, ERFOLGE), darunter SHOP
+  + Geschenk (nur wenn der Tagesbonus abholbar ist) + ANGEBOT (bis das einmalige Angebot gezeigt wurde) + Zahnrad,
+  START groß in der Daumenzone; passt ohne Scrollen auf 360 × 640 (und 320 × 568). Pass, Daily, Missionen,
+  Sammelbuch und Erfolge sind deckende Sheets wie der Shop; Tagesbonus und Angebot liegen über dem gedimmten
+  Menü. Hub-Kacheln und Mining-Streifen werden nur bei einer Strukturänderung neu gebaut; Countdown, Werte, Ring
+  und Füllbalken werden in place gepatcht (der Fokus bleibt). SAMMELBUCH trägt ein Badge für neue Einträge seit
+  dem letzten Öffnen; ein Tipp auf den leeren Mining-Streifen zeigt „Sammelt auch offline – voll nach 8 h“
+  (höchstens alle 3 s, kein tickender „voll in …“-Timer). Abgedeckt ruhen die Endlos-Animationen (auch das
+  Atmen von START).
+- **Ergebnis:** Notizen im Kopf (ohne Scrollen sichtbar), CREDITS VERDOPPELN in der Credits-Karte, direkt darunter
+  beim ersten Tod die 30 %-Erklärung, Kontostand zählt von `reward.balanceBefore` hoch („+N“ = alles, was dieses
+  Ergebnis brachte), Daily-Karte (Punkte, Platz, Bestwert, Tagesbelohnung), Zeilen für Pass-XP („Stufe n“ bei
+  Aufstieg), erfüllte Missionen, Erfolge und „Neu im Sammelbuch“ (Chips). `updateResults(reward)` mit anderen
+  Notizen tauscht die geänderten Kopf-Notizen (nach dem Verdoppeln: „Noch N Credits bis …“ → „Jetzt bezahlbar: …“).
+- **Portal in der Daily:** statt der Heat-Zeile „Extrahieren: +3.000 Punkte · bei einem Tod entfallen sie“.
+- **Fair:** jeder Werbe-Knopf ist optional und trägt ein kleines Video-Symbol (mit Werbefrei weg), NEIN, DANKE
+  so groß wie WIEDERBELEBEN (auf dem Desktop mit Tasten-Hinweisen 1 / 2), Enter startet nie eine Werbung oder
+  einen Kauf, keine roten Punkte auf Echtgeld-Artikeln, Käufe als „Testkauf“ beschriftet, das Angebot ohne Timer
+  und Streichpreis. Der PREMIUM-Tab zeigt beim Pass die Saison und ihre Restlaufzeit als feste Zeile (Uhr-Symbol)
+  und in den letzten 3 Tagen der Saison eine bernsteinfarbene Notiz, was der Pass noch bringt.
+- **Pass:** ein Skin, den der Spieler schon besitzt, steht als „BESITZT DU · +300 Credits“ in der Zelle; das
+  Abholen meldet die Credits statt „Skin X“; PREMIUM FREISCHALTEN zählt nur Skins, die noch fehlen
+  („n exklusive Skins + mehr Credits“, „1 exklusiver Skin …“, sonst „Mehr Credits pro Stufe“).
+- **Missionen:** ein scharfes TAUSCHEN? fällt ab, sobald in seinem Platz eine andere Mission steht (Tausch oder
+  neuer Tag).
+- Gesperrte Sammelbuch-Einträge als „???“ mit dem Hinweis des Meta-Modells (z. B. „Noch nicht entdeckt – Im
+  Shop-Arsenal kaufen (1.500 Credits)“); Sterne und „besiegt“ nur bei Gegnern; Gegner mit eigenem Symbol
+  (`glitch` …) bzw. Form; Erfolge: offene zuerst, die nächsten vorn; `prefers-reduced-motion` beachtet
+  (Revive-Ring nur per Transform).
+
+### 14.8 Engine/App (`src/main.js`, `src/render/*`, `src/debug/*`)
+
+- **Laden:** Meta-Module und Dienste per dynamischem `import()`, jedes optional – ein fehlendes Modul schaltet
+  nur sein Feature ab. Ein eigener Tasten-Wächter (vor `createUI()` registriert) hält Tasten von den Screens
+  fern, solange ein Werbe-/Kauf-Overlay offen ist (Escape = ✕).
+- **Zeit:** `now()` = `Date.now()` + Debug-Versatz (nur Entwicklungs-Hosts); jeder Meta-Aufruf bekommt `now()`.
+  `createProfileStorage({ now, onError })`.
+- **Tagesbuchhaltung** (`refreshMeta` + Toasts für Saisonende/Erfolge): beim Start, beim Öffnen des Menüs,
+  beim Zurückkehren in den Vordergrund an einem neuen Tag, einmal pro Sekunde im Menü bei Tageswechsel
+  (dann auch das Tagesbonus-Fenster) und nach Debug-Zeitsprüngen. Erkannt werden der lokale und der UTC-Tag;
+  offene Sheets folgen: Missionen zeigen die neue Liste (TAUSCHEN auf der Liste von gestern wird abgelehnt –
+  „Tausch nicht möglich“, nichts verbraucht), die Daily die neue Challenge (SPIELEN auf der von gestern öffnet
+  erst die neue), Pass-ABHOLEN rollt eine beendete Saison zuerst mit Ansage über.
+- **Menü:** `menuModel(profile, now())` (mit Skin: der gewählte Runner in Skin-Farbe, das Modell wird kopiert,
+  nie verändert), jede Sekunde aktualisiert (Mining, Countdowns); Sheets öffnen über `showPopup` (höchstens
+  eins), `markSeen` beim Öffnen von Missionen/Erfolgen/Sammelbuch; Mining-Abholen ohne Toast (der Streifen
+  feiert selbst).
+- **Daily:** `dailyInfo(now())` → `startRun({ seed, daily: true, characterId, zoneIndex, heat: 0, meta: null })`;
+  nach dem Run `leaderboard.submit(reward.daily.day, Eintrag aus reward.daily.board)`.
+- **Tod:** Phönix (Sim) → sonst, falls die Werbe-Wiederbelebung erlaubt ist (§14.1): 1 s Todes-FX →
+  `ui.showRevive` (Phase `revive`) → WIEDERBELEBEN → Rewarded (Phase `reviveAd`) → `revivePlayer(world, 0.5)` →
+  weiter mit Zeit-Rampe; NEIN, DANKE / Ablauf / Video abgebrochen → Gutschrift + Ergebnis. Die Gutschrift wartet
+  auf diese Entscheidung; `hidden`/`pagehide` während des Angebots und während des Demo-Videos bucht sofort als
+  Tod, zeigt das Ergebnis und schließt das Video wie ✕ (keine Belohnung, ein spätes Ergebnis wird ignoriert).
+  Nur ein natives Werbe-SDK (`ads.hidesPage === true`, verdeckt die WebView jedes Mal) lässt `hidden` auf das
+  Ergebnis warten – sein Adapter speichert den offenen Tod selbst; `pagehide` bucht immer.
+- **Ergebnis:** `applyRunResult(profile, summary, { now, hints: !bot })` → `showResults` mit `reward.notes` (+
+  Saisonende, Speicher-Warnung), `doubleAvailable` = `reward.adDouble.available`, Rewarded verfügbar und nicht der
+  allererste Run; CREDITS VERDOPPELN → Rewarded → `applyAdDouble(profile, reward, { ad: !Werbefrei })` →
+  `nearMissNotes` gegen den neuen Kontostand (Erklärungs-Notizen bleiben) → `updateResults` + speichern. NOCHMAL/MENÜ nach einem Tod → ggf. Interstitial (`noteInterstitial` vor dem Zeigen), dann weiter.
+- **Level-up/Truhe:** ohne Rerolls und mit `canAdReroll` → „GRATIS NEU MISCHEN ▶“ → Rewarded →
+  `grantRerolls(world, 1)` → `rerollChoices` → neue Karten (abgebrochen: dieselben Karten, Knopf wieder scharf).
+- **Skins:** `startRun` übergibt `skin: skinFor(profile)` (auch in der Daily, nur Optik); `renderer.reset(world)`
+  baut das Schiff vor, `prewarmShip` die Menü-Auswahl.
+- **Käufe:** `purchases.purchase(id, { season, note, lateNote })` (beim Pass: `validText`/`lateText` des
+  PREMIUM-Eintrags aus `shopModel`; Saison = max(Saison der Uhr, `profile.pass.season`), damit Dialog, Store und
+  Pass-Sheet übereinstimmen) → `onGrant(id, { season, restored })` → `rewards.applyPurchase(…, { season,
+  restored })` (idempotent; nach dem Kauf noch einmal mit `restored: false`) → Erfolge prüfen → speichern →
+  Menü/Shop/Pass/Einstellungen aktualisieren; Werbefrei wirkt sofort; hat der Kauf die Saison gewechselt (Kauf
+  über die Saisongrenze), kommt die Ansage „Neue Pass-Saison“. Toast nur außerhalb
+  von Shop, Pass-Sheet und Angebot (die zeigen ihren Zustand selbst). Wiederherstellen: Toast „Käufe
+  wiederhergestellt“ bzw. „Keine Käufe gefunden“.
+- **Halten:** Solange ein Overlay offen ist, steht das Spiel (`loop.paused`, keine Ablauf-Timer, keine FX-Zeit),
+  Back/Escape schließen es wie ✕.
+- **Debug (nur Entwicklungs-Hosts):** `D` +1 Tag, `N` +8 h, `P` +500 Pass-XP (Tasten nur außerhalb eines Runs,
+  Knöpfe überall); `__vr`-Ergänzungen §9.
+
+### 14.9 Tests und Browser-Abläufe
+
+- `npm test`: 142 Tests grün (sim 30, meta 78, rewards 20, services 14; ~60 s) – Stand v0.3.0, für 1.0.0 siehe §15.7.
+- `tests/sim.test.mjs` (+6): Daily (Heat/Meta erzwungen, Bot-Run bis 5:30 mit 3 Bossen und Skript-Eingaben
+  identisch in 400 × 710 / 866 / 933), `deathContext`, Werbe-Rerolls, Skins (ändern den Run nicht),
+  Arsenal-DPS-Tor, Inhalts-Bericht mit Toren für Daily-Punkte, Run-XP, Missionsstufen und Pass-Tempo.
+- `tests/meta.test.mjs` (78): alles aus §13.7 plus Tages-Schlüssel (lokal/UTC, Sommerzeit in Berlin, Santiago,
+  Lord Howe, Chatham, Apia unter umgestellter TZ, Zonenwechsel, Uhr vor/zurück), Daily (Rotation, Punkte,
+  Bestenliste, Belohnung einmal pro Tag, Verlauf), Login (kumulativ, Uhr zurück), Missionen (Ziehung
+  deterministisch, sum/max, Gutschrift einmal, Tausch nie schwerer, Heat-Stufe ≤ Heat + 1 der aktuellen Heat,
+  Zonen-Boss-Mission erst nach dem ersten Zonen-Boss), `refreshMeta` mit vorgestelltem `updatedAt`, Mining (Rate, Deckel, Uhr
+  zurück, keine verlorenen Bruchteile), Migration 1 → 2 (auch kaputte/feindliche Felder, `__proto__`, riesige
+  Zahlen), Fast-geschafft-Regeln (auch: keine Tod-Notizen nach RUN AUFGEBEN), `applyRunResult`/`applyAdDouble`
+  idempotent (Werbefrei zählt kein Video), `passTier` im Ergebnis, Views-Formen, Erststart- und
+  Update-Abläufe, Release-Sicherheit (`core/host.js` inkl. Capacitor-Hülle), Reinheit, PREMIUM-Eintrag mit
+  Saison-Angaben (3-Tage-Grenze, „1:00 h“, keine Notiz nach dem Kauf).
+- `tests/rewards.test.mjs` (20): Sammelbuch (%), Erfolge (Schwellen, Belohnung einmal), Pass (XP, Stufen,
+  Saisonwechsel mit Gutschrift, Premium je Saison, Abholen, nie rückwärts, Kauf über die Saisongrenze, später
+  neuer Kauf → laufende Saison, Restore nie – auch über `applyPurchase`, besessene Skins markiert,
+  `premiumNewSkins`), Skins (Kauf, Duplikat, Auswahl), echte Sim-Summary und Speichern → Laden über den
+  v2-Normalisierer.
+- `tests/services.test.mjs` (14): Interstitial-Takt und -Regeln, Rewarded mit Werbefrei, Mock-Overlays mit
+  Fake-DOM/-Timern (Ablauf, ✕, Escape, Aufräumen), Kauf-Mock (Kauf, Abbrechen, Pass je Saison,
+  Wiederherstellen, getrennter Store-Schlüssel, Speicher-Ausfall, Saison- und Spät-Notiz im Dialog),
+  lokale + Online-Bestenliste,
+  `textContent` statt `innerHTML`, kein `Math.random`.
+- UI-Selbsttest 256/256 (360 × 740).
+- Browser (headless, `tools/browser-check.mjs`, Wegwerf-Profil je Lauf, null Konsolenfehler), geprüft:
+  Erststart = Sofort-Run ohne Fenster; v1-Profil vor dem Boot → v2 ohne Verlust (Credits + nachgezahlte
+  Erfolge, Upgrades, Runner, Waffen, Zonen, Einstellungen, Hinweise, Statistik); +1 Tag → Tagesbonus-Fenster
+  → ABHOLEN (+100), zweites Abholen unmöglich; Missionen (Fortschritt über Runs, einmal gutgeschrieben, Tausch
+  einmal je Tag); Daily (geliehene Zone 3, Heat 1 bleibt, Punkte/Platz, Belohnung nur beim ersten Versuch,
+  Bestenliste mit 2 Einträgen behalten, kein Interstitial); Mining (+1 Tag → 240 → abgeholt, +8 h → voll);
+  Tod → Wiederbeleben-Angebot → Demo-Video → Run läuft mit 50 % HP weiter, zweiter Tod ohne Angebot;
+  Ablehnen → Ergebnis; Verdoppeln einmal; Interstitial nach Run 4 und 7 (Tode), nicht nach Run 5, nicht nach
+  einer Extraktion, nicht mit Werbefrei; Werbefrei (Wiederbelebung/Verdoppeln sofort), Starterpaket (+2.000,
+  Skin angelegt, zweiter Kauf „owned“), Premium-Pass (Premium-Spur abholbar, Skin Gold-Chrom), Profil gelöscht
+  → stilles Wiederherstellen; Pass-XP aus Runs, ALLE ABHOLEN, Saisonwechsel (+28 Tage) zahlt 3 offene
+  Belohnungen; Sammelbuch/Erfolge nach Runs; Skin-Kauf im Shop → grünes Schiff im Run; Fast-geschafft (Portal
+  offen, Portal in 10 s, OVERSEER 7 %); Neuladen behält alles, zweiter Start: Tagesbonus, beim nächsten
+  Menü-Besuch das Starterpaket; Gratis-Neu-Mischen; Layouts 360 × 640, 360 × 740, 390 × 844, 430 × 932 und
+  Desktop-Spalte ohne waagrechtes Scrollen; Release-Host `localhost.` ohne `__vr`, Cheats und Bot.
+- Schlussprüfung Stufe 3 (360 × 740, Wegwerf-Profile, null Konsolenfehler): `?debug=1&bot=1` 60 s; `--touch` 20 s
+  auf frischem Profil (Sofort-Run, kein Fenster); Erststart (kein Wiederbeleben, kein VERDOPPELN, Erklärung, Menü
+  ohne Fenster); v1-Migration (13 Erfolge nachgezahlt, alles übernommen); +1 Tag → Tagesbonus nach dem ersten
+  Tipp; Missionen (Fortschritt, Gutschrift, Tausch); Daily (Punkte, Platz, Belohnung einmal, Heat bleibt);
+  Mining +8 h; Wiederbeleben/Ablehnen; Verdoppeln (Notizen neu); Interstitial nach Run 4 und 7, nicht nach Run 5
+  und nicht nach der Extraktion; Werbefrei/Starterpaket/Premium-Pass (Dialog mit Saison + Spät-Notiz) +
+  stilles Wiederherstellen; ALLE ABHOLEN + Saisonwechsel (3 offene Belohnungen, „BESITZT DU“ in Saison 2);
+  Skin-Kauf → Schiff im Run; Erfolg im Run → Ergebnis + Badge; Neuladen behält alles.
+
+### 14.10 Beim Integrieren entschieden, bekannte Grenzen
+
+- Integriert/korrigiert: Ergebnis zählt den Kontostand von `balanceBefore` (vorher zu hoch, wenn Missionen oder
+  Erfolge mitbezahlten) und die Verdoppel-Animation nutzt die verdoppelten Credits selbst; `passTier` im
+  RunReward; Saisonende-Notiz im Ergebnis; Werbefrei-Verdoppeln zählt kein Video; Heat-Mission nur bis Heat + 1;
+  keine Tod-Notizen nach RUN AUFGEBEN; „Unaufhaltsam“ ×500 statt ×300 (`combo500`); Upgrade-Name „Neu mischen“;
+  Bestenlisten-Name ≤ 16 Zeichen; Menü-Karte folgt einem im Shop gewählten Skin sofort; Mining ohne doppelten
+  Toast; `shopModel` bekommt `now()`; Release-Erkennung als `core/host.js` (auch in der Capacitor-Hülle Release);
+  Einstellungen: Zeilen blenden unter dem klebenden ZURÜCK aus; `package.json` 0.3.0.
+- Nach dem Review (Fixer-Runde und Schlussprüfung): Preise der Spitzen-Upgrades angehoben und Sammler-Skins als
+  Credit-Abfluss (§13.1); `refreshMeta` rechnet auf `now` statt auf `lastSeenAt`; Heat-Mission an der aktuellen
+  Heat, Zonen-Boss-Mission erst nach dem ersten Zonen-Boss, Tausch nie schwerer; ein Pass-Kauf über die
+  Saisongrenze geht nie verloren (`restored`-Flag), besessene Skins weist der Pass ehrlich aus; das
+  Wiederbeleben-Video wird beim Verlassen gebucht statt verloren; kein Angebot direkt nach einem Interstitial;
+  automatische Fenster erst mit Back-Guard; Sheets folgen dem Tageswechsel; stilles Wiederherstellen nach
+  Backup-Laden; die Erklärung beim ersten Tod direkt unter der Credits-Karte; Enter startet keine Werbung;
+  Sammelbuch-Hinweise; Hub ohne Neuaufbau je Sekunde; Saison-Angaben im Kauf-Dialog und im PREMIUM-Tab; kein
+  VERDOPPELN im allerersten Run; Notizen nach dem Verdoppeln neu.
+- Bekannt/offen: Daily-Runs sind nur innerhalb einer Engine bitgleich (§14.3); die Online-Bestenliste ist
+  vorbereitet, nicht aktiv; ein migriertes Profil beginnt mit leerem Sammelbuch; die Fast-geschafft-Notiz zum
+  Portal (offen oder ≤ 15 s) trifft bei etwa jedem zweiten Tod zu (Spezifikation beibehalten; ≤ 10 s wäre
+  seltener); der Debug-Zeitversatz zurückgedreht lässt die Uhr-Regeln greifen (nur vorwärts verstellen).
+  Jede Pass-Saison wiederholt dieselben 7 Pass-Skins (besessene zahlen 300 Credits, der Pass sagt es) – vor
+  Saison 2 (ab 30.11.2026) wären eigene Belohnungstabellen je Saison besser (z. B. `CONFIG.pass.seasons` mit neuen
+  Skins). Eine auf die laufende Saison übertragene Pass-Saison steht nur im Profil, der Store kennt die gekaufte:
+  ein Wiederherstellen auf einem anderen Gerät nach deren Ende gibt nichts für die laufende Saison. Verlässt man
+  die App in den 650 ms „Belohnung erhalten!“ nach dem Wiederbeleben-Video, wird der Tod gebucht (das Video zählt,
+  keine Wiederbelebung). Ein regelmäßiger Spieler besitzt um Tag 30–32 alles – danach fehlt ein wiederholbarer
+  Credit-Abfluss. Pass-Tempo: Run-XP überwiegt (≈ 800 XP/Tag gegen ≈ 245 aus Missionen, Bonus und Daily); ein
+  Tagesdeckel für Run-XP wäre der Hebel, falls die Saison-Ziele enger werden sollen. Mining-Anteil am Einkommen
+  ≈ 9 % (regelmäßig) bis ≈ 39 % (schwacher Gelegenheitsspieler im ersten Monat) – bewusst so gelassen.
+  Automatische Fenster warten (ohne CloseWatcher-Brücke) auf den ersten Tipp; der Menü-Hintergrund läuft auch im
+  Leerlauf mit ~30 fps.
+- In Stufe 4 gelöst (§15): eigene Skins je Pass-Saison, Kernboost (bis 1.0 „Übertakten“) als Credit-Abfluss nach Tag 30, Wiederbeleben
+  in den 650 ms nach „Belohnung erhalten!“, Menü-Leerlauf mit ~10 statt ~30 fps.
+
+## 15. Stufe 4 – wie gebaut (Juice, Sound, Haptik, PWA, Feinschliff, Release 1.0.0)
+
+Stand **v1.0.0**. Die Schnittstellen stehen in §7–§11 (Engine §7, UI §8, Debug/`__vr` §9, Audio/Haptik/PWA §10,
+Tests §11); dieser Abschnitt beschreibt, was gebaut wurde, und die Entscheidungen dabei. Bei Widerspruch zu §1–§14
+gilt dieser Abschnitt.
+
+### 15.1 Audio und Haptik im Spiel (`src/main.js`)
+
+- **Laden:** `services/audio.js`, `services/haptics.js` und `core/pwa.js` kommen per dynamischem `import()` (mit
+  `modulepreload`, wie die Meta-Schicht): ein fehlendes oder kaputtes Modul schaltet nur seine Funktion ab. Erzeugt
+  wird, sobald das Modul da ist – mit den Profil-Einstellungen, vor dem Profil mit `DEFAULT_SETTINGS`;
+  `applySettings()` folgt jeder Änderung live (`setMusicEnabled`, `setSfxEnabled`, `haptics.setEnabled` nur bei
+  einer Änderung). Vorab geladen – nur mit Musik an (das Einschalten holt es nach), `audio.prefetch` lädt einen Song
+  nach dem anderen, den gewünschten zuerst, nie mit Data Saver: Menüsong + Song der gewählten Zone nach dem Boot,
+  `'boss'` bei jedem Run-Start, der Song einer neu gewählten Zone sofort, der Song der Daily-Zone (sie rotiert durch
+  alle Zonen) einmal je UTC-Tag aus dem Menü (ab dessen zweiter Sekunde, der Menüsong zuerst) und beim Öffnen des
+  Daily-Sheets. **Boss-Song vorab entpackt:** `BOSS_SONG_LEAD` = 10 s vor `CONFIG.bosses.zoneAt` ruft `syncAudio`
+  einmal je Run `audio.prepare('boss')` – der Wechsel beim Zonen-Boss kommt sofort (headless gemessen: 0 ms, ab 17,7 s),
+  der Drop landet unter dem Banner.
+- **Entsperren:** ein passiver Capture-Listener für `pointerdown`, `touchend`, `keydown`, vor allen anderen
+  registriert (die Screens stoppen die Tasten, die sie behandeln). `audio.unlock()` nur bei transienter Aktivierung
+  (beim Finger erst `touchend`; ein bei `pointerdown` gestarteter Kontext bliebe stumm). Jede Geste zählt auch als
+  Eingabe für den Akku-Leerlauf (§15.6). Folge (Plattform-Grenze): Wer im allerersten Run den Daumen auf dem Stick
+  lässt, hört den Ton erst beim ersten Loslassen – spätestens beim Tipp auf eine Level-up-Karte.
+- **Pro Run-Frame** (nur wenn Events da sind), je in eigenem `try/catch`, vor `events.clear()`:
+  `audio.consume(events, world)`, `haptics.consume(events)` (nur bei Vibration an).
+- **Musik** (`syncAudio`, jedes Frame, nur Vergleiche): Menü, Shop, Sheets und Ergebnis → `'menu'` (das Ergebnis
+  erst nach den End-FX); Run-Start → Zonensong von vorn (Daily: Song der Daily-Zone; auch wenn derselbe Song läuft
+  oder der Menüsong noch entpackt wird – `audio.music(track, { restart })` blendet in den Anfang); **Zonenboss** (`spawnBoss` mit
+  `e.a === 2` – die Art steht in `a`, §5.4; der Vertragstext nannte `b`) → `'boss'` von vorn (ab dem Start aus
+  `tracks.json`); ein **Mini-Boss** behält den Zonensong; Zonenboss besiegt (`bossState.zoneAlive`, sonst die
+  Boss-Leiste) → der Zonensong setzt fort, wo er aufhörte; Tod, Extraktion und Wiederbeleben-Angebot behalten,
+  was läuft. Ein Datei-Wechsel ohne Vorbereitung braucht (Download + Entpacken) headless 0,4–1,7 s, die alte Musik
+  spielt so lange; der vorbereitete Boss-Song wechselt sofort. Die Songs laufen in ihrer taktgenauen Schleife
+  (`tracks.json` `mix.<song>.loop`, §10): das Intro einmal, das Outro nie.
+- **Intensität** (nur Synth-Musik): höchstens 4×/s aus Gegnerzahl, HP-Not und Boss; außerhalb eines Runs 0,3.
+- **Ducken** (nur bei Änderung): Level-up-/Truhenkarten, Pause, Portal-Entscheidung, Wiederbeleben-Angebot, jede
+  Werbe- und Kauf-Demo, Interstitial. **Lebenszyklus:** `hidden`/`pagehide` → `suspend()`, wieder sichtbar →
+  `resume()` (dazu `pwa.checkForUpdate()`, höchstens stündlich). **Akku-Leerlauf** (§15.6): `updateIdle` ruft auf
+  einem ruhenden Screen jedes Frame `audio.idle(true)` (der Kontext schläft nach 3 s Stille – nicht, solange ein
+  Song spielt), `wakeUp()` ruft `audio.idle(false)`.
+- **UI-Klänge:** `createUI(root, { onPause, config, onSfx })`, `onSfx(name, arg)` → `audio.ui(name, arg)`; dazu
+  `haptics.pulse(name)` für `pick, buy, error, start, claim, mission, achievement, tierUp, reward, purchase, combo`.
+  **Entscheidung (Integrator): nicht für `tap`** – Taps sind häufig (Tabs, Karussell, Preis scharf stellen), ein
+  Brummen bei jedem ermüdet; `open/close/toggle` vibrieren ebenfalls nicht. Die Engine meldet selbst `reward`
+  (Werbe-Belohnung erhalten, auch sofort mit Werbefrei) und `purchase` (Testkauf gutgeschrieben).
+
+### 15.2 Klänge und Haptik (`src/services/audio.js`, `haptics.js`, `src/ui/sfx.js`)
+
+- **UI → Klang** (`ui/sfx.js`): genau ein Klang pro Interaktion – alle Aufrufe eines Event-Handlers werden
+  zusammengefasst und direkt danach gespielt, ein bestimmter Name schlägt `tap`; eigene Aufgaben (Hochzählen,
+  Ergebniszeilen, Combo) klingen je für sich; programmatische `show*`/`update*` sind still. Namen: `tap` (Karussell,
+  Tabs, Preis scharf, Echtgeld-Knöpfe …), `open`, `close`, `toggle`, `pick` (Karte, Portal-Wahl, WIEDERBELEBEN),
+  `reroll`, `buy`, `error` (zu teuer, abgelehnt, START gesperrt …), `start`, `claim`, `swap`, `count` (Hochzählen,
+  `arg` = Fortschritt 0..1, UI ≥ 66 ms, Audio ≥ 50 ms Abstand), `mission`, `achievement`, `tierUp` (Ergebniszeilen
+  ab 700 ms alle 300 ms), `combo` (`arg` = Meilenstein-Index 0..6).
+- **Feiern** (`claim, mission, achievement, tierUp, reward, purchase`): gleichzeitige im Abstand 0,26 s, was länger
+  als 0,9 s warten müsste, fällt weg; dieselbe Feier binnen 1,5 s erneut → ein kurzes, je Stufe höheres
+  Glockenspiel statt der Fanfare (fünf Erfolge = eine Fanfare + vier steigende Glocken).
+- **Kampf-Mix:** Sperren je Klangtyp werden mit der Dichte weiter und die Stimmen leiser (Kills 8 → 48/s, Treffer
+  20 → 120/s); alle kleinen One-Shots teilen 30/s; große Momente (Tod, Evolution, Extraktion, Boss-Tod/-Phase,
+  Wiederbeleben, Portal, JÄGER und Zonen-Boss bei ihrer Ankunft) senken die Musik kurz ab (eigener Gain nach dem
+  Duck). Krit ist ein eigener Klang, der Magnet ein Sog; der Kill-Ton steigt mit der Combo um höchstens 5 Halbtöne,
+  die XP-Folge läuft pentatonisch auf und ab. Die häufigsten One-Shots (Kill, Plasma, Plasma-Sturm, Treffer, Krit,
+  Nadel, Gegnerschuss) variieren je Abspielen um ±35 Cent und 0…−1,5 dB (nie lauter als gemessen; das Labor setzt
+  den Zufall fest, seine Zahlen bleiben reproduzierbar). Behoben: der Plasma-Sturm klang nie (das `fire`-Event trägt die Basis-ID → `world.weapons[i].evolved`),
+  normale Credits konnten die Boss-Cache-Fanfare spielen (jetzt `e.a === 1`), große Ereignisse stapelten sich
+  (Sperre 0,3–0,5 s), geerbte Namen (`toString`) spielten.
+- **Pegel** (`LEVEL_DB`, Spitze dBFS nach 1 s Vorlauf – ein frischer Kompressor startet bis 13 dB zu leise):
+  häufige Kampfklänge −26…−17, mittlere −18…−10, große −12…−4, UI −30…−12 (nie lauter als der leiseste große
+  Kampfmoment), `count` −42…−30; Musik ≈ −28 dBFS RMS. Kampfszenen aus echten Bot-Runs: kein Übersteuern
+  (Mix-Spitze −4,8 … −7,0 dBFS), die Horde ist höchstens 3 LU lauter als ein Scharmützel. **Handy-Regel:** durch
+  einen 500-Hz-Hochpass gemessen (ein Handy-Lautsprecher spielt darunter kaum etwas) bleibt jeder Effekt außer
+  `count` ≥ Musik − 12 LU und jeder große Moment ≥ Musik – darum hat jeder Sub-Bass-Abfall (Welle, Explosion,
+  Boss-Ankunft/-Phase, Start) einen Sägezahn-Körper eine Oktave höher, der mit ihm durch einen schließenden Tiefpass
+  fällt; der JÄGER-Sirenenton ist lauter, der Gegnerschuss höher (600/340 Hz).
+- **Haptik:** neue Muster `claim`, `mission`, `achievement`, `tierUp`, `reward`, `purchase`, `combo` (≥ 0,3 s
+  Abstand); Prioritäten (UI: `tap` 0, `pick`/`combo` 1, `buy/error/start/claim` 2, Feiern 3) – höhere schneiden
+  niedrigere, ≥ 4 schneidet immer. Vor der ersten Geste sendet nichts, `count`/`last` laufen trotzdem (Tests).
+
+### 15.3 PWA (`index.html`, `manifest.webmanifest`, `src/core/pwa.js`, `sw.js`, `tools/build-sw.mjs`)
+
+- **`index.html`:** Manifest, `apple-touch-icon` (180 px, deckend), Favicon als SVG (inline) mit PNG-Rückfall
+  (`favicon-32.png`), Theme-Farbe `#07040f` = `CONFIG.colors.bg` = `--app-bg`; `modulepreload` für Audio, Haptik und PWA.
+- **Manifest:** **kein `id`** – Browser lösen `id` gegen den Origin der `start_url` auf; `./` wäre auf Pages
+  `https://<name>.github.io/`, dieselbe App wie die Nutzerseite und jede andere PWA des Kontos. Die Identität ist
+  `start_url` je Ordner (`…/void-runners/?source=pwa`; eine Beta in einem anderen Ordner ist eine eigene App); nach
+  1.0.0 weder `start_url` noch den Ordner ändern und kein `id` ergänzen (ein Test pinnt das). `start_url ./?source=pwa`,
+  `scope ./`, `display: fullscreen` + `display_override`
+  (fullscreen, standalone), Hochformat, Farben `#07040f`, Icons 192/512 `any` + `maskable` + SVG, `categories`,
+  `launch_handler` `focus-existing` (das Icon erneut antippen holt das laufende Spiel nach vorn, statt den Run neu zu
+  laden), zwei Hochformat-Screenshots (`assets/screens/`, nicht im Precache).
+- **Registrierung** (`core/pwa.js`): nur mit `serviceWorker` und `isSecureContext`, nie in Capacitor
+  (`window.Capacitor`), auf Entwicklungs-Hosts nur mit `?sw=1` (ohne räumt der Entwicklungs-Host übrig gebliebene
+  Worker ab, sie lieferten sonst alte Dateien); 1 s nach dem Boot im Leerlauf (`requestIdleCallback`, sonst 2 s),
+  nie vor dem ersten Frame.
+- **Updates:** `sw.js` ruft beim Install kein `skipWaiting()` auf, eine neue Version wartet. Erkannt (installiert
+  neben einem Controller oder schon wartend) → `onUpdateReady()` einmal → beim nächsten Menü-Besuch einmal der Toast
+  „Update geladen – aktiv beim nächsten Start“ (nie über Run oder Ergebnis, nie für den Bot). Beim nächsten Start
+  wartet `boot()` auf `activateWaitingWorker()`: Controller + `reg.waiting` → `{ type: 'SKIP_WAITING' }` →
+  `controllerchange` → genau ein Neuladen (Schutz in `sessionStorage`, 60 s), bevor Menü oder Run beginnen
+  (Suche ≤ 0,6 s, Übernahme ≤ 3 s, danach nie mehr). `controllerchange` wird nur in diesem Fenster abgehört: beim
+  allerersten Besuch übernimmt `clients.claim()` den laufenden Run ohne Neuladen.
+- **`sw.js`:** `vr-app-<VERSION>` = App-Hülle. Install kopiert jede Datei, die das Gerät mit dem gelisteten Hash
+  schon hat (SHA-256-Präfix = Hash; beim Update aus dem älteren `vr-app-*`-Cache, nach dem Erstbesuch per
+  `only-if-cached` aus dem HTTP-Cache; veraltete oder beschädigte Kopien zählen nie; ohne `crypto.subtle` wird alles
+  geladen), und lädt nur Neues oder Geändertes mit `cache: 'reload'` + `?v=<Hash>` an alten CDN-Kopien vorbei,
+  gespeichert unter der reinen URL – gemessen: ein Update, bei dem nur `main.js` sich änderte, lädt 1 statt 90
+  Dateien. Vollständig vor dem Aktivieren: ein Fehler lässt den Install scheitern, ein neuer Versuch holt nur das
+  Fehlende; cache-first, zur Laufzeit nichts nachgeschrieben. `vr-music-v1` überlebt Updates:
+  `tracks.json` network-first, MP3 cache-first je URL (eine neue `?v=` ersetzt die alte). **Integrator:** der
+  Install speichert auch `tracks.json` und kopiert die Songs, die der erste Besuch schon geladen hat, per
+  `only-if-cached` aus dem HTTP-Cache (nie ein neuer Download); offline, bei 5xx oder nach 4 s bekommt die Seite
+  die letzte `tracks.json`, **gekürzt auf die Songs, die das Gerät hat** (ohne Kopie eine leere Liste) – das Spiel
+  fragt nie nach einer Datei, die scheitern muss, und spielt für den Rest die Synth-Version. Nachrichten:
+  `SKIP_WAITING` → `skipWaiting()`, `'version'` → `{ type: 'version', version }` (an `ports[0]` oder den Absender).
+  Navigationen auf `./` und `./index.html` mit beliebiger Query → `index.html` aus dem Cache; `dev/`, `tools/`, alles
+  außerhalb des Precache, Nicht-GET und fremde Origins gehen unverändert ans Netz. Aktivieren löscht die anderen
+  `vr-app-*`/`vr-music-*`-Caches, dann `clients.claim()`. Alle Pfade relativ (GitHub-Pages-Unterordner).
+- **`tools/build-sw.mjs`:** `VERSION` = Version aus `package.json` + 12 Hex SHA-256 über alle Dateien und den
+  Worker-Code, Einträge `[Datei, 10-Hex-Hash]`; nie `dev/`, `tests/`, `tools/`, Doku/`*.md`, `assets/music/`,
+  `assets/screens/`, `www/`, `store-*`, `sw.js`. `npm run check:sw` (= `--check`) schreibt nichts, nennt die
+  gültige `VERSION` (`1.0.0-` + 12 Hex), die Zahl der Dateien und die Größe (1.0.0: 90 Dateien, ≈ 1,84 MB) und endet
+  mit 1, wenn `sw.js` veraltet ist. Beide Modi enden mit 1 bei `CONFIG.version` ≠ `package.json` (ein Test prüft das
+  auch). Maßstab für die `'version'`-Antwort einer ausgelieferten Seite ist diese Ausgabe für denselben Stand – hier
+  steht bewusst kein Hash, jede Änderung an einer Precache-Datei ändert ihn.
+- **Spielstand dauerhaft (Integrator nach dem Review):** `localStorage` samt `.bak` liegt im „best effort“-Speicher.
+  `main.js askPersistence()` fragt im Menü – nach dem ersten beendeten Run, per MENÜ-Tipp oder beim Start, nie im Run,
+  nie für den Bot – `requestPersistentStorage()`: als installierte App einmal je Sitzung, im Browser-Tab einmal je
+  Profil (Hinweis `persist`, weil Firefox dafür einen Dialog zeigt; Chrome/Edge entscheiden still). Ein
+  iPhone/iPad-Safari-Tab bekommt ab dem zweiten Run einmal die Ergebnis-Notiz „Tipp: Teilen → „Zum Home-Bildschirm“
+  – Safari löscht Spielstände nach 7 Tagen ohne Besuch, die App nicht (eigener Spielstand).“ (Hinweis `homescreen`; nie
+  neben der Erklärung des ersten Tods und nur, wenn die Kopf-Notizen sie nicht verdrängen).
+- **Vollbild im Browser-Tab:** Einstellungszeile „Vollbild“ nach „Vibration“, nur mit Fullscreen-API, nicht als
+  installierte App und nicht in Capacitor (sonst `null` = keine Zeile, z. B. iPhone-Safari; Integrator: Capacitor); `requestFullscreen({ navigationUI: 'hide' })`
+  nur mit der Aktivierung des Tipps (ohne würde Chrome warnen), danach `screen.orientation.lock('portrait')`
+  versuchen; `fullscreenchange` (auch Esc/System-Zurück) zeigt die Zeile neu; nie gespeichert.
+
+### 15.4 Juice und Highlights
+
+- **Evolution:** Zeitlupe 0,3 für 0,6 s und Goldblitz (fx) + Banner „EVOLUTION!“ im oberen Drittel (Basis-Icon
+  verschmilzt mit dem Evolutions-Icon, Ringwelle, beide Namen aus `CONFIG`) + eigener Klang und Muster. Banner warten
+  hinter blockierenden Screens, reihen sich (≤ 4, Duplikate fallen weg, bei Stau je 1,5 s); ein Boss-Banner ist
+  dringend (ein Evolutions-Banner blendet in 170 ms aus und kommt danach wieder, wenn weniger als die Hälfte
+  gezeigt war); der Combo-Zähler tritt währenddessen zurück.
+- **Weitere Zeitlupen:** JÄGER-Tod 0,5 für 0,45 s, Boss-Phasenwechsel 0,6 für 0,32 s; Wünsche verschmelzen (der
+  langsamere Start und das spätere Ende gewinnen).
+- **Combo:** Meilensteine 25/50/100/200/300/500/1000 als Pop-Wort am Zähler (SAUBER!, STARK!, IM FLUSS!,
+  WAHNSINN!, ENTFESSELT!, UNAUFHALTSAM!, LEGENDÄR!) mit `onSfx('combo', index)`; je Frame nur der höchste – und nur
+  neue Höhen des Runs (`world.combo.best`, überlebt Kettenbrüche und Wiederbeleben): eine neue Kette nach einem
+  Treffer pulst nur den Zähler, ohne Wort und Klang (höchstens 7 Pops je Run, jedes Wort einmal).
+- **Übergänge und Beute:** Karten fliegen gestaffelt ein (240 ms, Versatz ≤ 100 ms; Tap-Sperre 450 ms
+  unverändert); START: 180 ms Start-Ausblendung des Menüs, das Feld blendet über `#fade` in 340 ms ein (der Run ist
+  ab dem ersten Frame steuerbar); Ergebnis zählt mit `count`-Ticks hoch (≤ 15/s); gesammelte Credits funkeln, ein
+  Boss-Cache klingt.
+- **`prefers-reduced-motion`:** Shake × 0,25, Blitze × 0,35, ruhige Banner und Pops – Klang und Zeitlupe bleiben.
+
+### 15.5 Feinschliff
+
+- **Steuerung** unverändert (§7: fester Joystick unten links, Totzone 10 %, volles Tempo ab 72 %, weiche
+  Rumpfdrehung, Knopf federt zurück).
+- **Menü passt ohne Scrollen (Integrator):** `menu.js` misst nach dem Zeigen, einem Formwechsel (Mining-Leiste,
+  Hub) und jedem Resize die Layout-Höhe (`offsetHeight`, nicht `scrollHeight` – die Einblend-Animation transformiert)
+  und blendet bei Platzmangel die Runner-Beschreibung aus (`.vr-menu.is-tight`, Lücken 8 px). Die Container-Queries
+  sehen Safe Areas und Plattform-Schriften nicht: vorher lag START bei 360 × 780/800, 375 × 812 und in der 800 px
+  hohen Desktop-Spalte 10–39 px unter dem Rand.
+- **Hub-Beschriftungen** 10,5 px unter 700 px Höhe, 11 px darüber; bei 320 px Breite 10 px und SAMMELBUCH → BUCH;
+  ein Label, das trotzdem abschneidet, wechselt automatisch zur Kurzform.
+- **Wiederbeleben:** Wer die App in den 650 ms „Belohnung erhalten!“ verlässt, wird trotzdem wiederbelebt (50 % HP,
+  der Run wartet in der Pause, kein Tod gebucht); wer mitten im Video geht, bucht den Tod (wie in Stufe 3).
+- **Version** `1.0.0` in `package.json` und `CONFIG.version`; `npm run build:sw` als letzter Schritt. Werkzeuge
+  und Tests brauchen Node ≥ 22 (`package.json` `engines`): `node --test` löst den Glob `tests/*.test.mjs` erst ab
+  Node 21 selbst auf (Windows-Shells expandieren ihn nicht), `tools/browser-check.mjs` nutzt das globale
+  `WebSocket` (ab Node 22); entwickelt mit Node 24.
+- **Rechtliches und Werbe-Einwilligung** (für den Store-Release, README-Checkliste): `CONFIG.legal = { privacyUrl,
+  imprintUrl }` (volle `https:`-Adressen, leer = nicht gesetzt; in 1.0.0 leer). `main.js` reicht sie mit
+  `ui.showSettings(settings, { …, privacyUrl, imprintUrl, onPrivacyOptions? })` weiter: Die Einstellungen zeigen
+  nach den Käufen die Gruppe „Rechtliches“ mit den Link-Zeilen „Datenschutz“ und „Impressum“ (`<a class="vr-row
+  vr-row-btn vr-row-link" target="_blank" rel="noopener">`, nur für volle `https:`-Adressen, bei gleicher Adresse
+  eine Zeile „Datenschutz & Impressum“, Klang `tap`; `settings.js` `legalUrl`/`legalHtml`, ein erneutes
+  `showSettings` patcht die Gruppe); ohne gültige Adresse fehlt die Gruppe (die Web-Version 1.0.0 zeigt sie nicht; der
+  UI-Selbsttest prüft sie mit Beispiel-Adressen). Eine Funktion `onPrivacyOptions` ergibt die Zeile
+  „Datenschutz-Einstellungen (Werbung)“: `main.js` übergibt `showPrivacyOptions` (→ `ads.showPrivacyOptions()`) nur,
+  wenn `ads.privacyOptionsRequired()` wahr ist – ein nativer AdMob-Adapter meldet das bei UMP
+  `privacyOptionsRequirementStatus === 'REQUIRED'` und öffnet `AdMob.showPrivacyOptionsForm()` (Einwilligung
+  jederzeit änderbar und widerrufbar), der Mock meldet `false`. Gebaut vom Integrator (die Doku stand zuerst).
+
+### 15.6 Inhalt und Wirtschaft
+
+1. **Pass-Saisons mit eigenen Skins:** `CONFIG.pass.themes` = Neonnacht (die Stufe-3-Skins), Tiefsee, Sternenstaub,
+   Kirschblüte, Dschungel, Gewitter – 35 neue Skins, Plätze free 10/20/30 (`source 'pass'`), premium 5/15/25/30
+   (`'premium'`). Saison `s` → Thema `(s − 1) % 6`; Saison 7 ist die erste Wiederholung, der Pass sagt ehrlich
+   „Wiederholung – Skins, die du hast, werden zu +300 Credits“. `battlepass.js`: `seasonTheme(season)`,
+   `seasonRewards(season)`, `themeOfSkin(id)`; `passView` + `theme`, `repeat`, `repeatText`; Abholen, ALLE ABHOLEN
+   und das Gutschreiben beim Saisonwechsel nutzen die Tabellen der betroffenen Saison; `premiumNewSkins` zählt nur
+   nicht besessene. `skinsView` zeigt Pass-Skins künftiger Themen erst, wenn sie besessen sind. Kaufdialog nennt
+   Saison und Thema, der Saisonwechsel-Toast „Saison Tiefsee“ (eine Zeile auch bei 320 px – „Neue Saison:
+   Sternenstaub“ wurde abgeschnitten; ein Themenname über 13 Zeichen stünde allein; UI-Selbsttest misst alle sechs),
+   die Ergebnis-Notiz „Pass-Saison 2 „Tiefsee“ gestartet“ (Integrator). Farben (Tests): Schiff ΔE_OK ≥ 0,08 zu jedem anderen Skin und Runner, Schiff + Spur
+   ≥ 0,2, Schiff zu Spur ≥ 0,1, Schiff-Helligkeit L_OK ≥ 0,5.
+2. **Kernboost – endlose Credit-Senke:** `CONFIG.shop.overclock` (Name „Kernboost“, `baseCost 20000`, `growth 1.15`,
+   `maxLevel 100`, +2 % Schaden je Stufe, Icon `turbo`), frei, sobald alle 16 Upgrades auf Max sind. **Name (nach dem
+   Review):** bis 1.0 hieß sie „Übertakten“ – einen Buchstaben vom Passiv „Übertakter“ entfernt, das die
+   Evolutions-Hinweise nennen („Evo braucht: Übertakter“), beides las sich als eine Sache; „Kalibrierung“ stünde neben
+   „Waffenkalibrierung“. Die IDs (`overclock`, `profile.overclock`, Erfolg `overclock10`) blieben, keine Migration; ein
+   Test hält Shop- und Erfolgsnamen ≥ 4 Buchstaben von jedem Passiv-, Waffen-, Evolutions-, Upgrade- und Runner-Namen
+   entfernt. `shop.js`: `upgradesMaxed`,
+   `overclockUnlocked`, `overclockLevel`, `overclockMaxLevel`, `overclockCost(level)` (auf 100 gerundet, `null` bei
+   Max), `canBuyOverclock`, `buyOverclock`, `buy(p, 'overclock')`; `computeMetaBonuses` addiert `level × mods`
+   (gekaufte Stufen wirken weiter, falls ein Update wieder sperrt); `countAffordable` zählt die nächste Stufe mit.
+   `profile.overclock` 0..maxLevel (Saves neuerer Builds bis 1000), `PROFILE_VERSION` bleibt 2. Shop: Karte
+   KERNBOOST am Ende der UPGRADES (gesperrt mit „Alle Upgrades auf Max: 12/16“ samt Fortschrittsbalken; frei: Stufe –
+   ohne „/100“ und ohne Stufenbalken, die Senke ist endlos –, Gesamt → nächste Stufe, Preis, „Gilt nicht in der
+   Daily“). Erfolg „Volle Kraft“ („Bring Kernboost auf Stufe 10.“, +5.000), Fast-geschafft-Notizen (nur, wenn der
+   Rest ≤ 2 × max(Credits dieses Runs, Durchschnitts-Run, 100) ist, §14.1 – späte Stufen sonst Wochen zu früh: im
+   700-Run-Karrieremodell fielen die Notizen der Runs 451–700 von 69 auf 13). Daily und Rangliste bleiben ohne Meta.
+   Karriere (90 Tage, Stufe-3-Modell mit Tagesbonus, Missionen, Daily, Mining und Pass, **ohne** CREDITS
+   VERDOPPELN): ein regelmäßiger Spieler hat den Shop an Tag 18–20 voll, Kernboost Stufe 8–9 / 16 / 19–20 an Tag
+   30 / 60 / 90. Wer jedes Ergebnis verdoppelt (freiwillige Werbung, mit Werbefrei sofort), verdoppelt die behaltenen
+   Credits seiner Runs und ist deutlich schneller (Schätzung eines Review-Modells, nicht nachgemessen: Shop rund ein
+   Drittel früher voll, Kernboost an Tag 90 ≈ 5 Stufen höher).
+   Mit Stufe 20 fordert Heat weiter (Sim-Tor: Median 520 s, der Boss kein Selbstläufer); das Tor prüft Stufe 20,
+   laut der Messung in `CONFIG.shop.overclock` stirbt auch Stufe 78 im nie extrahierenden Bot-Run (Median ≈ 9 min).
+3. **Daily-Punkte im HUD:** höchstens 2×/s `dailyScore(getRunSummary(world)).score` → `ui.hud.setDailyScore` (Chip
+   „★ 12.345“ unter dem Timer, nur in der Daily; `hud.show()` setzt ihn zurück); die Pause zeigt „★ Punkte … ·
+   Bestwert heute …“ (`dailyBest(profile, Tag aus dem Seed)`).
+4. **Akku:** Das Menü – und eine Pause oder ein Ergebnis mit eingefrorenem Canvas – drosselt nach 8 s ohne Eingabe
+   auf 10 Bildaufrufe/s (`loop.throttle`, Timer statt jedes rAF); jede Eingabe (Zeiger, Rad, Taste) und die Rückkehr
+   in den Vordergrund wecken sofort. `#app.vr-idle` hält jede Endlos-Animation in `css/ui.css` an (das Logo ruht in
+   voller Helligkeit; Einblendungen und Toasts laufen weiter – eine neue `infinite`-Animation gehört in diesen Block).
+   Der AudioContext schläft auf dem ruhenden Screen nach 3 s Stille (nicht, solange ein Song spielt) und immer, wenn
+   Musik und Effekte beide aus sind (gemessen: Menü mit Musik aus → Kontext `suspended`, eine Bewegung weckt ihn). Ein
+   laufender Run drosselt nie.
+
+### 15.7 Tests (Stand 1.0.0)
+
+- `npm test`: 177/177 (~70 s; sim 31, meta 82, rewards 24, services 14, pwa 26). Neu: `tests/pwa.test.mjs` (26:
+  Precache-Liste vollständig und ohne dev/Tests/Werkzeuge/Musik, `sw.js` im Fake-Worker – Install mit Hash-URLs,
+  Wiederholung nach Fehler, Updates kopieren unveränderte Dateien, Erstbesuch kopiert aus dem HTTP-Cache und nie eine
+  veraltete Kopie, ohne `crypto.subtle` alles laden, Musik-Vorwärmen nur aus dem HTTP-Cache, Aktivieren, Nachrichten,
+  Routing auch im Unterordner, Musik-Cache, gekürzte Offline-Liste –, `CONFIG.version` = `package.json`, Manifest und
+  App-Identität ohne `id`, Icons (deckende als RGB), `index.html`, `core/pwa.js`: Persistenz einmal je Sitzung, nie
+  bei schon persistiert, wirft nie, Capacitor, installiert/iOS-Tab); Inhaltstests für Saison-Themen 1–7 mit
+  Wiederholung, Abholen und Gutschrift, Skin-Farben, Kernboost (Kosten, Freischaltung, Bonus, Normalisierung, Daily,
+  Namensabstand zu allen Karten- und Shop-Namen), Fast-geschafft-Grenze (späte Stufe, Mitte, 0- und 1-Credit-Run)
+  und das Meta-Tor mit Stufe 20.
+- Audio-Labor: `run()` 0 Probleme (68 Varianten, 3 Kampfszenen mit Mix-Spitze −4,8 … −7,0 dBFS und 0 verworfenen
+  Klängen, Handy-Modell: leisester Effekt außer `count` −10,1 LU unter der Musik; Nahtstellen mit Schleife −1,7 …
+  −3,3 LU, keine Bass-Lücke; einzige Notiz: das Menü hat keine Schleifenpunkte), `selfTest()` 26 Schritte ohne Probleme
+  (u. a. NOCHMAL während der Menüsong entpackt, Wechsel während des Entpackens, vorbereiteter Boss-Song sofort,
+  Leerlauf-Schlaf). UI-Selbsttest 361/361 (360 × 740 und 390 × 844).
+- Schlussprüfung 1.0.0 (360 × 740, Wegwerf-Profile, null Konsolenfehler und -warnungen): Bot 60 s (`frameMs` 0,39,
+  `simMs` 0,1); `--touch --no-autoplay` 20 s auf frischem Profil (Sofort-Run, kein Fenster, Audio nach dem Loslassen
+  entsperrt, `zone1` aus der Datei, fester Stick steuert, Knopf federt zurück); Run → 10 s vor dem Zonen-Boss
+  `prepared: 'boss'` → Zonen-Boss: Wechsel in 0 ms ab 17,7 s → besiegt: `zone1` setzt bei 18,6 s fort → Tod: Song
+  bleibt in den FX → Ergebnis `'menu'` → MENÜ (Song läuft weiter); Ducken bei Pause, Karten und Kauf-Demo; Musik aus
+  / beides aus (Kontext schläft, nichts entpackt) / Vibration aus / alles an (Menüsong setzt fort); Menü-Leerlauf
+  10 Bildaufrufe/s, Musik aus → Kontext schläft, eine Bewegung weckt; Evolution (Zeitlupe 0,3, Banner, Klang,
+  Muster `evolve`); Pass-Saisons 1–7 (Themen, Wiederholungs-Notiz in Saison 7, Toasts „Saison <Thema>“); Kernboost
+  frei → 2 Stufen gekauft → `metaDamage` 0,34 (Upgrades 0,3 + 2 × 0,02), Daily 0; Daily-Chip live (≤ 2×/s), Pause
+  „Punkte · Bestwert heute“; `--offline` kalt und warm fehlerfrei (Netz von Seite und Worker blockiert, 90 Dateien
+  im App-Cache); `--install` ohne Manifest- und Installierbarkeits-Fehler (`appId` `…/?source=pwa`); Update-Ablauf
+  (zweite VERSION wartet nach 0,2 s, kein Toast im Run, Toast im Menü, nächster Start übernimmt, nur der neue
+  App-Cache bleibt); Release-Host `localhost.` ohne `__vr`, Cheats und Bot; `--reduced-motion`; `--cpu 4` Bot 200 s
+  (`frameMs` 2,9, `simMs` 0,4 bei 60 fps) und das erste Öffnen von Pass, Erfolgen, Sammelbuch und Shop (42–103 ms bis
+  zum Bild); Erststart mit `--net 8000:80 --cpu 4` (Run läuft nach dem Boot sofort, `zone1.mp3` vor `menu.mp3`).
+  Diese Prüfungen gehören zu jedem Release (README „Headless-Browser-Checks“).
+- Browser (Stand der Stufen-4-Integration, Wegwerf-Profile, null Konsolenfehler und -warnungen): Erststart = Sofort-Run ohne Fenster, Audio vor der
+  Geste gesperrt, nach dem ersten Loslassen Zonensong aus der Datei; Menü → Run → JÄGER (Zonensong bleibt) →
+  Zonenboss (`'boss'` ab 17,7 s) → besiegt (Zonensong setzt fort) → Tod (Song bleibt in den FX) → Ergebnis
+  (`'menu'`); Ducken bei Karten, Pause, Portal, Wiederbeleben-Angebot und -Video, Kauf-Demo, Interstitial; Musik-,
+  Effekt- und Vibrations-Schalter erreichen `audio.state()`/`haptics.state()`; UI-Klänge (open, close, tap, buy,
+  claim, 9–24 count-Ticks, pick, combo) samt Vibration; Evolution (Banner, Zeitlupe 0,3, Klang, Muster) und
+  Combo-Pop; Offline kalt und warm (Musik aus dem Cache); installierbar ohne Fehler; Update-Ablauf (zweite VERSION
+  wartet, kein Toast im Run, Toast im Menü, nächster Start übernimmt mit genau einem Neuladen, nur der neue
+  App-Cache bleibt); kein Service Worker in Capacitor und auf `http://<LAN-IP>`; Release-Host ohne `__vr`;
+  Layouts 360 × 640 bis 430 × 932, Notch-Insets und Desktop-Spalte; reduzierte Bewegung; Bot 60 s (`frameMs` 0,3,
+  `simMs` 0,04); Pass-Saisons 1–7; Kernboost (frei → Kauf → `metaDamage` 0,5 = Upgrades 0,3 + 10 Stufen, Daily 0);
+  Daily-Chip und Pausen-Bestwert; Menü-Leerlauf (10 Bildaufrufe/s nach 8 s, sofort wach); `www/` bootet online und
+  offline.
+
+### 15.8 Beim Integrieren entschieden, bekannte Grenzen
+
+- **Integriert/korrigiert:** keine Vibration bei `tap` (§15.1); `sw.js` speichert `tracks.json` beim Install,
+  kopiert schon geladene Songs aus dem HTTP-Cache und liefert offline nur die vorhandenen Songs (§15.3) –
+  `tools/browser-check.mjs --offline` behandelt einen fehlschlagenden Musik-Request deshalb auch beim kalten Start
+  als Fehler; das Menü passt per Messung auf jeden Bildschirm (§15.5); Saison-Toast und -Notiz nennen das Thema;
+  `report()` mit `overclock`, `metaDamage`, `damage`; `npm run check:sw`; Version 1.0.0.
+- **Nach dem Review (Fixer-Runde und Schlussprüfung 1.0.0):** Combo-Wörter nur bei neuen Höhen des Runs; Leerlauf
+  hält alle Endlos-Animationen an und lässt den AudioContext schlafen; Kernboost-Karte ohne „/100“ und Stufenbalken;
+  `--vr-faint` mit 4,8 : 1 Kontrast; Songs nur mit Musik an und nacheinander geladen, der Song der Daily-Zone vorab,
+  der Boss-Song 10 s vor dem Zonen-Boss entpackt, taktgenaue Schleifen ohne Outro, Decode-Rennen bei schnellem
+  NOCHMAL behoben, große Klänge mit Körper für Handy-Lautsprecher, Zufallsvariation häufiger Klänge; Manifest ohne
+  `id`, Updates laden nur geänderte Dateien, Icons deckend als RGB und 44 % kleiner, Versions-Abgleich in `build-sw`;
+  Spielstand als dauerhaft angefragt, iOS-Tab-Tipp; Saison-Toast „Saison <Thema>“; „Übertakten“ heißt „Kernboost“
+  (Erfolg „Volle Kraft“), Fast-geschafft-Notizen nur bis etwa zwei Runs vor dem Ziel; „Rechtliches“ in den
+  Einstellungen und `ads.privacyOptionsRequired`/`showPrivacyOptions`; `.gitignore` für Signatur-Schlüssel;
+  PNG-Favicon als Rückfall; `browser-check` mit `--cpu`, `--net`, `--http-cache` und Node-Prüfung.
+- **Bekannt/offen:** Die Pegel sind gemessen, nicht am Handy gehört – ein Hördurchgang auf einem echten Gerät lohnt
+  (jeder Effekt hat seinen Regler in `LEVEL_DB`; der Handy-Durchgang des Labors ist ein Modell). Die Suno-Songs
+  werden über ihre Länge 1–2,5 % schneller: die Schleifenpunkte sind per Beat-Tracking gesetzt (Takt an der Naht auf
+  1,5 ms genau), an der Naht springt das Tempo um so viel zurück; nach jedem neuen Kodieren neu messen; der Menüsong hat keine Schleife (seine Rhythmus-Analyse war nicht eindeutig,
+  die Naht sackt dort hörbar ab – er läuft im Menü, wo das kaum auffällt). Ton gibt es erst ab dem ersten Loslassen
+  eines Fingers (Plattform-Regel, §15.1). **Spielstand auf iPhone/iPad:** Ein Safari-Tab verliert allen
+  Seiten-Speicher (Spielstand und `.bak`) nach 7 Tagen Safari-Nutzung ohne Besuch, was `persist()` auch sagt; die
+  Home-Bildschirm-App ist ausgenommen, hat aber eigenen Speicher (der Tab-Spielstand zieht nicht um) – darum der
+  einmalige Tipp (Hinweise `persist`/`homescreen`). In Chrome wird `localStorage` nicht vom Speicher-Kontingent
+  geräumt; `persist()` schützt dort vor allem die Offline-Caches. Den Vollbild-Schalter mit echtem Tipp prüft headless niemand
+  (geprüft: Zeile, Zustand, kein Aufruf ohne Geste). Der allererste Offline-Start direkt nach dem ersten Besuch hat
+  die Songs nur, wenn der HTTP-Cache sie hielt (GitHub Pages ja, der `no-store`-Dev-Server nicht: dann Synth-Musik).
+  Über `http://<LAN-IP>` gibt es weder Service Worker noch Installation (kein sicherer Kontext). Aus Stufe 3 bleibt:
+  Daily-Runs sind nur innerhalb einer Engine bitgleich; die Online-Bestenliste ist vorbereitet, nicht aktiv; ein
+  migriertes Profil beginnt mit leerem Sammelbuch; die Debug-Uhr nur vorwärts stellen; eine auf die laufende Saison
+  übertragene Pass-Saison kennt nur das Profil; automatische Fenster warten auf den ersten Tipp. Für Capacitor
+  (README): `audio.suspend()` während echter Werbung, kein Service Worker, `@capacitor/haptics` statt
+  `navigator.vibrate` (iOS), die npm-Plugins über eine mit esbuild gebündelte `src/native/plugins.js` nur in
+  `www/` (ohne Bundler löst der Browser `@capacitor/…` nicht auf; die Web-Version bleibt ohne Build-Schritt und
+  lädt die Datei nie), Rechtstexte und UMP-Datenschutz-Optionen (§15.5). Die Karriere-Zahlen (§15.6) rechnen ohne
+  CREDITS VERDOPPELN – eine Messung mit 0 / 50 / 100 % verdoppelten Runs steht aus.

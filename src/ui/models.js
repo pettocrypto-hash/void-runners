@@ -1,0 +1,637 @@
+// Normalizers for the view models (ARCHITECTURE §13.4: MenuModel, ShopModel; §14.5: the stage-3
+// models further down). The meta layer builds them; the UI only reads them, never trusts their
+// shape and never mutates them.
+
+import { fmtDec, nbsp, safeColor } from './dom.js';
+import { itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
+
+export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+export const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
+const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0);
+
+/** MenuModel.characters[i] / ShopModel.characters[i]. */
+export function normChar(c, i = 0) {
+  const src = c && typeof c === 'object' ? c : {};
+  const id = str(src.id, 'c' + i);
+  const sw = src.startWeapon && typeof src.startWeapon === 'object' ? src.startWeapon : {};
+  const bars = src.bars && typeof src.bars === 'object' ? src.bars : {};
+  const swId = str(sw.id);
+  return {
+    id,
+    name: str(src.name, id.toUpperCase()),
+    title: str(src.title),
+    desc: nbsp(str(src.desc)),
+    color: safeColor(src.color) || '#3ef6ff',
+    owned: src.owned !== false,
+    selected: !!src.selected,
+    cost: src.cost == null ? null : num(src.cost),
+    affordable: !!src.affordable,
+    startWeapon: swId
+      ? {
+          id: swId,
+          name: str(sw.name, itemName(swId)),
+          icon: str(sw.icon, itemIcon(swId)),
+          color: safeColor(sw.color) || itemColor(swId) || '#3ef6ff',
+        }
+      : null,
+    bars: { hp: clamp01(num(bars.hp, 0.5)), speed: clamp01(num(bars.speed, 0.5)), power: clamp01(num(bars.power, 0.5)) },
+  };
+}
+
+/** MenuModel.zones[i]. */
+export function normZone(z, i = 0) {
+  const src = z && typeof z === 'object' ? z : {};
+  const index = Number.isFinite(Number(src.index)) ? Number(src.index) | 0 : i;
+  const best = src.best && typeof src.best === 'object' ? src.best : {};
+  return {
+    index,
+    name: str(src.name, zoneName(index)),
+    pal: zonePalette(index, src.palette),
+    unlocked: src.unlocked !== false,
+    selected: !!src.selected,
+    cleared: !!src.cleared,
+    bossName: str(src.bossName),
+    lockText: str(src.lockText, src.bossName ? 'Besiege ' + src.bossName : 'Gesperrt'),
+    bestTime: num(best.time),
+    bestCredits: num(best.credits),
+  };
+}
+
+/** ShopModel.upgrades[i]. */
+export function normUpgrade(u, i = 0) {
+  const src = u && typeof u === 'object' ? u : {};
+  const id = str(src.id, 'u' + i);
+  const maxLevel = Math.max(1, num(src.maxLevel, 1) | 0);
+  const level = Math.max(0, Math.min(maxLevel, num(src.level) | 0));
+  const cost = src.cost == null || level >= maxLevel ? null : num(src.cost);
+  return {
+    id,
+    name: str(src.name, id),
+    desc: nbsp(str(src.desc)),
+    icon: str(src.icon, id),
+    color: safeColor(src.color) || '#3ef6ff',
+    level,
+    maxLevel,
+    cost,
+    affordable: cost !== null && !!src.affordable,
+    effectNow: nbsp(str(src.effectNow, '–')),
+    effectNext: src.effectNext == null ? null : nbsp(String(src.effectNext)),
+  };
+}
+
+/** ShopModel.weapons[i]. */
+export function normWeapon(w, i = 0) {
+  const src = w && typeof w === 'object' ? w : {};
+  const id = str(src.id, 'w' + i);
+  const evo = src.evolution && typeof src.evolution === 'object' ? src.evolution : null;
+  const req = evo && evo.requires && typeof evo.requires === 'object' ? evo.requires : null;
+  const reqId = req ? str(req.id) : evo && typeof evo.requires === 'string' ? evo.requires : '';
+  return {
+    id,
+    name: str(src.name, itemName(id)),
+    desc: nbsp(str(src.desc)),
+    icon: str(src.icon, itemIcon(id)),
+    color: safeColor(src.color) || itemColor(id) || '#3ef6ff',
+    owned: !!src.owned,
+    cost: src.cost == null ? null : num(src.cost),
+    affordable: !!src.affordable,
+    evolution: evo
+      ? {
+          id: str(evo.id),
+          name: str(evo.name, itemName(evo.id)),
+          icon: str(evo.icon, itemIcon(evo.id)),
+          color: safeColor(evo.color) || itemColor(evo.id) || '#ffd23f',
+          requires: reqId
+            ? {
+                id: reqId,
+                name: str(req && req.name, itemName(reqId)),
+                icon: str(req && req.icon, itemIcon(reqId)),
+                color: itemColor(reqId) || '#5effd2',
+              }
+            : null,
+        }
+      : null,
+  };
+}
+
+/** "Credits ×1,5 · Gegner +30 %" when heatInfo has no ready label. */
+export function heatLabel(info) {
+  if (!info || typeof info !== 'object') return '';
+  if (str(info.label)) return info.label;
+  const mul = num(info.creditsMul, 1);
+  const pct = Math.round(num(info.enemiesPct));
+  const mulText = Number.isInteger(mul) ? String(mul) : fmtDec(mul, 2).replace(/0$/, '');
+  return `Credits ×${mulText} · Gegner +${pct} %`;
+}
+
+// =============================================================================================
+// Stage 3 (ARCHITECTURE §14.5): menu extras, daily, missions, login, collection, achievements,
+// pass, shop skins/premium and the stage-3 RunReward fields. Same rules: never trust the shape,
+// never mutate the input, numbers stay numbers (text fields are taken as given when present).
+// =============================================================================================
+
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+const arr = (v) => (Array.isArray(v) ? v : []);
+const int0 = (v) => Math.max(0, Math.floor(num(v)));
+const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const count = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : int0(v));
+
+/** 12345 → "12.345" (models only; screens use dom.fmtInt). */
+function group(v) {
+  let s = String(Math.floor(Number(v) || 0));
+  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + '.' + s.slice(i);
+  return s;
+}
+
+/**
+ * Share 0..1 for bars. Prefers progress / target when both are known; otherwise `pct` as a
+ * share (≤ 1) or a whole percent (> 1).
+ */
+export function share(pct, progress, target) {
+  const t = num(target);
+  if (t > 0 && progress != null && Number.isFinite(Number(progress))) return clamp01(num(progress) / t);
+  const p = num(pct);
+  return clamp01(p > 1 ? p / 100 : p);
+}
+
+/** Whole percent 0..100 from a share (fractional ≤ 1) or a percent value (1 counts as 100 %). */
+export function wholePct(v) {
+  const p = num(v);
+  if (!(p > 0)) return 0;
+  if (p < 1) return Math.round(p * 100);
+  return Math.min(100, Math.round(p === 1 ? 100 : p));
+}
+
+/** Reward object { credits?, passXp?, skin? } (or a plain credits number) → normalized, or null. */
+export function normReward(r) {
+  if (typeof r === 'number') return Number.isFinite(r) && r > 0 ? { credits: Math.floor(r), passXp: 0, skin: '' } : null;
+  const src = obj(r);
+  if (!src) return null;
+  const credits = int0(src.credits);
+  const passXp = int0(src.passXp ?? src.xp);
+  const skin = str(src.skin);
+  if (!credits && !passXp && !skin) return null;
+  return { credits, passXp, skin };
+}
+
+// --- menu ------------------------------------------------------------------------------------
+
+/** The stage-3 parts of a MenuModel; a part is null when the model does not carry it. */
+export function normMenuExtras(m) {
+  const src = obj(m) || {};
+  const d = obj(src.daily);
+  const mi = obj(src.missions);
+  const mn = obj(src.mining);
+  const pa = obj(src.pass);
+  const ac = obj(src.achievements);
+  const of = obj(src.offer);
+  const lo = obj(src.login);
+  let minePct = 0;
+  if (mn) {
+    if (mn.full === true) minePct = 1;
+    else if (num(mn.pct) === 1) minePct = 0.01; // not full: a whole 1 % (a share of 1 would be full)
+    else minePct = share(mn.pct);
+  }
+  return {
+    daily: d
+      ? {
+          title: str(d.title, 'DAILY'),
+          characterName: str(d.characterName),
+          zoneName: str(d.zoneName),
+          endsInText: nbsp(str(d.endsInText)),
+          best: int0(d.best),
+          played: d.played === true,
+        }
+      : null,
+    login: { claimable: !!(lo && lo.claimable === true) },
+    missions: mi ? { done: int0(mi.done), total: int0(mi.total), badge: count(mi.badge) } : null,
+    mining: mn
+      ? {
+          amount: int0(mn.amount),
+          amountText: str(mn.amountText),
+          pct: minePct,
+          full: mn.full === true,
+          rate: num(mn.rate),
+          rateText: nbsp(str(mn.rateText, num(mn.rate) > 0 ? `${group(num(mn.rate))} Credits/h` : '')),
+        }
+      : null,
+    pass: pa ? { tier: int0(pa.tier), pct: share(pa.pct), claimable: count(pa.claimable), premium: pa.premium === true } : null,
+    collectionPct: src.collectionPct == null ? null : wholePct(src.collectionPct),
+    collectionBadge: count(src.collectionBadge), // entries unlocked since the book was last opened
+    achievements: ac ? { unlocked: int0(ac.unlocked), total: int0(ac.total), badge: count(ac.badge) } : null,
+    offer: of ? { id: str(of.id, 'starter'), name: str(of.name, 'Starterpaket'), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
+  };
+}
+
+// --- daily -----------------------------------------------------------------------------------
+
+/** One leaderboard entry (profile v2 daily board entry). */
+function normEntry(e, i) {
+  const src = obj(e) || {};
+  return {
+    score: int0(src.score),
+    time: num(src.time),
+    kills: int0(src.kills),
+    level: int0(src.level),
+    extracted: src.extracted === true,
+    name: str(src.name),
+    own: src.own === true || src.me === true || src.isOwn === true,
+    at: num(src.at),
+    index: i,
+  };
+}
+
+/**
+ * Daily model (meta/views.dailyModel). Accepted fields (aliases in brackets): day, title,
+ * characterId [character.id], characterName [character.name], characterColor [character.color],
+ * zoneIndex [zone.index], zoneName [zone.name], endsInMs, endsInText, board [entries], best,
+ * played, rewardAvailable [!rewardClaimed, reward === null, !played], reward { credits, passXp }.
+ * `lookups` supplies config fallbacks (ui/data.js): characterName/Title/Color, dailyReward.
+ */
+export function normDaily(m, lookups) {
+  const src = obj(m) || {};
+  const L = lookups || {};
+  const ch = obj(src.character) || {};
+  const zo = obj(src.zone) || {};
+  const charId = str(src.characterId, str(ch.id));
+  const zi = src.zoneIndex ?? zo.index;
+  const zoneIndex = Number.isFinite(Number(zi)) && zi !== null ? Math.max(0, num(zi) | 0) : 0;
+  const board = arr(src.board ?? src.entries)
+    .map(normEntry)
+    .filter((e) => e.score > 0 || e.time > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  let latestAt = -1;
+  for (const e of board) if (e.at > latestAt) latestAt = e.at;
+  // Highlight the player's own best: the first own entry, or the top one on a purely local board.
+  const anyOwn = board.some((e) => e.own);
+  let hl = -1;
+  for (let i = 0; i < board.length; i++) {
+    if (!anyOwn || board[i].own) {
+      hl = i;
+      break;
+    }
+  }
+  let rewardAvailable;
+  if (typeof src.rewardAvailable === 'boolean') rewardAvailable = src.rewardAvailable;
+  else if (typeof src.rewardClaimed === 'boolean') rewardAvailable = !src.rewardClaimed;
+  else if (has(src, 'reward') && src.reward === null) rewardAvailable = false;
+  else if (typeof src.played === 'boolean') rewardAvailable = !src.played;
+  else rewardAvailable = board.length === 0;
+  const reward = normReward(src.reward) || (L.dailyReward ? normReward(L.dailyReward()) : null);
+  const endsInMs = src.endsInMs != null && Number.isFinite(Number(src.endsInMs)) ? Math.max(0, num(src.endsInMs)) : null;
+  return {
+    day: str(src.day),
+    title: str(src.title, 'DAILY'),
+    character: {
+      id: charId,
+      name: str(src.characterName, str(ch.name, L.characterName ? L.characterName(charId) : charId.toUpperCase())),
+      title: str(src.characterTitle, str(ch.title, L.characterTitle ? L.characterTitle(charId) : '')),
+      color: safeColor(src.characterColor) || safeColor(ch.color) || (L.characterColor ? L.characterColor(charId) : '') || '#3ef6ff',
+      borrowed: typeof ch.borrowed === 'boolean' ? ch.borrowed : null, // null: the model does not say
+    },
+    zone: {
+      index: zoneIndex,
+      name: str(src.zoneName, str(zo.name, zoneName(zoneIndex))),
+      pal: zonePalette(zoneIndex, zo.palette || src.zonePalette),
+      borrowed: typeof zo.borrowed === 'boolean' ? zo.borrowed : null,
+    },
+    // points per kill / second … as the meta layer words them ([{ key, label, text }])
+    rules: arr(src.rules)
+      .map((r) => (obj(r) ? { label: str(r.label), text: nbsp(str(r.text)) } : null))
+      .filter((r) => r && r.text),
+    endsInMs,
+    endsInText: nbsp(str(src.endsInText)),
+    board: board.map((e, i) => ({ ...e, rank: i + 1, highlight: i === hl, latest: board.length > 1 && e.at > 0 && e.at === latestAt })),
+    best: int0(src.best ?? (board[0] ? board[0].score : 0)),
+    played: src.played === true || board.length > 0,
+    rewardAvailable,
+    reward,
+  };
+}
+
+// --- missions --------------------------------------------------------------------------------
+
+/** missionView entry → { id, text, stat, progress, target, done, reward, passXp, pct, progressText }. */
+export function normMission(x, i = 0) {
+  const src = obj(x) || {};
+  const target = int0(src.target);
+  const progress = Math.max(0, num(src.progress));
+  const done = src.done === true;
+  return {
+    id: str(src.id, 'm' + i),
+    text: nbsp(str(src.text, 'Mission')),
+    stat: str(src.stat),
+    icon: str(src.icon),
+    progress,
+    target,
+    done,
+    reward: obj(src.reward) ? int0(src.reward.credits) : int0(src.reward),
+    passXp: int0(src.passXp),
+    pct: done ? 1 : share(src.pct, target > 0 ? progress : null, target),
+    progressText: nbsp(str(src.progressText, target > 0 ? `${group(Math.min(progress, target))} / ${group(target)}` : '')),
+  };
+}
+
+/** missionsModel → { list, swapsLeft } (a bare missionView array is accepted, swapsLeft 0). */
+export function normMissions(m) {
+  const src = Array.isArray(m) ? { list: m } : obj(m) || {};
+  return {
+    list: arr(src.list ?? src.missions).map(normMission),
+    swapsLeft: int0(src.swapsLeft ?? src.swaps),
+  };
+}
+
+// --- login -----------------------------------------------------------------------------------
+
+/** loginStatus → { claimable, dayInCycle 1..7, rewards: [{ day, credits, passXp, claimed, today }], todayIndex }. */
+export function normLogin(s) {
+  const src = obj(s) || {};
+  const rewards = arr(src.rewards).map((r, i) => {
+    const o = obj(r) || {};
+    return {
+      day: Math.max(1, num(o.day, i + 1) | 0),
+      credits: int0(o.credits),
+      passXp: int0(o.passXp),
+      claimed: o.claimed === true,
+      today: o.today === true,
+    };
+  });
+  let today = rewards.findIndex((r) => r.today);
+  const n = rewards.length || 7;
+  const dayInCycle = Math.max(1, Math.min(n, num(src.dayInCycle, today >= 0 ? today + 1 : 1) | 0));
+  if (today < 0 && rewards.length) {
+    today = dayInCycle - 1;
+    rewards[today] = { ...rewards[today], today: true };
+  }
+  return { claimable: src.claimable === true, dayInCycle, rewards, todayIndex: today };
+}
+
+// --- collection ------------------------------------------------------------------------------
+
+/**
+ * collectionView → { pct, unlocked, total, categories: [{ id, name, pct, unlocked, total, entries }] }.
+ * `lookups.entryInfo(id)` (ui/data.js) fills missing names, icons and colours.
+ */
+export function normCollection(v, lookups) {
+  const src = obj(v) || {};
+  const L = lookups || {};
+  let all = 0;
+  let got = 0;
+  const categories = arr(src.categories).map((c, ci) => {
+    const o = obj(c) || {};
+    const id = str(o.id, 'c' + ci);
+    const entries = arr(o.entries).map((e, ei) => {
+      const x = obj(e) || {};
+      const eid = str(x.id, 'e' + ei);
+      const info = L.entryInfo ? L.entryInfo(eid) : null;
+      return {
+        id: eid,
+        name: str(x.name, info ? info.name : eid),
+        desc: nbsp(str(x.desc)),
+        icon: str(x.icon, info ? info.icon : eid),
+        color: safeColor(x.color) || (info && info.color) || '#3ef6ff',
+        unlocked: x.unlocked === true,
+        hint: nbsp(str(x.hint)), // locked: how to get it ("Im Shop-Arsenal kaufen (1.500 Credits)")
+        stars: Math.max(0, Math.min(3, num(x.stars) | 0)),
+        // the meta sends kills 0 + maxStars 0 for weapons / evolutions / passives: no kill count
+        kills: x.kills == null || x.maxStars === 0 ? null : int0(x.kills),
+      };
+    });
+    const unlocked = entries.filter((e) => e.unlocked).length;
+    all += entries.length;
+    got += unlocked;
+    return {
+      id,
+      name: str(o.name, id),
+      pct: o.pct != null ? wholePct(o.pct) : entries.length ? Math.round((unlocked / entries.length) * 100) : 0,
+      unlocked,
+      total: entries.length,
+      entries,
+    };
+  });
+  return {
+    pct: src.pct != null ? wholePct(src.pct) : all ? Math.round((got / all) * 100) : 0,
+    unlocked: got,
+    total: all,
+    categories,
+  };
+}
+
+// --- achievements ----------------------------------------------------------------------------
+
+/** achievementsView → [{ id, name, desc, unlocked, progress, target, pct, reward, rewardText, index }]. */
+export function normAchievements(list) {
+  const o0 = obj(list);
+  const src = Array.isArray(list) ? list : arr(o0 && (o0.list || o0.achievements));
+  return src.map((a, i) => {
+    const o = obj(a) || {};
+    const target = Math.max(0, num(o.target));
+    const progress = Math.max(0, num(o.progress));
+    // unlocked may be a boolean or the unlock time (profile.achievements[id] = ms)
+    const unlocked = o.unlocked === true || (typeof o.unlocked === 'number' && o.unlocked > 0);
+    return {
+      id: str(o.id, 'a' + i),
+      name: str(o.name, 'Erfolg'),
+      desc: nbsp(str(o.desc)),
+      unlocked,
+      progress,
+      target,
+      pct: unlocked ? 1 : share(o.pct, target > 0 ? progress : null, target),
+      progressText: nbsp(str(o.progressText)),
+      icon: str(o.icon),
+      reward: normReward(o.reward),
+      rewardText: nbsp(str(o.rewardText)),
+      index: i,
+    };
+  });
+}
+
+// --- pass ------------------------------------------------------------------------------------
+
+/**
+ * passView → { season, endsInMs, tier, maxTier, xp, xpInTier, xpPerTier, premium, claimable,
+ * price, tiers: [{ tier, free, premium, freeClaimed, premiumClaimed, reached }] }.
+ * `lookups`: xpPerTier(), passPrice() fallbacks from the config.
+ */
+export function normPass(v, lookups) {
+  const src = obj(v) || {};
+  const L = lookups || {};
+  const xpPerTier = Math.max(1, num(src.xpPerTier, L.xpPerTier ? L.xpPerTier() : 350));
+  const tiers = arr(src.tiers).map((t, i) => {
+    const o = obj(t) || {};
+    return {
+      tier: Math.max(1, num(o.tier, i + 1) | 0),
+      free: normReward(o.free),
+      premium: normReward(o.premium),
+      freeClaimed: o.freeClaimed === true,
+      premiumClaimed: o.premiumClaimed === true,
+      reached: o.reached === true,
+      // the tier's skin is owned already: claiming it pays the duplicate credits instead
+      freeOwned: o.freeOwned === true,
+      premiumOwned: o.premiumOwned === true,
+    };
+  });
+  const premium = src.premium === true;
+  let claimable = 0;
+  for (const t of tiers) {
+    if (!t.reached) continue;
+    if (t.free && !t.freeClaimed) claimable++;
+    if (premium && t.premium && !t.premiumClaimed) claimable++;
+  }
+  const product = obj(src.product);
+  // stage 4 (§15.6): the season's theme { index, name } and whether it ran before (owned skins → credits)
+  const theme = obj(src.theme);
+  const themeName = theme ? str(theme.name).trim() : typeof src.theme === 'string' ? src.theme.trim() : '';
+  return {
+    theme: themeName ? { index: theme ? int0(theme.index) : 0, name: themeName } : null,
+    repeat: src.repeat === true,
+    repeatText: src.repeat === true ? nbsp(str(src.repeatText)) : '', // the meta layer's wording ('' = the UI's)
+    season: Math.max(1, num(src.season, 1) | 0),
+    endsInMs: src.endsInMs == null || !Number.isFinite(Number(src.endsInMs)) ? null : Math.max(0, num(src.endsInMs)),
+    tier: int0(src.tier),
+    maxTier: tiers.length,
+    xp: int0(src.xp),
+    xpInTier: Math.max(0, Math.min(xpPerTier, num(src.xpInTier))),
+    xpPerTier,
+    premium,
+    // the count the tiers allow (a boolean or a stale number in the view cannot invent claims)
+    claimable,
+    price: str(src.price, str(src.premiumPrice, str(product && product.price, L.passPrice ? L.passPrice() : ''))),
+    // premium-track skins of this season not owned yet (what the premium pitch may promise); null = unknown
+    premiumNewSkins: src.premiumNewSkins == null || !Number.isFinite(Number(src.premiumNewSkins)) ? null : int0(src.premiumNewSkins),
+    tiers,
+  };
+}
+
+// --- shop: KERNBOOST (id overclock, stage 4, §15.6) ---------------------------------------------
+
+/**
+ * ShopModel.overclock (meta/views: { id, name, desc, icon, color, unlocked, level, maxLevel, cost, affordable,
+ * totalText, nextText, needText, upgradesMaxed, upgradesTotal }) → { name, desc, icon, color, unlocked, level,
+ * maxLevel, cost (null = MAX or locked), affordable, totalText, nextText, needText, need: { done, total } | null }
+ * or null when the model has none (the card stays hidden). name / desc / icon / color: '' / null when missing
+ * (the shop falls back to CONFIG). need: the way to the unlock – upgradesMaxed / upgradesTotal, else read from
+ * needText ("Alle Upgrades auf Max: 12/16"), else counted from the shop's upgrades (`upgrades`, normalized).
+ */
+export function normOverclock(o, upgrades) {
+  const src = obj(o);
+  if (!src) return null;
+  const maxLevel = Math.max(1, int0(num(src.maxLevel, 100)));
+  const level = Math.min(maxLevel, int0(src.level));
+  const unlocked = src.unlocked === true;
+  const cost = !unlocked || level >= maxLevel || src.cost == null || !Number.isFinite(Number(src.cost)) ? null : Math.max(0, num(src.cost));
+  const needText = nbsp(str(src.needText));
+  let need = null;
+  const m = /(\d+)\s*\/\s*(\d+)/.exec(needText);
+  if (num(src.upgradesTotal) > 0) need = { done: Math.min(int0(src.upgradesMaxed), int0(src.upgradesTotal)), total: int0(src.upgradesTotal) };
+  else if (m && Number(m[2]) > 0) need = { done: Math.min(Number(m[1]), Number(m[2])), total: Number(m[2]) };
+  else if (Array.isArray(upgrades) && upgrades.length) {
+    need = { done: upgrades.filter((u) => u && u.cost === null).length, total: upgrades.length };
+  }
+  return {
+    name: str(src.name),
+    desc: nbsp(str(src.desc)),
+    icon: str(src.icon),
+    color: safeColor(src.color) || null,
+    unlocked,
+    level,
+    maxLevel,
+    cost,
+    affordable: cost !== null && src.affordable === true,
+    totalText: nbsp(str(src.totalText)),
+    nextText: cost === null || src.nextText == null ? '' : nbsp(str(String(src.nextText))),
+    needText,
+    need,
+  };
+}
+
+// --- shop: skins + premium -------------------------------------------------------------------
+
+/** ShopModel.skins[i] → { id, name, desc, color, trail, owned, selected, source, sourceText, cost, affordable }. */
+export function normSkin(s, i = 0) {
+  const src = obj(s) || {};
+  const id = str(src.id, 's' + i);
+  const owned = src.owned === true;
+  const cost = src.cost == null || owned ? null : num(src.cost);
+  return {
+    id,
+    name: str(src.name, id),
+    desc: nbsp(str(src.desc)),
+    color: safeColor(src.color) || null,
+    trail: safeColor(src.trail) || null,
+    owned,
+    selected: owned && src.selected === true,
+    source: str(src.source, 'shop'),
+    sourceText: nbsp(str(src.sourceText)),
+    cost: cost !== null && cost > 0 ? cost : null,
+    affordable: !!src.affordable,
+  };
+}
+
+/**
+ * ShopModel.premium[i] → { id, name, desc, price, owned, ownedText, validText, lateText }.
+ * validText / lateText: the pass's season facts ('Saison 1 · noch 26 Tage', static) and, in the
+ * last days of a season, what it still brings – '' for the other products.
+ */
+export function normProduct(p, i = 0) {
+  const src = obj(p) || {};
+  return {
+    id: str(src.id, 'p' + i),
+    name: str(src.name, 'Produkt'),
+    desc: nbsp(str(src.desc)),
+    price: str(src.price),
+    owned: src.owned === true,
+    ownedText: str(src.ownedText),
+    validText: nbsp(str(src.validText)),
+    lateText: nbsp(str(src.lateText)),
+  };
+}
+
+// --- results ---------------------------------------------------------------------------------
+
+/** The stage-3 RunReward fields (meta/progression.applyRunResult), normalized. */
+export function normRunExtras(reward) {
+  const r = obj(reward) || {};
+  const missions = arr(r.missions).map((m, i) => {
+    const o = obj(m) || {};
+    return {
+      id: str(o.id, 'm' + i),
+      text: nbsp(str(o.text, 'Mission erfüllt')),
+      reward: obj(o.reward) ? int0(o.reward.credits) : int0(o.reward),
+      passXp: int0(o.passXp),
+    };
+  });
+  const achievements = arr(r.achievements).map((a, i) => {
+    const o = obj(a) || {};
+    return { id: str(o.id, 'a' + i), name: str(o.name, 'Erfolg'), desc: nbsp(str(o.desc)), reward: normReward(o.reward), rewardText: nbsp(str(o.rewardText)) };
+  });
+  const collectionNew = arr(r.collectionNew).map((c, i) => {
+    const o = obj(c) || {};
+    return { category: str(o.category), id: str(o.id, 'n' + i), name: str(o.name) };
+  });
+  const tu = r.passTierUps;
+  const passTierUps = Array.isArray(tu) ? tu.length : int0(tu);
+  const passTier = Array.isArray(tu) && tu.length ? int0(tu[tu.length - 1]) : int0(r.passTier);
+  const d = obj(r.daily);
+  const ad = obj(r.adDouble);
+  return {
+    missions,
+    achievements,
+    collectionNew,
+    passXp: int0(r.passXp),
+    passTierUps,
+    passTier,
+    daily: d
+      ? {
+          score: int0(d.score),
+          best: int0(d.best),
+          isBest: d.isBest === true,
+          rank: int0(d.rank),
+          boardSize: Array.isArray(d.board) ? d.board.length : 0,
+          reward: normReward(d.reward),
+        }
+      : null,
+    notes: arr(r.notes),
+    adDouble: ad ? { available: ad.available === true, done: ad.done === true || ad.doubled === true } : null,
+  };
+}

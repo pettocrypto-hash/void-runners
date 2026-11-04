@@ -1,0 +1,2061 @@
+// Canvas renderer – reads the world, never writes it (ARCHITECTURE.md §7).
+//
+// Layers: background (zone gradient, parallax neon grid, drifting motes) → portal → pickups
+// (chest beacon, credit cache) → enemies → bosses (shadow, aura, plate crown, accent core) →
+// telegraphs (lane / aim / ring / teleport) → player projectiles / mines / drones → player (+ trail;
+// sucked into the portal on extraction) → FX (additive) → damage numbers → enemy bullets (the top
+// world layer: never hidden by numbers or FX; under the darkening after a death) → off-screen
+// markers (elite, boss, portal, chest; also for bodies behind the top HUD) → vignette / flashes →
+// joystick.
+// drawMenu() paints the menu backdrop instead (zone background drifting, the selected ship idling).
+//
+// Device-pixel canvas (the caller caps DPR at 2). S = device px per world unit;
+// scale = cssWidth / CONFIG.view.width. Every sprite is drawn with setTransform + drawImage –
+// no save/restore and no allocation per entity. Moving entities are extrapolated by alpha·DT
+// along their velocity, so motion stays smooth on 90/120 Hz displays.
+//
+//   const r = createRenderer(canvas, { config });
+//   r.resize(cssW, cssH, dpr, rebuild?);  r.viewW / r.viewH  → world.view
+//                               // sprites rebuilt only on a DPR / width change or rebuild === true
+//   r.reset(world);             // new run: snap camera, clear trails, build the run's ship (skin) sprites
+//   r.draw(world, fx, input.joystick, alpha, dt);
+//   r.drawMenu({ palette, shipColor, trailColor?, accent, calm }, dt);   // menu scene (no world)
+//   r.setMenuAnchor(xCss, yCss, hull) / r.setMenuAnchor(null)   // where the menu ship idles
+//   r.prewarmShip(color, trail?)  // stage 3: menu + run sprites of a ship colour (skin selected in the menu)
+// Skins (stage 3): the ship, its glow and i-frame bubble use player.color, the trail and the engine
+// flame player.trailColor (default: the ship colour). reset() builds both before the first frame
+// (never a lazy build mid-run) and they are rebuilt with the rest after a sprite flush (resize).
+
+import { TAU, damp, easeInCubic, easeOutBack } from '../core/math.js';
+import { DT } from '../core/loop.js';
+import { createCamera } from './camera.js';
+import { createSprites, quantize, rgba, mixColor, toRgb } from './sprites.js';
+
+const SPAWN_IN = 0.32; // s – enemy materialise animation
+const PICKUP_POP = 0.22; // s
+const NEAR_GRID = 80; // world units
+const FAR_GRID = 220;
+const FAR_PARALLAX = 0.42;
+const MOTES = 44;
+const TRAIL = 16;
+const ORB_MAX = 24;
+const ORB_HIST = 5;
+const OFF_MAX = 10;
+const HUD_TOP_CSS = 118; // keep off-screen arrows below the HUD (level bar, HP, timer, chips)
+const LOW_HP = 0.35;
+const DEATH_ZOOM = 1.14;
+// stage 2
+const HUD_BOSS_CSS = 38; // extra HUD height while a boss bar is shown (measured: HUD bottom 156 CSS px at 360–390 px)
+// Boss hit flash: only a tint. Auto-aim prefers bosses (targeting.bossBias), so they are hit several
+// times a second – a full white-out would hide body colour and accent core for a third of the fight.
+const BOSS_HIT_FLASH = 0.3;
+const BOSS_HIT_FLASH_CALM = 0.15; // prefers-reduced-motion
+const OFF_ELITE = 1;
+const OFF_BOSS = 2;
+const OFF_PORTAL = 3;
+const OFF_CHEST = 4;
+const MARK_R = 10; // CSS px: ring / icon next to an off-screen portal or chest arrow
+const BOSS_MAX = 8;
+const BOSS_SPAWN_IN = 0.6; // s
+const PLATE_R = 1.42; // plate crown radius × boss radius
+const CORE_R = 0.36; // accent core ring radius × boss radius
+const OUTER_R = 1.85; // phase ring radius × boss radius
+const TELE_RING_R = 60; // world units: sprite radius of the 'ring' telegraph (scaled at draw time)
+const TARGET_R = 48; // world units: teleport target marker sprite radius
+const CHEST_R_DEFAULT = 13; // world units: chest sprite base (CONFIG.pickups.chestRadius)
+const CACHE_R_DEFAULT = 11; // world units: credit cache coin radius (CONFIG.pickups.cacheRadius)
+const MINE_PULL_R = 70; // world units: sprite radius of the singularity pull ring
+const ENEMY_BULLET_R = 6; // world units: canonical enemy bullet sprite (others are scaled)
+const PORTAL_MOTES = 18;
+const PORTAL_OPEN = 0.45; // s scale-in of a new portal
+const EXTRACT_TIME = 0.42; // s: the ship is sucked into the portal
+const EXTRACT_ZOOM = 1.2;
+const MENU_SHIP_SCALE = 2.6;
+const MENU_SHIP_Y = 0.36; // default menu ship height (fraction of the canvas)
+
+const FALLBACK_PALETTE = { bg: '#0a0618', grid: '#5b2bff', accent: '#00f0ff', accent2: '#ff2bd6' };
+const ELITE_HUE_MIN = 15; // degrees: closer to the elite colour than this → contrasting aura
+const JOYSTICK_RADIUS = 54; // CSS px, input.js default (the first joystick draw replaces it)
+const JOYSTICK_IDLE_A = 0.5; // fixed stick at rest: visible enough to find, quiet enough to ignore
+const KNOB_RETURN_RATE = 22; // 1/s – a released fixed-stick knob eases back to the centre
+const SHIP_TURN_RATE = 20; // 1/s – the hull eases towards the steering direction (no snapping on thumb jitter)
+
+/** Hue in degrees (0..360) of a CSS colour, or -1 for (near) greys. Build time only. */
+function hueOf(color) {
+  const c = toRgb(color);
+  const r = c[0];
+  const g = c[1];
+  const b = c[2];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d < 24) return -1;
+  const h = (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60;
+  return h < 0 ? h + 360 : h;
+}
+
+export function createRenderer(canvas, opts = {}) {
+  const config = opts.config || {};
+  const colors = config.colors || {};
+  const weaponsCfg = config.weapons || {};
+  const unitsWide = (config.view && config.view.width) || 400;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const sprites = createSprites();
+  const camera = createCamera();
+
+  const xpList = Array.isArray(colors.xp) && colors.xp.length ? colors.xp : ['#4dffb8', '#4db8ff', '#c77dff'];
+  const COL = {
+    player: colors.player || '#00f0ff',
+    danger: colors.danger || '#ff3b5c',
+    gold: colors.gold || '#ffd84d',
+    elite: colors.elite || colors.gold || '#ffd84d',
+    shield: colors.shield || '#9de9ff',
+    credit: colors.credit || colors.gold || '#ffd84d',
+    heal: colors.heal || '#ff5fa2',
+    magnet: colors.magnet || '#4d8bff',
+    neutral: colors.text || '#eaf6ff',
+    xp0: xpList[0],
+    xp1: xpList[1] || xpList[0],
+    xp2: xpList[2] || xpList[1] || xpList[0],
+    white: '#ffffff',
+    black: '#000000',
+    barBg: 'rgba(6,3,16,0.78)',
+  };
+
+  let W = 1;
+  let H = 1;
+  let dpr = 1;
+  let pxPerUnit = 1; // device px per world unit at zoom 1
+  let viewW = unitsWide;
+  let viewH = unitsWide * 1.8;
+  let safeTop = 0;
+  let safeBottom = 0;
+  let time = 0;
+  let deadT = 0;
+  let lowHpPhase = 0;
+  const view = { S: 1, zoom: 1, ox: 0, oy: 0, W: 1, H: 1, dpr: 1 };
+
+  // background caches (rebuilt on resize / palette change)
+  let bgPalette = null;
+  let bgCanvas = null;
+  let gridNearStyle = '#ffffff';
+  let gridFarStyle = '#ffffff';
+  let gridColor = FALLBACK_PALETTE.grid;
+  const moteColors = [FALLBACK_PALETTE.accent, FALLBACK_PALETTE.accent2, '#ffffff'];
+
+  const moteX = new Float32Array(MOTES);
+  const moteY = new Float32Array(MOTES);
+  const moteZ = new Float32Array(MOTES);
+  const moteP = new Float32Array(MOTES);
+  const moteVX = new Float32Array(MOTES);
+  const moteVY = new Float32Array(MOTES);
+  const moteC = new Uint8Array(MOTES);
+  const moteS = new Uint8Array(MOTES); // integer size in device px (set with the depth on resize)
+
+  const trailX = new Float32Array(TRAIL);
+  const trailY = new Float32Array(TRAIL);
+  let trailHead = 0;
+  let trailCount = 0;
+  let trailLastX = 0;
+  let trailLastY = 0;
+  let trailDecay = 0;
+
+  const orbHX = new Float32Array(ORB_MAX * ORB_HIST);
+  const orbHY = new Float32Array(ORB_MAX * ORB_HIST);
+  const orbHN = new Uint8Array(ORB_MAX);
+
+  const offX = new Float32Array(OFF_MAX);
+  const offY = new Float32Array(OFF_MAX);
+  const offKind = new Uint8Array(OFF_MAX);
+  const offColor = new Array(OFF_MAX).fill('#ffffff');
+  let offCount = 0;
+  let bossBarOn = false;
+  // Device px: bottom edge of the DOM HUD (+ boss bar, + safe area). Something whose body sits
+  // behind the HUD counts as off screen (it gets a marker); arrows stay below this line.
+  let hudTop = 0;
+  let spriteDpr = 0; // DPR + scale the sprite cache was built for (resize rebuilds only on change)
+  let spritePx = 0;
+
+  // stage 2 config (read once)
+  const bossesCfg = config.bosses && typeof config.bosses === 'object' ? config.bosses : {};
+  const portalCfg = config.portal || {};
+  const zonesCfg = Array.isArray(config.zones) ? config.zones : [];
+  const portalBaseR = portalCfg.radius > 0 ? portalCfg.radius : 30;
+  const portalWarnAt = portalCfg.warnAt > 0 ? portalCfg.warnAt : 5;
+  const minesCfg = weaponsCfg.mines || null;
+  const mineBase = (minesCfg && minesCfg.base && minesCfg.base.size) || 7;
+  const mineColor = (minesCfg && minesCfg.color) || '#2bffc6';
+  const mineEvoColor = (minesCfg && minesCfg.evolution && minesCfg.evolution.color) || '';
+  const playerR = (config.player && config.player.radius) || 13;
+  const pickCfg = config.pickups || {};
+  const CHEST_R = pickCfg.chestRadius > 0 ? pickCfg.chestRadius : CHEST_R_DEFAULT;
+  const CACHE_R = pickCfg.cacheRadius > 0 ? pickCfg.cacheRadius : CACHE_R_DEFAULT;
+
+  // portal presentation state (a new portal id restarts the open animation and the motes)
+  let portalKey = null;
+  let portalT = 0;
+  let portalSpin = 0;
+  let portalC1 = FALLBACK_PALETTE.accent;
+  let portalC2 = FALLBACK_PALETTE.accent2;
+  let lastPortalX = 0;
+  let lastPortalY = 0;
+  let lastPortalR = 30;
+  let lastPortalFinal = false;
+  let lastPortalLive = false;
+  const pmA = new Float32Array(PORTAL_MOTES);
+  const pmR = new Float32Array(PORTAL_MOTES);
+  const pmV = new Float32Array(PORTAL_MOTES);
+  const bossIdx = new Int32Array(BOSS_MAX);
+  let extractT = 0;
+  let prewarmedZone = -1; // zone whose boss + portal sprites are built (rebuilt after a resize)
+  // stage 3 skins: ship colours whose sprites are built (the run's ship and the menu ship);
+  // rebuilt with everything else after a sprite flush, so a resize never leaves a lazy build behind
+  let runShipColor = '';
+  let runTrailColor = '';
+  let menuShipColor = '';
+  let menuTrailColor = '';
+
+  let calm = false; // prefers-reduced-motion: gentler closing pulse of the portal
+
+  // menu backdrop
+  let menuT = 0;
+  let menuAnchorX = -1;
+  let menuAnchorY = -1;
+  let menuHull = true;
+
+  let jsA = 0;
+  let jsBX = 0;
+  let jsBY = 0;
+  let jsKX = 0;
+  let jsKY = 0;
+  let jsR = JOYSTICK_RADIUS;
+  let shipAng = -Math.PI / 2; // drawn hull angle, eased towards player.facing
+
+  // Elite marker colour per body colour: the gold aura, or white where gold would vanish into a
+  // gold-ish body (the dasher). Resolved once per colour; drawEnemies only does a Map lookup.
+  const eliteAura = new Map();
+  function eliteAuraOf(body) {
+    let c = eliteAura.get(body);
+    if (c === undefined) {
+      const hb = hueOf(body);
+      const he = hueOf(COL.elite);
+      let dh = hb < 0 || he < 0 ? 180 : Math.abs(hb - he);
+      if (dh > 180) dh = 360 - dh;
+      c = dh < ELITE_HUE_MIN ? COL.white : COL.elite;
+      eliteAura.set(body, c);
+    }
+    return c;
+  }
+
+  // Sprite at its natural size, anchored at the origin of the current transform.
+  function blit(s) {
+    ctx.drawImage(s.img, s.sx, s.sy, s.w, s.h, -s.ax, -s.ay, s.w, s.h);
+  }
+
+  // Sprite stretched onto a unit quad centred on the origin (size comes from the transform).
+  function blitUnit(s) {
+    ctx.drawImage(s.img, s.sx, s.sy, s.w, s.h, -0.5, -0.5, 1, 1);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // setup
+
+  /**
+   * Sizes the backbuffer. Sprite sizes depend only on the DPR and the scale (CSS width), so the
+   * sprite cache is flushed and prewarmed only when one of them changed (or rebuild = true, e.g.
+   * after a lost GPU context); a height-only resize (toolbar, split screen) keeps every sprite and
+   * only drops the aspect-dependent vignettes.
+   */
+  function resize(cssWidth, cssHeight, deviceRatio, rebuild) {
+    const cw = cssWidth > 0 ? cssWidth : 1;
+    const ch = cssHeight > 0 ? cssHeight : 1;
+    dpr = deviceRatio > 0 ? deviceRatio : 1;
+    W = Math.max(1, Math.round(cw * dpr));
+    H = Math.max(1, Math.round(ch * dpr));
+    if (canvas.width !== W) canvas.width = W;
+    if (canvas.height !== H) canvas.height = H;
+    const cssPerUnit = cw / unitsWide;
+    pxPerUnit = cssPerUnit * dpr;
+    viewW = unitsWide;
+    viewH = ch / cssPerUnit;
+    camera.viewW = viewW;
+    camera.viewH = viewH;
+    view.W = W;
+    view.H = H;
+    view.dpr = dpr;
+    bgPalette = null;
+    seedMotes();
+    if (rebuild === true || dpr !== spriteDpr || pxPerUnit !== spritePx) {
+      spriteDpr = dpr;
+      spritePx = pxPerUnit;
+      sprites.reset(dpr);
+      prewarm();
+    } else {
+      sprites.clearVignettes();
+      prewarmVignettes();
+    }
+  }
+
+  /** Full-screen vignettes (shade + red hurt / low-HP pulse) for the current aspect ratio. */
+  function prewarmVignettes() {
+    sprites.vignette(COL.black, W, H);
+    sprites.vignette(COL.danger, W, H);
+  }
+
+  /** Safe-area insets in CSS px (keeps off-screen arrows clear of notches). */
+  function setSafeArea(top, bottom) {
+    safeTop = top > 0 ? top : 0;
+    safeBottom = bottom > 0 ? bottom : 0;
+  }
+
+  function seedMotes() {
+    for (let i = 0; i < MOTES; i++) {
+      moteX[i] = Math.random() * W;
+      moteY[i] = Math.random() * H;
+      moteZ[i] = 0.15 + Math.random() * 0.6;
+      moteS[i] = quantize((2.2 + moteZ[i] * 7) * dpr);
+      moteP[i] = Math.random() * TAU;
+      moteVX[i] = (Math.random() - 0.5) * 8 * dpr;
+      moteVY[i] = (-4 - Math.random() * 10) * dpr;
+      moteC[i] = Math.random() < 0.5 ? 0 : Math.random() < 0.6 ? 1 : 2;
+    }
+  }
+
+  /**
+   * Builds the sprites of the first seconds of every run up front (same keys as the draw code), so
+   * the first enemy, shot, pickup, telegraph or hit never builds a glow sprite mid-frame.
+   * fx.prewarm() adds the FX colours and the damage-number atlases.
+   */
+  function prewarm() {
+    const enemies = config.enemies;
+    const eliteMul = (config.elite && config.elite.radiusMul) || 1.45;
+    const bulletColor = colors.enemyBullet || COL.danger;
+    if (enemies) {
+      for (const type in enemies) {
+        const e = enemies[type];
+        if (!e || !e.color) continue;
+        const r = e.radius || e.r || 12;
+        const size = quantize(r * pxPerUnit);
+        const eliteSize = quantize(r * eliteMul * pxPerUnit);
+        sprites.enemy(e.shape, e.color, size);
+        sprites.flash(e.shape, size);
+        sprites.enemy(e.shape, e.color, eliteSize);
+        sprites.flash(e.shape, eliteSize);
+        sprites.elite(e.shape, eliteAuraOf(e.color), eliteSize);
+        sprites.dot(e.color);
+        if (e.childRadius > 0 && e.childType && enemies[e.childType]) {
+          const child = enemies[e.childType];
+          const cs = quantize(e.childRadius * pxPerUnit);
+          sprites.enemy(child.shape, child.color, cs);
+          sprites.flash(child.shape, cs);
+        }
+        if (e.bulletRadius > 0) sprites.enemyBullet(bulletColor, enemyBulletSize());
+      }
+    }
+    // start weapons at level 1 and their evolutions at the evolved size (only sizes scaled by the
+    // area stat are built when they first appear) – the evolve moment builds no sprite mid-frame
+    for (const id in weaponsCfg) {
+      const w = weaponsCfg[id];
+      if (!w || !w.color || !w.base || !(w.base.size > 0)) continue;
+      const size = quantize(w.base.size * pxPerUnit);
+      const evo = w.evolution && typeof w.evolution.color === 'string' ? w.evolution : null;
+      const evoSize = evo ? quantize(evolvedSize(w) * pxPerUnit) : 0;
+      if (w.kind === 'bolt') {
+        sprites.projectile('bolt', w.color, size);
+        if (evo) sprites.projectile('bolt', evo.color, evoSize);
+      } else if (w.kind === 'orbit') {
+        sprites.drone(w.color, size);
+        sprites.dot(w.color);
+        if (evo) {
+          sprites.drone(evo.color, evoSize);
+          sprites.dot(evo.color);
+          if (w.base.needleSize > 0) sprites.projectile('needle', evo.color, quantize(w.base.needleSize * pxPerUnit));
+        }
+      }
+    }
+    const pk = config.pickups;
+    if (pk) {
+      const xr = Array.isArray(pk.xpRadius) ? pk.xpRadius : [];
+      if (xr[0] > 0) sprites.pickup('xp', COL.xp0, quantize(xr[0] * pxPerUnit));
+      if (xr[1] > 0) sprites.pickup('xp', COL.xp1, quantize(xr[1] * pxPerUnit));
+      if (xr[2] > 0) sprites.pickup('xp', COL.xp2, quantize(xr[2] * pxPerUnit));
+      if (pk.creditRadius > 0) sprites.pickup('credit', COL.credit, quantize(pk.creditRadius * pxPerUnit));
+      if (pk.healRadius > 0) sprites.pickup('heal', COL.heal, quantize(pk.healRadius * pxPerUnit));
+      if (pk.magnetRadius > 0) sprites.pickup('magnet', COL.magnet, quantize(pk.magnetRadius * pxPerUnit));
+    }
+    // telegraphs, off-screen arrows, joystick
+    sprites.beam(COL.danger, false);
+    sprites.beam(COL.danger, true);
+    sprites.arrow(COL.danger);
+    sprites.ring(COL.white, quantize(jsR * dpr));
+    // ship, trail, glow and i-frame bubble of every character
+    const pr = (config.player && config.player.radius) || 13;
+    const shipSize = quantize(pr * pxPerUnit * 1.05);
+    const bubble = quantize(pr * pxPerUnit * 1.7);
+    sprites.ship(COL.player, shipSize);
+    sprites.ring(COL.player, bubble);
+    sprites.glow(COL.player);
+    sprites.dot(COL.player);
+    // Nova-Bastion shield (drawPlayer) and the full-screen vignettes (shade, red hurt pulse)
+    sprites.ring(COL.shield, quantize(pr * pxPerUnit * 1.9));
+    sprites.glow(COL.shield);
+    prewarmVignettes();
+    const chars = config.characters;
+    if (chars) {
+      for (const id in chars) {
+        const c = chars[id] && chars[id].color;
+        if (typeof c !== 'string' || c === COL.player) continue;
+        sprites.ship(c, shipSize);
+        sprites.ring(c, bubble);
+        sprites.glow(c);
+        sprites.dot(c);
+      }
+    }
+    sprites.dot(COL.white);
+    sprites.dot(COL.danger);
+    prewarmStage2();
+  }
+
+  function enemyBulletSize() {
+    return quantize(ENEMY_BULLET_R * pxPerUnit * 1.3);
+  }
+
+  /** World size of an evolved weapon's projectile / drone before the area stat (base + levels + evolution). */
+  function evolvedSize(w) {
+    let s = w.base.size;
+    if (Array.isArray(w.levels)) {
+      for (let i = 0; i < w.levels.length; i++) {
+        const add = w.levels[i] && w.levels[i].add;
+        if (add && add.size > 0) s += add.size;
+      }
+    }
+    const ea = w.evolution && w.evolution.add;
+    if (ea && ea.size > 0) s += ea.size;
+    return s;
+  }
+
+  function shipMenuSize() {
+    return quantize(playerR * pxPerUnit * 1.05 * MENU_SHIP_SCALE);
+  }
+
+  /** Portal sprites of one colour pair (base radius in device px). */
+  function prewarmPortal(c1, c2, prPx) {
+    sprites.vortex(c1, c2, prPx);
+    sprites.dashRing(c1, 12, quantize(prPx * 1.16));
+    sprites.dashRing(c2, 7, quantize(prPx * 0.62));
+    sprites.glow(c1);
+    sprites.glow(c2);
+    sprites.dot(c1);
+    sprites.dot(c2);
+    sprites.arrow(c1);
+    sprites.dashRing(c1, 8, quantize(MARK_R * dpr));
+  }
+
+  /** Big, mostly empty rings are built at half resolution and drawn 2× (saves atlas space). */
+  function outerRingPx(baseR) {
+    return quantize(baseR * OUTER_R * pxPerUnit * 0.5);
+  }
+
+  function pullRingPx() {
+    return quantize(MINE_PULL_R * pxPerUnit * 0.5);
+  }
+
+  /**
+   * Every sprite one boss type needs (body, hit flash, crown, core, phase ring, aura). Boss volleys
+   * use the shared enemy-bullet sprite (the sim colours every enemy bullet colors.enemyBullet).
+   */
+  function prewarmBoss(b) {
+    if (!b || typeof b !== 'object' || !b.color || !b.shape || !(b.radius > 0)) return;
+    const accent = b.accent || COL.white;
+    const size = quantize(b.radius * pxPerUnit);
+    sprites.enemy(b.shape, b.color, size);
+    sprites.flash(b.shape, size);
+    sprites.plates(accent, b.shape === 'boss' ? 8 : 5, quantize(b.radius * PLATE_R * pxPerUnit));
+    sprites.dashRing(accent, 6, quantize(b.radius * CORE_R * pxPerUnit));
+    sprites.dashRing(b.color, 16, outerRingPx(b.radius));
+    sprites.glow(b.color);
+    sprites.glow(accent);
+    sprites.dot(b.color);
+    sprites.dot(accent);
+    sprites.arrow(b.color);
+  }
+
+  /**
+   * Sprites of one zone's run: the mini-boss, the zone boss and the zone's portal colours. Called
+   * on every run start (cached, so a repeat costs nothing) and again after a resize, so a boss
+   * spawn or a portal never builds a sprite mid-run – without building every zone up front.
+   */
+  function prewarmZone(index) {
+    const zone = zonesCfg[index] || null;
+    prewarmedZone = index;
+    prewarmBoss(bossesCfg.hunter);
+    if (zone && zone.boss) prewarmBoss(bossesCfg[zone.boss]);
+    const pal = (zone && zone.palette) || FALLBACK_PALETTE;
+    const a1 = pal.accent || FALLBACK_PALETTE.accent;
+    prewarmPortal(a1, pal.accent2 || a1, quantize(portalBaseR * pxPerUnit));
+  }
+
+  /**
+   * Zone-independent stage-2 sprites (golden final portal, chest, credit cache, mines, telegraph
+   * markers, menu ships); prewarmZone() adds the bosses and portal colours of the run's zone.
+   */
+  function prewarmStage2() {
+    sprites.enemyBullet(colors.enemyBullet || COL.danger, enemyBulletSize());
+    sprites.glow(COL.danger);
+    sprites.hole();
+    sprites.target(COL.danger, quantize(TARGET_R * pxPerUnit));
+    sprites.dashRing(COL.danger, 16, quantize(TELE_RING_R * pxPerUnit));
+    prewarmPortal(COL.gold, COL.white, quantize(portalBaseR * pxPerUnit));
+    sprites.pillar(COL.gold);
+    sprites.chest(COL.gold, quantize(CHEST_R * pxPerUnit));
+    sprites.cache(COL.credit, quantize(CACHE_R * pxPerUnit));
+    sprites.glow(COL.gold);
+    sprites.glow(COL.credit);
+    if (minesCfg) {
+      const ms = quantize(mineBase * pxPerUnit);
+      sprites.mine(mineColor, ms);
+      sprites.glow(mineColor);
+      if (mineEvoColor) {
+        sprites.mine(mineEvoColor, ms);
+        sprites.glow(mineEvoColor);
+        sprites.dashRing(mineEvoColor, 10, pullRingPx());
+      }
+    }
+    // menu: big idle ship of every character + the pad ring
+    const big = shipMenuSize();
+    sprites.ship(COL.player, big);
+    const chars = config.characters;
+    if (chars) {
+      for (const id in chars) {
+        const c = chars[id] && chars[id].color;
+        if (typeof c === 'string') sprites.ship(c, big);
+      }
+    }
+    if (prewarmedZone >= 0) prewarmZone(prewarmedZone); // resize mid-run: the run's zone again
+    // stage 3: the skin colours in use (run ship and menu ship) after a sprite flush
+    if (runShipColor) prewarmRunShip(runShipColor, runTrailColor);
+    if (menuShipColor) prewarmMenuShip(menuShipColor, menuTrailColor);
+  }
+
+  /**
+   * Run sprites of one ship colour (skin or character): hull, glow, i-frame bubble, trail / flame
+   * dots and the death / revive burst colours (fx particles use dot + glow of player.color).
+   */
+  function prewarmRunShip(color, trail) {
+    const shipSize = quantize(playerR * pxPerUnit * 1.05);
+    sprites.ship(color, shipSize);
+    sprites.ring(color, quantize(playerR * pxPerUnit * 1.7));
+    sprites.glow(color);
+    sprites.dot(color);
+    if (trail && trail !== color) {
+      sprites.dot(trail);
+      sprites.glow(trail);
+    }
+  }
+
+  /** Menu sprites of one ship colour: the big idle hull, its glow and the engine flame. */
+  function prewarmMenuShip(color, trail) {
+    sprites.ship(color, shipMenuSize());
+    sprites.glow(color);
+    sprites.dot(color);
+    if (trail && trail !== color) sprites.dot(trail);
+  }
+
+  /**
+   * Builds the run and menu sprites of a ship colour pair (stage 3: a skin picked in the shop),
+   * so neither the menu nor the next run builds them lazily. Remembered for rebuilds after a resize.
+   */
+  function prewarmShip(color, trail) {
+    if (typeof color !== 'string' || !color) return;
+    const t = typeof trail === 'string' && trail ? trail : color;
+    menuShipColor = color;
+    menuTrailColor = t;
+    prewarmMenuShip(color, t);
+    prewarmRunShip(color, t);
+  }
+
+  function reset(world) {
+    const p = world && world.player;
+    const x = p ? p.x : 0;
+    const y = p ? p.y : 0;
+    if (p) {
+      // stage 3: the run's ship colours (skin) are built before the first frame of the run
+      runShipColor = typeof p.color === 'string' && p.color ? p.color : COL.player;
+      runTrailColor = typeof p.trailColor === 'string' && p.trailColor ? p.trailColor : runShipColor;
+      prewarmRunShip(runShipColor, runTrailColor);
+    }
+    camera.targetZoom = 1;
+    camera.snap(x, y);
+    shipAng = p && Number.isFinite(p.facing) ? p.facing : -Math.PI / 2;
+    trailCount = 0;
+    trailHead = 0;
+    trailLastX = x;
+    trailLastY = y;
+    orbHN.fill(0);
+    deadT = 0;
+    lowHpPhase = 0;
+    offCount = 0;
+    jsA = 0;
+    portalKey = null;
+    portalT = 0;
+    lastPortalLive = false;
+    extractT = 0;
+    if (world) prewarmZone(world.zoneIndex | 0);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // background
+
+  function paletteOf(world) {
+    let z = world.zone;
+    if (!z && Array.isArray(config.zones)) z = config.zones[world.zoneIndex | 0];
+    return (z && z.palette) || FALLBACK_PALETTE;
+  }
+
+  function blob(c, x, y, r, color) {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+  }
+
+  function gridGradient(color, centerA, edgeA) {
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.52, 0, W * 0.5, H * 0.52, Math.max(W, H) * 0.72);
+    g.addColorStop(0, rgba(color, centerA));
+    g.addColorStop(0.55, rgba(color, (centerA + edgeA) * 0.5));
+    g.addColorStop(1, rgba(color, edgeA));
+    return g;
+  }
+
+  /** Scales a colour up to a perceived brightness (luma) of `target` (keeps hue, build time only). */
+  function brighten(color, target) {
+    const c = toRgb(color);
+    const luma = Math.max(1, 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
+    if (luma >= target) return color;
+    return mixColor('#000000', color, Math.min(3, target / luma)); // t > 1 scales (channels clamp)
+  }
+
+  function buildBackground(pal) {
+    bgPalette = pal;
+    const bg = pal.bg || FALLBACK_PALETTE.bg;
+    const accent = pal.accent || FALLBACK_PALETTE.accent;
+    const accent2 = pal.accent2 || accent;
+    // Zone grid colours are very dark; additive lines need a minimum brightness to read.
+    gridColor = brighten(pal.grid || accent, 50);
+    const w = Math.max(32, Math.min(256, Math.round(W / 4)));
+    const h = Math.max(32, Math.round((w * H) / W));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const c = cv.getContext('2d');
+    const lg = c.createLinearGradient(0, 0, 0, h);
+    lg.addColorStop(0, mixColor(bg, '#000000', 0.4));
+    lg.addColorStop(0.5, bg);
+    lg.addColorStop(1, mixColor(bg, '#000000', 0.5));
+    c.fillStyle = lg;
+    c.fillRect(0, 0, w, h);
+    blob(c, w * 0.5, h * 0.5, Math.max(w, h) * 0.62, rgba(accent, 0.07));
+    blob(c, w * 0.1, h * 0.14, w * 0.95, rgba(accent2, 0.11));
+    blob(c, w * 0.95, h * 0.88, w * 0.9, rgba(accent, 0.08));
+    bgCanvas = cv;
+    gridNearStyle = gridGradient(gridColor, 1, 0.3);
+    gridFarStyle = gridGradient(gridColor, 0.8, 0.15);
+    moteColors[0] = accent;
+    moteColors[1] = accent2;
+    moteColors[2] = '#ffffff';
+  }
+
+  function gridPath(step, offX, offY) {
+    ctx.beginPath();
+    if (!(step >= 6)) return;
+    let x = (W * 0.5 - offX) % step;
+    if (x < 0) x += step;
+    for (; x < W; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+    }
+    let y = (H * 0.5 - offY) % step;
+    if (y < 0) y += step;
+    for (; y < H; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+    }
+  }
+
+  /** Background around the (shaken) camera centre cx, cy in world units. */
+  function drawBackground(pal, dt, cx, cy) {
+    if (pal !== bgPalette || !bgCanvas) buildBackground(pal);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+
+    ctx.globalCompositeOperation = 'lighter';
+    const S = view.S;
+
+    // far layer (parallax, dim, wider spacing)
+    gridPath(FAR_GRID * S, cx * FAR_PARALLAX * S, cy * FAR_PARALLAX * S);
+    ctx.strokeStyle = gridFarStyle;
+    ctx.globalAlpha = 0.32;
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.stroke();
+
+    // near layer (moves with the world): soft glow + crisp core
+    const step = NEAR_GRID * S;
+    gridPath(step, cx * S, cy * S);
+    ctx.strokeStyle = gridNearStyle;
+    ctx.globalAlpha = 0.11;
+    ctx.lineWidth = 5 * dpr;
+    ctx.stroke();
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = Math.max(1, 1.1 * dpr);
+    ctx.stroke();
+
+    // glowing nodes on the near grid with a slow radar ripple from the centre. Destination rects
+    // are integers: fractional drawImage arguments are boxed (heap garbage) on every call.
+    if (step >= 24) {
+      const node = sprites.dot(gridColor);
+      const ns = quantize(7 * dpr);
+      const nh = ns >> 1;
+      let x0 = (W * 0.5 - cx * S) % step;
+      if (x0 < 0) x0 += step;
+      let y0 = (H * 0.5 - cy * S) % step;
+      if (y0 < 0) y0 += step;
+      const hw = W * 0.5;
+      const hh = H * 0.5;
+      const k = 0.018 / dpr;
+      for (let y = y0; y < H; y += step) {
+        const ay = y > hh ? y - hh : hh - y;
+        for (let x = x0; x < W; x += step) {
+          const d = (x > hw ? x - hw : hw - x) + ay;
+          const p = 0.5 + 0.5 * Math.sin(time * 2.1 - d * k);
+          ctx.globalAlpha = 0.16 + 0.34 * p * p;
+          ctx.drawImage(node.img, node.sx, node.sy, node.w, node.h, (x + 0.5 - nh) | 0, (y + 0.5 - nh) | 0, ns, ns);
+        }
+      }
+    }
+
+    // drifting motes (screen space with parallax depth)
+    const m0 = sprites.dot(moteColors[0]);
+    const m1 = sprites.dot(moteColors[1]);
+    const m2 = sprites.dot(moteColors[2]);
+    for (let i = 0; i < MOTES; i++) {
+      let mx = moteX[i] + moteVX[i] * dt;
+      let my = moteY[i] + moteVY[i] * dt;
+      if (mx < 0) mx += W;
+      else if (mx >= W) mx -= W;
+      if (my < 0) my += H;
+      else if (my >= H) my -= H;
+      moteX[i] = mx;
+      moteY[i] = my;
+      const z = moteZ[i];
+      let x = (mx - cx * S * z) % W;
+      if (x < 0) x += W;
+      let y = (my - cy * S * z) % H;
+      if (y < 0) y += H;
+      const tw = 0.5 + 0.5 * Math.sin(time * (0.7 + z * 2.2) + moteP[i]);
+      const s = moteS[i];
+      const sh = s >> 1;
+      ctx.globalAlpha = (0.1 + 0.42 * z) * (0.4 + 0.6 * tw);
+      const spr = moteC[i] === 0 ? m0 : moteC[i] === 1 ? m1 : m2;
+      ctx.drawImage(spr.img, spr.sx, spr.sy, spr.w, spr.h, (x + 0.5 - sh) | 0, (y + 0.5 - sh) | 0, s, s);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // world layers
+
+  function recordOff(sx, sy, color, kind) {
+    if (offCount >= OFF_MAX) return;
+    offX[offCount] = sx;
+    offY[offCount] = sy;
+    offColor[offCount] = color;
+    offKind[offCount] = kind;
+    offCount++;
+  }
+
+  /** Rotation + uniform scale k around (x, y) in device px (no allocation). */
+  function spin(a, k, x, y) {
+    const c = Math.cos(a) * k;
+    const sn = Math.sin(a) * k;
+    ctx.setTransform(c, sn, -sn, c, x, y);
+  }
+
+  function seedPortalMotes() {
+    for (let i = 0; i < PORTAL_MOTES; i++) {
+      pmA[i] = Math.random() * TAU;
+      pmR[i] = Math.random();
+      pmV[i] = 0.35 + Math.random() * 0.45;
+    }
+  }
+
+  function portalColorsFor(final) {
+    if (final) {
+      portalC1 = COL.gold;
+      portalC2 = COL.white;
+      return;
+    }
+    const pal = bgPalette || FALLBACK_PALETTE;
+    portalC1 = pal.accent || FALLBACK_PALETTE.accent;
+    portalC2 = pal.accent2 || portalC1;
+  }
+
+  /**
+   * Extraction portal (world.portal = { x, y, r, life, maxLife, final, charge, index, id }):
+   * glow, dark hole, two counter-rotating vortex layers in the zone accents (gold when final),
+   * dashed rim, motes spiralling in, depleting life arc, charge ring while the ship is inside,
+   * flicker in the last portal.warnAt seconds. Off screen → marker arrow.
+   */
+  function drawPortal(pt, dt) {
+    const key = pt.id !== undefined ? pt.id : pt.index !== undefined ? pt.index : pt;
+    if (key !== portalKey) {
+      portalKey = key;
+      portalT = 0;
+      seedPortalMotes();
+    }
+    portalT += dt;
+    const final = !!pt.final;
+    const pr = pt.r > 0 ? pt.r : portalBaseR;
+    lastPortalX = pt.x;
+    lastPortalY = pt.y;
+    lastPortalR = pr;
+    lastPortalFinal = final;
+    lastPortalLive = true;
+    const charge = pt.charge > 0 ? (pt.charge > 1 ? 1 : pt.charge) : 0;
+    portalSpin += dt * (1.8 + 5 * charge);
+    const open = portalT < PORTAL_OPEN ? 0.15 + 0.85 * easeOutBack(portalT / PORTAL_OPEN) : 1;
+    let flick = 1;
+    let warn = 0;
+    if (pt.maxLife > 0 && pt.life >= 0 && pt.life < portalWarnAt) {
+      // closing soon: a soft pulse that speeds up from 2 to ~6.5 Hz (2 Hz steady with reduced
+      // motion). Phase from the warning's own progress, never the renderer clock; sinusoidal, so it
+      // never strobes.
+      const ph = portalWarnAt - pt.life;
+      const cycles = calm ? ph * 2 : ph * (2 + (4.5 / (2 * portalWarnAt)) * ph);
+      flick = 0.71 + 0.29 * Math.cos(TAU * cycles);
+      warn = ph / portalWarnAt;
+    }
+    drawPortalAt(pt.x, pt.y, pr, final, open, flick, charge, pt.maxLife > 0 ? pt.life / pt.maxLife : -1, warn, dt);
+  }
+
+  /** Portal collapsing after an extraction (world.portal is gone, the ship is sucked in). */
+  function drawPortalCollapse(dt) {
+    const u = extractT / (EXTRACT_TIME + 0.25);
+    if (u >= 1) {
+      lastPortalLive = false;
+      return;
+    }
+    portalSpin += dt * 9;
+    drawPortalAt(lastPortalX, lastPortalY, lastPortalR, lastPortalFinal, 1 - easeInCubic(u), 1, 1, -1, 0, dt);
+  }
+
+  function drawPortalAt(x, y, pr, final, scale, flick, charge, lifeFrac, warn, dt) {
+    const S = view.S;
+    const zoom = view.zoom;
+    portalColorsFor(final);
+    const c1 = portalC1;
+    const c2 = portalC2;
+    const sx = x * S + view.ox;
+    const sy = y * S + view.oy;
+    const rpx = pr * S;
+    // marker once the body is off the canvas or mostly behind the top HUD; the glow is still drawn
+    if (sx < -rpx || sx > W + rpx || sy < -rpx || sy > H + rpx || sy + rpx * 0.5 < hudTop) recordOff(sx, sy, c1, OFF_PORTAL);
+    if (sx < -rpx * 2.5 || sx > W + rpx * 2.5 || sy < -rpx * 2.5 || sy > H + rpx * 2.5) return;
+    if (scale <= 0.01) return;
+    const k = (pr / portalBaseR) * zoom * scale;
+    const a = flick;
+    const prPx = quantize(portalBaseR * pxPerUnit);
+
+    ctx.globalCompositeOperation = 'lighter';
+    // beacon for the golden final portal
+    if (final) {
+      const pil = sprites.pillar(COL.gold);
+      const pw = (rpx * 1.6 * scale) / pil.w;
+      const ph = (rpx * 7 * scale) / pil.h;
+      ctx.globalAlpha = (0.35 + 0.12 * Math.sin(time * 2.6)) * a;
+      ctx.setTransform(pw, 0, 0, ph, sx, sy);
+      blit(pil);
+    }
+    // the hole: darkens the swirl's centre (source-over), then the halo around it
+    ctx.globalCompositeOperation = 'source-over';
+    const hole = sprites.hole();
+    const hk = (rpx * 2.2 * scale) / hole.w;
+    ctx.globalAlpha = 0.9 * a;
+    ctx.setTransform(hk, 0, 0, hk, sx, sy);
+    blit(hole);
+    ctx.globalCompositeOperation = 'lighter';
+    const g = sprites.glow(c1);
+    const gk = (rpx * (5.2 + 1.8 * charge) * scale) / g.w;
+    ctx.globalAlpha = (0.34 + 0.08 * Math.sin(time * 3) + 0.3 * charge) * a;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+    const g2 = sprites.glow(c2);
+    const g2k = (rpx * 2.6 * scale) / g2.w;
+    ctx.globalAlpha = (0.22 + 0.25 * charge) * a;
+    ctx.setTransform(g2k, 0, 0, g2k, sx, sy);
+    blit(g2);
+
+    const vortex = sprites.vortex(c1, c2, prPx);
+    ctx.globalAlpha = 0.95 * a;
+    spin(-portalSpin, k, sx, sy);
+    blit(vortex);
+    ctx.globalAlpha = 0.55 * a;
+    spin(-portalSpin * 0.62 + 1.3, k * 0.62, sx, sy);
+    blit(vortex);
+
+    const rim = sprites.dashRing(c1, 12, quantize(prPx * 1.16));
+    ctx.globalAlpha = 0.9 * a;
+    spin(time * 0.6, k, sx, sy);
+    blit(rim);
+    const inner = sprites.dashRing(c2, 7, quantize(prPx * 0.62));
+    ctx.globalAlpha = (0.55 + 0.4 * charge) * a;
+    spin(-time * 1.1, k, sx, sy);
+    blit(inner);
+
+    // motes spiralling into the centre
+    const d1 = sprites.dot(c1);
+    const d2 = sprites.dot(c2);
+    const ms = 10 * dpr * scale;
+    for (let i = 0; i < PORTAL_MOTES; i++) {
+      let r = pmR[i] - dt * pmV[i] * (1 + 1.5 * charge);
+      if (r <= 0.05) {
+        r = 1;
+        pmA[i] = Math.random() * TAU;
+      }
+      pmR[i] = r;
+      pmA[i] += dt * (1.6 + 2.4 * (1 - r));
+      const rr = rpx * scale * (0.25 + 1.45 * r);
+      const spr = (i & 1) === 0 ? d1 : d2;
+      const sz = ms * (0.5 + 0.7 * r);
+      ctx.globalAlpha = (r > 0.85 ? (1 - r) / 0.15 : 1) * (0.4 + 0.6 * (1 - r)) * a;
+      ctx.setTransform(sz, 0, 0, sz, sx + Math.cos(pmA[i]) * rr, sy + Math.sin(pmA[i]) * rr);
+      blitUnit(spr);
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // life arc (depletes clockwise from the top; red while closing)
+    if (lifeFrac >= 0) {
+      const rr = rpx * 1.42 * scale;
+      const f = lifeFrac > 1 ? 1 : lifeFrac;
+      ctx.strokeStyle = warn > 0 ? COL.danger : c2;
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.globalAlpha = 0.16 * a;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rr, 0, TAU);
+      ctx.stroke();
+      ctx.lineWidth = (warn > 0 ? 3.4 : 2.8) * dpr;
+      ctx.globalAlpha = 0.95 * a;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rr, -Math.PI / 2, -Math.PI / 2 + TAU * f);
+      ctx.stroke();
+    }
+    // charge ring while the ship hovers inside
+    if (charge > 0.001) {
+      const rr = rpx * 1.08 * scale;
+      ctx.strokeStyle = COL.white;
+      ctx.lineWidth = 5 * dpr;
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rr, -Math.PI / 2, -Math.PI / 2 + TAU * charge);
+      ctx.stroke();
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPickups(pool, ext) {
+    if (!pool || !pool.items) return;
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    const zoom = view.zoom;
+    const margin = 40 * dpr;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < n; i++) {
+      const p = items[i];
+      if (!p.alive) continue;
+      const sx = (p.x + (p.vx || 0) * ext) * S + ox;
+      const sy = (p.y + (p.vy || 0) * ext) * S + oy;
+      const kind = p.kind;
+      if (kind === 'chest') {
+        drawChest(p, sx, sy, i);
+        continue;
+      }
+      if (sx < -margin || sx > W + margin || sy < -margin || sy > H + margin) continue;
+      const t = p.t || 0;
+      const phase = (p.id || i) * 1.618;
+      let k = zoom;
+      if (t < PICKUP_POP) k *= 0.2 + 0.8 * easeOutBack(t / PICKUP_POP);
+      const size = quantize((p.r || 6) * pxPerUnit);
+      if (kind === 'xp') {
+        const tier = p.tier | 0;
+        const spr = sprites.pickup('xp', tier >= 2 ? COL.xp2 : tier === 1 ? COL.xp1 : COL.xp0, size);
+        const bob = Math.sin(time * 3.2 + phase) * 1.6 * S;
+        ctx.setTransform(k, 0, 0, k, sx, sy + bob);
+        blit(spr);
+      } else if (kind === 'credit') {
+        if ((p.tier | 0) >= 1) {
+          // credit cache (boss drop): stacked coins with a pulsing gold glow
+          const bob = Math.sin(time * 2.2 + phase) * 2.2 * S;
+          ctx.globalCompositeOperation = 'lighter';
+          const g = sprites.glow(COL.credit);
+          const gk = (CACHE_R * S * (3.8 + 0.5 * Math.sin(time * 4 + phase)) * k) / (g.w * zoom);
+          ctx.globalAlpha = 0.55;
+          ctx.setTransform(gk, 0, 0, gk, sx, sy + bob);
+          blit(g);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          const spr = sprites.cache(COL.credit, quantize(CACHE_R * pxPerUnit));
+          const ck = k * ((p.r > 0 ? p.r : CACHE_R) / CACHE_R);
+          ctx.setTransform(ck, 0, 0, ck, sx, sy + bob);
+          blit(spr);
+        } else {
+          const spr = sprites.pickup('credit', COL.credit, size);
+          const flip = 0.3 + 0.7 * Math.abs(Math.cos(time * 3 + phase));
+          ctx.setTransform(k * flip, 0, 0, k, sx, sy + Math.sin(time * 2.6 + phase) * 1.4 * S);
+          blit(spr);
+        }
+      } else if (kind === 'heal') {
+        const spr = sprites.pickup('heal', COL.heal, size);
+        const kk = k * (1 + 0.1 * Math.sin(time * 6 + phase));
+        ctx.setTransform(kk, 0, 0, kk, sx, sy);
+        blit(spr);
+      } else if (kind === 'magnet') {
+        const spr = sprites.pickup('magnet', COL.magnet, size);
+        const a = Math.sin(time * 2.4 + phase) * 0.35;
+        const c = Math.cos(a) * k;
+        const s = Math.sin(a) * k;
+        ctx.setTransform(c, s, -s, c, sx, sy);
+        blit(spr);
+      } else {
+        const spr = sprites.pickup('orb', COL.neutral, size);
+        ctx.setTransform(k, 0, 0, k, sx, sy);
+        blit(spr);
+      }
+    }
+  }
+
+  /** Boss chest: light pillar, gold glow, bobbing chest, twinkles; off screen → marker. */
+  function drawChest(p, sx, sy, i) {
+    const S = view.S;
+    const r = p.r > 0 ? p.r : CHEST_R;
+    const rp = r * S;
+    const rb = rp * 1.25; // drawn 1.25× its pickup radius
+    if (sx < -rb || sx > W + rb || sy < -rb || sy > H + rb || sy + rb * 0.5 < hudTop) recordOff(sx, sy, COL.gold, OFF_CHEST);
+    if (sx < -rp * 3 || sx > W + rp * 3 || sy < -rp * 3 || sy > H + rp * 12) return;
+    const phase = (p.id || i) * 1.618;
+    const t = p.t || 0;
+    // drawn 1.25× its pickup radius: loot should be seen (the magnet does the rest)
+    let k = view.zoom * (r / CHEST_R) * 1.25;
+    if (t < PICKUP_POP * 2) k *= 0.2 + 0.8 * easeOutBack(t / (PICKUP_POP * 2));
+    const bob = Math.sin(time * 2.4 + phase) * 3 * S;
+    ctx.globalCompositeOperation = 'lighter';
+    const pil = sprites.pillar(COL.gold);
+    const pw = (rp * 2.3) / pil.w;
+    const ph = (rp * 13) / pil.h;
+    ctx.globalAlpha = 0.55 + 0.15 * Math.sin(time * 3 + phase);
+    ctx.setTransform(pw, 0, 0, ph, sx, sy + rp * 0.5);
+    blit(pil);
+    const g = sprites.glow(COL.gold);
+    const gk = (rp * (4.4 + 0.4 * Math.sin(time * 4 + phase))) / g.w;
+    ctx.globalAlpha = 0.5;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy + bob);
+    blit(g);
+    ctx.globalCompositeOperation = 'source-over';
+    const spr = sprites.chest(COL.gold, quantize(CHEST_R * pxPerUnit));
+    const kk = k * (1 + 0.04 * Math.sin(time * 5 + phase));
+    ctx.globalAlpha = 1;
+    ctx.setTransform(kk, 0, 0, kk, sx, sy + bob);
+    blit(spr);
+    // three twinkles circling the chest
+    ctx.globalCompositeOperation = 'lighter';
+    const dot = sprites.dot(COL.white);
+    for (let j = 0; j < 3; j++) {
+      const a = time * 1.7 + j * 2.09 + phase;
+      const tw = 0.5 + 0.5 * Math.sin(time * 6 + j * 1.9);
+      const ds = rp * (0.35 + 0.35 * tw);
+      ctx.globalAlpha = 0.35 + 0.6 * tw;
+      ctx.setTransform(ds, 0, 0, ds, sx + Math.cos(a) * rp * 1.6, sy + bob + Math.sin(a) * rp * 0.9 - rp * 0.4);
+      blitUnit(dot);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  function hpBar(cx, top, w, h, frac, color) {
+    const f = frac < 0 ? 0 : frac > 1 ? 1 : frac;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = COL.barBg;
+    ctx.fillRect(cx - w * 0.5 - dpr, top - dpr, w + 2 * dpr, h + 2 * dpr);
+    ctx.fillStyle = color;
+    ctx.fillRect(cx - w * 0.5, top, w * f, h);
+  }
+
+  function drawEnemies(pool, ext) {
+    if (!pool || !pool.items) return;
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    const zoom = view.zoom;
+    ctx.globalCompositeOperation = 'source-over';
+    let nb = 0;
+    for (let i = 0; i < n; i++) {
+      const e = items[i];
+      if (!e.alive) continue;
+      if (e.boss > 0) {
+        if (nb < BOSS_MAX) bossIdx[nb++] = i;
+        continue;
+      }
+      const sx = (e.x + (e.vx || 0) * ext) * S + ox;
+      const sy = (e.y + (e.vy || 0) * ext) * S + oy;
+      const r = e.r > 0 ? e.r : 10;
+      const cull = r * S * 2.2 + 8 * dpr;
+      const special = e.elite;
+      if (special && offCount < OFF_MAX - 3) {
+        // marker once the body is off the canvas or mostly behind the top HUD (elites leave the
+        // last slots to bosses, portal and chest)
+        const rb = r * S;
+        if (sx < -rb || sx > W + rb || sy < -rb || sy > H + rb || sy + rb * 0.5 < hudTop) recordOff(sx, sy, e.color || COL.danger, OFF_ELITE);
+      }
+      if (sx < -cull || sx > W + cull || sy < -cull || sy > H + cull) continue;
+      const shape = e.shape;
+      const color = e.color || COL.danger;
+      const size = quantize(r * pxPerUnit);
+      let k = zoom;
+      let a = 1;
+      const st = e.spawnT;
+      const spawning = st >= 0 && st < SPAWN_IN;
+      let u = 1;
+      if (spawning) {
+        u = st / SPAWN_IN;
+        k *= 0.3 + 0.7 * easeOutBack(u);
+        a = u < 0.35 ? 0.25 + (u / 0.35) * 0.75 : 1;
+      }
+      const ang = e.angle || 0;
+      const cs = Math.cos(ang);
+      const sn = Math.sin(ang);
+
+      if (e.elite) {
+        const aura = sprites.elite(shape, eliteAuraOf(color), size);
+        // phase from the stable spawn id (the pool index changes when the pool compacts)
+        const pulse = 0.5 + 0.5 * Math.sin(time * 6 + e.id);
+        const kk = k * (1 + 0.06 * pulse);
+        ctx.globalAlpha = a * (0.65 + 0.35 * pulse);
+        ctx.setTransform(cs * kk, sn * kk, -sn * kk, cs * kk, sx, sy);
+        blit(aura);
+      }
+
+      const spr = sprites.enemy(shape, color, size);
+      ctx.globalAlpha = a;
+      ctx.setTransform(cs * k, sn * k, -sn * k, cs * k, sx, sy);
+      blit(spr);
+
+      const fl = e.flash > 0 ? e.flash * 14 : 0;
+      let fa = fl > 1 ? 1 : fl;
+      if (spawning && 1 - u > fa) fa = 1 - u; // materialise out of white light
+      if (fa > 0.02) {
+        const fs = sprites.flash(shape, size);
+        ctx.globalAlpha = fa * (spawning ? a : 0.9);
+        blit(fs);
+      }
+
+      if (special && e.maxHp > 0 && e.hp < e.maxHp) {
+        hpBar(sx, sy + r * S * 1.3 + 4 * dpr, r * S * 1.8, 3 * dpr, e.hp / e.maxHp, COL.gold);
+      }
+    }
+    for (let j = 0; j < nb; j++) drawBoss(items[bossIdx[j]], ext);
+  }
+
+  /**
+   * Boss (enemy with boss 1 = mini / 2 = zone): ground shadow, pulsing aura, rotating plate crown
+   * in the accent colour, body, accent core ring. Phase ≥ 1 adds an outer ring and spins faster,
+   * phase 2 flickers the crown, enraged adds a fast red pulse. Sprites are built at the configured
+   * radius and scaled to e.r, so no size is ever built mid-fight.
+   */
+  function drawBoss(e, ext) {
+    const S = view.S;
+    const zoom = view.zoom;
+    const cfg = bossesCfg[e.type];
+    const baseR = cfg && cfg.radius > 0 ? cfg.radius : e.r > 0 ? e.r : 30;
+    const r = e.r > 0 ? e.r : baseR;
+    const sx = (e.x + (e.vx || 0) * ext) * S + view.ox;
+    const sy = (e.y + (e.vy || 0) * ext) * S + view.oy;
+    const color = e.color || (cfg && cfg.color) || COL.danger;
+    const accent = e.accent || (cfg && cfg.accent) || COL.white;
+    const cull = r * S * 3 + 10 * dpr;
+    const rb = r * S;
+    // marker once the body is off the canvas or mostly behind the top HUD; aura and crown still drawn
+    if (sx < -rb || sx > W + rb || sy < -rb || sy > H + rb || sy + rb * 0.5 < hudTop) recordOff(sx, sy, color, OFF_BOSS);
+    if (sx < -cull || sx > W + cull || sy < -cull || sy > H + cull) return;
+    const shape = e.shape || (cfg && cfg.shape) || 'boss';
+    const zoneBoss = e.boss >= 2;
+    const phase = e.phase > 0 ? e.phase | 0 : 0;
+    const enraged = !!e.enraged;
+    // drawn a bit larger than the hitbox (mini 1.08×, zone 1.16×): imposing, and the forgiving
+    // side of the collision is the player's
+    let k = zoom * (r / baseR) * (1 + 0.08 * (zoneBoss ? 2 : 1));
+    let a = 1;
+    const st = e.spawnT;
+    let u = 1;
+    if (st >= 0 && st < BOSS_SPAWN_IN) {
+      u = st / BOSS_SPAWN_IN;
+      k *= 0.3 + 0.7 * easeOutBack(u);
+      a = u < 0.35 ? 0.25 + (u / 0.35) * 0.75 : 1;
+    }
+    const rp = r * S;
+    const pulse = 0.5 + 0.5 * Math.sin(time * (enraged ? 9 : 3 + phase));
+    const size = quantize(baseR * pxPerUnit);
+
+    // ground shadow (flattened soft disc)
+    const hole = sprites.hole();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.5 * a;
+    ctx.setTransform((rp * 3) / hole.w, 0, 0, (rp * 1.4) / hole.h, sx, sy + rp * 0.55);
+    blit(hole);
+
+    ctx.globalCompositeOperation = 'lighter';
+    const g = sprites.glow(color);
+    const gk = (rp * (4 + 0.5 * pulse + 0.4 * phase)) / g.w;
+    ctx.globalAlpha = (0.36 + 0.08 * phase + 0.08 * pulse) * a;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+    if (enraged) {
+      const rg = sprites.glow(COL.danger);
+      const rk = (rp * (5.2 + 0.8 * pulse)) / rg.w;
+      ctx.globalAlpha = (0.2 + 0.3 * pulse) * a;
+      ctx.setTransform(rk, 0, 0, rk, sx, sy);
+      blit(rg);
+    }
+    const speed = (0.45 + 0.4 * phase) * (enraged ? 2 : 1);
+    if (phase >= 1) {
+      const outer = sprites.dashRing(color, 16, outerRingPx(baseR));
+      ctx.globalAlpha = (0.4 + 0.25 * pulse) * a;
+      spin(-time * speed * 0.8, k * 2, sx, sy);
+      blit(outer);
+    }
+    const plates = sprites.plates(accent, shape === 'boss' ? 8 : 5, quantize(baseR * PLATE_R * pxPerUnit));
+    let pa = 0.85;
+    if (phase >= 2) pa = ((time * 7) | 0) % 5 === 0 ? 0.45 : 0.95; // damaged crown stutters
+    ctx.globalAlpha = pa * a;
+    spin(time * speed, k, sx, sy);
+    blit(plates);
+
+    // body (the sim turns e.angle)
+    ctx.globalCompositeOperation = 'source-over';
+    const ang = e.angle || 0;
+    const body = sprites.enemy(shape, color, size);
+    const bk = k * (phase >= 2 ? 1 + 0.035 * pulse : 1);
+    ctx.globalAlpha = a;
+    spin(ang, bk, sx, sy);
+    blit(body);
+    // hit flash only as a capped tint (BOSS_HIT_FLASH); the spawn-in still materialises out of white light
+    const fl = e.flash > 0 ? e.flash * 14 : 0;
+    let fa = (fl > 1 ? 1 : fl) * (calm ? BOSS_HIT_FLASH_CALM : BOSS_HIT_FLASH);
+    if (u < 1 && 0.85 * (1 - u) > fa) fa = 0.85 * (1 - u);
+    if (fa > 0.02) {
+      ctx.globalAlpha = fa * a;
+      blit(sprites.flash(shape, size));
+    }
+
+    // accent core: spinning ring + pulsing light
+    ctx.globalCompositeOperation = 'lighter';
+    const core = sprites.dashRing(accent, 6, quantize(baseR * CORE_R * pxPerUnit));
+    ctx.globalAlpha = (0.7 + 0.3 * pulse) * a;
+    spin(-time * (2.2 + phase), k, sx, sy);
+    blit(core);
+    const cg = sprites.glow(accent);
+    const ck = (rp * (1.1 + 0.4 * pulse)) / cg.w;
+    ctx.globalAlpha = (0.45 + 0.35 * pulse) * a;
+    ctx.setTransform(ck, 0, 0, ck, sx, sy);
+    blit(cg);
+    ctx.globalCompositeOperation = 'source-over';
+
+    if (e.maxHp > 0 && e.hp < e.maxHp) {
+      hpBar(sx, sy + rp * 1.55 + 5 * dpr, rp * 2.4, 4 * dpr, e.hp / e.maxHp, zoneBoss ? color : COL.danger);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawTelegraphs(pool, ext) {
+    if (!pool || !pool.items) return;
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    let line = null;
+    let lane = null;
+    for (let i = 0; i < n; i++) {
+      const e = items[i];
+      if (!e.alive || !(e.tele > 0)) continue;
+      if (line === null) {
+        ctx.globalCompositeOperation = 'lighter';
+        line = sprites.beam(COL.danger, false);
+        lane = sprites.beam(COL.danger, true);
+      }
+      const tele = e.tele > 1 ? 1 : e.tele;
+      const sx = (e.x + (e.vx || 0) * ext) * S + ox;
+      const sy = (e.y + (e.vy || 0) * ext) * S + oy;
+      const tk = e.teleKind;
+      if (tk === 'ring') {
+        drawRingTele(e, sx, sy, tele);
+        continue;
+      }
+      if (tk === 'teleport') {
+        drawTeleportTele(e, sx, sy, tele, line);
+        continue;
+      }
+      const len = (e.teleLen > 0 ? e.teleLen : 140) * S;
+      const ang = e.teleAngle || 0;
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      const lx = len / line.w;
+      // Accelerating warning pulse (1.4 → 5.7 Hz over a 0.7 s dash wind-up, 2.2 → 8.9 Hz over a
+      // 0.45 s aim). The phase comes from the telegraph's own progress – never the unbounded
+      // renderer clock times a changing frequency, which turns into random strobing after a while.
+      // Ends at 5π (pulse 0.5): steady during the dash itself and while the sim is paused.
+      const pulse = 0.5 + 0.5 * Math.sin(TAU * tele * (1 + 1.5 * tele));
+      // Long telegraphs (dashes, teleKind 'lane') also show the corridor they will sweep (enemy
+      // diameter); short ones (shooter / boss aim, teleKind 'aim') are just the line.
+      if (tk === 'lane' || (tk !== 'aim' && e.teleLen >= 100)) {
+        const laneW = ((e.r > 0 ? e.r : 10) * 2 * S) / lane.h;
+        ctx.globalAlpha = (0.12 + 0.45 * tele) * (0.75 + 0.25 * pulse);
+        ctx.setTransform(c * lx, s * lx, -s * laneW, c * laneW, sx, sy);
+        blit(lane);
+      }
+      // bright centre line, thicker as the dash approaches
+      const lineW = ((1.2 + 2.6 * tele) * dpr * 2.4) / line.h;
+      ctx.globalAlpha = (0.3 + 0.7 * tele) * (0.7 + 0.3 * pulse);
+      ctx.setTransform(c * lx, s * lx, -s * lineW, c * lineW, sx, sy);
+      blit(line);
+      // arrow head at the end of the dash
+      const ah = sprites.arrow(COL.danger);
+      const hk = 0.8 + 0.4 * tele;
+      ctx.setTransform(c * hk, s * hk, -s * hk, c * hk, sx + c * len, sy + s * len);
+      blit(ah);
+    }
+    if (line !== null) ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** 'ring': a radial volley is coming – a danger ring grows around the boss with tele. */
+  function drawRingTele(e, sx, sy, tele) {
+    const S = view.S;
+    const r = e.r > 0 ? e.r : 30;
+    const R = r * S * (1.15 + 1.75 * tele);
+    const pulse = 0.5 + 0.5 * Math.sin(TAU * tele * (1 + 2 * tele));
+    const spr = sprites.dashRing(COL.danger, 16, quantize(TELE_RING_R * pxPerUnit));
+    const k = R / (TELE_RING_R * pxPerUnit);
+    ctx.globalAlpha = (0.25 + 0.6 * tele) * (0.75 + 0.25 * pulse);
+    spin(time * 1.4, k, sx, sy);
+    blit(spr);
+    const g = sprites.glow(COL.danger);
+    const gk = (R * 2.2) / g.w;
+    ctx.globalAlpha = 0.1 + 0.18 * tele;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = COL.danger;
+    ctx.lineWidth = (1.5 + 2.5 * tele) * dpr;
+    ctx.globalAlpha = 0.3 + 0.65 * tele * (0.7 + 0.3 * pulse);
+    ctx.beginPath();
+    ctx.arc(sx, sy, R, 0, TAU);
+    ctx.stroke();
+  }
+
+  /** 'teleport': target marker at (teleX, teleY) that locks on, linked to the boss. */
+  function drawTeleportTele(e, sx, sy, tele, line) {
+    const S = view.S;
+    if (!Number.isFinite(e.teleX) || !Number.isFinite(e.teleY)) return;
+    const tx = e.teleX * S + view.ox;
+    const ty = e.teleY * S + view.oy;
+    const pulse = 0.5 + 0.5 * Math.sin(TAU * tele * (1.5 + 2.5 * tele));
+    const dx = tx - sx;
+    const dy = ty - sy;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d > 1) {
+      const c = dx / d;
+      const s = dy / d;
+      const lx = d / line.w;
+      const lw = (1.4 * dpr * 2.4) / line.h;
+      ctx.globalAlpha = 0.12 + 0.3 * tele;
+      ctx.setTransform(c * lx, s * lx, -s * lw, c * lw, sx, sy);
+      blit(line);
+    }
+    const r = e.r > 0 ? e.r : TARGET_R;
+    const mark = sprites.target(COL.danger, quantize(TARGET_R * pxPerUnit));
+    const k = (r / TARGET_R) * view.zoom * (1.7 - 0.7 * tele);
+    ctx.globalAlpha = (0.3 + 0.65 * tele) * (0.7 + 0.3 * pulse);
+    spin(time * (1.5 + 3 * tele), k, tx, ty);
+    blit(mark);
+    const g = sprites.glow(COL.danger);
+    const gk = (r * S * 2.6) / g.w;
+    ctx.globalAlpha = 0.15 + 0.25 * tele * pulse;
+    ctx.setTransform(gk, 0, 0, gk, tx, ty);
+    blit(g);
+  }
+
+  function drawEnemyBullets(pool, ext) {
+    if (!pool || !pool.items || pool.count === 0) return;
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    const zoom = view.zoom;
+    const margin = 30 * dpr;
+    const ebSize = enemyBulletSize();
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < n; i++) {
+      const b = items[i];
+      if (!b.alive) continue;
+      const sx = (b.x + (b.vx || 0) * ext) * S + ox;
+      const sy = (b.y + (b.vy || 0) * ext) * S + oy;
+      if (sx < -margin || sx > W + margin || sy < -margin || sy > H + margin) continue;
+      // drawn 1.3× the hit radius (the player's bullet hitbox is smaller still): danger reads first.
+      // One sprite per colour at ENEMY_BULLET_R, scaled to the bullet: boss volleys of any size
+      // never build sprites mid-fight.
+      const spr = sprites.enemyBullet(b.color || COL.danger, ebSize);
+      const k = zoom * ((b.r > 0 ? b.r : 5) / ENEMY_BULLET_R) * (1 + 0.12 * Math.sin(time * 18 + b.id * 0.7));
+      ctx.globalAlpha = 1;
+      ctx.setTransform(k, 0, 0, k, sx, sy);
+      blit(spr);
+    }
+  }
+
+  function drawProjectiles(pool, ext) {
+    if (!pool || !pool.items || pool.count === 0) return;
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    const zoom = view.zoom;
+    const margin = 40 * dpr;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+      const b = items[i];
+      if (!b.alive) continue;
+      const vx = b.vx || 0;
+      const vy = b.vy || 0;
+      const sx = (b.x + vx * ext) * S + ox;
+      const sy = (b.y + vy * ext) * S + oy;
+      if (sx < -margin || sx > W + margin || sy < -margin || sy > H + margin) continue;
+      const shape = b.shape || 'orb';
+      if (shape === 'mine') {
+        drawMine(b, sx, sy);
+        continue;
+      }
+      const spr = sprites.projectile(shape, b.color || COL.player, quantize((b.r > 0 ? b.r : 4) * pxPerUnit));
+      let a = 1;
+      if (b.maxLife > 0) {
+        const f = b.life / b.maxLife;
+        if (f < 0.2) a = f > 0 ? f / 0.2 : 0;
+      }
+      ctx.globalAlpha = a;
+      if (shape === 'bolt' || shape === 'needle') {
+        const sp = Math.sqrt(vx * vx + vy * vy);
+        let c = zoom;
+        let s = 0;
+        if (sp > 0.001) {
+          c = (vx / sp) * zoom;
+          s = (vy / sp) * zoom;
+        }
+        ctx.setTransform(c, s, -s, c, sx, sy);
+      } else {
+        const k = zoom * (1 + 0.1 * Math.sin(time * 22 + b.id));
+        ctx.setTransform(k, 0, 0, k, sx, sy);
+      }
+      blit(spr);
+    }
+  }
+
+  /**
+   * Mine (bullet with shape 'mine'): glow + disc in the weapon colour, gently pulsing; the armed
+   * light blinks, faster and red shortly before the mine blows up on its own. Singularity mines
+   * (evolution colour) show their slowly turning pull ring.
+   */
+  function drawMine(b, sx, sy) {
+    const S = view.S;
+    const color = b.color || mineColor;
+    const r = b.r > 0 ? b.r : mineBase;
+    const k = view.zoom * (r / mineBase);
+    const armed = !!b.armed;
+    const evo = b.evolved === true || (mineEvoColor !== '' && color === mineEvoColor);
+    // pulse phase and spike angle from the stable spawn id: the pool index changes when the pool
+    // compacts, which made resting mines snap round and their glow pop
+    const seed = b.id % 64;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4 + seed * 1.3);
+    // lighter (projectile pass): glow, pull ring
+    if (evo && armed) {
+      const pull = sprites.dashRing(color, 10, pullRingPx());
+      const pk = view.zoom * 2 * ((b.pullR > 0 ? b.pullR : MINE_PULL_R * 2) / MINE_PULL_R) * (0.94 + 0.06 * pulse);
+      ctx.globalAlpha = 0.16 + 0.1 * pulse;
+      spin(-time * 1.6, pk, sx, sy);
+      blit(pull);
+    }
+    const g = sprites.glow(color);
+    const gk = (r * S * (3 + 0.6 * pulse)) / g.w;
+    ctx.globalAlpha = armed ? 0.32 + 0.18 * pulse : 0.18;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+    ctx.globalCompositeOperation = 'source-over';
+    const spr = sprites.mine(color, quantize(mineBase * pxPerUnit));
+    const kk = k * (1 + 0.05 * pulse);
+    ctx.globalAlpha = armed ? 1 : 0.6;
+    spin(seed * 0.7, kk, sx, sy);
+    blit(spr);
+    ctx.globalCompositeOperation = 'lighter';
+    if (armed) {
+      // blink phase from the mine's own (sim) age: accelerates over the last 2 s of its life
+      const left = b.life > 0 ? b.life : 0;
+      const age = b.maxLife > 0 ? b.maxLife - left : time;
+      const late = left < 2 ? 2 - left : 0;
+      const cycles = age * 1.6 + late * late * 2.4;
+      if (cycles - Math.floor(cycles) < 0.45) {
+        const dot = sprites.dot(late > 0.8 ? COL.danger : COL.white);
+        const ds = r * S * (late > 0.8 ? 1.5 : 1.1);
+        ctx.globalAlpha = 0.95;
+        ctx.setTransform(ds, 0, 0, ds, sx, sy);
+        blitUnit(dot);
+      }
+    }
+  }
+
+  function weaponColor(w) {
+    if (typeof w.color === 'string' && w.color) return w.color;
+    const cfg = weaponsCfg[w.id];
+    if (!cfg) return COL.player;
+    if (w.evolved && cfg.evolution && cfg.evolution.color) return cfg.evolution.color;
+    return cfg.color || COL.player;
+  }
+
+  // Orbs follow the player: they are shifted by the player's extrapolation (offX, offY) so they
+  // stay glued to the ship on high-refresh displays.
+  function drawDrones(weapons, offX, offY) {
+    if (!Array.isArray(weapons)) return;
+    const S = view.S;
+    const ox = view.ox + offX * S;
+    const oy = view.oy + offY * S;
+    const zoom = view.zoom;
+    let oi = 0;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let w = 0; w < weapons.length; w++) {
+      const wi = weapons[w];
+      const orbs = wi && wi.orbs;
+      if (!orbs || orbs.length === 0) continue;
+      const color = weaponColor(wi);
+      const dot = sprites.dot(color);
+      for (let j = 0; j < orbs.length; j++) {
+        const o = orbs[j];
+        if (!o) continue;
+        const sx = o.x * S + ox;
+        const sy = o.y * S + oy;
+        const r = o.r > 0 ? o.r : 8;
+        // short motion trail from the previous frames
+        if (oi < ORB_MAX) {
+          const base = oi * ORB_HIST;
+          let hn = orbHN[oi];
+          if (hn > 0) {
+            const dx = o.x - orbHX[base];
+            const dy = o.y - orbHY[base];
+            if (dx * dx + dy * dy > 6400) hn = 0; // teleported (new orb layout)
+          }
+          for (let h = hn - 1; h >= 0; h--) {
+            const f = 1 - (h + 1) / (ORB_HIST + 1);
+            const s = r * S * (0.6 + 0.9 * f);
+            ctx.globalAlpha = 0.32 * f;
+            ctx.setTransform(s, 0, 0, s, orbHX[base + h] * S + ox, orbHY[base + h] * S + oy);
+            blitUnit(dot);
+          }
+          for (let h = ORB_HIST - 1; h > 0; h--) {
+            orbHX[base + h] = orbHX[base + h - 1];
+            orbHY[base + h] = orbHY[base + h - 1];
+          }
+          orbHX[base] = o.x;
+          orbHY[base] = o.y;
+          orbHN[oi] = hn < ORB_HIST ? hn + 1 : ORB_HIST;
+        }
+        oi++;
+        if (sx < -60 * dpr || sx > W + 60 * dpr || sy < -60 * dpr || sy > H + 60 * dpr) continue;
+        const spr = sprites.drone(color, quantize(r * pxPerUnit));
+        const a = time * 5 + j * 1.3;
+        const c = Math.cos(a) * zoom;
+        const s = Math.sin(a) * zoom;
+        ctx.globalAlpha = 1;
+        ctx.setTransform(c, s, -s, c, sx, sy);
+        blit(spr);
+      }
+    }
+    for (; oi < ORB_MAX; oi++) orbHN[oi] = 0;
+  }
+
+  function drawPlayer(p, x, y, dt) {
+    const S = view.S;
+    const zoom = view.zoom;
+    const sx = x * S + view.ox;
+    const sy = y * S + view.oy;
+    const r = p.r > 0 ? p.r : 12;
+    const color = p.color || COL.player;
+    const trailColor = p.trailColor || color; // stage 3 skins: trail + engine flame
+    const rs = r * S;
+
+    // trail samples (world space)
+    const dxT = x - trailLastX;
+    const dyT = y - trailLastY;
+    if (dxT * dxT + dyT * dyT > 2.25) {
+      trailX[trailHead] = x;
+      trailY[trailHead] = y;
+      trailHead = (trailHead + 1) % TRAIL;
+      if (trailCount < TRAIL) trailCount++;
+      trailLastX = x;
+      trailLastY = y;
+      trailDecay = 0;
+    } else if (trailCount > 0) {
+      trailDecay += dt;
+      while (trailDecay > 0.025 && trailCount > 0) {
+        trailDecay -= 0.025;
+        trailCount--;
+      }
+    }
+
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = sprites.glow(color);
+    const gs = (rs * 4.4) / glow.w;
+    ctx.globalAlpha = 0.24 + 0.06 * Math.sin(time * 4);
+    ctx.setTransform(gs, 0, 0, gs, sx, sy);
+    blit(glow);
+
+    const dot = sprites.dot(trailColor);
+    for (let i = 0; i < trailCount; i++) {
+      const idx = (trailHead - trailCount + i + TRAIL) % TRAIL;
+      const f = (i + 1) / (trailCount + 1);
+      const s = rs * (0.45 + 1.1 * f);
+      ctx.globalAlpha = 0.05 + 0.33 * f * f;
+      ctx.setTransform(s, 0, 0, s, trailX[idx] * S + view.ox, trailY[idx] * S + view.oy);
+      blitUnit(dot);
+    }
+
+    // The sim turns the ship instantly to the stick direction; the hull eases along the shorter
+    // arc so small thumb jitter never makes it twitch.
+    let turn = (p.facing || 0) - shipAng;
+    turn -= TAU * Math.round(turn / TAU);
+    shipAng += turn * damp(SHIP_TURN_RATE, dt > 0 ? dt : 0);
+    if (shipAng > Math.PI) shipAng -= TAU;
+    else if (shipAng < -Math.PI) shipAng += TAU;
+    const facing = shipAng;
+    const fc = Math.cos(facing);
+    const fs = Math.sin(facing);
+    if (p.moving) {
+      const flick = 0.75 + Math.random() * 0.5;
+      const s = rs * 1.25 * flick;
+      ctx.globalAlpha = 0.85;
+      ctx.setTransform(s, 0, 0, s, sx - fc * rs * 0.85, sy - fs * rs * 0.85);
+      blitUnit(dot);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    const inv = p.iframes > 0;
+    const blink = inv && ((time * 18) | 0) % 2 === 0;
+    const ship = sprites.ship(color, quantize(r * pxPerUnit * 1.05));
+    ctx.globalAlpha = blink ? 0.3 : 1;
+    ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy);
+    blit(ship);
+
+    const shielded = p.shield > 0;
+    if (inv || shielded) {
+      // i-frame bubble (flickers) or Nova-Bastion shield (steady, shield colour)
+      const ring = sprites.ring(shielded ? COL.shield : color, quantize(r * pxPerUnit * (shielded ? 1.9 : 1.7)));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = shielded ? 0.55 + 0.15 * Math.sin(time * 6) : 0.25 + 0.2 * Math.sin(time * 20);
+      ctx.setTransform(zoom, 0, 0, zoom, sx, sy);
+      blit(ring);
+      if (shielded) {
+        const sg = sprites.glow(COL.shield);
+        const k = (rs * 4.2) / sg.w;
+        ctx.globalAlpha = 0.18;
+        ctx.setTransform(k, 0, 0, k, sx, sy);
+        blit(sg);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    if (p.maxHp > 0 && p.hp < p.maxHp && p.hp > 0) {
+      const frac = p.hp / p.maxHp;
+      hpBar(sx, sy + rs * 1.6, rs * 2.6, Math.max(2, 3 * dpr * zoom), frac, frac < LOW_HP ? COL.danger : color);
+    }
+  }
+
+  /** Extraction: the ship spins, shrinks and slides into the portal centre over EXTRACT_TIME. */
+  function drawPlayerExtract(p, x, y) {
+    const u = extractT / EXTRACT_TIME;
+    if (u >= 1) return;
+    const e = easeInCubic(u);
+    const tx = lastPortalLive ? lastPortalX : x;
+    const ty = lastPortalLive ? lastPortalY : y;
+    const S = view.S;
+    const sx = (x + (tx - x) * e) * S + view.ox;
+    const sy = (y + (ty - y) * e) * S + view.oy;
+    const r = p.r > 0 ? p.r : 12;
+    const color = p.color || COL.player;
+    const k = view.zoom * (1 - e);
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = sprites.glow(color);
+    const gs = (r * S * (4.4 + 3 * u)) / glow.w;
+    ctx.globalAlpha = 0.35 * (1 - u);
+    ctx.setTransform(gs, 0, 0, gs, sx, sy);
+    blit(glow);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1 - u * 0.5;
+    spin((p.facing || 0) + u * u * 10, k, sx, sy);
+    blit(sprites.ship(color, quantize(r * pxPerUnit * 1.05)));
+  }
+
+  function drawOffscreen() {
+    if (offCount === 0) return;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const mx = 20 * dpr;
+    const top = hudTop;
+    const bottom = (26 + safeBottom) * dpr;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < offCount; i++) {
+      const dx = offX[i] - cx;
+      const dy = offY[i] - cy;
+      if (dx === 0 && dy === 0) continue;
+      const hx = dx > 0 ? W - mx - cx : cx - mx;
+      const hy = dy > 0 ? H - bottom - cy : cy - top;
+      const tx = dx !== 0 ? hx / (dx > 0 ? dx : -dx) : 1e9;
+      const ty = dy !== 0 ? hy / (dy > 0 ? dy : -dy) : 1e9;
+      const t = tx < ty ? tx : ty;
+      const ax = cx + dx * t;
+      const ay = cy + dy * t;
+      const kind = offKind[i];
+      const color = offColor[i];
+      const spr = sprites.arrow(color);
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const c = dx / len;
+      const s = dy / len;
+      const big = kind === OFF_BOSS ? 1.6 : kind >= OFF_PORTAL ? 1.4 : 1;
+      const k = big * (1 + (kind === OFF_BOSS ? 0.22 : 0.15) * Math.sin(time * (kind === OFF_BOSS ? 10 : 8) + i));
+      if (kind === OFF_BOSS) {
+        const g = sprites.glow(color);
+        const gk = (26 * dpr) / g.w;
+        ctx.globalAlpha = 0.45 + 0.25 * Math.sin(time * 10);
+        ctx.setTransform(gk, 0, 0, gk, ax, ay);
+        blit(g);
+      }
+      ctx.globalAlpha = kind >= OFF_BOSS ? 1 : 0.85;
+      ctx.setTransform(c * k, s * k, -s * k, c * k, ax, ay);
+      blit(spr);
+      // icon just inside the arrow: spinning ring = portal, chest = chest
+      if (kind === OFF_PORTAL || kind === OFF_CHEST) {
+        const ix = ax - c * 30 * dpr;
+        const iy = ay - s * 30 * dpr;
+        if (kind === OFF_PORTAL) {
+          const ring = sprites.dashRing(color, 8, quantize(MARK_R * dpr));
+          ctx.globalAlpha = 0.95;
+          spin(time * 3, 1, ix, iy);
+          blit(ring);
+        } else {
+          ctx.globalCompositeOperation = 'source-over';
+          const chest = sprites.chest(COL.gold, quantize(CHEST_R * pxPerUnit));
+          const ck = (MARK_R * 1.1 * dpr) / (CHEST_R * pxPerUnit);
+          ctx.globalAlpha = 1;
+          ctx.setTransform(ck, 0, 0, ck, ix, iy);
+          blit(chest);
+          ctx.globalCompositeOperation = 'lighter';
+        }
+      }
+    }
+  }
+
+  function drawOverlays(world, fx, dt) {
+    const p = world.player;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+
+    const vb = sprites.vignette(COL.black, W, H);
+    ctx.globalAlpha = 0.6;
+    ctx.drawImage(vb.img, 0, 0, W, H);
+
+    let red = 0;
+    if (p && world.state !== 'dead' && p.maxHp > 0) {
+      const frac = p.hp / p.maxHp;
+      if (frac < LOW_HP) {
+        const danger = 1 - frac / LOW_HP;
+        lowHpPhase += dt * (4 + danger * 5);
+        if (lowHpPhase > TAU) lowHpPhase -= TAU;
+        const beat = 0.5 + 0.5 * Math.sin(lowHpPhase);
+        red = (0.22 + 0.5 * danger) * (0.55 + 0.45 * beat * beat);
+      }
+    }
+    if (fx && fx.hurtA > red) red = fx.hurtA;
+    if (fx && fx.warnA * 0.8 > red) red = fx.warnA * 0.8;
+    if (red > 0.01) {
+      const vr = sprites.vignette(COL.danger, W, H);
+      ctx.globalAlpha = red > 1 ? 1 : red;
+      ctx.drawImage(vr.img, 0, 0, W, H);
+    }
+    if (fx && fx.hurtA > 0.01) {
+      ctx.globalAlpha = fx.hurtA * 0.14;
+      ctx.fillStyle = COL.danger;
+      ctx.fillRect(0, 0, W, H);
+    }
+    if (fx && fx.flashA > 0.01) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = fx.flashA * 0.32;
+      ctx.fillStyle = fx.flashColor;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  function drawJoystick(js, dt) {
+    if (!js) {
+      // Screens / death own the frame: drop the fade, so the stick never reappears afterwards at
+      // a stale spot where no finger is (input.reset() already ran).
+      jsA = 0;
+      return;
+    }
+    const step = dt > 0 ? dt : 0.016;
+    // fixed mode: the stick stays on screen at rest (dimmed) at its spot in the corner
+    const fixed = js.mode === 'fixed' && js.baseY > 0;
+    if (js.active || fixed) {
+      jsBX = js.baseX;
+      jsBY = js.baseY;
+      if (js.radius > 0) jsR = js.radius;
+    }
+    if (js.active || jsA < 0.05) {
+      jsKX = js.knobX;
+      jsKY = js.knobY;
+    } else if (fixed) {
+      const k = damp(KNOB_RETURN_RATE, step); // released: ease back instead of snapping
+      jsKX += (js.knobX - jsKX) * k;
+      jsKY += (js.knobY - jsKY) * k;
+    }
+    const target = js.active ? 1 : fixed ? JOYSTICK_IDLE_A : 0;
+    jsA += (target - jsA) * damp(target > jsA ? 20 : 9, step);
+    if (jsA < 0.02) return;
+    const R = quantize(jsR * dpr);
+    const ring = sprites.ring(COL.white, R);
+    const bx = jsBX * dpr;
+    const by = jsBY * dpr;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.2 * jsA;
+    ctx.setTransform(1, 0, 0, 1, bx, by);
+    blit(ring);
+    const dot = sprites.dot(COL.white);
+    ctx.globalAlpha = 0.18 * jsA;
+    const bs = 10 * dpr;
+    ctx.setTransform(bs, 0, 0, bs, bx, by);
+    blitUnit(dot);
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = sprites.glow(COL.player);
+    const ks = (R * 1.15) / glow.w;
+    ctx.globalAlpha = 0.45 * jsA;
+    ctx.setTransform(ks, 0, 0, ks, jsKX * dpr, jsKY * dpr);
+    blit(glow);
+    const kn = R * 0.42;
+    ctx.globalAlpha = 0.55 * jsA;
+    ctx.setTransform(kn, 0, 0, kn, jsKX * dpr, jsKY * dpr);
+    blitUnit(dot);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+
+  function draw(world, fx, joystick, alpha, dt) {
+    const step = dt > 0 ? dt : 0;
+    time += step;
+    if (!world || !world.player) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = FALLBACK_PALETTE.bg;
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const player = world.player;
+    const ext = alpha > 0 ? alpha * DT : 0;
+    const dead = world.state === 'dead';
+    const extracted = world.state === 'extracted';
+    deadT = dead ? deadT + step : 0;
+    extractT = extracted ? extractT + step : 0;
+    camera.targetZoom = dead ? DEATH_ZOOM : extracted ? EXTRACT_ZOOM : 1;
+
+    const pvx = player.vx || 0;
+    const pvy = player.vy || 0;
+    const plx = player.x + pvx * ext;
+    const ply = player.y + pvy * ext;
+    const still = dead || extracted;
+    camera.follow(plx, ply, still ? 0 : pvx, still ? 0 : pvy, step);
+
+    const zoom = camera.zoom;
+    const S = pxPerUnit * zoom;
+    view.S = S;
+    view.zoom = zoom;
+    view.ox = W * 0.5 - (camera.x + camera.shakeX) * S;
+    view.oy = H * 0.5 - (camera.y + camera.shakeY) * S;
+
+    drawBackground(paletteOf(world), step, camera.x + camera.shakeX, camera.y + camera.shakeY);
+    offCount = 0;
+    bossBarOn = !!world.bossBar;
+    hudTop = (HUD_TOP_CSS + (bossBarOn ? HUD_BOSS_CSS : 0) + safeTop) * dpr;
+    if (world.portal) drawPortal(world.portal, step);
+    else if (extracted && lastPortalLive) drawPortalCollapse(step);
+    else {
+      lastPortalLive = false;
+      portalKey = null;
+    }
+    drawPickups(world.pickups, ext);
+    drawEnemies(world.enemies, ext);
+    drawTelegraphs(world.enemies, ext);
+    // Hostile shots are the top world layer (above player shots, the ship, FX and damage numbers:
+    // a dodging game must never hide them); after a death they sink under the darkening.
+    if (dead) drawEnemyBullets(world.enemyBullets, ext);
+    drawProjectiles(world.bullets, ext);
+    drawDrones(world.weapons, pvx * ext, pvy * ext);
+    if (extracted) drawPlayerExtract(player, plx, ply);
+    else if (!dead && player.alive !== false) drawPlayer(player, plx, ply, step);
+
+    if (deadT > 0) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = deadT * 0.9 > 0.5 ? 0.5 : deadT * 0.9;
+      ctx.fillStyle = COL.black;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (fx) {
+      fx.drawRings(ctx, view);
+      fx.drawBolts(ctx, view);
+      if (fx.drawBeams) fx.drawBeams(ctx, view);
+      fx.drawParticles(ctx, view);
+      fx.drawNumbers(ctx, view);
+    }
+    if (!dead) drawEnemyBullets(world.enemyBullets, ext);
+    drawOffscreen();
+    drawOverlays(world, fx, step);
+    drawJoystick(joystick, dt);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * Menu backdrop (no simulation): the selected zone's background drifting slowly (the grid flows
+   * down, the ship cruises), the selected character's ship idling at the menu anchor on a slowly
+   * turning pad ring. m = { palette, shipColor, accent, calm } (calm = prefers-reduced-motion:
+   * a third of the motion). main.js calls it at ~30 fps.
+   */
+  function drawMenu(m, dt) {
+    const step = dt > 0 ? (dt > 0.1 ? 0.1 : dt) : 0;
+    time += step;
+    menuT += m && m.calm ? step * 0.35 : step;
+    const pal = (m && m.palette) || FALLBACK_PALETTE;
+    const S = pxPerUnit;
+    const cx = Math.sin(menuT * 0.07) * 60;
+    const cy = -menuT * 16;
+    view.S = S;
+    view.zoom = 1;
+    view.ox = W * 0.5 - cx * S;
+    view.oy = H * 0.5 - cy * S;
+    drawBackground(pal, step, cx, cy);
+
+    const color = (m && m.shipColor) || COL.player;
+    const trail = (m && m.trailColor) || color; // stage 3 skins: engine flame in the trail colour
+    const accent = (m && m.accent) || pal.accent || COL.player;
+    const ax = menuAnchorX >= 0 ? menuAnchorX * dpr : W * 0.5;
+    const ay = menuAnchorY >= 0 ? menuAnchorY * dpr : H * MENU_SHIP_Y;
+    const rs = playerR * S * MENU_SHIP_SCALE;
+    const y = ay + Math.sin(menuT * 1.6) * 5 * dpr;
+    const sway = Math.sin(menuT * 0.9) * 0.07;
+
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = sprites.glow(color);
+    const gk = (rs * 5.2) / glow.w;
+    ctx.globalAlpha = (menuHull ? 0.26 : 0.34) + 0.06 * Math.sin(menuT * 2.2);
+    ctx.setTransform(gk, 0, 0, gk, ax, menuHull ? y : ay);
+    blit(glow);
+    if (menuHull) drawMenuShip(color, trail, accent, ax, ay, y, rs, sway);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    const vb = sprites.vignette(COL.black, W, H);
+    ctx.globalAlpha = 0.7;
+    ctx.drawImage(vb.img, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Menu ship: pad ring, engine flame (deterministic flicker) and the hull, facing up. */
+  function drawMenuShip(color, trail, accent, ax, ay, y, rs, sway) {
+    const pad = sprites.dashRing(accent, 12, quantize(quantize(portalBaseR * pxPerUnit) * 1.16));
+    const pk = (rs * 1.75) / (portalBaseR * pxPerUnit * 1.16);
+    ctx.globalAlpha = 0.32;
+    ctx.setTransform(pk, 0, 0, pk * 0.42, ax, ay + rs * 1.25);
+    blit(pad);
+    // engine flame (deterministic flicker)
+    const dot = sprites.dot(trail);
+    const flick = 0.8 + 0.12 * Math.sin(menuT * 31) + 0.08 * Math.sin(menuT * 47 + 1.3);
+    const fc = Math.cos(sway);
+    const fs = Math.sin(sway);
+    ctx.globalAlpha = 0.85;
+    ctx.setTransform(rs * 0.75 * fc, rs * 0.75 * fs, -rs * 1.6 * flick * fs, rs * 1.6 * flick * fc, ax - fs * rs * 1.2, y + fc * rs * 1.2);
+    blitUnit(dot);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    spin(-Math.PI / 2 + sway, 1, ax, y);
+    blit(sprites.ship(color, shipMenuSize()));
+  }
+
+  /** prefers-reduced-motion (main.js follows the media query live). */
+  function setReducedMotion(on) {
+    calm = !!on;
+  }
+
+  /**
+   * Where the menu ship idles (CSS px relative to the canvas; null / negative = default spot).
+   * hull = false: the menu UI shows its own ship there – only the soft light is drawn.
+   */
+  function setMenuAnchor(x, y, hull = true) {
+    menuAnchorX = Number.isFinite(x) && x >= 0 ? x : -1;
+    menuAnchorY = Number.isFinite(y) && y >= 0 ? y : -1;
+    menuHull = hull !== false;
+  }
+
+  return {
+    camera,
+    sprites,
+    view,
+    resize,
+    setSafeArea,
+    reset,
+    draw,
+    drawMenu,
+    setMenuAnchor,
+    setReducedMotion,
+    prewarmShip, // stage 3: skins
+    /** Visible world area at zoom 1 (world units) – main.js copies it into world.view. */
+    get viewW() {
+      return viewW;
+    },
+    get viewH() {
+      return viewH;
+    },
+    get pxPerUnit() {
+      return pxPerUnit;
+    },
+    get dpr() {
+      return dpr;
+    },
+  };
+}

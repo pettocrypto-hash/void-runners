@@ -1,0 +1,1391 @@
+// VOID RUNNERS – all balancing and content values (single source of truth).
+// The simulation (src/game) reads everything from here; render/UI read the keys listed in
+// ARCHITECTURE.md §6. UI texts are German, identifiers English.
+//
+// Modifier format used by characters, passives and meta bonuses:
+//   { add: { stat: n }, pct: { stat: n } }  →  final = (base + Σadd) × (1 + Σpct)
+// (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
+
+export const CONFIG = {
+  version: '1.0.0',
+
+  sim: {
+    dt: 1 / 60,
+  },
+
+  // Visible world width in world units (portrait). main.js derives world.view from it.
+  view: {
+    width: 400,
+    height: 720, // default for headless runs; the engine sets world.view on resize
+    // Fixed simulation frame (stage 2): spawn ring, enemy recycling, shooter orbit and portal
+    // placement use this instead of world.view, so a seed plays the same on every aspect ratio
+    // (daily challenge). Auto-aim keeps using the real visible area (world.view).
+    simWidth: 400,
+    simHeight: 900,
+    // Height every supported phone shows (360 × 640 CSS px → 400 × 711 units). Only the boss leash
+    // uses it: a boss outside simWidth × safeHeight around the player counts as off screen and
+    // catches up (bosses.js).
+    safeHeight: 710,
+    // Attack frame (fixed, never world.view, so a seed plays the same on every device): shooters,
+    // dashers and bosses only start attacks, and bosses only teleport, within simWidth ×
+    // [−safeUp, +safeDown] around the player. It is asymmetric because the top HUD covers the upper
+    // part of the screen: 360 × 640 CSS px = 400 × 711 units, the HUD plus the boss bar ends at
+    // 156 CSS px ≈ 173 units, which leaves ≈ 182 units clear above the player; the 26 CSS px
+    // off-screen-arrow margin leaves ≈ 326 below. Short browser tabs (iPhone SE Safari, 375 × 548)
+    // are only partly covered; the installed app (standalone / fullscreen) covers them.
+    safeUp: 180,
+    safeDown: 300,
+  },
+
+  colors: {
+    bg: '#07040f',
+    text: '#e8f6ff',
+    textDim: '#8a94b8',
+    player: '#3ef6ff',
+    xp: ['#3fd0ff', '#6bff8e', '#c46bff'], // crystal tiers 0 / 1 / 2
+    credit: '#ffd23f',
+    heal: '#ff4d79',
+    magnet: '#7f9dff',
+    danger: '#ff2d55',
+    gold: '#ffd23f',
+    shield: '#9de9ff',
+    enemyBullet: '#ff5a3c',
+    elite: '#ffd23f',
+    rarity: {
+      common: '#9aa4c7',
+      rare: '#3ef6ff',
+      epic: '#c77dff',
+      legendary: '#ffd23f',
+    },
+  },
+
+  // Pool capacities (ARCHITECTURE §5.3). Above ~70 % pickups, far XP crystals get merged.
+  limits: {
+    enemies: 500,
+    bullets: 600,
+    enemyBullets: 300,
+    pickups: 600,
+    events: 3072,
+    gridCell: 64,
+  },
+
+  player: {
+    radius: 13,
+    iframes: 0.5, // s of invulnerability after a hit
+    response: 28, // velocity smoothing (1/s); higher = snappier
+    bulletHitbox: 0.75, // fraction of the radius used against enemy bullets (fairness)
+    reviveIframes: 2.5,
+    reviveRadius: 240, // enemies inside are pushed out on revive
+    reviveKnockback: 650,
+    phoenixHp: 0.5, // HP fraction after the automatic revive (meta upgrade "Phönix-Protokoll")
+  },
+
+  stats: {
+    base: {
+      maxHp: 100,
+      armor: 0,
+      regen: 0,
+      moveSpeed: 150,
+      magnet: 64,
+      damage: 1,
+      cooldown: 1,
+      area: 1,
+      projSpeed: 1,
+      duration: 1,
+      amount: 0,
+      crit: 0.05,
+      critMult: 2,
+      xpGain: 1,
+      creditGain: 1,
+      luck: 1,
+      knockback: 1,
+    },
+    min: { cooldown: 0.35, moveSpeed: 60, maxHp: 10, area: 0.4 },
+    max: { crit: 1, moveSpeed: 330, amount: 6 },
+  },
+
+  run: {
+    freeRerolls: 1,
+    deathRetention: 0.3, // share of run credits kept on death
+    retentionMax: 0.5, // cap incl. the meta upgrade "Notfall-Tresor"
+    weaponSlots: 4,
+    passiveSlots: 5,
+    choices: 3,
+    healCard: 0.3, // filler card: heals 30 % max HP
+    creditsCard: 30, // filler card: +30 credits (× creditGain)
+  },
+
+  combo: {
+    window: 2.0, // s until the kill combo expires
+    breakOnHurt: true, // taking damage resets the combo (makes bestCombo a skill stat)
+  },
+
+  // Auto-aim (plasma, first chain strike, drone needles) only picks enemies the player can see:
+  // inside world.view centred on the player, shrunk by viewInset world units (null = no limit).
+  // Without it, bolts kill enemies beyond the screen edge before they ever appear.
+  targeting: {
+    viewInset: 10,
+    // Bosses count as this fraction of their distance when weapons pick targets (plasma, railgun,
+    // first chain strike): the guns visibly work on the boss, fodder right next to you still wins.
+    bossBias: 0.3,
+    // Stage 3, daily challenge: auto-aim uses this fixed frame instead of world.view, so the same seed
+    // and the same inputs give the same run on every screen (fair leaderboard). 400 × 710 is what
+    // every supported phone shows (view.safeHeight): no device fires at enemies it cannot see.
+    dailyView: { w: 400, h: 710 },
+  },
+
+  // XP needed for level L → L+1: base + linear·(L−1) + quad·(L−1)²
+  xp: {
+    base: 5,
+    linear: 5.0,
+    quad: 0.12,
+  },
+
+  pickups: {
+    xpTiers: [0, 5, 20], // value thresholds for crystal tier 0 / 1 / 2
+    xpRadius: [5, 6.5, 8.5],
+    creditRadius: 6,
+    healRadius: 9,
+    magnetRadius: 9,
+    healAmount: 0.25, // fraction of max HP
+    magnetAccel: 2400,
+    magnetMaxSpeed: 1000,
+    collectPad: 4,
+    scatterSpeed: [20, 70], // drop pop-out speed
+    scatterDamp: 6,
+    mergeAt: 0.7, // merge far crystals above this pool fill
+    mergeInterval: 0.5,
+    mergeRadius: 140,
+    mergeFarDist: 420,
+    creditValue: [1, 2],
+    healChance: 0.0035, // per normal kill (× luck)
+    magnetChance: 0.0011,
+    chestRadius: 13, // boss chest
+    cacheRadius: 11, // boss credit cache ('credit', tier 1)
+    // Credit drop chance × factor over the run time ([s, factor], linear in between). Kills per minute
+    // grow much faster than the credit curve should (economy targets: see shop).
+    creditPace: [[0, 5.0], [60, 3.0], [120, 1.8], [180, 1.0], [240, 0.55], [300, 0.5], [420, 0.4]],
+  },
+
+  // Boss chests (stage 2): the card offer 'TRUHE' (world.choiceSource 'chest'). A possible evolution
+  // is guaranteed; owned weapons/passives are preferred and rise by `levels` at once (rarity +1 tier).
+  chest: {
+    levels: 2,
+    ownedWeight: 3, // × the level-up weights for upgrades of owned items
+    newWeight: 0.35, // × the level-up weights for new weapons / passives
+    creditsMul: 3, // credit filler card (complete build) × this
+  },
+
+  // Heat: persistent risk level of the profile (stage 2). Every extraction raises it, every death
+  // lowers it; daily runs always play at heat 0 and never change it. Applied per run via world.mods.
+  heat: {
+    max: 10,
+    extract: 1, // heat change after an extraction
+    death: -1, // heat change after a death
+    spawnRate: 0.15, // +15 % spawns per heat level
+    hp: 0.12,
+    speed: 0.03,
+    damage: 0.05,
+    credits: 0.25,
+  },
+
+  // ---------------------------------------------------------------------------
+  // Extraction portals (stage 2, src/game/extraction.js). A portal opens every `interval` s from
+  // `firstAt` on – except at bosses.zoneAt, where the zone boss comes instead; killing it opens the
+  // final portal. Hovering inside a portal for `channel` s opens the decision (state 'portal').
+  portal: {
+    firstAt: 60,
+    interval: 60,
+    life: 20, // s a portal stays open
+    finalLife: 30, // portal left behind by the zone boss
+    radius: 30,
+    // Placement box around the player at opening time (world units); drawn from rngEvents (2 draws
+    // per slot). Always on screen on every phone (≥ 400 × 710 visible) and clear of the top HUD even
+    // with the boss bar (JÄGER at 2:00 and 4:00): the portal top (up + radius = 180) stays inside
+    // the ≈ 182 units clear above the player on a 360 × 640 phone (see view.safeUp).
+    box: { x: 150, up: 150, down: 230 },
+    minDist: 120,
+    // s with the player's centre inside the portal before the decision opens. A full-speed pass
+    // through the middle (60 units at ≤ 165 units/s ≈ 0.36 s) never triggers it.
+    channel: 0.5,
+    chargeDecay: 2.5, // charge lost per s outside the portal
+    warnAt: 5, // s before closing: the portal flickers (render) and the HUD timer turns red
+    resumeIframes: 1.2, // after WEITERKÄMPFEN
+    pushRadius: 170, // after WEITERKÄMPFEN: enemies inside are pushed out
+    pushSpeed: 520,
+  },
+
+  cards: {
+    weights: {
+      newWeapon: 1.15,
+      upgrade: 1.25,
+      newPassive: 0.9,
+      passiveUp: 1.0,
+      evolution: 3,
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Weapons: `base` holds the level-1 parameters, `levels[i].add` the deltas of level i+1,
+  // `evolution.add` the deltas on top of level 5. Stats multiply at fire time.
+  weapons: {
+    plasma: {
+      name: 'Plasma-Bolzen',
+      desc: 'Feuert automatisch schnelle Bolzen auf die nächsten Gegner.',
+      color: '#3ef6ff',
+      icon: 'plasma',
+      kind: 'bolt',
+      maxLevel: 5,
+      base: {
+        dmg: 10,
+        cd: 0.6,
+        count: 1,
+        pierce: 0,
+        speed: 560,
+        size: 5,
+        life: 0.75,
+        range: 380,
+        kb: 40,
+        burst: 1,
+        burstGap: 0.08,
+        spread: 0.14,
+      },
+      levels: [
+        { desc: 'Feuert schnelle Plasma-Bolzen auf den nächsten Gegner.' },
+        { add: { dmg: 5 }, desc: 'Schaden +5.' },
+        { add: { count: 1 }, desc: '+1 Bolzen – trifft ein weiteres Ziel.' },
+        { add: { pierce: 1, dmg: 3 }, desc: 'Durchschlag +1, Schaden +3.' },
+        { add: { cd: -0.15 }, desc: 'Abklingzeit -25 %.' },
+      ],
+      evolution: {
+        id: 'plasmaStorm',
+        name: 'Plasma-Sturm',
+        desc: 'Doppelsalven auf bis zu 3 Ziele. Größere Bolzen, Durchschlag 3.',
+        color: '#6b7bff',
+        icon: 'plasmaStorm',
+        requires: 'overclock',
+        add: { dmg: 4, count: 1, pierce: 2, size: 3, speed: 80, burst: 1, cd: 0.1, life: 0.1 },
+      },
+    },
+
+    drones: {
+      name: 'Drohnen-Orbit',
+      desc: 'Drohnen kreisen um dich und rammen jeden Gegner, den sie streifen.',
+      color: '#5effa8',
+      icon: 'drones',
+      kind: 'orbit',
+      maxLevel: 5,
+      base: {
+        count: 2,
+        dmg: 12,
+        radius: 70,
+        speed: 3.0, // rad/s
+        size: 8,
+        hitCd: 0.4, // per-enemy hit cooldown (s)
+        kb: 140,
+        pulse: 0,
+        pulseSpeed: 2.4,
+        needleCd: 0,
+        needleDmg: 0,
+        needleSpeed: 620,
+        needleRange: 260,
+        needleSize: 3,
+        needlePierce: 1,
+      },
+      levels: [
+        { desc: '2 Drohnen kreisen um dich und rammen Gegner.' },
+        { add: { count: 1 }, desc: '+1 Drohne.' },
+        { add: { dmg: 6 }, desc: 'Schaden +6.' },
+        { add: { speed: 1.0 }, desc: 'Rotation +33 %.' },
+        { add: { radius: 18, size: 2, dmg: 3 }, desc: 'Orbit-Radius +26 %, größere Drohnen, Schaden +3.' },
+      ],
+      evolution: {
+        id: 'droneHalo',
+        name: 'Orbital-Halo',
+        desc: '+2 Drohnen auf pulsierendem Orbit. Jede Drohne feuert Nadeln auf Gegner in der Nähe.',
+        color: '#ffd166',
+        icon: 'droneHalo',
+        requires: 'lens',
+        add: { count: 2, dmg: 6, pulse: 0.22, needleCd: 1.0, needleDmg: 12 },
+      },
+    },
+
+    chain: {
+      name: 'Blitzkette',
+      desc: 'Ein Blitz trifft den nächsten Gegner und springt auf weitere über.',
+      color: '#9ad8ff',
+      icon: 'chain',
+      kind: 'chain',
+      maxLevel: 5,
+      base: {
+        dmg: 18,
+        cd: 1.4,
+        range: 250,
+        jumps: 2,
+        jumpRange: 125,
+        falloff: 0.85,
+        kb: 25,
+        strikes: 1,
+        fork: 1,
+        critArcs: 0,
+      },
+      levels: [
+        { desc: 'Blitz trifft den nächsten Gegner und springt auf 2 weitere über.' },
+        { add: { jumps: 1 }, desc: '+1 Sprung.' },
+        { add: { dmg: 8 }, desc: 'Schaden +8.' },
+        { add: { range: 60, jumpRange: 32 }, desc: 'Reichweite und Sprungweite +25 %.' },
+        { add: { cd: -0.4 }, desc: 'Abklingzeit -30 %.' },
+      ],
+      evolution: {
+        id: 'stormNet',
+        name: 'Gewitter-Netz',
+        desc: 'Zwei Blitze zugleich, jeder verzweigt sich. Kritische Treffer erzeugen zusätzliche Bögen.',
+        color: '#c77dff',
+        icon: 'stormNet',
+        requires: 'sensor',
+        add: { strikes: 1, fork: 1, dmg: 4, cd: -0.1, critArcs: 6 },
+      },
+    },
+
+    wave: {
+      name: 'Schockwelle',
+      desc: 'Eine Druckwelle um dich verletzt Gegner, stößt sie zurück und löscht Geschosse.',
+      color: '#ff7ad9',
+      icon: 'wave',
+      kind: 'pulse',
+      maxLevel: 5,
+      base: {
+        dmg: 16,
+        cd: 2.4,
+        radius: 92,
+        kb: 280,
+        pulses: 1,
+        pulseGap: 0.3,
+        pulseScale: 1.25,
+        slow: 0,
+        slowTime: 0,
+        shield: 0,
+      },
+      levels: [
+        { desc: 'Druckwelle: Schaden, Rückstoß, löscht Geschosse.' },
+        { add: { radius: 20 }, desc: 'Radius +22 %.' },
+        { add: { dmg: 8 }, desc: 'Schaden +8.' },
+        { add: { kb: 140, dmg: 3 }, desc: 'Rückstoß +50 %, Schaden +3.' },
+        { add: { cd: -0.6 }, desc: 'Abklingzeit -25 %.' },
+      ],
+      evolution: {
+        id: 'novaBastion',
+        name: 'Nova-Bastion',
+        desc: 'Doppelte, riesige Welle. Verlangsamt Gegner und schenkt dir einen kurzen Schild.',
+        color: '#e8f7ff',
+        icon: 'novaBastion',
+        requires: 'plating',
+        add: { radius: 30, dmg: 6, pulses: 1, slow: 0.25, slowTime: 0.6, shield: 0.35, cd: -0.1 },
+      },
+    },
+
+    // Arsenal weapons (stage 2): `unlock` = price in the meta shop. A weapon with `unlock` only
+    // appears as a level-up card once it is bought (createWorld opts.meta.weapons).
+    // Balance gate (tests/sim.test.mjs 'arsenal benchmark', stage 3): one weapon alone at level 5 and
+    // evolved, god mode, bot movement; crowd = the minute-3 horde, boss = a JÄGER with endless HP. DPS
+    // relative to the mean of plasma and chain at the same tier (measured, 6 seeds):
+    //   railgun L5 crowd 1,39 · boss 0,70   evolved 1,02 · 0,77   (lines of enemies, decent on bosses)
+    //   mines   L5 crowd 1,53 · boss 0,32   evolved 0,91 · 0,28   (crowd specialist, weak on bosses)
+    // Stage 3 retune: railgun falloff 0.65 → 0.6 and L2 +12 → +10 damage (was 1,69× in crowds at L5),
+    // Ionen-Lanze falloff +0.15 (unchanged 0.85 when evolved); mines L2 +8 → +4 damage, L3 radius
+    // +14 → +8 (was 1,98× at L5), Singularität +20 damage / +22 radius and a boss sets it off at once
+    // instead of walking out of the fuse (was a weak upgrade: 0,90× crowd, ≈ 0,2× boss).
+    railgun: {
+      name: 'Railgun',
+      desc: 'Feuert einen Strahl, der jeden Gegner in seiner Linie durchschlägt.',
+      color: '#eef3ff',
+      icon: 'railgun',
+      kind: 'beam',
+      unlock: 1500,
+      maxLevel: 5,
+      base: {
+        dmg: 24,
+        cd: 2.0,
+        width: 8, // hits enemies within width / 2 + their radius of the line
+        length: 460,
+        count: 1,
+        spread: 0.22, // rad between beams of one volley
+        falloff: 0.6, // each further enemy on the beam takes this × the damage of the one before
+        kb: 70,
+        stun: 0, // s (evolution): hit enemies stop moving and attacking; bosses are immune
+      },
+      levels: [
+        { desc: 'Strahl durchschlägt jeden Gegner in seiner Linie.' },
+        { add: { dmg: 10 }, desc: 'Schaden +10.' },
+        { add: { width: 5, falloff: 0.1 }, desc: 'Strahl 60 % breiter, verliert weniger Kraft pro Gegner.' },
+        { add: { count: 1 }, desc: '+1 Strahl im Fächer.' },
+        { add: { cd: -0.5 }, desc: 'Abklingzeit -25 %.' },
+      ],
+      evolution: {
+        id: 'ionLance',
+        name: 'Ionen-Lanze',
+        desc: 'Drei breite Strahlen, die getroffene Gegner kurz lähmen.',
+        color: '#7a8cff',
+        icon: 'ionLance',
+        requires: 'cell',
+        add: { count: 1, width: 6, dmg: 22, cd: -0.25, falloff: 0.15, stun: 0.45 },
+      },
+    },
+
+    mines: {
+      name: 'Minenleger',
+      desc: 'Legt Minen ab, die explodieren, sobald Gegner nahekommen.',
+      color: '#2bffc6',
+      icon: 'mines',
+      kind: 'mine',
+      unlock: 3000,
+      maxLevel: 5,
+      base: {
+        dmg: 14,
+        cd: 1.8,
+        count: 1, // mines per drop
+        radius: 56, // blast radius
+        trigger: 26, // enemy distance (+ its radius) that sets a mine off
+        arm: 0.35, // s until a new mine is live
+        life: 9, // s, then it blows up on its own
+        max: 4, // live mines at once (oldest blows up first)
+        kb: 220,
+        pull: 0, // evolution: pull speed towards the mine (units/s); bosses are immune
+        pullRadius: 0,
+        size: 7,
+      },
+      fuse: 0.45, // evolution: s a triggered Singularität keeps pulling before it blows (a boss sets it off at once)
+      levels: [
+        { desc: 'Legt Minen ab, die bei Feindkontakt explodieren.' },
+        { add: { dmg: 4 }, desc: 'Schaden +4.' },
+        { add: { radius: 8 }, desc: 'Explosionsradius +14 %.' },
+        { add: { count: 1, max: 2 }, desc: '+1 Mine pro Wurf.' },
+        { add: { cd: -0.45 }, desc: 'Abklingzeit -25 %.' },
+      ],
+      evolution: {
+        id: 'singularity',
+        name: 'Singularität',
+        desc: 'Minen saugen Gegner an, bevor sie gewaltig explodieren.',
+        color: '#7f9dff',
+        icon: 'singularity',
+        requires: 'magnet',
+        add: { dmg: 20, radius: 22, pull: 170, pullRadius: 100, max: 1 },
+      },
+
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  passives: {
+    servo: {
+      name: 'Servo-Antrieb',
+      desc: 'Erhöht dein Bewegungstempo.',
+      color: '#5effd2',
+      icon: 'servo',
+      maxLevel: 5,
+      levels: [
+        { pct: { moveSpeed: 0.08 }, desc: '+8 % Bewegungstempo.' },
+        { pct: { moveSpeed: 0.08 }, desc: '+8 % Bewegungstempo.' },
+        { pct: { moveSpeed: 0.08 }, desc: '+8 % Bewegungstempo.' },
+        { pct: { moveSpeed: 0.08 }, desc: '+8 % Bewegungstempo.' },
+        { pct: { moveSpeed: 0.08 }, desc: '+8 % Bewegungstempo.' },
+      ],
+    },
+    overclock: {
+      name: 'Übertakter',
+      desc: 'Alle Waffen laden schneller nach.',
+      color: '#ff9f1c',
+      icon: 'overclock',
+      maxLevel: 5,
+      levels: [
+        { pct: { cooldown: -0.07 }, desc: 'Abklingzeit aller Waffen -7 %.' },
+        { pct: { cooldown: -0.07 }, desc: 'Abklingzeit aller Waffen -7 %.' },
+        { pct: { cooldown: -0.07 }, desc: 'Abklingzeit aller Waffen -7 %.' },
+        { pct: { cooldown: -0.07 }, desc: 'Abklingzeit aller Waffen -7 %.' },
+        { pct: { cooldown: -0.07 }, desc: 'Abklingzeit aller Waffen -7 %.' },
+      ],
+    },
+    lens: {
+      name: 'Fokuslinse',
+      desc: 'Vergrößert Fläche, Projektile und Reichweite.',
+      color: '#8fb8ff',
+      icon: 'lens',
+      maxLevel: 5,
+      levels: [
+        { pct: { area: 0.1, duration: 0.05 }, desc: '+10 % Fläche, +5 % Geschoss-Reichweite.' },
+        { pct: { area: 0.1, duration: 0.05 }, desc: '+10 % Fläche, +5 % Geschoss-Reichweite.' },
+        { pct: { area: 0.1, duration: 0.05 }, desc: '+10 % Fläche, +5 % Geschoss-Reichweite.' },
+        { pct: { area: 0.1, duration: 0.05 }, desc: '+10 % Fläche, +5 % Geschoss-Reichweite.' },
+        { pct: { area: 0.1, duration: 0.05 }, desc: '+10 % Fläche, +5 % Geschoss-Reichweite.' },
+      ],
+    },
+    magnet: {
+      name: 'Magnetfeld',
+      desc: 'Zieht Kristalle und Credits aus größerer Entfernung an.',
+      color: '#c77dff',
+      icon: 'magnet',
+      maxLevel: 5,
+      levels: [
+        { pct: { magnet: 0.25 }, desc: '+25 % Sammelradius.' },
+        { pct: { magnet: 0.25 }, desc: '+25 % Sammelradius.' },
+        { pct: { magnet: 0.25 }, desc: '+25 % Sammelradius.' },
+        { pct: { magnet: 0.25 }, desc: '+25 % Sammelradius.' },
+        { pct: { magnet: 0.25 }, desc: '+25 % Sammelradius.' },
+      ],
+    },
+    plating: {
+      name: 'Panzerplatten',
+      desc: 'Verringert jeden erlittenen Treffer und erhöht die HP.',
+      color: '#9aa7c7',
+      icon: 'plating',
+      maxLevel: 5,
+      levels: [
+        { add: { armor: 1 }, pct: { maxHp: 0.04 }, desc: '+1 Panzerung, +4 % max. HP.' },
+        { add: { armor: 1 }, pct: { maxHp: 0.04 }, desc: '+1 Panzerung, +4 % max. HP.' },
+        { add: { armor: 1 }, pct: { maxHp: 0.04 }, desc: '+1 Panzerung, +4 % max. HP.' },
+        { add: { armor: 1 }, pct: { maxHp: 0.04 }, desc: '+1 Panzerung, +4 % max. HP.' },
+        { add: { armor: 1 }, pct: { maxHp: 0.04 }, desc: '+1 Panzerung, +4 % max. HP.' },
+      ],
+    },
+    sensor: {
+      name: 'Zielsensor',
+      desc: 'Mehr und härtere kritische Treffer.',
+      color: '#ff4d6d',
+      icon: 'sensor',
+      maxLevel: 5,
+      levels: [
+        { add: { crit: 0.05, critMult: 0.1 }, desc: '+5 % Krit-Chance, +10 % Krit-Schaden.' },
+        { add: { crit: 0.05, critMult: 0.1 }, desc: '+5 % Krit-Chance, +10 % Krit-Schaden.' },
+        { add: { crit: 0.05, critMult: 0.1 }, desc: '+5 % Krit-Chance, +10 % Krit-Schaden.' },
+        { add: { crit: 0.05, critMult: 0.1 }, desc: '+5 % Krit-Chance, +10 % Krit-Schaden.' },
+        { add: { crit: 0.05, critMult: 0.1 }, desc: '+5 % Krit-Chance, +10 % Krit-Schaden.' },
+      ],
+    },
+    cell: {
+      name: 'Energiezelle',
+      desc: 'Erhöht den Schaden aller Waffen.',
+      color: '#ffd23f',
+      icon: 'cell',
+      maxLevel: 5,
+      levels: [
+        { pct: { damage: 0.1 }, desc: '+10 % Schaden.' },
+        { pct: { damage: 0.1 }, desc: '+10 % Schaden.' },
+        { pct: { damage: 0.1 }, desc: '+10 % Schaden.' },
+        { pct: { damage: 0.1 }, desc: '+10 % Schaden.' },
+        { pct: { damage: 0.1 }, desc: '+10 % Schaden.' },
+      ],
+    },
+    nanobots: {
+      name: 'Nanobots',
+      desc: 'Repariert dich laufend.',
+      color: '#4dff88',
+      icon: 'nanobots',
+      maxLevel: 5,
+      levels: [
+        { add: { regen: 0.3 }, desc: '+0,3 HP pro Sekunde.' },
+        { add: { regen: 0.3 }, desc: '+0,3 HP pro Sekunde.' },
+        { add: { regen: 0.3 }, desc: '+0,3 HP pro Sekunde.' },
+        { add: { regen: 0.3 }, desc: '+0,3 HP pro Sekunde.' },
+        { add: { regen: 0.4 }, desc: '+0,4 HP pro Sekunde.' },
+      ],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Enemies: hp/speed/damage are base values; the director scales them over time.
+  // credit = drop chance per kill, group = pack size when spawned by the director.
+  enemies: {
+    glitch: {
+      name: 'Glitch',
+      desc: 'Schneller, zerbrechlicher Schwärmer. Kommt selten allein.',
+      color: '#ff3df2',
+      shape: 'tri',
+      ai: 'chase',
+      radius: 9,
+      hp: 7,
+      speed: 106,
+      damage: 7,
+      xp: 1,
+      credit: 0.05,
+      kbRes: 0,
+      mass: 1,
+      wobble: 0.45,
+      wobbleFreq: 5,
+      group: [1, 3],
+    },
+    brute: {
+      name: 'Koloss',
+      desc: 'Langsamer Panzer. Trifft hart und lässt sich kaum zurückstoßen.',
+      color: '#ff8a2a',
+      shape: 'square',
+      ai: 'chase',
+      radius: 18,
+      hp: 58,
+      speed: 54,
+      damage: 16,
+      xp: 6,
+      credit: 0.2,
+      kbRes: 0.8,
+      mass: 4,
+      wobble: 0,
+      wobbleFreq: 0,
+      group: [1, 1],
+    },
+    dasher: {
+      name: 'Sprinter',
+      desc: 'Visiert dich an, zeigt seine Bahn und sprintet los. Weich seitlich aus!',
+      color: '#ffe23d',
+      shape: 'arrow',
+      ai: 'dasher',
+      radius: 12,
+      hp: 18,
+      speed: 92,
+      damage: 13,
+      xp: 3,
+      credit: 0.1,
+      kbRes: 0.3,
+      mass: 1.5,
+      wobble: 0,
+      wobbleFreq: 0,
+      group: [1, 1],
+      triggerDist: 165,
+      teleTime: 0.7, // telegraph 0 → 1
+      lockAt: 0.45, // fraction of the telegraph after which the aim is locked
+      teleLen: 240,
+      dashSpeed: 600,
+      recover: 0.75,
+      cooldown: 1.4,
+    },
+    shooter: {
+      name: 'Schütze',
+      desc: 'Hält Abstand, umkreist dich und feuert langsame Geschosse.',
+      color: '#9dff3a',
+      shape: 'hex',
+      ai: 'shooter',
+      radius: 13,
+      hp: 20,
+      speed: 78,
+      damage: 8,
+      xp: 3,
+      credit: 0.12,
+      kbRes: 0.2,
+      mass: 1.5,
+      wobble: 0,
+      wobbleFreq: 0,
+      group: [1, 1],
+      // Orbit distance. Must stay below view.width / 2 − targeting.viewInset − radius × elite.radiusMul
+      // − margin (≈ 159 for elites), so shooters circle inside the 400-unit portrait view; the AI
+      // also clamps it to the current view.
+      keepDist: 165,
+      fireEvery: 2.5,
+      aimTime: 0.45,
+      bulletSpeed: 135,
+      bulletDmg: 9,
+      bulletRadius: 5,
+      bulletLife: 4.5,
+      strafeTime: 2.2,
+    },
+    splitter: {
+      name: 'Teiler',
+      desc: 'Zerfällt beim Tod in kleine Glitches.',
+      color: '#a66bff',
+      shape: 'diamond',
+      ai: 'chase',
+      radius: 15,
+      hp: 32,
+      speed: 70,
+      damage: 10,
+      xp: 3,
+      credit: 0.1,
+      kbRes: 0.4,
+      mass: 2,
+      wobble: 0.2,
+      wobbleFreq: 2.5,
+      group: [1, 1],
+      splitMin: 2,
+      splitMax: 3,
+      childType: 'glitch',
+      childHp: 0.55, // × glitch hp
+      childRadius: 7,
+      childSpeed: 1.1, // × glitch speed
+    },
+  },
+
+  // Elites: any type, scaled up, drop credits + a big crystal. Chance grows with time.
+  elite: {
+    hpMul: 7,
+    radiusMul: 1.45,
+    damageMul: 1.4,
+    speedMul: 0.95,
+    kbRes: 0.6,
+    xpMul: 8,
+    xpBonus: 10,
+    credits: [4, 7],
+    healChance: 0.3,
+    magnetChance: 0.2,
+    baseChance: 0.002,
+    chancePerMin: 0.0035,
+    maxChance: 0.025,
+    minTime: 45,
+  },
+
+  // ---------------------------------------------------------------------------
+  // Bosses (stage 2, src/game/bosses.js). They live in the enemy pool with `boss` = 1 (mini-boss) /
+  // 2 (zone boss), `type` = the key below, and their own AI. name/title/color/accent/shape/radius are
+  // read by render and UI. hp = value at heat 0 in zone 1 at the scheduled time; the simulation
+  // scales it with zone.bossHpMul and heat (world.mods.bossHp), repeat mini-bosses with hpRepeat per
+  // repeat; damage with zone.damageMul and heat (world.mods.damage).
+  // Measured targets (bot, typical build, see tests/sim.test.mjs): JÄGER 12–25 s at 2:00 and 4:00,
+  // zone boss 40–75 s at 5:00.
+  //
+  // patterns: tried in this order whenever the boss is idle, on screen and the pattern's cooldown
+  // (`every` s, first one after every × first) has run out. Telegraph times never shrink; phases
+  // (phaseRate per phase) and enrage (enrageMul) only shorten the cooldowns and pauses.
+  //   dash     lane telegraph `tele` s (aim locks at lockAt), dash `speed` × `time`, `recover` s;
+  //            chain dashes in a row (+chainPerPhase per phase, later ones with tele × chainTele);
+  //            optional `ring` of bullets when a dash ends
+  //   ring     ring telegraph, then `count` bullets in all directions
+  //   fan      aim telegraph, then `count` bullets over `spread` rad (volleys, +volleysPhase2)
+  //   spiral   ring telegraph, then `arms` rotating streams for `time` s (`rate` shots/s per arm)
+  //   summon   short ring telegraph, then `count` × `type` around the boss (not counted by the director)
+  //   teleport target marker at `dist` from the player, blink there, optional `ring`
+  //   orbs     aim telegraph, then `count` slow orbs that turn towards the player (`homing` rad/s)
+  // Bullet counts grow with phaseCount per phase. dmg values are base values × zone × heat.
+  bosses: {
+    miniFirstAt: 120, // s: mini-boss at 2:00, 4:00, 6:00 …
+    miniEvery: 120,
+    zoneAt: 300, // s: the zone boss arrives instead of the 5:00 portal (must lie on the portal grid)
+    spawnDist: 300, // from the player (outside the view, it walks in from the left or right)
+    spawnSpread: 1.1, // rad around horizontal for the spawn side
+    zoneSpawnRate: 0.4, // director rate multiplier while the zone boss lives
+    zoneSpawnMax: 0.6, // director alive cap multiplier while the zone boss lives
+    zoneDampUntil: 60, // s into the fight the relief starts to fade …
+    zoneDampFade: 30, // … and is gone this much later (stalling the boss never pays)
+    enrageAfter: 90, // s alive, then faster patterns and movement (no endless kiting)
+    enrageMul: 1.3,
+    phaseRate: 0.18, // pattern cooldowns run this much faster per phase
+    phaseCount: 0.25, // bullet / summon counts × (1 + phaseCount × phase)
+    gap: 0.5, // s of plain movement between two patterns
+    introGap: 1.0, // s after spawning before the first pattern
+    mass: 40, // separation: the horde cannot push a boss around
+    bulletBudget: 150, // live boss bullets at most (the enemy bullet pool holds 300)
+    summonCap: 30, // live summons at most
+    // off screen or farther than dist: catches up speedMul × faster, at least playerMul × the player's speed
+    leash: { dist: 380, speedMul: 2.4, playerMul: 1.05 },
+    hunter: {
+      name: 'JÄGER',
+      title: 'Mini-Boss',
+      desc: 'Jagt dich mit Sprints und Geschossringen.',
+      color: '#ff2d55',
+      accent: '#ffd23f',
+      shape: 'star',
+      radius: 26,
+      hp: 1000,
+      hpRepeat: 3.2, // each later JÄGER: hp × (1 + hpRepeat × repeats)
+      dmgRepeat: 0.35, // … and damage × (1 + dmgRepeat × repeats)
+      speed: 74,
+      damage: 20,
+      kbRes: 0.9,
+      xp: 60,
+      credits: 40, // credit cache dropped on kill (× creditGain × heat × zone creditMul)
+      chestCredits: 15, // bonus credits in the chest (same multipliers)
+      chest: true,
+      heal: true, // drops a repair kit
+      spin: 2.4, // rad/s sprite rotation
+      phases: [0.5],
+      patterns: [
+        { kind: 'dash', every: 4.5, first: 0.3, tele: 0.8, lockAt: 0.6, speed: 540, time: 0.5, recover: 0.35, chain: 1, chainPerPhase: 1 },
+        { kind: 'ring', every: 3.6, first: 0.6, tele: 0.6, count: 12, speed: 150, dmg: 10, r: 6, life: 4 },
+      ],
+    },
+    boss1: {
+      name: 'OVERSEER',
+      title: 'Zonen-Boss · Neon-Distrikt',
+      desc: 'Wacht über den Distrikt. Fächerschüsse, Spiralen, Glitch-Schwärme.',
+      color: '#ff3df2',
+      accent: '#3ef6ff',
+      shape: 'boss',
+      radius: 46,
+      hp: 26000,
+      speed: 70,
+      damage: 28,
+      kbRes: 1,
+      xp: 300,
+      credits: 150,
+      chestCredits: 50,
+      chest: true,
+      heal: true,
+      spin: 0.5,
+      keepDist: 140, // hovers at this distance and circles the player
+      phases: [0.66, 0.33], // hp fractions where the next phase starts (event bossPhase)
+      patterns: [
+        { kind: 'dash', every: 6, first: 0.5, tele: 0.9, lockAt: 0.6, speed: 520, time: 0.55, recover: 0.4, chain: 1, chainPerPhase: 0.5 },
+        { kind: 'spiral', every: 8, first: 0.6, tele: 0.6, time: 3, arms: 2, armsPerPhase: 1, rate: 7, turn: 2.2, speed: 140, dmg: 10, r: 5.5, life: 4.5 },
+        { kind: 'summon', every: 9, first: 0.5, tele: 0.5, type: 'glitch', count: 8 },
+        { kind: 'fan', every: 2.4, first: 0.2, tele: 0.5, count: 5, spread: 0.6, speed: 170, dmg: 12, r: 6, life: 4, volleys: 1, volleysPhase2: 1 },
+      ],
+    },
+    boss2: {
+      name: 'SANDWURM',
+      title: 'Zonen-Boss · Synth-Wüste',
+      desc: 'Pflügt in langen Sprints durch die Wüste und lässt Schockringe zurück.',
+      color: '#ff9a3c',
+      accent: '#a66bff',
+      shape: 'boss',
+      radius: 50,
+      hp: 30000,
+      speed: 82,
+      damage: 32,
+      kbRes: 1,
+      xp: 360,
+      credits: 150,
+      chestCredits: 50,
+      chest: true,
+      heal: true,
+      spin: 0.7,
+      phases: [0.66, 0.33],
+      patterns: [
+        {
+          kind: 'dash',
+          every: 5,
+          first: 0.4,
+          tele: 1.0,
+          lockAt: 0.6,
+          speed: 600,
+          time: 0.5,
+          recover: 0.45,
+          chain: 1,
+          chainPerPhase: 1,
+          chainTele: 0.65,
+          ring: { count: 14, speed: 130, dmg: 13, r: 6, life: 4 },
+        },
+        { kind: 'summon', every: 10, first: 0.6, tele: 0.5, type: 'dasher', count: 4 },
+        { kind: 'fan', every: 3, first: 0.3, tele: 0.5, count: 7, spread: 0.9, speed: 160, dmg: 12, r: 6, life: 4, volleys: 1 },
+      ],
+    },
+    boss3: {
+      name: 'VOID-HERZ',
+      title: 'Zonen-Boss · Void-Kern',
+      desc: 'Pulsierender Kern. Springt, rotiert Geschossströme, ruft Schützen.',
+      color: '#4dff88',
+      accent: '#ff3b4d',
+      shape: 'boss',
+      radius: 48,
+      hp: 27000,
+      speed: 72,
+      damage: 34,
+      kbRes: 1,
+      xp: 420,
+      credits: 150,
+      chestCredits: 50,
+      chest: true,
+      heal: true,
+      spin: 0.9,
+      keepDist: 130,
+      phases: [0.66, 0.33],
+      patterns: [
+        { kind: 'teleport', every: 7, first: 0.5, tele: 0.9, dist: 170, ring: { count: 12, speed: 120, dmg: 12, r: 6, life: 4 } },
+        { kind: 'spiral', every: 7, first: 0.7, tele: 0.7, time: 3.5, arms: 3, armsPerPhase: 1, rate: 4, turn: 1.4, speed: 150, dmg: 12, r: 6, life: 4.5, move: 0.4 },
+        { kind: 'summon', every: 11, first: 0.6, tele: 0.5, type: 'shooter', count: 3 },
+        { kind: 'orbs', every: 4.5, first: 0.3, tele: 0.5, count: 3, spread: 0.9, speed: 90, homing: 1.2, life: 6, dmg: 16, r: 9 },
+      ],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Director: keyframes are interpolated linearly; after the last one `overtime`
+  // keeps raising pressure per minute. Events ignore `max` (but not pool capacity).
+  // Steady ramp: spawned enemy HP per second (rate × hp) doubles about every 40–65 s from the
+  // first second to 6:00, with no step after 4:30, so pressure builds with the run instead of a
+  // calm first four minutes followed by a wall. Speed grows in overtime too, so runs always end.
+  spawner: {
+    margin: 48, // spawn distance outside the visible view
+    aheadChance: 0.35, // share of spawns placed in the movement direction
+    aheadSpread: 1.0, // rad
+    recycleMargin: 340, // enemies further outside the view are moved ahead of the player
+    maxBacklog: 6,
+    timeline: [
+      // 0–60 s: slightly more than the starting plasma can kill (1.67/s), so the first seconds
+      // already show a stream of 3–6 enemies on screen instead of a lone glitch now and then.
+      { t: 0, rate: 1.6, max: 22, hp: 1.0, dmg: 1.0, spd: 1.0, mix: { glitch: 10, brute: 0, dasher: 0, shooter: 0, splitter: 0 } },
+      { t: 30, rate: 2.4, max: 40, hp: 1.1, dmg: 1.0, spd: 1.0, mix: { glitch: 10, brute: 0, dasher: 0, shooter: 0, splitter: 0 } },
+      { t: 60, rate: 3.4, max: 70, hp: 1.35, dmg: 1.1, spd: 1.03, mix: { glitch: 10, brute: 1.2, dasher: 0.6, shooter: 0, splitter: 1.0 } },
+      { t: 100, rate: 4.8, max: 110, hp: 1.8, dmg: 1.2, spd: 1.05, mix: { glitch: 10, brute: 1.6, dasher: 1.6, shooter: 1.0, splitter: 1.6 } },
+      { t: 150, rate: 6.5, max: 160, hp: 2.5, dmg: 1.35, spd: 1.08, mix: { glitch: 10, brute: 2.0, dasher: 2.0, shooter: 1.6, splitter: 2.0 } },
+      { t: 210, rate: 8.5, max: 220, hp: 3.6, dmg: 1.55, spd: 1.11, mix: { glitch: 10, brute: 2.4, dasher: 2.4, shooter: 2.0, splitter: 2.4 } },
+      { t: 270, rate: 11, max: 280, hp: 5.6, dmg: 1.8, spd: 1.14, mix: { glitch: 10, brute: 2.8, dasher: 2.6, shooter: 2.4, splitter: 2.8 } },
+      { t: 300, rate: 13, max: 320, hp: 8, dmg: 2.05, spd: 1.17, mix: { glitch: 10, brute: 3.0, dasher: 2.8, shooter: 2.6, splitter: 3.0 } },
+      { t: 360, rate: 17, max: 400, hp: 15, dmg: 2.6, spd: 1.25, mix: { glitch: 10, brute: 3.2, dasher: 3.0, shooter: 2.8, splitter: 3.2 } },
+    ],
+    // Relative growth per minute after the last keyframe. spd = enemy move speed: without it a
+    // moving player outruns the capped horde forever (glitch 1.25 × 106 < VEX 165).
+    overtime: { rate: 0.3, max: 0.12, hp: 1.2, dmg: 0.5, spd: 0.12 },
+    events: [
+      { t: 50, kind: 'ring', type: 'glitch', count: 18 },
+      { t: 75, kind: 'elite', type: 'brute', count: 1 },
+      { t: 100, kind: 'swarm', type: 'glitch', count: 24 },
+      { t: 135, kind: 'ring', type: 'splitter', count: 10 },
+      { t: 150, kind: 'elite', type: 'splitter', count: 1 },
+      { t: 170, kind: 'swarm', type: 'dasher', count: 7 },
+      { t: 200, kind: 'ring', type: 'glitch', count: 34 },
+      { t: 215, kind: 'elite', type: 'dasher', count: 1 },
+      { t: 235, kind: 'swarm', type: 'brute', count: 8 },
+      { t: 260, kind: 'ring', type: 'shooter', count: 9 },
+      { t: 275, kind: 'elite', type: 'shooter', count: 1 },
+      { t: 290, kind: 'ring', type: 'glitch', count: 46 },
+      { t: 320, kind: 'swarm', type: 'splitter', count: 14 },
+      { t: 335, kind: 'elite', type: 'brute', count: 2 },
+      { t: 345, kind: 'ring', type: 'brute', count: 14 },
+    ],
+  },
+
+  // ---------------------------------------------------------------------------
+  characters: {
+    vex: {
+      name: 'VEX',
+      title: 'Allrounder',
+      desc: 'Ausgewogener Runner mit Plasma-Bolzen. +10 % Tempo.',
+      color: '#3ef6ff',
+      startWeapon: 'plasma',
+      cost: 0,
+      mods: { pct: { moveSpeed: 0.1 } },
+    },
+    nova: {
+      name: 'NOVA',
+      title: 'Drohnen-Spezialistin',
+      desc: 'Startet mit Drohnen-Orbit. +20 % Fläche, +30 % Magnet, -15 % HP.',
+      color: '#ff6ad5',
+      startWeapon: 'drones',
+      cost: 1500,
+      mods: { pct: { area: 0.2, magnet: 0.3, maxHp: -0.15 } },
+    },
+    krait: {
+      name: 'KRAIT',
+      title: 'Bollwerk',
+      desc: 'Startet mit Schockwelle. +40 % HP, +2 Panzerung, -15 % Abklingzeit, -5 % Tempo.',
+      color: '#7dff6a',
+      startWeapon: 'wave',
+      cost: 4000,
+      // The faster cooldown carries the slow-killing Schockwelle start (without it the most expensive
+      // runner earned less than the free VEX); the gate keeps survival within ±20 % of VEX.
+      mods: { add: { armor: 2 }, pct: { maxHp: 0.4, moveSpeed: -0.05, cooldown: -0.15 } },
+    },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Meta shop (stage 2, src/meta/shop.js). Insertion order = display order. Every bought level adds
+  // `mods` once (same format as passives, → createWorld opts.meta.add/pct); `effect` holds the
+  // non-stat bonuses per level: rerolls (+n per run), revives (automatic revives per run),
+  // retention (+share of credits kept on death, capped at run.retentionMax).
+  // cost[i] = price of level i + 1. Characters (CONFIG.characters[id].cost) and arsenal weapons
+  // (CONFIG.weapons[id].unlock) are bought in the same shop.
+  // Economy target (heat 0, zone 1, no upgrades): extraction at 1:00 ≈ 40 credits, 2:00 ≈ 120,
+  // 3:00 ≈ 250, full run with the zone boss ≈ 650. The first upgrade is affordable after 1–2 runs.
+  // Progression length: levels 1–3 grow ≈ ×2.75 per level (×3.2 for armor / regen / reroll, ×3 for
+  // the vault), the top levels jump (5-level upgrades: level 4 ≈ ×4.4, level 5 ≈ ×4.1; the last level
+  // of armor / regen / reroll / vault ≈ ×6; Phönix-Protokoll 30,000), because a late run keeps
+  // 10–30× an early one: heat (credits up to ×3.5), zone (creditMul up to 2.2), Schmuggler-Chip.
+  // All levels together: 362,440 credits. Careers (stage 3: real src/game + src/meta, 0.2-s-reaction
+  // bot in the highest unlocked zone, 55 % portal-3 extractions / 25 % full runs / 20 % deaths,
+  // cheapest purchase first, with login, missions, daily, mining and pass): 4 runs + the daily a day
+  // complete the shop after ≈ 18–20 days (≈ 6.5–8 h of play, then ≈ 25–30k credits a day), weak
+  // builds (random cards) ≈ 33 days, one run a day ≈ 66 days; the first upgrade comes after run 1.
+  // Before (zone-1 gate, 182,440 credits, Phönix 15,000) a regular player completed it after ≈ 11 days.
+  // Gate (tests/sim.test.mjs): all levels together ≥ 45 × and the priciest level ≥ 3 × the credits
+  // a fully upgraded 3-minute run at max heat keeps in the top zone, where a maxed player farms
+  // (≈ 6,800; the same run in zone 1 keeps ≈ 2,900).
+  shop: {
+    upgrades: {
+      hp: { name: 'Verstärkter Rumpf', desc: '+8 % max. HP', icon: 'heal', color: '#ff4d79', maxLevel: 5, cost: [100, 280, 760, 3400, 13700], mods: { pct: { maxHp: 0.08 } } },
+      damage: { name: 'Waffenkalibrierung', desc: '+6 % Schaden', icon: 'cell', color: '#ffd23f', maxLevel: 5, cost: [150, 410, 1100, 5000, 20600], mods: { pct: { damage: 0.06 } } },
+      speed: { name: 'Schubdüsen', desc: '+4 % Tempo', icon: 'servo', color: '#5effd2', maxLevel: 5, cost: [120, 330, 910, 4000, 16600], mods: { pct: { moveSpeed: 0.04 } } },
+      cooldown: { name: 'Kühlsystem', desc: '-4 % Abklingzeit', icon: 'overclock', color: '#ff9f1c', maxLevel: 5, cost: [180, 500, 1400, 5900, 25200], mods: { pct: { cooldown: -0.04 } } },
+      magnet: { name: 'Traktorstrahl', desc: '+12 % Sammelradius', icon: 'magnet', color: '#c77dff', maxLevel: 5, cost: [80, 220, 610, 2700, 11000], mods: { pct: { magnet: 0.12 } } },
+      armor: { name: 'Titanhülle', desc: '+1 Panzerung', icon: 'plating', color: '#9aa7c7', maxLevel: 3, cost: [300, 960, 6200], mods: { add: { armor: 1 } } },
+      regen: { name: 'Nano-Reparatur', desc: '+0,2 HP pro Sekunde', icon: 'nanobots', color: '#4dff88', maxLevel: 3, cost: [250, 800, 5200], mods: { add: { regen: 0.2 } } },
+      crit: { name: 'Zielcomputer', desc: '+3 % Krit-Chance', icon: 'sensor', color: '#ff4d6d', maxLevel: 5, cost: [150, 410, 1100, 5000, 20600], mods: { add: { crit: 0.03 } } },
+      area: { name: 'Feldverstärker', desc: '+5 % Fläche', icon: 'lens', color: '#8fb8ff', maxLevel: 5, cost: [160, 440, 1200, 5300, 22100], mods: { pct: { area: 0.05 } } },
+      xp: { name: 'Datenlink', desc: '+6 % XP', icon: 'xp', color: '#3fd0ff', maxLevel: 5, cost: [120, 330, 910, 4000, 16600], mods: { pct: { xpGain: 0.06 } } },
+      credits: { name: 'Schmuggler-Chip', desc: '+8 % Credits', icon: 'credits', color: '#ffd23f', maxLevel: 5, cost: [200, 550, 1500, 6700, 27600], mods: { pct: { creditGain: 0.08 } } },
+      luck: { name: 'Glücksmodul', desc: '+8 % Glück (Heilung, Magnete, Elite-Beute)', icon: 'luck', color: '#6bff8e', maxLevel: 5, cost: [120, 330, 910, 4000, 16600], mods: { pct: { luck: 0.08 } } },
+      retention: { name: 'Notfall-Tresor', desc: '+5 % Credits bei Tod (30 % → 50 %)', icon: 'vault', color: '#ffb02e', maxLevel: 4, cost: [300, 900, 2700, 16200], effect: { retention: 0.05 } },
+      reroll: { name: 'Neu mischen', desc: '+1× Neu mischen pro Run', icon: 'reroll', color: '#3ef6ff', maxLevel: 3, cost: [400, 1300, 8200], effect: { rerolls: 1 } },
+      revive: { name: 'Phönix-Protokoll', desc: '1× automatische Wiederbelebung pro Run', icon: 'revive', color: '#ff7a3c', maxLevel: 1, cost: [30000], effect: { revives: 1 } },
+      // stage 3: offline mining bot level (CONFIG.mining.rate[level]); no effect inside a run
+      mining: { name: 'Mining-Rig', desc: 'Mining-Bot sammelt mehr Credits pro Stunde', icon: 'mining', color: '#3ef6ff', maxLevel: 5, cost: [200, 550, 1500, 6700, 27600], effect: { mining: 1 } },
+    },
+    // Stage 4 "Kernboost" (id 'overclock', profile.overclock; meta/shop.js): the endless credit sink.
+    // Named "Übertakten" until the 1.0.0 polish: one letter away from the passive Übertakter
+    // (passives.overclock, "Evo braucht: Übertakter" on the level-up cards), the two read as one
+    // thing; the ids stay, no migration. Unlocked once every upgrade above is maxed; level n costs
+    // baseCost × growth^(n − 1), rounded to 100 (20.000, 23.000, 26.500 … level 10: 70.400, level
+    // 20: 284.600; levels 1–10 together ≈ 406k, 1–20 ≈ 2,05M; from level 79 on a level costs more
+    // than MAX_CREDITS, so maxLevel is a formality). Every level adds `mods`
+    // once (+2 % damage, the upgrade format, summed into MetaBonuses.pct by computeMetaBonuses) – never
+    // in the daily or its leaderboard (createWorld daily: meta null). Careers (stage 4, 90 days, the
+    // stage-3 career model: real src/game + src/meta, 0.2-s-reaction bot in the top zone, 55 % portal-3
+    // extractions / 25 % full runs / 20 % deaths, cheapest purchase first incl. the collector skins,
+    // all income but CREDITS VERDOPPELN – a player who doubles every result (optional rewarded ad,
+    // instant with Werbefrei) doubles the kept run credits and gets there clearly sooner, not
+    // re-measured): 4 runs + the daily a day → shop complete on day 18–20, first level on day 19–21,
+    // level 8–9 on day 30, 16 on day 60, 19–20 on day 90 (≈ 2M spent, all collector skins by day
+    // 67–70; buying only Kernboost is barely faster: 9 / 17 / 20); 3 runs a day → day 23 / 25, level
+    // 4 / 13 / 17; one run a day → day 68 / 72, level 5 on day 90; weak builds (random cards, 4 runs a
+    // day) → day 33 / 35, level 10 on day 60, 15 on day 90. Heat stays the limit: late runs keep
+    // ≈ 25–32k a day with or without Kernboost (deaths at heat 8–10, not damage, cap the income), and
+    // 20 levels on a maxed shop (+40 % damage) at max heat in the top zone still die in every
+    // never-extracting bot run (median ≈ 9 min, ≈ 6:40 without; even level 78 ≈ 9 min) and beat the
+    // zone boss only about every second time (gate in tests/sim.test.mjs).
+    overclock: { name: 'Kernboost', desc: '+2 % Schaden je Stufe', icon: 'turbo', color: '#ff3df2', baseCost: 20000, growth: 1.15, maxLevel: 100, mods: { pct: { damage: 0.02 } } },
+  },
+
+  // ===========================================================================
+  // STAGE 3 – retention & monetisation content (src/meta/*, src/services/*). Pure data; rules in
+  // ARCHITECTURE.md 14. Days: login and missions use the player's LOCAL calendar day; the daily
+  // challenge and the battle-pass seasons use UTC (one run for every player worldwide).
+  // Income on top of runs (≈ per day for a regular player, measured stage 3): login ≈ 310, missions
+  // ≈ 500 (3 runs/day; a new player ≈ 230), daily 150, free pass ≈ 125, plus the mining bot. Early
+  // that is about two thirds of what 5 zone-1 runs keep (≈ 1,600); late it fades: a maxed player's
+  // runs keep ≈ 5–7k each in zone 3, ≈ 25–30k a day at 4 runs. Careers (see shop; measured without
+  // CREDITS VERDOPPELN, which doubles a run's kept credits): the upgrades last
+  // ≈ 2.5–3 weeks at 4 runs a day, ≈ 5 weeks with weak builds, ≈ 9–10 weeks at one run a day; the
+  // collector skins (cosmetics) and Kernboost keep credits worth earning after that. Mining is ≈ 9 % of a
+  // regular player's income, ≈ 19 % at one run a day, ≈ 39 % in the first month of a weak (random-card)
+  // one-run-a-day player – the rig's levels 4/5 (6,700 / 27,600) are late purchases.
+
+  // Daily seed challenge: same seed, character and zone for everyone on a UTC day; heat 0, no shop
+  // bonuses (fair comparison). Character and zone are lent for the day (need not be owned).
+  daily: {
+    characters: ['vex', 'nova', 'krait'], // rotates by UTC day index
+    zones: [0, 1, 2], // rotates by UTC day index (offset so the pairs vary)
+    reward: 150, // credits for the first finished daily run of a UTC day
+    passXp: 80,
+    // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract
+    // Measured (stage 3, bot / 0.2-s-reaction bot / random-card bot, every runner × zone, 4 daily seeds,
+    // no meta, heat 0): extraction at 2:00 ≈ 7.200 (kills 13 %, time 26 %, level 20 %, extraction 42 %),
+    // at 3:00 ≈ 11.400, at 4:00 ≈ 14.100, a run through the zone boss ≈ 20.000–24.000 (kills ≈ 25–30 %,
+    // time ≈ 28 %, level ≈ 17 %, bosses ≈ 30 %). Kills were 50–74 % with kill 10 (a long death beat any
+    // extraction). Extraction ≈ one minute of points: with perfect foresight, extracting at the last
+    // portal before the death beats playing on in ≈ 60 % of strong and ≈ 90 % of weak runs.
+    score: { kill: 2, second: 15, level: 100, miniBoss: 1500, boss: 5000, extract: 3000 },
+    boardSize: 10, // own attempts kept per day (local leaderboard)
+    historyDays: 14, // days of daily boards kept in the profile
+  },
+
+  // Daily login: 7-day cycle, cumulative – a missed day never resets it (fair, no streak anxiety).
+  login: {
+    rewards: [
+      { credits: 100 },
+      { credits: 150 },
+      { credits: 200, passXp: 50 },
+      { credits: 250 },
+      { credits: 300, passXp: 80 },
+      { credits: 400 },
+      { credits: 800, passXp: 150 },
+    ],
+  },
+
+  // 3 missions per local day, drawn deterministically from the day key (no id twice a day).
+  // mode 'sum' adds the stat over all runs of the day, 'max' needs it in a single run.
+  // n[i] / reward[i] are difficulty tiers; the tier depends on the day so days vary. Completed
+  // missions are credited automatically (shown in the results screen); one free swap per day.
+  // Tuning (stage 3, measured bot runs, combos with ≈ 4 extra hits per minute like a person):
+  // tier 0 ≈ one ordinary run of a new player, tier 1 ≈ a normal day, tier 2 ≈ a good day. A run
+  // reaches ≈ 470 kills by 2:00, ≈ 1.000 by 3:00, ≈ 3.000 by 6:00 and combos of 100–300 in its first
+  // minutes, so the old kills (300/600/1.000) and combo (50/100/200) tiers fell in one short run.
+  // Completion per day with 3 runs, tiers 0/1/2 (new player · regular · strong): kills 100/61/2 ·
+  // 100/90/64 · 100/100/92 %, combo 96/34/0 · 100/97/68 · 100/100/98 %, credits 63/0/0 · 100/98/60 ·
+  // 100/100/75 %, level 91/56/8 · 100/97/83 · 100/100/97 %, survive 99/86/73 · 99/83/83 · 100/98/97 %.
+  missions: {
+    perDay: 3,
+    freeSwaps: 1,
+    passXp: 50, // per completed mission
+    pool: [
+      { id: 'kills', text: 'Besiege {n} Gegner', stat: 'kills', mode: 'sum', n: [800, 2500, 5000], reward: [100, 160, 240] },
+      { id: 'extract', text: 'Extrahiere {n}×', stat: 'extractions', mode: 'sum', n: [1, 2, 3], reward: [150, 250, 350] },
+      { id: 'level', text: 'Erreiche Level {n} in einem Run', stat: 'level', mode: 'max', n: [15, 22, 30], reward: [100, 170, 260] },
+      { id: 'survive', text: 'Überlebe {n} in einem Run', stat: 'time', mode: 'max', n: [180, 240, 300], format: 'time', reward: [100, 180, 280] },
+      { id: 'miniBoss', text: 'Besiege {n} Mini-Boss', textPlural: 'Besiege {n} Mini-Bosse', stat: 'miniBossKills', mode: 'sum', n: [1, 2, 3], reward: [150, 250, 350] },
+      // only after the first zone boss beaten (profile.stats.bossKills ≥ minBossKills), like minHeat
+      { id: 'boss', text: 'Besiege einen Zonen-Boss', stat: 'bossKills', mode: 'sum', n: [1], reward: [400], minBossKills: 1 },
+      { id: 'credits', text: 'Sichere {n} Credits', stat: 'creditsKept', mode: 'sum', n: [150, 400, 800], reward: [100, 170, 260] },
+      { id: 'combo', text: 'Erreiche eine ×{n}-Combo', stat: 'bestCombo', mode: 'max', n: [100, 250, 500], reward: [100, 170, 260] },
+      { id: 'evolve', text: 'Entwickle eine Waffe', textPlural: 'Entwickle {n} Waffen', stat: 'evolutions', mode: 'sum', n: [1, 2], reward: [150, 250] },
+      { id: 'runs', text: 'Spiele {n} Runs', stat: 'runs', mode: 'sum', n: [2, 3, 5], reward: [80, 120, 200] },
+      { id: 'chests', text: 'Öffne eine Truhe', textPlural: 'Öffne {n} Truhen', stat: 'chestsOpened', mode: 'sum', n: [1, 2], reward: [150, 250] },
+      { id: 'daily', text: 'Spiele die Daily Challenge', stat: 'dailyRuns', mode: 'sum', n: [1], reward: [150] },
+      { id: 'heat', text: 'Extrahiere bei Heat {n} oder höher', stat: 'extractHeat', mode: 'max', n: [2, 4], reward: [180, 300], minHeat: 1 },
+    ],
+  },
+
+  // Offline mining bot: credits per hour by the shop level of 'mining' (index 0 = not upgraded),
+  // storage full after capHours; accrues while the game is closed. Clock turned back → nothing
+  // for that gap; jumps forward are capped by the storage.
+  mining: {
+    capHours: 8,
+    rate: [30, 50, 75, 105, 140, 180],
+  },
+
+  // Battle pass: seasons of seasonDays from epoch (UTC). The credit tables repeat every season; the
+  // skin slots carry the skins of the season's theme (themes below, stage 4). A skin the player owns
+  // already pays cosmetics.duplicateCredits instead – the pass says so before the claim, and the
+  // premium pitch only counts skins not owned yet. Free and premium track; premium = product 'pass'
+  // for the current season. Rewards are claimed in the pass screen; unclaimed rewards of an ended
+  // season are granted at the start of the next one.
+  // Pacing (stage 3, season simulation over measured bot runs, 3 random missions a day, login 40 XP/day
+  // on average): a regular player with 3 runs/day + missions + login + daily ≈ 650 XP/day → tier 30
+  // after ≈ 17 days (heat 3: ≈ 21, strong: ≈ 15); one run a day ≈ 290 XP/day → tier ≈ 23 at the
+  // season end (strong ≈ 27, brand-new ≈ 14). Before: ≈ 1.6× the run XP (0.05 per kill), tier 30
+  // after 12 days.
+  pass: {
+    epoch: '2026-11-02',
+    seasonDays: 28,
+    tiers: 30,
+    xpPerTier: 350,
+    // pass XP of a run: minutes·perMinute + kills·perKill + extract + miniBoss·n + zone boss
+    // (a daily run adds daily.passXp once a day). Typical runs (median): extraction at 2:00 ≈ 48, at
+    // 3:00 ≈ 79, at 4:00 ≈ 97, through the zone boss ≈ 185, a death at 7–8 min ≈ 200–250, weak
+    // random-card runs 60–100.
+    runXp: { perMinute: 8, perKill: 0.015, extract: 25, miniBoss: 15, boss: 40 },
+    // reward per tier (index 0 = tier 1); null = nothing on that track
+    free: [
+      { credits: 100 }, null, { credits: 150 }, null, { credits: 200 }, null, { credits: 150 }, null, { credits: 250 }, { skin: 'synth' },
+      { credits: 150 }, null, { credits: 200 }, null, { credits: 300 }, null, { credits: 200 }, null, { credits: 300 }, { skin: 'toxic' },
+      { credits: 200 }, null, { credits: 250 }, null, { credits: 400 }, null, { credits: 250 }, null, { credits: 400 }, { skin: 'ice' },
+    ],
+    premium: [
+      { credits: 200 }, { credits: 150 }, { credits: 200 }, { credits: 150 }, { skin: 'gold' }, { credits: 200 }, { credits: 250 }, { credits: 200 }, { credits: 300 }, { credits: 400 },
+      { credits: 250 }, { credits: 200 }, { credits: 300 }, { credits: 250 }, { skin: 'inferno' }, { credits: 300 }, { credits: 300 }, { credits: 250 }, { credits: 400 }, { credits: 500 },
+      { credits: 300 }, { credits: 300 }, { credits: 400 }, { credits: 300 }, { skin: 'void' }, { credits: 400 }, { credits: 400 }, { credits: 400 }, { credits: 500 }, { skin: 'prism' },
+    ],
+    // Stage 4: every season has its own skins. Season s uses themes[(s − 1) % themes.length]; its
+    // skins fill the skin slots of the tables above in this order: free tiers 10 / 20 / 30, premium
+    // tiers 5 / 15 / 25 / 30 (battlepass.seasonRewards). Theme 0 is the stage-3 set the tables name.
+    // After the last theme the cycle starts again (season 7 = theme 0): the pass says so, and skins the
+    // player owns pay duplicateCredits. Theme skins: source 'pass' (free) / 'premium' (cosmetics).
+    // Colours: every ship colour differs from every other skin's and runner's by ΔE_OK ≥ 0.08 (OKLab
+    // distance: lightness, chroma and hue together; existing pairs went down to 0.04), ship + trail
+    // together by ≥ 0.2, ship and trail of one skin by ≥ 0.1, ship lightness L_OK ≥ 0.5 (dark zone
+    // backgrounds) – checked in tests/rewards.test.mjs.
+    themes: [
+      { name: 'Neonnacht', skins: ['synth', 'toxic', 'ice', 'gold', 'inferno', 'void', 'prism'] },
+      { name: 'Tiefsee', skins: ['coral', 'lagoon', 'jelly', 'nautilus', 'angler', 'kraken', 'leviathan'] },
+      { name: 'Sternenstaub', skins: ['comet', 'moonstone', 'nebula', 'polaris', 'supernova', 'pulsar', 'quasar'] },
+      { name: 'Kirschblüte', skins: ['matcha', 'koi', 'kitsune', 'sakura', 'oni', 'wisteria', 'dragon'] },
+      { name: 'Dschungel', skins: ['fern', 'canopy', 'orchid', 'treefrog', 'mangrove', 'jaguar', 'emerald'] },
+      { name: 'Gewitter', skins: ['rain', 'hail', 'stormcloud', 'supercell', 'duskstorm', 'thunder', 'hurricane'] },
+    ],
+  },
+
+  // Cosmetic ship skins (no gameplay effect): ship and trail colour override the character colour
+  // ('default' keeps it). source: where it comes from (UI text); cost: credits for source 'shop'
+  // (late-game credit sink once the upgrades are maxed). A skin granted twice pays duplicateCredits.
+  cosmetics: {
+    duplicateCredits: 300,
+    skins: {
+      default: { name: 'Werkslack', desc: 'Die Originalfarbe deines Runners.', color: null, trail: null, source: 'default' },
+      starter: { name: 'Starter-Chrom', desc: 'Silberner Glanz aus dem Starterpaket.', color: '#dfe8ff', trail: '#8fb8ff', source: 'starter' },
+      synth: { name: 'Synthwave', desc: 'Pink und Cyan wie ein Sonnenuntergang 1986.', color: '#ff6ad5', trail: '#3ef6ff', source: 'pass' },
+      toxic: { name: 'Toxin', desc: 'Giftgrün aus den Kühltanks des Kerns.', color: '#9dff3a', trail: '#4dff88', source: 'pass' },
+      ice: { name: 'Kryo', desc: 'Eisblau, gestochen scharf.', color: '#c8f4ff', trail: '#7fd8ff', source: 'pass' },
+      gold: { name: 'Gold-Chrom', desc: 'Für Runner mit Stil.', color: '#ffd23f', trail: '#ffb02e', source: 'premium' },
+      inferno: { name: 'Inferno', desc: 'Glühendes Orange mit Funkenspur.', color: '#ff6a2a', trail: '#ffd23f', source: 'premium' },
+      void: { name: 'Void', desc: 'Schwarzviolett, kaum zu sehen.', color: '#9a5cff', trail: '#e8f6ff', source: 'premium' },
+      prism: { name: 'Prisma', desc: 'Die Saison-Krone: weißes Licht, bunte Spur.', color: '#ffffff', trail: '#ff3df2', source: 'premium' },
+      veteran: { name: 'Veteran', desc: 'Für 50 Extraktionen.', color: '#ff9a3c', trail: '#ff2d55', source: 'achievement' },
+      sunset: { name: 'Abendrot', desc: 'Orange glühend mit violetter Spur.', color: '#ff9a3c', trail: '#b388ff', source: 'shop', cost: 6000 },
+      matrix: { name: 'Matrix', desc: 'Grüner Code, der nie schläft.', color: '#00ff9c', trail: '#00c46a', source: 'shop', cost: 12000 },
+      aurora: { name: 'Polarlicht', desc: 'Türkis mit wandernder Lila-Spur.', color: '#7fffd4', trail: '#c77dff', source: 'shop', cost: 25000 },
+      // Collector skins: the credit sink once the upgrade shop is complete (a regular player after
+      // ≈ 18–20 days, then earning ≈ 25–30k a day owns them on ≈ day 30; months at one run a day).
+      cobalt: { name: 'Kobalt', desc: 'Tiefes Neonblau mit eisiger Spur.', color: '#4d7cff', trail: '#9fe8ff', source: 'shop', cost: 50000 },
+      volt: { name: 'Hochspannung', desc: 'Funkengelb mit Lichtbogen-Spur.', color: '#f4ff3a', trail: '#3ef6ff', source: 'shop', cost: 100000 },
+      holo: { name: 'Hologramm', desc: 'Schimmert zwischen Türkis und Rosa.', color: '#b5fffa', trail: '#ff6ad5', source: 'shop', cost: 200000 },
+      // Stage 4: the pass season themes 1–5 (CONFIG.pass.themes; free tiers 10/20/30, premium 5/15/25/30)
+      // Season 2 „Tiefsee“
+      coral: { name: 'Koralle', desc: 'Lachsrot wie ein Riff, mit Seeschaum-Spur.', color: '#f7807f', trail: '#8affc8', source: 'pass' },
+      lagoon: { name: 'Lagune', desc: 'Türkises Wasser mit rosa Flamingo-Spur.', color: '#22c7ad', trail: '#ff9ec7', source: 'pass' },
+      jelly: { name: 'Qualle', desc: 'Zartes Flieder, das in der Tiefe leuchtet.', color: '#d5c2fb', trail: '#66ffe3', source: 'pass' },
+      nautilus: { name: 'Nautilus', desc: 'Kupferne Schale, Spur in Meeresblau.', color: '#ce7162', trail: '#4fd6ff', source: 'premium' },
+      angler: { name: 'Anglerfisch', desc: 'Tiefes Indigo mit gelbem Köderlicht.', color: '#604ef7', trail: '#ffe55c', source: 'premium' },
+      kraken: { name: 'Krake', desc: 'Violette Arme, rote Tintenwolke.', color: '#9f1fdf', trail: '#ff5c8a', source: 'premium' },
+      leviathan: { name: 'Leviathan', desc: 'Die Saison-Krone: Azurblau mit Leuchtspur aus der Tiefe.', color: '#10acfa', trail: '#5dffb8', source: 'premium' },
+      // Season 3 „Sternenstaub“
+      comet: { name: 'Komet', desc: 'Himmelblau mit goldenem Schweif.', color: '#78cdf5', trail: '#ffe680', source: 'pass' },
+      moonstone: { name: 'Mondstein', desc: 'Kühles Blauviolett mit rosa Schimmer.', color: '#808edf', trail: '#ffd9f2', source: 'pass' },
+      nebula: { name: 'Sternennebel', desc: 'Leuchtendes Magenta aus einer fernen Galaxie.', color: '#ef2dfd', trail: '#6f8bff', source: 'pass' },
+      polaris: { name: 'Polarstern', desc: 'Blassgold, der Fixpunkt in der Nacht.', color: '#f5d5b0', trail: '#6f7dff', source: 'premium' },
+      supernova: { name: 'Supernova', desc: 'Karmesinrot mit glühender Druckwelle.', color: '#f61e67', trail: '#ff9a3c', source: 'premium' },
+      pulsar: { name: 'Pulsar', desc: 'Lavendelblau, pulsiert im pinken Takt.', color: '#aca9fe', trail: '#ff7ae6', source: 'premium' },
+      quasar: { name: 'Quasar', desc: 'Die Saison-Krone: Violett mit goldenem Strahl.', color: '#c777fd', trail: '#ffe66d', source: 'premium' },
+      // Season 4 „Kirschblüte“
+      matcha: { name: 'Matcha', desc: 'Grüntee-Grün mit cremiger Spur.', color: '#a5b218', trail: '#f2ffc4', source: 'pass' },
+      koi: { name: 'Koi', desc: 'Orangerot mit perlweißer Spur.', color: '#cb421e', trail: '#fff1e0', source: 'pass' },
+      kitsune: { name: 'Kitsune', desc: 'Fuchsocker mit lodernder Fuchsfeuer-Spur.', color: '#c6903b', trail: '#ff6a3d', source: 'pass' },
+      sakura: { name: 'Sakura', desc: 'Kirschblütenrosa, Blütenblätter wie Schnee.', color: '#feacc5', trail: '#ffffff', source: 'premium' },
+      oni: { name: 'Oni', desc: 'Dunkles Himbeerrot mit Geisterblau.', color: '#c90f78', trail: '#5af0ff', source: 'premium' },
+      wisteria: { name: 'Glyzinie', desc: 'Fliederpink mit violetten Blütenrispen.', color: '#f49bf9', trail: '#9d7bff', source: 'premium' },
+      dragon: { name: 'Drache', desc: 'Die Saison-Krone: Pink wie Leuchtreklame, Spur aus Gold.', color: '#ff11bb', trail: '#ffd84a', source: 'premium' },
+      // Season 5 „Dschungel“
+      fern: { name: 'Farn', desc: 'Sattes Waldgrün mit hellem Trieb.', color: '#1c882d', trail: '#b6ff6a', source: 'pass' },
+      canopy: { name: 'Blätterdach', desc: 'Lichtgrün mit Blüten in Pink.', color: '#b0d95b', trail: '#ff7ad9', source: 'pass' },
+      orchid: { name: 'Orchidee', desc: 'Zartes Violett mit grüner Ranke.', color: '#ba7abe', trail: '#7dff9a', source: 'pass' },
+      treefrog: { name: 'Laubfrosch', desc: 'Knallgrün mit roten Augen.', color: '#4ad61b', trail: '#ff5a3d', source: 'premium' },
+      mangrove: { name: 'Mangrove', desc: 'Tiefes Blaugrün mit Sonnengold.', color: '#049a78', trail: '#ffd23f', source: 'premium' },
+      jaguar: { name: 'Jaguar', desc: 'Dunkles Gold, lautlos auf der Jagd.', color: '#a27409', trail: '#ffe6a3', source: 'premium' },
+      emerald: { name: 'Smaragd', desc: 'Die Saison-Krone: funkelndes Grün mit eisblauem Glanz.', color: '#10c068', trail: '#9ff3ff', source: 'premium' },
+      // Season 6 „Gewitter“
+      rain: { name: 'Regen', desc: 'Stahlblau mit Schlieren in Flieder.', color: '#1479b0', trail: '#d9c2ff', source: 'pass' },
+      hail: { name: 'Hagel', desc: 'Eisiges Graugrün, kalt wie Hagelkörner.', color: '#b1caa3', trail: '#e3d2ff', source: 'pass' },
+      stormcloud: { name: 'Sturmwolke', desc: 'Dunkles Violett, von Orange durchzuckt.', color: '#7f5bb6', trail: '#ff9d5c', source: 'pass' },
+      supercell: { name: 'Superzelle', desc: 'Das grünliche Licht vor dem Sturm.', color: '#799711', trail: '#ff9d5c', source: 'premium' },
+      duskstorm: { name: 'Abendgewitter', desc: 'Pinker Himmel, violette Wolken.', color: '#da51a0', trail: '#8f7bff', source: 'premium' },
+      thunder: { name: 'Donnerschlag', desc: 'Magenta mit grellweißem Blitz.', color: '#d007b8', trail: '#ffffff', source: 'premium' },
+      hurricane: { name: 'Orkan', desc: 'Die Saison-Krone: Königsblau mit weißem Blitz.', color: '#1f60d4', trail: '#ffffff', source: 'premium' },
+    },
+  },
+
+  // Achievements: unlocked once, reward credited on unlock. stat = a profile value (mapping in
+  // ARCHITECTURE.md 14.4: extractions, kills, miniBossKills, zoneClear<i>, bestHeat, bestCombo,
+  // bestLevel, bestTime, evolutions, collectEvolutions, charactersOwned, collectionPct, dailyDays,
+  // loginClaims, creditsEarned; stage 4: overclock = profile.overclock, the Kernboost level).
+  achievements: [
+    { id: 'extract1', name: 'Raus hier!', desc: 'Extrahiere zum ersten Mal.', stat: 'extractions', n: 1, reward: { credits: 200 } },
+    { id: 'extract10', name: 'Fluchthelfer', desc: 'Extrahiere 10-mal.', stat: 'extractions', n: 10, reward: { credits: 500 } },
+    { id: 'extract50', name: 'Phantom', desc: 'Extrahiere 50-mal.', stat: 'extractions', n: 50, reward: { credits: 1500, skin: 'veteran' } },
+    { id: 'kills1k', name: 'Aufräumer', desc: 'Besiege 1.000 Gegner.', stat: 'kills', n: 1000, reward: { credits: 200 } },
+    { id: 'kills10k', name: 'Schwarmbrecher', desc: 'Besiege 10.000 Gegner.', stat: 'kills', n: 10000, reward: { credits: 800 } },
+    { id: 'kills100k', name: 'Legende der Straße', desc: 'Besiege 100.000 Gegner.', stat: 'kills', n: 100000, reward: { credits: 3000 } },
+    { id: 'mini1', name: 'Jäger gejagt', desc: 'Besiege einen Mini-Boss.', stat: 'miniBossKills', n: 1, reward: { credits: 250 } },
+    { id: 'mini10', name: 'Trophäensammler', desc: 'Besiege 10 Mini-Bosse.', stat: 'miniBossKills', n: 10, reward: { credits: 800 } },
+    { id: 'boss1', name: 'Overseer offline', desc: 'Besiege den OVERSEER.', stat: 'zoneClear0', n: 1, reward: { credits: 500 } },
+    { id: 'boss2', name: 'Wurmfänger', desc: 'Besiege den SANDWURM.', stat: 'zoneClear1', n: 1, reward: { credits: 800 } },
+    { id: 'boss3', name: 'Herzstillstand', desc: 'Besiege das VOID-HERZ.', stat: 'zoneClear2', n: 1, reward: { credits: 1500 } },
+    { id: 'heat3', name: 'Es wird warm', desc: 'Erreiche Heat 3.', stat: 'bestHeat', n: 3, reward: { credits: 300 } },
+    { id: 'heat6', name: 'Glühend', desc: 'Erreiche Heat 6.', stat: 'bestHeat', n: 6, reward: { credits: 800 } },
+    { id: 'heat10', name: 'Kernschmelze', desc: 'Erreiche Heat 10.', stat: 'bestHeat', n: 10, reward: { credits: 2500 } },
+    { id: 'combo100', name: 'Im Fluss', desc: 'Erreiche eine ×100-Combo.', stat: 'bestCombo', n: 100, reward: { credits: 300 } },
+    // ×100 falls in an ordinary first run (a nice early reward); ×300 did too, so the second combo
+    // goal matches the top daily-mission tier (a good day of a regular player, stage-3 measurements)
+    { id: 'combo500', name: 'Unaufhaltsam', desc: 'Erreiche eine ×500-Combo.', stat: 'bestCombo', n: 500, reward: { credits: 800 } },
+    { id: 'level30', name: 'Hochgerüstet', desc: 'Erreiche Level 30 in einem Run.', stat: 'bestLevel', n: 30, reward: { credits: 400 } },
+    { id: 'survive8', name: 'Überstunden', desc: 'Überlebe 8 Minuten in einem Run.', stat: 'bestTime', n: 480, reward: { credits: 600 } },
+    { id: 'evolve1', name: 'Mutation', desc: 'Entwickle deine erste Waffe.', stat: 'evolutions', n: 1, reward: { credits: 200 } },
+    { id: 'evolveAll', name: 'Vollendet', desc: 'Entdecke alle Evolutionen.', stat: 'collectEvolutions', n: 6, reward: { credits: 1500 } },
+    { id: 'runners', name: 'Crew komplett', desc: 'Schalte alle Runner frei.', stat: 'charactersOwned', n: 3, reward: { credits: 1000 } },
+    { id: 'book50', name: 'Archivar', desc: 'Fülle das Sammelbuch zur Hälfte.', stat: 'collectionPct', n: 50, reward: { credits: 500 } },
+    { id: 'book100', name: 'Chronist', desc: 'Fülle das Sammelbuch komplett.', stat: 'collectionPct', n: 100, reward: { credits: 2000 } },
+    { id: 'daily7', name: 'Stammgast', desc: 'Spiele die Daily Challenge an 7 Tagen.', stat: 'dailyDays', n: 7, reward: { credits: 700 } },
+    { id: 'login7', name: 'Treue', desc: 'Hole 7 Tagesboni ab.', stat: 'loginClaims', n: 7, reward: { credits: 500 } },
+    { id: 'earn10k', name: 'Schmugglerkönig', desc: 'Verdiene insgesamt 10.000 Credits.', stat: 'creditsEarned', n: 10000, reward: { credits: 1000 } },
+    // stage 4: the late-game goal of the endless shop (≈ 406k credits spent on Kernboost; was
+    // "Übertaktet" with the old name – read as the passive Übertakter)
+    { id: 'overclock10', name: 'Volle Kraft', desc: 'Bring Kernboost auf Stufe 10.', stat: 'overclock', n: 10, reward: { credits: 5000 } },
+  ],
+
+  // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).
+  products: {
+    noads: { name: 'Werbefrei', desc: 'Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.', price: '3,99 €', type: 'nonconsumable' },
+    starter: { name: 'Starterpaket', desc: '2.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 2000, skin: 'starter' }, offerAfterRuns: 3 },
+    pass: { name: 'Premium-Pass', desc: 'Schaltet die Premium-Spur der aktuellen Saison frei.', price: '4,99 €', type: 'season' },
+  },
+
+  // Ad rules (AdService). Rewarded ads are always optional; with 'noads' they grant instantly.
+  ads: {
+    interstitialEvery: 3, // at most one interstitial every 3 runs …
+    interstitialMinRuns: 3, // … never during a new player's first runs, only after a death
+    reviveSeconds: 5, // the revive offer after a death stays this long
+    rerollsPerRun: 2, // rewarded free rerolls per run
+    mockSeconds: { rewarded: 5, interstitial: 3 }, // length of the demo ad overlay
+  },
+
+  // Stage 4: legal pages linked from the settings („Rechtliches“, ARCHITECTURE.md §15.5) – full https:
+  // addresses of the privacy policy and the imprint (§ 5 DDG). Empty = no row; with the same address
+  // for both, one row „Datenschutz & Impressum“. Required before a store release (README checklist).
+  legal: {
+    privacyUrl: '',
+    imprintUrl: '',
+  },
+
+  // ---------------------------------------------------------------------------
+  // Zones: mix multiplies the director weights per enemy type.
+  zones: [
+    {
+      id: 'neon',
+      name: 'NEON-DISTRIKT',
+      palette: { bg: '#07040f', grid: '#1d1145', accent: '#3ef6ff', accent2: '#ff3df2' },
+      mix: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1 },
+      hpMul: 1,
+      damageMul: 1,
+      // stage 2: XP of normal enemies × this (≈ hpMul^0.75: offsets the tougher horde so levels and
+      // boss fights keep pace with zone 1; elites scale on top, bosses and splitter children don't)
+      xpMul: 1,
+      bossHpMul: 1, // stage 2: boss hp × this instead of hpMul (× heat as usual)
+      creditMul: 1, // stage 2: every credit source × this (folded into world.mods.credits)
+      boss: 'boss1', // stage 2: zone boss (CONFIG.bosses key); killing it unlocks the next zone
+      music: 'zone1', // stage 4: assets/music/<music>.mp3 (falls back to synth music)
+    },
+    {
+      id: 'desert',
+      name: 'SYNTH-WÜSTE',
+      palette: { bg: '#110605', grid: '#3d1a0e', accent: '#ff9a3c', accent2: '#a66bff' },
+      mix: { glitch: 0.8, brute: 1.4, dasher: 1.4, shooter: 0.8, splitter: 1.2 },
+      hpMul: 1.4,
+      damageMul: 1.1,
+      xpMul: 1.3,
+      bossHpMul: 1.2, // stage 2: boss hp × this instead of hpMul (bosses would turn into sponges)
+      creditMul: 1.5,
+      boss: 'boss2',
+      music: 'zone2',
+    },
+    {
+      id: 'core',
+      name: 'VOID-KERN',
+      palette: { bg: '#020a05', grid: '#0d2e18', accent: '#4dff88', accent2: '#ff3b4d' },
+      mix: { glitch: 1, brute: 1.2, dasher: 1.2, shooter: 1.5, splitter: 1.3 },
+      hpMul: 2.0,
+      damageMul: 1.2,
+      xpMul: 1.7,
+      bossHpMul: 1.45,
+      creditMul: 2.2,
+      boss: 'boss3',
+      music: 'zone3',
+    },
+  ],
+
+  // ---------------------------------------------------------------------------
+  // Test/autoplay bot tuning (src/game/bot.js).
+  bot: {
+    dirs: 16,
+    horizons: [0.22, 0.55, 1.1], // look-ahead seconds
+    horizonWeights: [3, 0.6, 0.15],
+    dangerRadius: [60, 95, 140],
+    senseRadius: 320,
+    bulletRadius: 46,
+    dashPad: 18,
+    pickupWeight: 1.8,
+    clusterRadius: 90,
+    pickupRange: 520,
+    healHp: 0.6,
+    inertia: 0.1,
+    passivePriority: ['cell', 'overclock', 'servo', 'plating', 'lens', 'sensor', 'nanobots', 'magnet'],
+    extractAt: 3, // ?bot=1 autoplay: fly into the 3rd portal and extract (tests pass their own policy, world.bot)
+    portalWeight: 7, // attraction towards a portal the bot wants to extract through (× 4 when close)
+    portalNear: 220,
+    portalHoldDanger: 1.2, // inside that portal it holds still if the danger is below this …
+    portalHoldHp: 0.25, // … or its HP fraction is above this
+    bossThreat: 0.4, // extra threat of a boss body (on top of its contact damage)
+    bossEngage: 1.4, // pull towards a boss outside bossEngageBox (keep it on screen, like a player)
+    bossEngageBox: [150, 320],
+  },
+
+};
+
+// Derived lookup: evolution id → its config plus the base weapon id (for UI/icons/collection).
+CONFIG.evolutions = {};
+for (const id in CONFIG.weapons) {
+  const evo = CONFIG.weapons[id].evolution;
+  if (evo) CONFIG.evolutions[evo.id] = { ...evo, weapon: id };
+}
+
+export default CONFIG;

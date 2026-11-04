@@ -1,0 +1,390 @@
+// Meta shop (ARCHITECTURE §13.4, §14.5): permanent upgrades (CONFIG.shop.upgrades), characters
+// (CONFIG.characters[id].cost), arsenal weapons (CONFIG.weapons[id].unlock) and – stage 3 – cosmetic
+// skins for credits (cosmetics.buySkin), the menu selection and the MetaBonuses handed to createWorld.
+// Pure: mutates only the profile passed in, no DOM, no Date. Every function tolerates a
+// non-normalised profile (missing fields count as empty).
+//
+//   upgradeLevel(profile, id) → n (0..maxLevel) · upgradeMaxLevel(id) → n
+//   upgradeCost(id, level) → number | null            price of level + 1; null = max (or unknown id)
+//   canBuyUpgrade(profile, id) → { ok, reason: null | 'max' | 'credits' | 'unknown', cost }
+//   buyUpgrade(profile, id) → { ok, reason, cost, level }   level = level after the call
+//   canBuyCharacter(profile, id) / buyCharacter(profile, id)   same shapes; reason 'max' = owned;
+//                                                     a bought character is selected right away
+//   canBuyWeapon(profile, id) / buyWeapon(profile, id)          arsenal weapons only (unlock > 0)
+//   buy(profile, kind: 'upgrade' | 'character' | 'weapon' | 'skin', id) → buy* result
+//                                                     'skin' → cosmetics.buySkin: { ok, reason: null |
+//                                                     'owned' | 'credits' | 'unknown' | 'notForSale',
+//                                                     cost, level } (a bought skin is selected)
+//   selectCharacter(profile, id) → boolean            only owned characters
+//   selectZone(profile, index) → boolean              only unlocked zones
+//   computeMetaBonuses(profile) → { add: { stat: n }, pct: { stat: n }, rerolls, revives,
+//                                   retention, weapons: [id] }
+//       add / pct = Σ mods × level (same format as passives, only non-zero stats);
+//       rerolls / revives = Σ effect × level; retention = bonus share on top of
+//       CONFIG.run.deathRetention, already capped at run.retentionMax − deathRetention;
+//       weapons = bought arsenal ids (CONFIG order). effect.mining (the offline mining bot,
+//       meta/mining.js) never reaches a run and is ignored here.
+//   deathRetention(bonus = 0) → share kept on death (base + bonus, capped at run.retentionMax)
+//   creditsOf(profile) → int · grantCredits(profile, n) → balance (rewards / debug, clamped)
+//   ownsCharacter / ownsWeapon(profile, id) → boolean · characterCost(id) / weaponCost(id) → n | null
+//   isArsenalWeapon(id) → boolean · arsenalWeaponIds() → [id]
+//   selectedCharacterId(profile) → id · zonesUnlockedOf(profile) → n · selectedZoneIndex(profile) → n
+//   countAffordable(profile) → n                      purchases possible right now (menu shop badge):
+//                                                     upgrades, runners, arsenal weapons and the next
+//                                                     Kernboost level – skins are optional cosmetics (a
+//                                                     lasting dot for them would be noise; the SKINS tab
+//                                                     shows affordability)
+// Stage 4 – Kernboost (CONFIG.shop.overclock, ARCHITECTURE §15.6), the endless credit sink:
+//   upgradesMaxed(profile) → { done, total }           upgrades at their max level (the unlock condition)
+//   overclockUnlocked(profile) → boolean               every CONFIG.shop.upgrades entry at max level
+//   overclockLevel(profile) → n (0..max) · overclockMaxLevel() → n
+//   overclockCost(level) → number | null               price of level + 1: baseCost × growth^level,
+//                                                     rounded to 100; null at max (or without config)
+//   canBuyOverclock(profile) / buyOverclock(profile) → { ok, reason: null | 'max' | 'locked' | 'credits'
+//                                                     | 'unknown', cost } / + level (after the call)
+//   buy(profile, 'overclock') → buyOverclock(profile)
+//   computeMetaBonuses adds level × overclock.mods (also when a later update adds an upgrade and the
+//   unlock lapses: bought levels keep working, only buying waits). Never in the daily: createWorld
+//   ({ daily: true }) drops every MetaBonus.
+import { CONFIG } from '../config.js';
+import { buySkin } from './cosmetics.js';
+import { MAX_CREDITS, defaultCharacterId, isFreeCharacter } from './profile.js';
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const round9 = (v) => Math.round(v * 1e9) / 1e9; // 0.08 × 3 → 0.24, not 0.24000000000000002
+
+function isObj(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function upgradeDef(id) {
+  return typeof id === 'string' && hasOwn(CONFIG.shop.upgrades, id) ? CONFIG.shop.upgrades[id] : null;
+}
+
+function characterDef(id) {
+  return typeof id === 'string' && hasOwn(CONFIG.characters, id) ? CONFIG.characters[id] : null;
+}
+
+/** Price from config: finite ≥ 0, rounded up to whole credits; anything else → null. */
+function price(v) {
+  const n = Number(v);
+  return typeof v === 'number' && Number.isFinite(n) && n >= 0 ? Math.ceil(n) : null;
+}
+
+function fail(reason, cost) {
+  return { ok: false, reason, cost };
+}
+
+export function creditsOf(profile) {
+  const n = isObj(profile) ? Number(profile.credits) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.min(MAX_CREDITS, Math.floor(n)) : 0;
+}
+
+/** Adds (or with a negative n removes) credits, clamped to 0..MAX_CREDITS. Returns the balance. */
+export function grantCredits(profile, n) {
+  if (!isObj(profile)) return 0;
+  const add = Number.isFinite(Number(n)) ? Math.trunc(Number(n)) : 0;
+  profile.credits = Math.max(0, Math.min(MAX_CREDITS, creditsOf(profile) + add));
+  return profile.credits;
+}
+
+// ---------------------------------------------------------------------------------------------
+// upgrades
+
+export function upgradeMaxLevel(id) {
+  const def = upgradeDef(id);
+  if (!def) return 0;
+  const m = Math.floor(Number(def.maxLevel));
+  return m > 0 ? m : Array.isArray(def.cost) ? def.cost.length : 0;
+}
+
+export function upgradeLevel(profile, id) {
+  if (!upgradeDef(id) || !isObj(profile) || !isObj(profile.upgrades)) return 0;
+  const n = Number(profile.upgrades[id]);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(upgradeMaxLevel(id), Math.floor(n));
+}
+
+export function upgradeCost(id, level) {
+  const def = upgradeDef(id);
+  if (!def) return null;
+  const n = Number(level);
+  const l = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (l >= upgradeMaxLevel(id) || !Array.isArray(def.cost)) return null;
+  return price(def.cost[l]);
+}
+
+export function canBuyUpgrade(profile, id) {
+  if (!upgradeDef(id) || !isObj(profile)) return fail('unknown', null);
+  const cost = upgradeCost(id, upgradeLevel(profile, id));
+  if (cost === null) return fail('max', null);
+  if (creditsOf(profile) < cost) return fail('credits', cost);
+  return { ok: true, reason: null, cost };
+}
+
+export function buyUpgrade(profile, id) {
+  const check = canBuyUpgrade(profile, id);
+  const level = upgradeLevel(profile, id);
+  if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level };
+  profile.credits = creditsOf(profile) - check.cost;
+  if (!isObj(profile.upgrades)) profile.upgrades = {};
+  profile.upgrades[id] = level + 1;
+  return { ok: true, reason: null, cost: check.cost, level: level + 1 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// characters
+
+export function characterCost(id) {
+  const def = characterDef(id);
+  if (!def) return null;
+  return price(def.cost) ?? 0; // no price = free
+}
+
+export function ownsCharacter(profile, id) {
+  if (!characterDef(id)) return false;
+  if (isFreeCharacter(id)) return true;
+  return isObj(profile) && Array.isArray(profile.characters) && profile.characters.indexOf(id) >= 0;
+}
+
+export function canBuyCharacter(profile, id) {
+  if (!characterDef(id) || !isObj(profile)) return fail('unknown', null);
+  if (ownsCharacter(profile, id)) return fail('max', null);
+  const cost = characterCost(id);
+  if (creditsOf(profile) < cost) return fail('credits', cost);
+  return { ok: true, reason: null, cost };
+}
+
+export function buyCharacter(profile, id) {
+  const check = canBuyCharacter(profile, id);
+  if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level: ownsCharacter(profile, id) ? 1 : 0 };
+  profile.credits = creditsOf(profile) - check.cost;
+  profile.characters = addInOrder(profile.characters, id, Object.keys(CONFIG.characters));
+  selectCharacter(profile, id); // a new ship is what the player wants to fly next
+  return { ok: true, reason: null, cost: check.cost, level: 1 };
+}
+
+export function selectCharacter(profile, id) {
+  if (!isObj(profile) || !ownsCharacter(profile, id)) return false;
+  if (!isObj(profile.selected)) profile.selected = { character: id, zone: 0 };
+  profile.selected.character = id;
+  return true;
+}
+
+export function selectedCharacterId(profile) {
+  const id = isObj(profile) && isObj(profile.selected) ? profile.selected.character : null;
+  return ownsCharacter(profile, id) ? id : defaultCharacterId();
+}
+
+// ---------------------------------------------------------------------------------------------
+// arsenal weapons
+
+export function isArsenalWeapon(id) {
+  return typeof id === 'string' && hasOwn(CONFIG.weapons, id) && Number(CONFIG.weapons[id].unlock) > 0;
+}
+
+export function arsenalWeaponIds() {
+  return Object.keys(CONFIG.weapons).filter(isArsenalWeapon);
+}
+
+export function weaponCost(id) {
+  return isArsenalWeapon(id) ? price(CONFIG.weapons[id].unlock) : null;
+}
+
+export function ownsWeapon(profile, id) {
+  return isArsenalWeapon(id) && isObj(profile) && Array.isArray(profile.weapons) && profile.weapons.indexOf(id) >= 0;
+}
+
+export function canBuyWeapon(profile, id) {
+  if (!isArsenalWeapon(id) || !isObj(profile)) return fail('unknown', null);
+  if (ownsWeapon(profile, id)) return fail('max', null);
+  const cost = weaponCost(id);
+  if (creditsOf(profile) < cost) return fail('credits', cost);
+  return { ok: true, reason: null, cost };
+}
+
+export function buyWeapon(profile, id) {
+  const check = canBuyWeapon(profile, id);
+  if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level: ownsWeapon(profile, id) ? 1 : 0 };
+  profile.credits = creditsOf(profile) - check.cost;
+  profile.weapons = addInOrder(profile.weapons, id, Object.keys(CONFIG.weapons));
+  return { ok: true, reason: null, cost: check.cost, level: 1 };
+}
+
+/** One entry point for the shop UI: onBuy(kind, id). */
+export function buy(profile, kind, id) {
+  if (kind === 'upgrade') return buyUpgrade(profile, id);
+  if (kind === 'character') return buyCharacter(profile, id);
+  if (kind === 'weapon') return buyWeapon(profile, id);
+  if (kind === 'skin') return buySkin(profile, id);
+  if (kind === 'overclock') return buyOverclock(profile);
+  return { ok: false, reason: 'unknown', cost: null, level: 0 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kernboost (stage 4)
+
+const MAX_OVERCLOCK = 1000; // sanity cap for the config value
+
+function overclockDef() {
+  return isObj(CONFIG.shop.overclock) ? CONFIG.shop.overclock : null;
+}
+
+export function overclockMaxLevel() {
+  const def = overclockDef();
+  const m = def ? Math.floor(Number(def.maxLevel)) : 0;
+  return Number.isFinite(m) && m > 0 ? Math.min(MAX_OVERCLOCK, m) : 0;
+}
+
+export function overclockLevel(profile) {
+  const n = isObj(profile) ? Number(profile.overclock) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(overclockMaxLevel(), Math.floor(n));
+}
+
+export function upgradesMaxed(profile) {
+  let done = 0;
+  let total = 0;
+  for (const id in CONFIG.shop.upgrades) {
+    total++;
+    if (upgradeLevel(profile, id) >= upgradeMaxLevel(id)) done++;
+  }
+  return { done, total };
+}
+
+export function overclockUnlocked(profile) {
+  if (overclockMaxLevel() <= 0) return false;
+  const m = upgradesMaxed(profile);
+  return m.total > 0 && m.done === m.total;
+}
+
+export function overclockCost(level) {
+  const def = overclockDef();
+  if (!def) return null;
+  const n = Number(level);
+  const l = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (l >= overclockMaxLevel()) return null;
+  const base = Number(def.baseCost);
+  const growth = Number(def.growth);
+  if (!Number.isFinite(base) || base <= 0 || !Number.isFinite(growth) || growth < 1) return null;
+  // × (1 + 1e-12): 20000 × 1.15² is 26449.999… in floating point – the price list says 26.500
+  return Math.max(100, Math.round(((base * growth ** l) / 100) * (1 + 1e-12)) * 100);
+}
+
+export function canBuyOverclock(profile) {
+  if (!overclockDef() || !isObj(profile)) return fail('unknown', null);
+  const cost = overclockCost(overclockLevel(profile));
+  if (cost === null) return fail('max', null);
+  if (!overclockUnlocked(profile)) return fail('locked', cost);
+  if (creditsOf(profile) < cost) return fail('credits', cost);
+  return { ok: true, reason: null, cost };
+}
+
+export function buyOverclock(profile) {
+  const check = canBuyOverclock(profile);
+  const level = overclockLevel(profile);
+  if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level };
+  profile.credits = creditsOf(profile) - check.cost;
+  profile.overclock = level + 1;
+  return { ok: true, reason: null, cost: check.cost, level: level + 1 };
+}
+
+/** Adds id to a list kept in config order (ids the config does not know stay at the end). */
+function addInOrder(list, id, order) {
+  const out = Array.isArray(list) ? list.slice() : [];
+  if (out.indexOf(id) < 0) out.push(id);
+  const rank = (v) => {
+    const i = order.indexOf(v);
+    return i < 0 ? order.length : i;
+  };
+  return out.sort((a, b) => rank(a) - rank(b));
+}
+
+// ---------------------------------------------------------------------------------------------
+// zones
+
+export function zonesUnlockedOf(profile) {
+  const max = Math.max(1, CONFIG.zones.length);
+  const n = isObj(profile) ? Math.floor(Number(profile.zonesUnlocked)) : 1;
+  return Number.isFinite(n) ? Math.max(1, Math.min(max, n)) : 1;
+}
+
+export function selectZone(profile, index) {
+  if (!isObj(profile) || !Number.isInteger(index) || index < 0 || index >= zonesUnlockedOf(profile)) return false;
+  if (!isObj(profile.selected)) profile.selected = { character: selectedCharacterId(profile), zone: index };
+  profile.selected.zone = index;
+  return true;
+}
+
+/** Selected zone, clamped to the unlocked ones (like normalizeProfile). */
+export function selectedZoneIndex(profile) {
+  const z = isObj(profile) && isObj(profile.selected) ? Number(profile.selected.zone) : 0;
+  if (!Number.isFinite(z)) return 0;
+  return Math.max(0, Math.min(zonesUnlockedOf(profile) - 1, Math.floor(z)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// bonuses
+
+/** Share of run credits kept on death: CONFIG.run.deathRetention + bonus, capped at retentionMax. */
+export function deathRetention(bonus = 0) {
+  const base = Number(CONFIG.run.deathRetention) || 0;
+  const cap = Number.isFinite(Number(CONFIG.run.retentionMax)) ? Number(CONFIG.run.retentionMax) : base;
+  const b = Number.isFinite(Number(bonus)) && Number(bonus) > 0 ? Number(bonus) : 0;
+  return round9(Math.max(0, Math.min(Math.max(base, cap), base + b)));
+}
+
+/** Adds `mods` × lvl to the add / pct sums (known stats only). */
+function addMods(add, pct, mods, lvl) {
+  const statKeys = CONFIG.stats.base;
+  if (!isObj(mods)) return;
+  if (isObj(mods.add)) {
+    for (const k in mods.add) if (hasOwn(statKeys, k) && Number.isFinite(mods.add[k])) add[k] = (add[k] || 0) + mods.add[k] * lvl;
+  }
+  if (isObj(mods.pct)) {
+    for (const k in mods.pct) if (hasOwn(statKeys, k) && Number.isFinite(mods.pct[k])) pct[k] = (pct[k] || 0) + mods.pct[k] * lvl;
+  }
+}
+
+export function computeMetaBonuses(profile) {
+  const add = {};
+  const pct = {};
+  let rerolls = 0;
+  let revives = 0;
+  let retention = 0;
+  for (const id in CONFIG.shop.upgrades) {
+    const lvl = upgradeLevel(profile, id);
+    if (!lvl) continue;
+    const def = CONFIG.shop.upgrades[id];
+    addMods(add, pct, def.mods, lvl);
+    const fx = isObj(def.effect) ? def.effect : null; // effect.mining: offline only, not a run bonus
+    if (fx) {
+      if (Number.isFinite(fx.rerolls)) rerolls += fx.rerolls * lvl;
+      if (Number.isFinite(fx.revives)) revives += fx.revives * lvl;
+      if (Number.isFinite(fx.retention)) retention += fx.retention * lvl;
+    }
+  }
+  const oc = overclockLevel(profile); // stage 4: bought Kernboost levels
+  if (oc > 0) addMods(add, pct, overclockDef().mods, oc);
+  for (const k in add) if ((add[k] = round9(add[k])) === 0) delete add[k];
+  for (const k in pct) if ((pct[k] = round9(pct[k])) === 0) delete pct[k];
+  const base = Number(CONFIG.run.deathRetention) || 0;
+  return {
+    add,
+    pct,
+    rerolls: Math.max(0, Math.floor(rerolls + 1e-9)),
+    revives: Math.max(0, Math.floor(revives + 1e-9)),
+    retention: round9(deathRetention(retention) - base),
+    weapons: arsenalWeaponIds().filter((id) => ownsWeapon(profile, id)),
+  };
+}
+
+/** Number of purchases the player can afford right now (dot on the SHOP button). */
+export function countAffordable(profile) {
+  let n = 0;
+  for (const id in CONFIG.shop.upgrades) if (canBuyUpgrade(profile, id).ok) n++;
+  for (const id in CONFIG.characters) if (canBuyCharacter(profile, id).ok) n++;
+  for (const id of arsenalWeaponIds()) if (canBuyWeapon(profile, id).ok) n++;
+  if (canBuyOverclock(profile).ok) n++; // the next Kernboost level (a run upgrade like the others)
+  return n;
+}

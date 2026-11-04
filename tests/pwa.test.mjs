@@ -163,13 +163,16 @@ test('build-sw: the precache list holds every game file and nothing else', () =>
     'index.html',
     'manifest.webmanifest',
     ...walk('css').filter((f) => f.endsWith('.css')),
-    ...walk('src').filter((f) => !/\.(md|txt)$/i.test(f)),
+    ...walk('src').filter((f) => !/\.(md|txt)$/i.test(f) && !f.startsWith('src/native/')),
     ...walk('assets/icons').filter((f) => !/(^|\/)store-/.test(f)),
   ];
   for (const f of game) assert.ok(set.has(f), `${f} is precached`);
+  // the Android app's adapters (Capacitor) never reach the web precache
+  for (const f of walk('src').filter((x) => x.startsWith('src/native/'))) assert.ok(!set.has(f), `${f} is not precached`);
   // everything the game references is in the list (a module outside src/ or a CSS asset would show here)
   for (const [file, from] of referencedFiles()) {
     if (!exists(file)) continue; // a path in a comment or a string that is not a file
+    if (file.startsWith('src/native/')) continue; // main.js loads these only inside the Android app
     assert.ok(set.has(file), `${file} (referenced by ${from}) is precached`);
   }
   assert.ok(set.has('src/main.js') && set.has('src/core/pwa.js') && set.has('src/services/audio.js'), 'core modules');

@@ -107,9 +107,15 @@ import { isDevHost } from './core/host.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
 
+// The Android app (Capacitor shell): real ads (AdMob), Google Play Billing and native vibration
+// replace the web mocks – src/native/*.js, same interfaces. The web/PWA build never loads them.
+const CAP = typeof window !== 'undefined' ? window.Capacitor : null;
+const NATIVE_APP = !!CAP && (typeof CAP.isNativePlatform === 'function' ? CAP.isNativePlatform() === true : CAP.isNative === true);
+
 // Meta layer + stage-3 services, loaded in parallel with the synchronous setup below (see header).
 // Each module is optional for the boot: storage + profile decide whether anything is saved, views
-// whether there is a menu; a missing stage-3 module only switches its feature off.
+// whether there is a menu; a missing stage-3 module only switches its feature off (in the app a
+// missing native adapter means no ads / no purchases – never the web demo dialogs).
 const META_TIMEOUT = 6000; // ms: boot without the meta layer if it has not arrived by then
 const META_MODULES = [
   ['storage', './core/storage.js'],
@@ -129,8 +135,8 @@ const META_MODULES = [
   ['cosmetics', './meta/cosmetics.js'],
   ['rewards', './meta/rewards.js'],
   ['nearmiss', './meta/nearmiss.js'],
-  ['adsService', './services/ads.js'],
-  ['purchaseService', './services/purchases.js'],
+  ['adsService', NATIVE_APP ? './native/ads-admob.js' : './services/ads.js'],
+  ['purchaseService', NATIVE_APP ? './native/purchases-play.js' : './services/purchases.js'],
   ['leaderboardService', './services/leaderboard.js'],
 ];
 const metaPromise = Promise.all(
@@ -673,6 +679,13 @@ function syncHaptics() {
 
 import('./services/audio.js').then(initAudio, (err) => warnModule('./services/audio.js', err)).catch((err) => reportError(err, 'audio'));
 import('./services/haptics.js').then(initHaptics, (err) => warnModule('./services/haptics.js', err)).catch((err) => reportError(err, 'haptics'));
+// The app vibrates through @capacitor/haptics: navigator.vibrate is replaced once the plugins are
+// loaded (haptics.js looks the function up on every pulse, so the order does not matter).
+if (NATIVE_APP) {
+  import('./native/native.js')
+    .then((m) => m.loadPlugins().then((p) => m.installNativeVibrate(p)))
+    .catch((err) => warnModule('./native/plugins.js', err));
+}
 const pwaPromise = import('./core/pwa.js').then(
   (ns) => {
     pwa = ns || null;
@@ -1693,6 +1706,8 @@ function purchaseProduct(id, source) {
     if (ok) applyPurchase((res && typeof res.id === 'string' && res.id) || pid, season ? { season, restored: false } : { restored: false });
     if (ok) playUiSound('purchase'); // test purchase granted
     pendingPassSeason = 0;
+    // Google Play: the payment is not confirmed yet (e.g. cash at a shop) – it arrives by itself later
+    if (res && res.error === 'pending') ui.toast('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist', 'info', { icon: 'gift' });
     // shop, pass sheet and offer card show the new state themselves; elsewhere a toast confirms it
     if (ok && purchaseText && source !== 'shop' && source !== 'pass' && source !== 'offer') ui.toast(purchaseText, 'good', { icon: pid === 'noads' ? 'ad' : pid === 'pass' ? 'premium' : 'gift' });
     refreshMenus();
@@ -1865,7 +1880,18 @@ function openMenu() {
   menuAfterAd = afterAd; // every other way into the menu clears the hold
   popupCheckT = AUTO_POPUP_DELAY; // login bonus / starter offer slide in once the menu stands
   announceUpdate(); // stage 4: a new version waits (once)
+  startAds();
   return true;
+}
+
+/**
+ * The app's ad SDK (src/native/ads-admob.js) asks for consent – Google's form, a dialog over the
+ * game – and starts preloading only on a calm screen: the menu, or the results from the second run
+ * on (the first start stays free of popups). Idempotent; the web mock has no start().
+ */
+function startAds() {
+  if (!ads || typeof ads.start !== 'function' || botEnabled) return;
+  safe(() => ads.start(), 'ads.start');
 }
 
 /** Opens the shop (tab: 'upgrades' | 'characters' | 'weapons' | 'skins' | 'premium', optional). */
@@ -2891,7 +2917,9 @@ function acceptRevive(token) {
   phase = 'reviveAd';
   phaseT = 0;
   hideReviveUI();
+  if (adHidesPage() && !isNoAds()) persistPendingDeath(w);
   runAd('revive').then((ok) => {
+    clearPendingDeath();
     if (token !== reviveToken || w !== world || phase !== 'reviveAd') return; // committed or revived meanwhile (hidden / pagehide) or a new run
     if (ok && w.state === 'dead' && applyRevive(w)) return;
     // cancelled or failed: the normal death flow
@@ -2949,6 +2977,50 @@ function declineRevive(token) {
 /** A native ad SDK (store build adapter: AdService.hidesPage = true) covers the WebView: hidden fires for every ad. */
 function adHidesPage() {
   return !!ads && ads.hidesPage === true;
+}
+
+// While a native revive video plays, hidden waits for its result – so if the app is swiped away or
+// killed meanwhile, nothing would book the death. The death's summary is kept under its own key
+// for exactly that time; the next start credits it like any death (applyRunResult skips a runId it
+// already booked) and drops it.
+const PENDING_DEATH_KEY = 'voidrunners.pendingDeath';
+
+function persistPendingDeath(w) {
+  let summary;
+  try {
+    summary = sim.getRunSummary(w);
+  } catch (err) {
+    reportError(err, 'getRunSummary');
+    return;
+  }
+  try {
+    localStorage.setItem(PENDING_DEATH_KEY, JSON.stringify({ summary }));
+  } catch {
+    // storage blocked: nothing can be kept anyway
+  }
+}
+
+function clearPendingDeath() {
+  try {
+    localStorage.removeItem(PENDING_DEATH_KEY);
+  } catch {
+    // storage blocked
+  }
+}
+
+function creditPendingDeath() {
+  let rec = null;
+  try {
+    rec = JSON.parse(localStorage.getItem(PENDING_DEATH_KEY) || 'null');
+  } catch {
+    rec = null;
+  }
+  if (rec === null) return;
+  clearPendingDeath();
+  if (!profile || !isObj(rec) || !isObj(rec.summary) || !metaFn('progression', 'applyRunResult')) return;
+  syncProfile();
+  metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
+  saveNow();
 }
 
 /**
@@ -3153,6 +3225,7 @@ function finishRun() {
   o.doubleAvailable = doubleOffered(r);
   if (o.doubleAvailable) o.onDouble = onDouble;
   ui.showResults(r.summary, o);
+  if (statRuns() > 1) startAds();
 }
 
 /**
@@ -4123,6 +4196,7 @@ function prepareProfile() {
   if (dayCheck()) dirty = true;
   if (dirty) saveSoon();
   initServices();
+  creditPendingDeath(); // the app died during a native revive video: that run ends as a death
 }
 
 /**

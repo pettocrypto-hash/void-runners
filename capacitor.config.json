@@ -1,0 +1,16 @@
+{
+  "appId": "io.github.pettocrypto_hash.voidrunners",
+  "appName": "VOID RUNNERS",
+  "webDir": "www",
+  "backgroundColor": "#07040f",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

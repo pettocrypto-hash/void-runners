@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- Google Play feature graphic (1024 × 500): rendered by tools/store-shots.mjs into feature-1024x500.png.
+     The look follows the menu logo (css/ui.css .vr-logo) and the app icon (tools/make-icons.mjs). -->
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1024, initial-scale=1" />
+    <title>VOID RUNNERS – Feature-Grafik</title>
+    <style>
+      :root {
+        --cyan-rgb: 62, 246, 255;
+        --pink-rgb: 255, 61, 242;
+        --head: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', Bahnschrift, 'Roboto Condensed', 'Arial Narrow', sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        width: 1024px;
+        height: 500px;
+        overflow: hidden;
+        background: #07040f;
+      }
+      .art {
+        position: relative;
+        width: 1024px;
+        height: 500px;
+        overflow: hidden;
+        background: radial-gradient(70% 90% at 30% 45%, #1b0b44 0%, #07040f 70%);
+      }
+      /* perspective floor grid under a magenta horizon, like the icon */
+      .grid {
+        position: absolute;
+        left: -40%;
+        right: -40%;
+        bottom: -10px;
+        height: 140px;
+        background-image: linear-gradient(rgba(122, 60, 255, 0.55) 2px, transparent 2px),
+          linear-gradient(90deg, rgba(122, 60, 255, 0.55) 2px, transparent 2px);
+        background-size: 64px 40px;
+        transform: perspective(260px) rotateX(58deg);
+        transform-origin: 50% 0;
+        mask-image: linear-gradient(to bottom, transparent 0%, #000 45%);
+      }
+      .horizon {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 372px;
+        height: 3px;
+        background: rgba(var(--pink-rgb), 0.9);
+        box-shadow: 0 0 18px 4px rgba(var(--pink-rgb), 0.6);
+      }
+      .emblem {
+        position: absolute;
+        left: 92px;
+        top: 70px;
+        width: 290px;
+        height: 290px;
+        filter: drop-shadow(0 0 22px rgba(var(--cyan-rgb), 0.55));
+      }
+      .text {
+        position: absolute;
+        left: 430px;
+        right: 48px;
+        top: 112px;
+      }
+      .logo {
+        font: italic 900 92px/0.95 var(--head);
+        letter-spacing: 0.02em;
+      }
+      .a {
+        display: block;
+        color: #eaffff;
+        text-shadow: 0 0 4px #fff, 0 0 16px rgba(var(--cyan-rgb), 0.95), 0 0 40px rgba(var(--cyan-rgb), 0.55);
+      }
+      .b {
+        display: block;
+        color: #ffe9fb;
+        text-shadow: 0 0 4px #fff, 0 0 16px rgba(var(--pink-rgb), 0.95), 0 0 40px rgba(var(--pink-rgb), 0.55);
+      }
+      .tag {
+        margin-top: 26px;
+        color: #e8f6ff;
+        font: 700 30px/1.2 var(--head);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-shadow: 0 0 12px rgba(var(--cyan-rgb), 0.5);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="art">
+      <div class="grid"></div>
+      <div class="horizon"></div>
+      <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <filter id="g" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.2" result="b" />
+            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <circle cx="32" cy="31.4" r="24" fill="none" stroke="#ff2bd6" stroke-width="2" filter="url(#g)" />
+        <path d="M32 13 L44.6 45.4 L32 38.8 L19.4 45.4 Z" fill="#7ff8ff" stroke="#00f0ff" stroke-width="1.4" stroke-linejoin="round" filter="url(#g)" />
+      </svg>
+      <div class="text">
+        <h1 class="logo"><span class="a">VOID</span><span class="b">RUNNERS</span></h1>
+        <p class="tag">Noch eine Minute – oder raus?</p>
+      </div>
+    </div>
+  </body>
+</html>

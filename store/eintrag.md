@@ -1,0 +1,58 @@
+# Google Play – Store-Eintrag (Deutsch)
+
+Texte und Grafiken für die Play Console (Wachsen → Store-Präsenz → Haupteintrag). Grafiken in diesem Ordner:
+`play-icon-512.png` (App-Symbol, `node tools/make-icons.mjs`), `feature-1024x500.png` (Feature-Grafik) und
+`screenshots/` (Hochformat 1080 × 1920) – beide neu erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf
+Port 5173 muss laufen).
+
+## App-Name (max. 30 Zeichen)
+
+VOID RUNNERS
+
+## Kurzbeschreibung (max. 80 Zeichen)
+
+Neon-Roguelite für eine Hand: kämpfen, extrahieren oder alles riskieren!
+
+## Vollständige Beschreibung (max. 4000 Zeichen)
+
+Noch eine Minute – oder lieber raus?
+
+VOID RUNNERS ist ein schnelles Survivor-Roguelite im Neon-Look, gemacht für eine Hand. Du steuerst mit dem
+Daumen, deine Waffen feuern von selbst. Ein Run dauert drei bis fünf Minuten – perfekt für zwischendurch.
+
+EXTRAKTION MIT RISIKO
+Jede Minute öffnet sich ein Portal. Steig aus und nimm alle gesammelten Credits mit – oder kämpf weiter für
+mehr Beute. Stirbst du, behältst du nur 30 %. Jede Extraktion erhöht die Heat: mehr Gegner, mehr Belohnung,
+mehr Nervenkitzel.
+
+BAU DEINEN RUNNER
+• 6 Waffen mit je 5 Stufen – und jede kann sich zu einer mächtigen Evolution entwickeln
+• 8 Passive, die deinen Build verändern
+• Truhen, Combos und Zeitlupen-Momente
+• 3 Runner mit eigenem Spielstil: VEX, NOVA und KRAIT
+
+ZONEN UND BOSSE
+Kämpf dich durch den Neon-Distrikt, die Synth-Wüste und den Void-Kern. Der Mini-Boss JÄGER jagt dich alle
+zwei Minuten, und jede Zone endet mit einem eigenen Boss.
+
+DRANBLEIBEN LOHNT SICH
+• Shop mit 16 dauerhaften Upgrades und Kernboost für Profis
+• Tägliche Daily Challenge mit gleichem Start für alle und Live-Punkten
+• Tagesmissionen, 7-Tage-Login-Bonus und Mining-Bot, der auch offline sammelt
+• Sammelbuch und 27 Erfolge
+• Battle Pass mit Saisons und eigenen Skins
+
+FAIR
+Werbung schaust du nur, wenn du willst: für eine Wiederbelebung, doppelte Credits oder neue Karten. Höchstens
+nach jedem dritten Run kann eine kurze Werbung kommen. Mit „Werbefrei“ ist sie ganz weg. Käufe bringen
+Skins und Credits – in der Daily zählen sie nie.
+
+Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet und Hochformat für eine Hand.
+
+## Kategorie und Kontakt
+
+- Kategorie: Spiele → Action (alternativ Arcade)
+- Tags (Vorschläge): Roguelike, Arcade, Shoot 'em up, Offline, Einhand
+- Website: https://pettocrypto-hash.github.io/void-runners/
+- E-Mail: siehe Impressum
+- Datenschutzerklärung: https://pettocrypto-hash.github.io/void-runners/datenschutz.html

@@ -82,7 +82,8 @@ const has = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProp
 
 export function createHaptics(options = {}) {
   const nav = typeof navigator !== 'undefined' ? navigator : null;
-  const supported = !!(nav && typeof nav.vibrate === 'function');
+  // looked up on every pulse: the Android app swaps in a native navigator.vibrate once its plugins load
+  const isSupported = () => !!(nav && typeof nav.vibrate === 'function');
   let enabled = options.enabled !== false;
   const now = typeof options.now === 'function' ? options.now : () => (typeof performance !== 'undefined' ? performance.now() / 1000 : 0);
   const lastAt = Object.create(null);
@@ -98,7 +99,7 @@ export function createHaptics(options = {}) {
   }
 
   function vibrate(name) {
-    if (!enabled || !supported || !has(PATTERNS, name)) return false;
+    if (!enabled || !isSupported() || !has(PATTERNS, name)) return false;
     const p = PATTERNS[name];
     const pri = PRIORITY[name] || 0;
     const t = now();
@@ -120,7 +121,7 @@ export function createHaptics(options = {}) {
   }
 
   function consume(events) {
-    if (!enabled || !supported || !events || !(events.count > 0)) return;
+    if (!enabled || !isSupported() || !events || !(events.count > 0)) return;
     let best = null;
     let bestPri = -1;
     const items = events.items;
@@ -176,14 +177,16 @@ export function createHaptics(options = {}) {
   }
 
   return {
-    supported,
+    get supported() {
+      return isSupported();
+    },
     consume,
     pulse(name) {
       return vibrate(name);
     },
     setEnabled(on) {
       enabled = !!on;
-      if (enabled || !supported) return;
+      if (enabled || !isSupported()) return;
       // stop a pattern that is still running (only then: a blocked call would log an intervention)
       if (now() < busyUntil && activated()) {
         try {
@@ -196,6 +199,6 @@ export function createHaptics(options = {}) {
       busyPri = 0;
     },
     isEnabled: () => enabled,
-    state: () => ({ enabled, supported, count, last, activated: activated() }),
+    state: () => ({ enabled, supported: isSupported(), count, last, activated: activated() }),
   };
 }

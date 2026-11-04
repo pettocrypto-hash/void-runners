@@ -1,3 +1,6 @@
 # LF everywhere: the precache hashes in sw.js (npm run build:sw) are taken over the exact bytes that
 # GitHub Pages serves, so a CRLF checkout must never change them.
 * text=auto eol=lf
+# Windows batch files keep CRLF (cmd.exe can misread labels in LF-only scripts, e.g. android/gradlew.bat)
+*.bat text eol=crlf
+*.cmd text eol=crlf

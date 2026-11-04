@@ -522,7 +522,8 @@ export function createShop(layer, ctx) {
       busyProducts.delete(id);
       if (!open) return;
       if (tab === 'premium') renderList();
-      if (isFailure(v)) snack('Kauf abgebrochen', 'warn', 'info');
+      // a pending Play payment is no cancellation: main.js says so in a toast
+      if (isFailure(v) && !(v && v.error === 'pending')) snack('Kauf abgebrochen', 'warn', 'info');
     };
     res.then(done, () => done(false));
   }

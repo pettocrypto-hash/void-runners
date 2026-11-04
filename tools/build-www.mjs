@@ -37,8 +37,5 @@ const walk = (dir) => {
 walk(out);
 console.log(`${relative(root, out)}/: ${files} files, ${(bytes / 1048576).toFixed(1)} MB`);
 if (existsSync(join(out, 'src', 'native', 'plugins.js'))) {
-  console.log(
-    'www/src/native/plugins.js is still unbundled – before npx cap sync run:\n' +
-      '  npx esbuild src/native/plugins.js --bundle --format=esm --outfile=www/src/native/plugins.js',
-  );
+  console.log('www/src/native/plugins.js is still unbundled – npm run build:android bundles it (esbuild) and syncs the app');
 }

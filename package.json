@@ -1,6 +1,6 @@
 {
   "name": "void-runners",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "description": "VOID RUNNERS – mobiles Neon-Roguelite als PWA",
   "type": "module",
@@ -13,6 +13,20 @@
     "test": "node --test tests/*.test.mjs",
     "build:sw": "node tools/build-sw.mjs",
     "check:sw": "node tools/build-sw.mjs --check",
-    "build:www": "node tools/build-www.mjs"
+    "build:www": "node tools/build-www.mjs",
+    "build:android": "node tools/build-android.mjs",
+    "build:android:release": "node tools/build-android.mjs --release"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "8.3.0",
+    "@capacitor/android": "8.6.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/haptics": "8.0.2",
+    "@capgo/native-purchases": "8.9.6"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "esbuild": "0.28.2"
   }
 }

@@ -406,7 +406,7 @@ Credits-Füllkarte × `chest.creditsMul`.
 ## 6. `src/config.js` – Schlüssel, die Render/UI lesen
 
 ```js
-CONFIG.version            // Spielversion (String, '1.0.1'; package.json gleich halten, dann npm run build:sw)
+CONFIG.version            // Spielversion (String, '1.1.0'; package.json gleich halten, dann npm run build:sw)
 CONFIG.view.width         // sichtbare Breite in Welteinheiten (Hochformat, 400); view.height 720 = Headless-Standard
 CONFIG.view.simWidth|simHeight   // fester Sim-Rahmen 400 × 900 (§5.2)
 CONFIG.view.safeUp|safeDown      // Angriffs-Rahmen: 180 über, 300 unter dem Spieler; safeHeight 710 nur Boss-Leine
@@ -2001,3 +2001,46 @@ gilt dieser Abschnitt.
   `www/` (ohne Bundler löst der Browser `@capacitor/…` nicht auf; die Web-Version bleibt ohne Build-Schritt und
   lädt die Datei nie), Rechtstexte und UMP-Datenschutz-Optionen (§15.5). Die Karriere-Zahlen (§15.6) rechnen ohne
   CREDITS VERDOPPELN – eine Messung mit 0 / 50 / 100 % verdoppelten Runs steht aus.
+
+## 16. Android-App (Capacitor) – wie gebaut (1.1.0)
+
+Dasselbe Spiel in einer Capacitor-8-Hülle für Google Play (nur Android; iOS braucht einen Mac). Die Website
+bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „Android-App“.
+
+- **Erkennung:** `main.js` setzt `NATIVE_APP` aus `window.Capacitor.isNativePlatform()` und lädt dann für die
+  Meta-Module `adsService` / `purchaseService` `src/native/ads-admob.js` / `src/native/purchases-play.js`
+  statt der Mocks (gleiche Schnittstellen wie §14.1). Fehlt ein nativer Adapter, gibt es in der App keine
+  Werbung bzw. keine Käufe – nie die Demo-Dialoge der Website.
+- **Plugins:** `src/native/plugins.js` exportiert AdMob (`@capacitor-community/admob`), NativePurchases
+  (`@capgo/native-purchases`) und Haptics (`@capacitor/haptics`); `tools/build-android.mjs` bündelt die Datei
+  mit esbuild über die Kopie in `www/`. `src/native/native.js`: `isNativeApp()`, `loadPlugins()` (lehnt auf der
+  Website ab) und `installNativeVibrate()` – ersetzt `navigator.vibrate` durch Haptics-Pulse (Muster als Kette);
+  `services/haptics.js` prüft `navigator.vibrate` deshalb bei jedem Puls, nicht beim Erzeugen.
+  `@capacitor/app` hat kein JavaScript: Sein natives Back-Handling ruft `history.back()` (popstate-Guard).
+- **Werbung** (`ads-admob.js`): `start()` – `AdMob.initialize()`, UMP-Einwilligung (`requestConsentInfo()`,
+  bei `REQUIRED` `showConsentForm()`), dann je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag:
+  neuer Versuch nach 15 s … 5 min). `main.js` ruft `startAds()` nur auf ruhigen Bildschirmen: Menü und Ergebnis
+  ab dem 2. Run (der erste Start bleibt ohne Popups). Mit Werbefrei startet das SDK nie. Geladen wird nur bei
+  `canRequestAds`; ein Test-Build (`CONFIG.native.admob.testing`, Googles Test-Anzeigenblöcke) lädt auch, wenn
+  die Einwilligungsabfrage scheitert (Googles Beispiel-App-ID hat keine Mitteilung). `showRewarded` → `true` nur
+  mit Belohnung (der Show-Aufruf löst erst beim Verdienen auf; dazu das `Rewarded`-Event, 300 ms Nachlauf nach
+  `Dismissed`); `rewardedAvailable()` = Anzeige geladen; `interstitialDue()` nur mit geladener Anzeige;
+  `hidesPage: true`; wird die Seite nach einer Anzeige wieder sichtbar, ohne dass das SDK das Schließen meldet,
+  endet sie nach 2,5 s; `privacyOptionsRequired()` / `showPrivacyOptions()` aus der UMP-Info.
+- **Wiederbeleben mit echter Anzeige:** Weil `hidden` dann auf das Ergebnis wartet, legt `main.js` vor dem Video
+  die Todes-Zusammenfassung unter `voidrunners.pendingDeath` ab und löscht sie danach; stirbt die App während
+  des Videos, bucht der nächste Start den Run als Tod (`applyRunResult`, doppelte runIds zählen nicht).
+- **Käufe** (`purchases-play.js`): Produkte = `CONFIG.products` mit denselben IDs in der Play Console (`noads`,
+  `starter` einmalig – bestätigt; `pass` verbrauchbar, je Saison neu kaufbar). Preise aus dem Store
+  (`priceString`), sonst zeigt der Shop den CONFIG-Preis. `purchase` → Play-Kaufblatt → `onGrant` → erst danach
+  bestätigen bzw. verbrauchen; Fehler `pending` (Zahlung offen: Toast statt „Kauf abgebrochen“). `recover()` beim
+  Start und bei jeder Rückkehr in den Vordergrund schreibt gekaufte, nicht bestätigte Käufe gut (dann
+  bestätigen/verbrauchen). `restore()` = Plays Kaufliste (`noads`, `starter`). Eigener Eintrag
+  `voidrunners.playstore` für `owns()`. Keine serverseitige Belegprüfung.
+- **Natives Projekt** (`android/`): App-ID `io.github.pettocrypto_hash.voidrunners`, Hochformat (Manifest),
+  Vollbild (SystemBars `hidden` in `capacitor.config.json` + `MainActivity` blendet die Leisten bei jedem
+  Fokusgewinn wieder aus), dunkler Start (Splash-API, `vr_background`), Icons aus `tools/make-icons.mjs`,
+  AdMob-App-ID über `android/gradle.properties` → Manifest-Platzhalter, `versionName`/`versionCode` aus
+  `CONFIG.version`, Release-Signatur aus einer Properties-Datei außerhalb des Projekts.
+- **Website-Precache:** `src/native/` ist ausgeschlossen (`tools/build-sw.mjs`, Test in `tests/pwa.test.mjs`).
+- **Store:** `store/` – Eintragstexte, Datensicherheit, Feature-Grafik und Screenshots (`tools/store-shots.mjs`).

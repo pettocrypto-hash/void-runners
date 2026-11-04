@@ -1,8 +1,9 @@
 // Generates the PWA / store icons procedurally (signed-distance rendering, PNG via zlib, no dependencies).
-//   node tools/make-icons.mjs   ->  assets/icons/*.png + icon.svg   (then npm run build:sw)
+//   node tools/make-icons.mjs   ->  assets/icons/*.png + icon.svg   (then npm run build:sw); with android/
+//                                   also the launcher icons and store/play-icon-512.png
 // The full-bleed icons are RGB without an alpha channel (App Store rule), the rounded ones RGBA; each PNG
 // takes the smallest of several lossless row-filter strategies (the precache downloads the icons).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
@@ -100,11 +101,11 @@ function shade(u, v, scale) {
   return [1 - Math.exp(-cr * 1.25), 1 - Math.exp(-cg * 1.25), 1 - Math.exp(-cb * 1.25)];
 }
 
-function render(size, { scale, rounded }) {
+function render(size, { scale, rounded, circle }) {
   const ss = 3;
   // Rounded icons need alpha for their corners; the full-bleed ones are opaque and carry no alpha
   // channel at all (RGB): App Store Connect rejects an app icon with one (store-1024.png).
-  const ch = rounded ? 4 : 3;
+  const ch = rounded || circle ? 4 : 3;
   const data = Buffer.alloc((size * ch + 1) * size);
   const radius = rounded ? 0.22 : 0;
   for (let py = 0; py < size; py++) {
@@ -120,7 +121,8 @@ function render(size, { scale, rounded }) {
           const u = ((px + (sx + 0.5) / ss) / size) * 2 - 1;
           const v = ((py + (sy + 0.5) / ss) / size) * 2 - 1;
           let cover = 1;
-          if (radius > 0) {
+          if (circle) cover = u * u + v * v <= 1 ? 1 : 0;
+          else if (radius > 0) {
             const qx = Math.max(Math.abs(u) - (1 - radius * 2), 0);
             const qy = Math.max(Math.abs(v) - (1 - radius * 2), 0);
             cover = Math.hypot(qx, qy) <= radius * 2 ? 1 : 0;
@@ -250,3 +252,24 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 `;
 writeFileSync(join(outDir, 'icon.svg'), svg);
 console.log('assets/icons/icon.svg');
+
+// Android app (Capacitor), once android/ exists: launcher icons per density – the rounded square and
+// the round legacy icons (Android 7) and the adaptive icon's full-bleed foreground layer (108 dp; its
+// visible circle is the inner 72 dp, so the emblem shrinks to scale 0.82) – and the Play listing icon
+// (512 px, square: Play rounds it itself) into store/, which neither the web build nor the app ships.
+const androidRes = join(root, 'android', 'app', 'src', 'main', 'res');
+if (existsSync(androidRes)) {
+  const densities = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+  for (const [name, k] of Object.entries(densities)) {
+    const dir = join(androidRes, 'mipmap-' + name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'ic_launcher.png'), render(Math.round(48 * k), { scale: 1, rounded: true }));
+    writeFileSync(join(dir, 'ic_launcher_round.png'), render(Math.round(48 * k), { scale: 0.92, circle: true }));
+    writeFileSync(join(dir, 'ic_launcher_foreground.png'), render(Math.round(108 * k), { scale: 0.82, rounded: false }));
+  }
+  console.log('android/app/src/main/res/mipmap-*/ic_launcher*.png');
+  const storeDir = join(root, 'store');
+  mkdirSync(storeDir, { recursive: true });
+  writeFileSync(join(storeDir, 'play-icon-512.png'), render(512, { scale: 0.9, rounded: false }));
+  console.log('store/play-icon-512.png');
+}

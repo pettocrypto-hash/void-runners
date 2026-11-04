@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- = CONFIG.colors.bg, the web manifest's background and theme colour -->
+    <color name="ic_launcher_background">#07040F</color>
+    <color name="vr_background">#07040F</color>
+    <color name="colorPrimary">#07040F</color>
+    <color name="colorPrimaryDark">#07040F</color>
+    <color name="colorAccent">#3EF6FF</color>
+</resources>

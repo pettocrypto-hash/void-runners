@@ -5,7 +5,7 @@ Du steuerst mit dem Daumen, die Waffen feuern automatisch. Alle 60 Sekunden öff
 **jetzt sichern oder noch eine Minute riskieren?** Wer stirbt, behält nur 30 % der Credits.
 
 Reines HTML5-Canvas mit ES-Modulen – kein Build-Schritt, keine Abhängigkeiten, installierbar und offline
-spielbar. **Version 1.0.1.**
+spielbar; dazu eine Android-App für Google Play (Abschnitt „Android-App“). **Version 1.1.0.**
 
 **Spielen:** <https://pettocrypto-hash.github.io/void-runners/> – am Handy öffnen und „App installieren“
 bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
@@ -25,10 +25,10 @@ bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
 - **Pass-Saisons (28 Tage) mit eigenen Skins:** Neonnacht, Tiefsee, Sternenstaub, Kirschblüte, Dschungel,
   Gewitter – je 7 Skins. Ab Saison 7 wiederholen sich die Themen; der Pass sagt das offen, und Skins, die
   du schon hast, werden zu +300 Credits. Nicht abgeholte Belohnungen kommen beim Saisonwechsel automatisch.
-- **Faire Monetarisierung (vorbereitet, als Mock):** Rewarded Ads (Wiederbeleben, Credits verdoppeln,
-  Gratis neu mischen) – immer freiwillig, höchstens ein Interstitial alle 3 Runs und nur nach einem Tod,
-  Werbefrei-Kauf, Starterpaket, Premium-Pass (nur Kosmetik und Credits, nie in der Daily). Testkäufe sind
-  als solche beschriftet.
+- **Faire Monetarisierung** (in der Web-Version als Demo, in der Android-App echt: Google AdMob und Google
+  Play): Rewarded Ads (Wiederbeleben, Credits verdoppeln, Gratis neu mischen) – immer freiwillig, höchstens
+  ein Interstitial alle 3 Runs und nur nach einem Tod, Werbefrei-Kauf, Starterpaket, Premium-Pass (nur
+  Kosmetik und Credits, nie in der Daily). Testkäufe der Web-Version sind als solche beschriftet.
 - **Spielgefühl:** Screenshake und Hit-Stop dosiert, Partikel, Schadenszahlen, Combo-Meilensteine
   (×25 … ×1000), Evolutions-Banner mit Zeitlupe, gestaffelte Karten, weiche Übergänge, Musik,
   synthetische Soundeffekte und Vibration. „Bewegung reduzieren“ des Systems dämpft Shake und Blitze.
@@ -264,117 +264,110 @@ bekommt keine Updates mehr. Eine Beta in einem anderen Ordner ist eine eigene Ap
 6. Späteres Update: Version anheben, `npm run build:sw`, `git add -A`, `git status`, `git commit -m "…"`,
    `git push`.
 
-## Store-Release mit Capacitor – Checkliste
+## Android-App (Google Play)
 
-Capacitor verpackt die Web-App als native App für Google Play und den App Store.
+Die Android-App ist dasselbe Spiel in einer Capacitor-Hülle (`android/`) – mit echter Werbung (Google AdMob,
+mit Googles Einwilligungsformular), echten Käufen (Google Play Billing) und nativer Vibration. Die Website
+bleibt, wie sie ist: Sie lädt die App-Teile nie (`src/native/` steht nicht in der Offline-Liste), Werbung und
+Käufe sind dort weiter Demos. iOS ist nicht eingerichtet (braucht einen Mac mit Xcode).
 
-**Vorbereiten**
-- [ ] `npm run build:sw` und `npm run build:www` – kopiert nur das Spiel (ohne Werkzeuge/Tests) nach `www/`
-  (die Install-Screenshots in `assets/screens/` braucht nur die Web-Version).
-- [ ] Capacitor einrichten:
-  ```bash
-  npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/ios
-  ```
-  ```bash
-  npx cap init "VOID RUNNERS" de.deinname.voidrunners --web-dir www
-  ```
-  ```bash
-  npx cap add android
-  ```
-  ```bash
-  npx cap add ios
-  ```
-  (iOS braucht einen Mac mit Xcode.) Nach jeder Änderung: `npm run build:www`, mit Plugins danach der
-  esbuild-Schritt (unten), dann `npx cap sync`.
-- [ ] **Kein Service Worker in der App:** die App ist ohnehin offline; `src/core/pwa.js` registriert ihn
-  nicht, sobald `window.Capacitor` existiert – so lassen.
-- [ ] Release-Sicherheit prüfen: In der App zeigt 5× Tippen auf die Versionsnummer nur FPS/Frame-Zeit, keine
-  Cheats und keine Debug-Uhr (`src/core/host.js` erkennt die App-Hülle an `window.Capacitor`).
-- [ ] Hochformat fest: Android `android:screenOrientation="portrait"` in der `AndroidManifest.xml`,
-  iOS nur „Portrait“ unter *Deployment Info*. Vollbild/Statusleiste über `@capacitor/status-bar`;
-  Safe Areas berücksichtigt das Spiel schon. Die Einstellung „Vollbild“ erscheint in der App nicht.
-- [ ] App-Icon und Splash mit `@capacitor/assets`: Das Werkzeug liest nur feste Namen aus seinem Ordner – darum
-  `assets/icons/store-1024.png` (deckend, ohne Alphakanal, wie der App Store es verlangt) nach
-  `resources/icon-only.png` kopieren, dann
-  ```bash
-  npx @capacitor/assets generate --assetPath resources --ios --android
-  ```
-  (`--ios --android` lässt das Web-Manifest des Spiels unangetastet). Ein Splash braucht zusätzlich
-  `resources/splash.png` (mindestens 2732 px) oder den einfachen Modus mit `logo.png`; die Optionen der
-  installierten Version zeigt `npx @capacitor/assets generate --help`.
-- [ ] Versionsnummern abgleichen: `CONFIG.version` (1.0.1) ↔ Android `versionName`/`versionCode` ↔ iOS
-  `CFBundleShortVersionString`/`CFBundleVersion`.
+**Aufbau**
+- `capacitor.config.json` – App-ID `io.github.pettocrypto_hash.voidrunners` (nach der ersten
+  Veröffentlichung nie mehr ändern), Vollbild über Capacitors SystemBars.
+- `src/native/` – `ads-admob.js` (AdService mit Einwilligung), `purchases-play.js` (PurchaseService),
+  `native.js` (App-Erkennung, Vibration), `plugins.js` (die Plugins; für die App mit esbuild gebündelt).
+  `main.js` lädt sie statt der Demos, sobald das Spiel in der App läuft.
+- `android/` – das native Projekt: Hochformat, Vollbild (`MainActivity.java`), Icons und Startbild
+  (`node tools/make-icons.mjs` erzeugt die Icons), AdMob-App-ID (`android/gradle.properties`), Signatur
+  (`android/app/build.gradle`).
+- `datenschutz.html`, `impressum.html`, `lizenzen.html` – die Rechtstexte (Website und App), in den
+  Einstellungen unter „Rechtliches“ verlinkt (`CONFIG.legal`).
 
-**Werbung, Käufe, Bestenliste, Ton** (die Schnittstellen bleiben gleich, nur die Mocks werden ersetzt)
-- [ ] **Plugins ohne Bundler laden:** Das Spiel hat keinen Build-Schritt, also löst der Browser
-  `import … from '@capacitor/haptics'` (ebenso AdMob, RevenueCat) nicht auf – das Modul scheitert, und
-  `main.js` schaltet die Funktion still ab. Darum eine Datei `src/native/plugins.js` anlegen, die nur die
-  Plugins weiterreicht (`export { Haptics, ImpactStyle } from '@capacitor/haptics';` …), und sie nach jedem
-  `npm run build:www` für `www/` bündeln (einmalig `npm install -D esbuild`):
-  ```bash
-  npx esbuild src/native/plugins.js --bundle --format=esm --outfile=www/src/native/plugins.js
-  ```
-  Die Adapter laden sie mit `await import('../native/plugins.js')` nur, wenn `window.Capacitor` existiert –
-  die Web-Version lädt sie nie und behält die Mocks. Auf dem Gerät prüfen, dass Werbung, Käufe und
-  Vibration wirklich ankommen (Fehler wie „Failed to resolve module specifier“ zeigt `chrome://inspect`
-  bzw. Safari → Entwickler).
-- [ ] `src/services/ads.js` → Adapter auf `@capacitor-community/admob`: Rewarded (Wiederbeleben,
-  Verdoppeln, Neu mischen) und Interstitial mit **Test-IDs** zuerst, dann echte Anzeigenblöcke.
-  Einwilligung über das Google-UMP-Formular (DSGVO; laut Plugin-README erst `AdMob.initialize()`, dann
-  `requestConsentInfo()`/`showConsentForm()`, Anzeigen nur laden, solange `canRequestAds` gilt), auf iOS
-  zusätzlich App Tracking Transparency. Nach `AdMob.requestConsentInfo()` den Wert
-  `privacyOptionsRequirementStatus` prüfen: Bei `REQUIRED` dauerhaft die Zeile „Datenschutz-Einstellungen
-  (Werbung)“ in den Einstellungen zeigen (Adapter: `privacyOptionsRequired()` → `true`,
-  `showPrivacyOptions()` → `AdMob.showPrivacyOptionsForm()`) – die Einwilligung muss sich jederzeit ändern
-  und widerrufen lassen.
-- [ ] **Ton während echter Werbung:** vor dem Anzeigen `audio.suspend()`, nach dem Schließen
-  `audio.resume()` aufrufen (der Mock duckt nur die Musik, ein echtes Video hat eigenen Ton).
-- [ ] `src/services/purchases.js` → Adapter auf RevenueCat (`@revenuecat/purchases-capacitor`) oder
-  `cordova-plugin-purchase`. Produkte anlegen: `noads` und `starter` (einmalig, nicht verbrauchbar),
-  `pass` (je Saison). „Käufe wiederherstellen“ ist schon in den Einstellungen; Belege serverseitig prüfen.
-- [ ] Optional online: `createOnlineLeaderboard({ endpoint })` in `src/services/leaderboard.js` an
-  einen eigenen Server anbinden, oder Google Play Games / Game Center.
-- [ ] Vibration: `src/services/haptics.js` auf `@capacitor/haptics` umstellen – iOS kennt
-  `navigator.vibrate` nicht (Muster und Prioritäten bleiben, nur der Aufruf ändert sich).
-- [ ] Spielstand: `localStorage` bleibt in der App erhalten; für mehr Sicherheit
-  `@capacitor/preferences` als Speicher-Backend (Schnittstelle in `src/core/storage.js`).
+**Werkzeuge (einmalig)**
+- JDK 21 (Eclipse Temurin) in `%USERPROFILE%\Android\jdk-21` und das Android-SDK (Command-line Tools) in
+  `%USERPROFILE%\Android\sdk` mit `platforms/android-36`, `build-tools/35.0.0` und `platform-tools`
+  (installiert mit `android sdk install …`, der neuen Android-CLI im Ordner `cmdline-tools\latest\bin`).
+  Liegen sie woanders: `JAVA_HOME` und `ANDROID_HOME` setzen.
+- `npm install` (Capacitor, Plugins, esbuild – nur für die App, die Website braucht nichts davon).
 
-**Store-Einträge und Recht**
-- [ ] Datenschutzerklärung (wegen Werbung und Käufen Pflicht) online stellen, in Play Console und App Store
-  Connect eintragen **und in der App verlinken** – Pflicht laut Google-Play-Richtlinie „Nutzerdaten“ und
-  App-Store-Richtlinie 5.1.1: die Adresse in `CONFIG.legal.privacyUrl` eintragen, dann zeigen die
-  Einstellungen unter „Rechtliches“ die Zeile „Datenschutz“.
-- [ ] Impressum (§ 5 DDG): in beiden Store-Einträgen (Anbieterangaben/Website) und in der App erreichbar –
-  `CONFIG.legal.imprintUrl` (Zeile „Impressum“; dieselbe Adresse für beides ergibt eine Zeile „Datenschutz &
-  Impressum“). In der nativen App prüfen, dass die Links den Browser öffnen, sonst über `@capacitor/browser`.
-- [ ] EU-Händlerstatus (Digital Services Act) in Play Console und App Store Connect angeben – mit Werbung und
-  Käufen in der Regel „Händler“: Dann stehen Adresse, Telefon und E-Mail öffentlich im Store (Apple bietet
-  Apps ohne diese Angabe in der EU nicht an).
-- [ ] Google Play: Formular „Datensicherheit“, Werbe-ID-Erklärung (AdMob nutzt sie), Altersfreigabe
-  (IARC-Fragebogen), Zielgruppe ab 13 Jahren (eine jüngere Altersgruppe unterstellt die App der
-  Familienrichtlinie: nur dafür zertifizierte Werbe-SDKs), Hinweis „Enthält Werbung“ und „In-App-Käufe“.
-  App Store: „App-Datenschutz“-Angaben, Altersfreigabe, Datenschutz-Manifest `PrivacyInfo.xcprivacy`
-  (Capacitor-Doku „Privacy Manifest“; fehlen die Angaben, weist App Store Connect den Upload zurück).
-- [ ] Open-Source-Hinweise: Capacitor und die Plugins stehen unter MIT-Lizenz – ihre Lizenztexte in der App
-  oder auf der Rechtliches-Seite nennen.
-- [ ] Store-Grafiken: Screenshots im Hochformat (z. B. 1080 × 1920 und 1290 × 2796), Play-Feature-Grafik
-  1024 × 500, Beschreibung auf Deutsch (und Englisch).
-- [ ] Musikrechte: Suno-Abo-Rechnung des Erstellungszeitraums aufbewahren (siehe oben). Alle Grafiken
-  und Sounds sind selbst erzeugt (Code), es gibt keine fremden Assets oder Schriftarten.
-- [ ] Neues privates Play-Entwicklerkonto (nach dem 13.11.2023 angelegt): Vor dem Antrag auf
-  Produktionszugriff braucht es einen **geschlossenen** Test mit mindestens 12 Testern, 14 Tage ohne
-  Unterbrechung – der interne Test-Track zählt nicht (Organisationskonten sind ausgenommen). Die zwei
-  Wochen einplanen.
-- [ ] Testen: interner Test-Track (Play Console) bzw. TestFlight, dabei auch ein schwaches Android-Gerät,
-  Offline-Start, Unterbrechungen (Anruf, App-Wechsel – der Ton muss danach wiederkommen), Käufe und
-  Werbung mit Test-Konten, ein Hördurchgang mit Kopfhörern und Lautsprecher.
-- [ ] Upload-Schlüssel (`.jks`) und seine Passwörter außerhalb des Projektordners aufbewahren (z. B.
-  `%USERPROFILE%\keys\`) und sichern; Passwörter nie in `capacitor.config.*` (`android.buildOptions`) oder
-  `build.gradle` eintragen – das Repository ist öffentlich, und GitHub Pages liefert jede Datei darin aus.
-- [ ] Release: AAB über die Play Console, iOS-Archiv über Xcode / App Store Connect.
+**Bauen**
+```bash
+npm run build:android
+```
+erzeugt die Test-App `android/app/build/outputs/apk/debug/app-debug.apk` (mit Googles Test-Anzeigen).
+```bash
+npm run build:android:release
+```
+erzeugt `android/app/build/outputs/bundle/release/app-release.aab` für die Play Console – signiert, sobald
+der Upload-Schlüssel eingerichtet ist (unten). Beide bauen zuerst `www/`, bündeln die Plugins, setzen
+`versionName` und `versionCode` aus `CONFIG.version` (1.2.3 → 10203: jede neue Play-Version braucht eine
+höhere Version, also wie bei der Website vorher anheben) und synchronisieren das Android-Projekt.
+
+**Test-App auf dem Handy**
+- Die APK aufs Handy, öffnen, „Installation aus dieser Quelle zulassen“, installieren. Vor der ersten
+  Play-Version wieder deinstallieren (anderer Schlüssel, Android lehnt das Update sonst ab).
+- Prüfen: Vollbild und Hochformat, Musik nach dem ersten Antippen, Vibration, die Zurück-Taste schließt
+  Fenster, das Einwilligungsformular (ab dem 2. Run oder im Menü), Test-Anzeigen „Test Ad“ beim
+  Wiederbeleben, Verdoppeln und Neu mischen, App-Wechsel mitten im Run (Pause, Ton kommt wieder).
+- Fehlersuche: Handy per USB, am PC `chrome://inspect` – zeigt die Konsole der Test-App.
+
+**Google Play Console** (play.google.com/console)
+1. Entwicklerkonto „Für mich selbst“: 25 US-Dollar, Identitätsprüfung, Android-Gerät bestätigen.
+2. App erstellen: „VOID RUNNERS“, Spiel, kostenlos.
+3. Zahlungsprofil (Händlerkonto) einrichten – ohne kann die App nichts verkaufen.
+4. Monetarisieren → Produkte → In-App-Produkte mit genau diesen IDs: `noads` (Werbefrei), `starter`
+   (Starterpaket), `pass` (Premium-Pass – wird in jeder Saison neu gekauft). Die Preise legst du dort fest;
+   die App zeigt die Play-Preise.
+5. Store-Eintrag mit den Texten und Grafiken aus `store/`.
+6. App-Inhalte: Datenschutzerklärung `https://pettocrypto-hash.github.io/void-runners/datenschutz.html`,
+   „enthält Werbung“, Werbe-ID-Erklärung (AdMob nutzt sie), Datensicherheit (Antworten in
+   `store/datensicherheit.md`), Altersfreigabe (IARC-Fragebogen), Zielgruppe ab 13 Jahren (jünger hieße
+   Familienrichtlinie und nur dafür zertifizierte Werbung), Kontaktdaten und EU-Händlerstatus (mit Werbung und
+   Käufen „Händler“: Adresse, Telefon und E-Mail stehen dann öffentlich im Store).
+7. Upload-Schlüssel erstellen (unten), `npm run build:android:release`, das AAB im **internen Test**
+   hochladen. Käufe testest du dort ohne echte Belastung mit Lizenztestern (Einstellungen → Lizenztests).
+8. **Geschlossener Test** mit mindestens 12 Testern über 14 Tage ohne Unterbrechung (Pflicht für neue private
+   Konten; der interne Test zählt nicht), danach Produktionszugriff beantragen.
+
+**AdMob** (admob.google.com)
+1. Konto anlegen und die App hinzufügen (Android; mit dem Play-Eintrag verknüpfen, sobald er veröffentlicht
+   ist).
+2. Zwei Anzeigenblöcke erstellen: „Mit Prämie“ (Belohnungen) und „Interstitial“.
+3. Datenschutz und Mitteilungen → eine DSGVO-Mitteilung für die App erstellen und veröffentlichen. Ohne sie
+   zeigt die App in der EU kein Einwilligungsformular und damit keine Werbung.
+4. Die echten IDs eintragen: `admobAppId` in `android/gradle.properties`, `rewarded` und `interstitial` in
+   `CONFIG.native.admob` (`src/config.js`), dort auch `testing: false`. Nie auf echte Anzeigen in eigenen
+   Tests tippen (das sperrt das Konto) – das eigene Handy in AdMob als Testgerät eintragen.
+5. Optional `app-ads.txt`: AdMob nennt eine Zeile, die als Datei an der Wurzel der Website liegen muss, die im
+   Play-Eintrag steht. Unter `…github.io/void-runners/` geht das nicht; dafür bräuchte es eine eigene Domain
+   oder das Repository `pettocrypto-hash.github.io`.
+
+**Upload-Schlüssel** (einmalig, in PowerShell selbst ausführen – die Passwörter tippst du selbst ein):
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\keys\void-runners"
+& "$env:USERPROFILE\Android\jdk-21\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\keys\void-runners\upload.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
+```
+Daneben die Datei `%USERPROFILE%\keys\void-runners\keystore.properties` anlegen:
+```
+storeFile=C:/Users/<dein-name>/keys/void-runners/upload.jks
+storePassword=<Passwort des Keystores>
+keyAlias=upload
+keyPassword=<Passwort des Schlüssels>
+```
+Der Ordner liegt bewusst außerhalb des Projekts (das Repository ist öffentlich); `.jks` und
+`keystore.properties` stehen zusätzlich in `.gitignore`. Den Ordner sichern (z. B. auf einen USB-Stick). Mit
+„Play App Signing“ verwaltet Google den eigentlichen App-Schlüssel; ein verlorener Upload-Schlüssel lässt sich
+über den Play-Support ersetzen, kostet aber Zeit.
+
+**Noch offen für später**
+- Belege serverseitig prüfen: Ohne eigenen Server schreibt die App Käufe nur lokal gut (wie alles Übrige).
+- Optional online: `createOnlineLeaderboard({ endpoint })` in `src/services/leaderboard.js` an einen eigenen
+  Server anbinden, oder Google Play Games.
+- Musikrechte: Suno-Abo-Rechnung des Erstellungszeitraums aufbewahren. Alle Grafiken und Sounds sind selbst
+  erzeugt (Code), es gibt keine fremden Assets oder Schriftarten.
 
 ## Lizenz und Credits
 
 Spiel, Code und Grafiken: © Rechteinhaber dieses Projekts. Musik: erzeugt mit Suno (Pro-Plan,
-kommerzielle Nutzung erlaubt). Die Web-Version nutzt keine Fremdbibliotheken (die native App bringt
-Capacitor und seine Plugins mit, siehe Checkliste).
+kommerzielle Nutzung erlaubt). Die Web-Version nutzt keine Fremdbibliotheken; die Android-App bringt
+Capacitor und seine Plugins mit (MIT, @capgo/native-purchases unter MPL-2.0) – aufgezählt in `lizenzen.html`.

@@ -7,7 +7,7 @@
 // (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
 
 export const CONFIG = {
-  version: '1.0.1',
+  version: '1.1.0',
 
   sim: {
     dt: 1 / 60,
@@ -1299,13 +1299,26 @@ export const CONFIG = {
     mockSeconds: { rewarded: 5, interstitial: 3 }, // length of the demo ad overlay
   },
 
+  // Android app (Capacitor, README „Android-App“): AdMob ad units of src/native/ads-admob.js. Until the
+  // real ones exist these are Google's published test units – they only ever show test ads, no
+  // revenue. testing: test ads load even when Google's consent request fails (the sample app id has no
+  // consent message); set it false together with the real units. The AdMob app id goes into
+  // android/app/build.gradle (admobAppId). The Play products are CONFIG.products by id.
+  native: {
+    admob: {
+      testing: true,
+      rewarded: 'ca-app-pub-3940256099942544/5224354917',
+      interstitial: 'ca-app-pub-3940256099942544/1033173712',
+    },
+  },
+
   // Stage 4: legal pages linked from the settings („Rechtliches“, ARCHITECTURE.md §15.5) – full https:
   // addresses of the privacy policy and the imprint (§ 5 DDG). Empty = no row; with the same address
   // for both, one row „Datenschutz & Impressum“. Required before a store release (README checklist).
-  // 1.0.1: the privacy policy is datenschutz.html in the project root, served by GitHub Pages; no imprint.
+  // The pages are datenschutz.html and impressum.html in the project root, served by GitHub Pages.
   legal: {
     privacyUrl: 'https://pettocrypto-hash.github.io/void-runners/datenschutz.html',
-    imprintUrl: '',
+    imprintUrl: 'https://pettocrypto-hash.github.io/void-runners/impressum.html',
   },
 
   // ---------------------------------------------------------------------------

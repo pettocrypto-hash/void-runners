@@ -27,13 +27,14 @@ const SOURCES = [
   ['index.html'],
   ['manifest.webmanifest'],
   ['css', (file) => /\.css$/i.test(file)],
-  ['src', (file) => !/\.(md|txt)$/i.test(file)],
+  // src/native/ belongs to the Android app (Capacitor adapters, plugin bundle source): the web never loads it
+  ['src', (file) => !/\.(md|txt)$/i.test(file) && !file.startsWith('src/native/')],
   ['assets/icons', (file) => /\.(png|svg|ico|webp)$/i.test(file) && !/(^|\/)store-[^/]*$/i.test(file)],
 ];
 
 /** Never part of the precache (checked here and by tests/pwa.test.mjs). */
 export const NEVER =
-  /^(?:dev|docs?|tests?|tools|www|node_modules|assets\/music|assets\/screens)\/|(?:^|\/)\.|\.md$|(?:^|\/)store-[^/]*$|^(?:sw\.js|package(?:-lock)?\.json)$/i;
+  /^(?:dev|docs?|tests?|tools|www|node_modules|android|store|assets\/music|assets\/screens|src\/native)\/|(?:^|\/)\.|\.md$|(?:^|\/)store-[^/]*$|^(?:sw\.js|package(?:-lock)?\.json)$/i;
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 

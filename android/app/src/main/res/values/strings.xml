@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VOID RUNNERS</string>
+    <string name="title_activity_main">VOID RUNNERS</string>
+    <string name="package_name">io.github.pettocrypto_hash.voidrunners</string>
+    <string name="custom_url_scheme">io.github.pettocrypto_hash.voidrunners</string>
+</resources>

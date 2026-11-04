@@ -7,7 +7,7 @@
 // (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
 
 export const CONFIG = {
-  version: '1.0.0',
+  version: '1.0.1',
 
   sim: {
     dt: 1 / 60,
@@ -1302,8 +1302,9 @@ export const CONFIG = {
   // Stage 4: legal pages linked from the settings („Rechtliches“, ARCHITECTURE.md §15.5) – full https:
   // addresses of the privacy policy and the imprint (§ 5 DDG). Empty = no row; with the same address
   // for both, one row „Datenschutz & Impressum“. Required before a store release (README checklist).
+  // 1.0.1: the privacy policy is datenschutz.html in the project root, served by GitHub Pages; no imprint.
   legal: {
-    privacyUrl: '',
+    privacyUrl: 'https://pettocrypto-hash.github.io/void-runners/datenschutz.html',
     imprintUrl: '',
   },
 

@@ -406,7 +406,7 @@ Credits-Füllkarte × `chest.creditsMul`.
 ## 6. `src/config.js` – Schlüssel, die Render/UI lesen
 
 ```js
-CONFIG.version            // Spielversion (String, '1.0.0'; package.json gleich halten, dann npm run build:sw)
+CONFIG.version            // Spielversion (String, '1.0.1'; package.json gleich halten, dann npm run build:sw)
 CONFIG.view.width         // sichtbare Breite in Welteinheiten (Hochformat, 400); view.height 720 = Headless-Standard
 CONFIG.view.simWidth|simHeight   // fester Sim-Rahmen 400 × 900 (§5.2)
 CONFIG.view.safeUp|safeDown      // Angriffs-Rahmen: 180 über, 300 unter dem Spieler; safeHeight 710 nur Boss-Leine
@@ -1854,12 +1854,15 @@ gilt dieser Abschnitt.
   Node 21 selbst auf (Windows-Shells expandieren ihn nicht), `tools/browser-check.mjs` nutzt das globale
   `WebSocket` (ab Node 22); entwickelt mit Node 24.
 - **Rechtliches und Werbe-Einwilligung** (für den Store-Release, README-Checkliste): `CONFIG.legal = { privacyUrl,
-  imprintUrl }` (volle `https:`-Adressen, leer = nicht gesetzt; in 1.0.0 leer). `main.js` reicht sie mit
+  imprintUrl }` (volle `https:`-Adressen, leer = nicht gesetzt; in 1.0.0 leer; ab 1.0.1 ist `privacyUrl` die Seite
+  `datenschutz.html` auf GitHub Pages – eine statische Seite im Projektordner, nicht
+  in der Offline-Liste, `navigate` auf sie geht am Service Worker vorbei ans Netz). `main.js` reicht sie mit
   `ui.showSettings(settings, { …, privacyUrl, imprintUrl, onPrivacyOptions? })` weiter: Die Einstellungen zeigen
   nach den Käufen die Gruppe „Rechtliches“ mit den Link-Zeilen „Datenschutz“ und „Impressum“ (`<a class="vr-row
   vr-row-btn vr-row-link" target="_blank" rel="noopener">`, nur für volle `https:`-Adressen, bei gleicher Adresse
   eine Zeile „Datenschutz & Impressum“, Klang `tap`; `settings.js` `legalUrl`/`legalHtml`, ein erneutes
-  `showSettings` patcht die Gruppe); ohne gültige Adresse fehlt die Gruppe (die Web-Version 1.0.0 zeigt sie nicht; der
+  `showSettings` patcht die Gruppe); ohne gültige Adresse fehlt die Gruppe (die Web-Version 1.0.0 zeigte sie nicht, ab 1.0.1 steht dort
+  „Datenschutz“; der
   UI-Selbsttest prüft sie mit Beispiel-Adressen). Eine Funktion `onPrivacyOptions` ergibt die Zeile
   „Datenschutz-Einstellungen (Werbung)“: `main.js` übergibt `showPrivacyOptions` (→ `ads.showPrivacyOptions()`) nur,
   wenn `ads.privacyOptionsRequired()` wahr ist – ein nativer AdMob-Adapter meldet das bei UMP

@@ -5,7 +5,7 @@ Du steuerst mit dem Daumen, die Waffen feuern automatisch. Alle 60 Sekunden öff
 **jetzt sichern oder noch eine Minute riskieren?** Wer stirbt, behält nur 30 % der Credits.
 
 Reines HTML5-Canvas mit ES-Modulen – kein Build-Schritt, keine Abhängigkeiten, installierbar und offline
-spielbar. **Version 1.0.0.**
+spielbar. **Version 1.0.1.**
 
 **Spielen:** <https://pettocrypto-hash.github.io/void-runners/> – am Handy öffnen und „App installieren“
 bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
@@ -75,8 +75,8 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
 - Der allererste Start beginnt sofort mit einem Run; Erklärungen kommen im Spiel, ohne Tutorial.
 - **Einstellungen** (Zahnrad im Menü, die wichtigsten auch in der Pause): Musik, Soundeffekte, Vibration,
   Vollbild (nur im Browser-Tab; die installierte App ist ohnehin Vollbild), Steuerung, FPS anzeigen, Name
-  für die Bestenliste, Käufe wiederherstellen und – sobald in `CONFIG.legal` eingetragen – „Rechtliches“
-  mit Datenschutz und Impressum.
+  für die Bestenliste, Käufe wiederherstellen und „Rechtliches“ mit der Datenschutzerklärung (ein Impressum
+  erscheint dort, sobald es in `CONFIG.legal` eingetragen ist).
 
 ## Sound, Musik und Vibration
 
@@ -214,11 +214,13 @@ Zeilenenden auf LF – so passen die Prüfsummen der Offline-Liste (`build:sw`) 
 umbenennen und `start_url` im Manifest nie ändern – sonst gilt das Spiel als neue App, und wer es installiert hat,
 bekommt keine Updates mehr. Eine Beta in einem anderen Ordner ist eine eigene App.
 
-1. **Rechtliches (vor der ersten Veröffentlichung):** GitHub Pages speichert die IP-Adressen der Besucher
-   (Sicherheits-Logs). Darum eine Datenschutzerklärung (und, wenn die Seite geschäftsmäßig betrieben wird,
-   ein Impressum nach § 5 DDG) online stellen – z. B. als eigene Seite `datenschutz.html` im Projektordner,
-   Pages liefert sie mit aus – und die vollen `https://`-Adressen in `CONFIG.legal` (`src/config.js`)
-   eintragen. Die Einstellungen zeigen sie dann unter „Rechtliches“.
+1. **Rechtliches:** GitHub Pages speichert die IP-Adressen der Besucher (Sicherheits-Logs). Darum gehört eine
+   Datenschutzerklärung dazu: `datenschutz.html` im Projektordner (die Angaben zum Verantwortlichen stehen in
+   Abschnitt 1). Pages liefert sie mit aus, und `CONFIG.legal.privacyUrl` (`src/config.js`, volle
+   `https://`-Adresse) verlinkt sie in den Einstellungen unter „Rechtliches“. Wird die
+   Seite geschäftsmäßig betrieben, kommt ein Impressum nach § 5 DDG dazu (`CONFIG.legal.imprintUrl`). Bekommt das
+   Spiel echte Werbung, echte Käufe oder Online-Dienste, die Erklärung vorher anpassen. Die Seite ist nicht Teil
+   der Offline-Liste: Sie zu ändern braucht kein `build:sw`, ohne Netz ist sie aber nicht erreichbar.
 2. **Vor jedem Release** die Version anheben (`version` in `src/config.js` und `package.json` – beide gleich, sonst
    brechen `build:sw` und `check:sw` mit einer Meldung ab), dann als **letzten** Schritt die Offline-Liste des
    Service Workers neu erzeugen und prüfen:
@@ -300,7 +302,7 @@ Capacitor verpackt die Web-App als native App für Google Play und den App Store
   (`--ios --android` lässt das Web-Manifest des Spiels unangetastet). Ein Splash braucht zusätzlich
   `resources/splash.png` (mindestens 2732 px) oder den einfachen Modus mit `logo.png`; die Optionen der
   installierten Version zeigt `npx @capacitor/assets generate --help`.
-- [ ] Versionsnummern abgleichen: `CONFIG.version` (1.0.0) ↔ Android `versionName`/`versionCode` ↔ iOS
+- [ ] Versionsnummern abgleichen: `CONFIG.version` (1.0.1) ↔ Android `versionName`/`versionCode` ↔ iOS
   `CFBundleShortVersionString`/`CFBundleVersion`.
 
 **Werbung, Käufe, Bestenliste, Ton** (die Schnittstellen bleiben gleich, nur die Mocks werden ersetzt)

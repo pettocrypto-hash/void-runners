@@ -5,7 +5,7 @@ Du steuerst mit dem Daumen, die Waffen feuern automatisch. Alle 60 Sekunden öff
 **jetzt sichern oder noch eine Minute riskieren?** Wer stirbt, behält nur 30 % der Credits.
 
 Reines HTML5-Canvas mit ES-Modulen – kein Build-Schritt, keine Abhängigkeiten, installierbar und offline
-spielbar; dazu eine Android-App für Google Play (Abschnitt „Android-App“). **Version 1.1.0.**
+spielbar; dazu eine Android-App für Google Play (Abschnitt „Android-App“). **Version 1.1.1.**
 
 **Spielen:** <https://pettocrypto-hash.github.io/void-runners/> – am Handy öffnen und „App installieren“
 bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
@@ -62,9 +62,11 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
 
 ## Steuerung und Ablauf
 
-- **Joystick unten links** bewegt den Runner: Totzone 10 %, volles Tempo ab 72 % des Radius, der Rumpf
-  dreht weich mit, der Knopf federt zurück. Einstellungen → Steuerung: „Fest“ (Standard), „Frei“ =
-  Joystick dort, wo der Daumen landet, „Folgt“ = Joystick wandert mit. Am Desktop WASD/Pfeiltasten.
+- **Joystick unten links** zeigt die Richtung; gelenkt wird überall in der unteren Bildschirmfläche,
+  relativ zu der Stelle, wo der Daumen aufsetzt (danebenlanden oder Wegrutschen bewegt nichts,
+  Richtungswechsel ohne langen Rückweg). Totzone 10 %, volles Tempo ab 66 % des Radius, der Rumpf dreht
+  weich mit, der Knopf federt zurück. Einstellungen → Steuerung: „Fest“ (Standard), „Frei“ = Joystick
+  dort, wo der Daumen landet, „Folgt“ = Joystick wandert mit. Am Desktop WASD/Pfeiltasten.
   Waffen feuern automatisch.
 - **Level-up:** 3 Karten (Waffe, Upgrade, Passiv). Hat eine Waffe Stufe 5 und das passende Passiv,
   kommt ihre **Evolution** – mit Banner, kurzer Zeitlupe und eigenem Klang.
@@ -299,7 +301,9 @@ erzeugt die Test-App `android/app/build/outputs/apk/debug/app-debug.apk` (mit Go
 npm run build:android:release
 ```
 erzeugt `android/app/build/outputs/bundle/release/app-release.aab` für die Play Console – signiert, sobald
-der Upload-Schlüssel eingerichtet ist (unten). Beide bauen zuerst `www/`, bündeln die Plugins, setzen
+der Upload-Schlüssel eingerichtet ist (unten). Blockiert Windows-PowerShell `npm` („UnauthorizedAccess“, keine
+Skripte erlaubt), geht es ohne Umweg: `node tools/build-android.mjs --release` (bzw. ohne `--release` für die
+Test-App) oder `npm.cmd run …`. Beide bauen zuerst `www/`, bündeln die Plugins, setzen
 `versionName` und `versionCode` aus `CONFIG.version` (1.2.3 → 10203: jede neue Play-Version braucht eine
 höhere Version, also wie bei der Website vorher anheben) und synchronisieren das Android-Projekt.
 
@@ -342,22 +346,19 @@ höhere Version, also wie bei der Website vorher anheben) und synchronisieren da
    Play-Eintrag steht. Unter `…github.io/void-runners/` geht das nicht; dafür bräuchte es eine eigene Domain
    oder das Repository `pettocrypto-hash.github.io`.
 
-**Upload-Schlüssel** (einmalig, in PowerShell selbst ausführen – die Passwörter tippst du selbst ein):
+**Upload-Schlüssel** (einmalig, in PowerShell selbst ausführen – das Passwort tippst du selbst ein):
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\keys\void-runners"
-& "$env:USERPROFILE\Android\jdk-21\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\keys\void-runners\upload.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000
+& "$env:USERPROFILE\Android\jdk-21\bin\keytool.exe" -genkeypair -v -keystore "$env:USERPROFILE\keys\void-runners\upload.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Erzlicht Games, O=Erzlicht Games, C=DE"
 ```
-Daneben die Datei `%USERPROFILE%\keys\void-runners\keystore.properties` anlegen:
-```
-storeFile=C:/Users/<dein-name>/keys/void-runners/upload.jks
-storePassword=<Passwort des Keystores>
-keyAlias=upload
-keyPassword=<Passwort des Schlüssels>
-```
-Der Ordner liegt bewusst außerhalb des Projekts (das Repository ist öffentlich); `.jks` und
-`keystore.properties` stehen zusätzlich in `.gitignore`. Den Ordner sichern (z. B. auf einen USB-Stick). Mit
-„Play App Signing“ verwaltet Google den eigentlichen App-Schlüssel; ein verlorener Upload-Schlüssel lässt sich
-über den Play-Support ersetzen, kostet aber Zeit.
+Das Passwort steht in keiner Datei: `npm run build:android:release` fragt beim Start danach (die Eingabe
+bleibt unsichtbar), reicht es nur diesem einen Build weiter und prüft am Ende, ob das Bundle signiert ist.
+Wer lieber eine Datei nutzt: `keystore.properties` neben dem Schlüssel (`storeFile`, `storePassword`,
+`keyAlias`, `keyPassword`). Der Ordner liegt bewusst außerhalb des Projekts (das Repository ist öffentlich);
+`.jks` und `keystore.properties` stehen zusätzlich in `.gitignore`. Den Ordner sichern (z. B. auf einen
+USB-Stick) und das Passwort im Passwort-Manager ablegen. Mit „Play App Signing“ verwaltet Google den
+eigentlichen App-Schlüssel; ein verlorener Upload-Schlüssel lässt sich über den Play-Support ersetzen, kostet
+aber Zeit.
 
 **Noch offen für später**
 - Belege serverseitig prüfen: Ohne eigenen Server schreibt die App Käufe nur lokal gut (wie alles Übrige).

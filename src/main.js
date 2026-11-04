@@ -154,7 +154,7 @@ const metaPromise = Promise.all(
 const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false });
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
-const LEVELUP_DELAY = 0.25; // s highlight (ring burst) before the cards appear
+const LEVELUP_DELAY = 0.18; // s highlight (ring burst) before the cards appear (~23 picks per 3-min run: keep it brisk)
 const PICK_GUARD = 0.22; // s after cards (re)appear in which taps are ignored (no accidental double pick)
 const BOT_PICK_DELAY = 0.3;
 const PORTAL_DELAY = 0.22; // s: the portal-enter flash plays before „NOCH EINE MINUTE?" opens
@@ -165,8 +165,8 @@ const EXTRACT_DELAY = 1.0; // s: implosion (0.42 s) + white flash, then the resu
 const BOT_RESTART_DELAY = 2.5;
 // When a screen closes, its fade-out still covers the field for ~0.2 s: time eases back in
 // (requestSlowMo ramp) instead of running at full speed under the overlay.
-const RESUME_SLOWMO = 0.1; // timeScale right after the last card pick …
-const RESUME_RAMP = 0.5; // … back to 1 over this many seconds
+const RESUME_SLOWMO = 0.2; // timeScale right after the last card pick …
+const RESUME_RAMP = 0.35; // … back to 1 over this many seconds
 const UNPAUSE_SLOWMO = 0.05; // after WEITER / Escape / P / Back / WEITERKÄMPFEN / a revive (also after an auto-pause)
 const UNPAUSE_RAMP = 0.8;
 // Once a full-screen screen (level-up cards, portal decision, pause, results, shop, settings) has

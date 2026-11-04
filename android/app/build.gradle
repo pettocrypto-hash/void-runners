@@ -1,13 +1,18 @@
 apply plugin: 'com.android.application'
 
-// Release signing: the upload key and its passwords stay OUTSIDE the project (the repository is public
-// and GitHub Pages serves every file in it). A properties file with storeFile, storePassword, keyAlias
-// and keyPassword – by default %USERPROFILE%\keys\void-runners\keystore.properties, or the path in the
-// environment variable VR_KEYSTORE_PROPERTIES (README „Android-App“). Without it, release builds are
-// unsigned; debug builds always use the local debug key.
-def keystorePropsFile = file(System.getenv('VR_KEYSTORE_PROPERTIES') ?: "${System.getProperty('user.home')}/keys/void-runners/keystore.properties")
+// Release signing with the upload key, which stays OUTSIDE the project (the repository is public and
+// GitHub Pages serves every file in it): %USERPROFILE%\keys\void-runners\upload.jks, alias upload. The
+// password is in no file – tools/build-android.mjs --release asks for it and hands it to this build in
+// VR_KEYSTORE_PASSWORD (VR_KEY_PASSWORD, default the same). Optional instead: keystore.properties next
+// to the key (storeFile, storePassword, keyAlias, keyPassword) or its path in VR_KEYSTORE_PROPERTIES.
+// Without key or password a release build is unsigned; debug builds always use the local debug key.
+def keyDir = "${System.getProperty('user.home')}/keys/void-runners"
+def keystorePropsFile = file(System.getenv('VR_KEYSTORE_PROPERTIES') ?: "${keyDir}/keystore.properties")
 def keystoreProps = new Properties()
 if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def uploadStore = file(keystoreProps['storeFile'] ?: "${keyDir}/upload.jks")
+def uploadPassword = keystoreProps['storePassword'] ?: System.getenv('VR_KEYSTORE_PASSWORD')
+def canSign = uploadStore.exists() && uploadPassword
 
 android {
     namespace = "io.github.pettocrypto_hash.voidrunners"
@@ -30,11 +35,11 @@ android {
     }
     signingConfigs {
         release {
-            if (keystorePropsFile.exists()) {
-                storeFile file(keystoreProps['storeFile'])
-                storePassword keystoreProps['storePassword']
-                keyAlias keystoreProps['keyAlias']
-                keyPassword keystoreProps['keyPassword']
+            if (canSign) {
+                storeFile uploadStore
+                storePassword uploadPassword
+                keyAlias keystoreProps['keyAlias'] ?: 'upload'
+                keyPassword keystoreProps['keyPassword'] ?: (System.getenv('VR_KEY_PASSWORD') ?: uploadPassword)
             }
         }
     }
@@ -42,7 +47,7 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (keystorePropsFile.exists()) signingConfig signingConfigs.release
+            if (canSign) signingConfig signingConfigs.release
         }
     }
 }

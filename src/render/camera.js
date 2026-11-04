@@ -5,10 +5,10 @@
 
 import { damp } from '../core/math.js';
 
-const FOLLOW_RATE = 9; // 1/s – camera smoothing towards the target
-const LEAD_TIME = 0.2; // s of velocity look-ahead
-const LEAD_MAX = 28; // world units
-const LEAD_RATE = 3.5; // 1/s – how fast the look-ahead adapts
+const FOLLOW_RATE = 16; // 1/s – camera smoothing towards the target (lower felt floaty: the view slid on)
+const LEAD_TIME = 0.14; // s of velocity look-ahead
+const LEAD_MAX = 18; // world units
+const LEAD_RATE = 7; // 1/s – how fast the look-ahead adapts (and fades when the ship stops)
 const ZOOM_RATE = 3; // 1/s
 const SHAKE_MAX = 11; // world units at trauma 1
 const TRAUMA_DECAY = 1.6; // per second

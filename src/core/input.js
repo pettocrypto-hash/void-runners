@@ -13,14 +13,15 @@
 // only once it drags more than half the radius. So switching thumbs works, a resting palm that
 // landed first does not block the real thumb, and a sliding grip finger never hijacks a held
 // direction. No timers, no allocation per event.
-// Modes:
-//   'fixed' ("Fest", default): the base never moves – bottom-left corner, clear of the safe-area
-//            insets (setLayout). Only contacts that start in the lower-left zone steer, relative to
-//            that fixed centre; the knob clamps to the rim. A contact that lands near the stick
-//            steers at once, one farther out (e.g. a palm on the edge) only once it drags.
-//   'float' ("Frei"): the base stays where the finger touched down.
-//   'trail' ("Folgt"): the base trails the finger once the finger is farther away than the max
-//            radius, so a direction reversal never needs a long way back ('follow' before 1.0).
+// Modes – every contact steers relative to where it touched down (its centre), never to a spot it
+// first has to hit, so landing beside the stick or a thumb drifting during a run moves nothing:
+//   'fixed' ("Fest", default): the drawn stick never moves – bottom-left corner, clear of the
+//            safe-area insets (setLayout) – and shows the direction; contacts anywhere below the HUD
+//            band steer. The invisible centre trails the finger once it is farther away than the
+//            radius, so a direction reversal never needs a long way back.
+//   'float' ("Frei"): the base is drawn where the finger touched down and stays there.
+//   'trail' ("Folgt"): like 'fixed', but the drawn base itself trails the finger ('follow' before
+//            1.0).
 // Keyboard: WASD / arrow keys (physical key codes, so AZERTY etc. work), used while no
 // pointer is active. reset() drops all held input – call it whenever an overlay opens or closes.
 
@@ -48,12 +49,8 @@ const NO_POINTER = -1;
 export const CONTROL_MODES = Object.freeze(['fixed', 'float', 'trail']);
 /** Fixed stick: gap between the safe edges and the ring (CSS px). */
 const FIXED_MARGIN = 24;
-/** Fixed stick zone: contacts starting left of this share of the width / below this share of the
- *  height steer it (at least 2.4 / 2.6 radii around the stick on small screens). */
-const FIXED_ZONE_W = 0.65;
-const FIXED_ZONE_TOP = 0.5;
-/** Fixed stick: a contact landing within this many radii of the centre steers at once. */
-const FIXED_INSTANT_R = 2;
+/** Fixed stick: contacts starting below this share of the height steer (the band above is the HUD). */
+const FIXED_ZONE_TOP = 0.2;
 
 function normalizeMode(mode) {
   if (mode === 'float' || mode === 'trail') return mode;
@@ -72,12 +69,12 @@ function isTextTarget(t) {
  * @param {{ mode?: 'fixed'|'float'|'trail', radius?: number, deadzone?: number, fullAt?: number }} [opts]
  *   radius: max joystick deflection in CSS px; deadzone / fullAt: fractions of the radius where
  *   output starts / reaches full magnitude (analog in between). Full speed comes after a short
- *   thumb travel (~39 px) so steering stays light.
+ *   thumb travel (~36 px) so steering stays light.
  */
 export function createInput(canvas, opts = {}) {
   const radius = opts.radius > 0 ? opts.radius : 54;
   const deadzone = opts.deadzone >= 0 ? opts.deadzone : 0.1;
-  const fullAt = opts.fullAt > deadzone ? opts.fullAt : 0.72;
+  const fullAt = opts.fullAt > deadzone ? opts.fullAt : 0.66;
   // A waiting contact must drag this far from its anchor to take an idle stick (half the radius,
   // about 4 mm): a deliberate thumb drag, not a resting palm or grip finger that shifts a little.
   const takeoverPx2 = radius * 0.5 * (radius * 0.5);
@@ -89,6 +86,10 @@ export function createInput(canvas, opts = {}) {
   let originY = 0;
   let fingerX = 0;
   let fingerY = 0;
+  // The controlling contact's steering centre (where it touched down, trailing at one radius in
+  // 'fixed' and 'trail'): output = finger − centre. The drawn base is the centre except in 'fixed'.
+  let centerX = 0;
+  let centerY = 0;
   // Every contact on the canvas, the controller included: pointer id (NO_POINTER = free slot) and
   // anchor in CSS px. A waiting contact is re-anchored on every move while the stick steers.
   const contactId = new Int32Array(MAX_CONTACTS).fill(NO_POINTER);
@@ -143,27 +144,17 @@ export function createInput(canvas, opts = {}) {
     }
   }
 
-  /** Fixed mode: does a contact starting at (x, y) belong to the stick? */
+  /** Fixed mode: does a contact starting at (x, y) steer? Everywhere below the HUD band. */
   function inFixedZone(x, y) {
-    const zx = Math.max(layoutW * FIXED_ZONE_W, fixedX + radius * 2.4);
-    const zy = Math.min(layoutH * FIXED_ZONE_TOP, fixedY - radius * 2.6);
-    return x <= zx && y >= zy;
-  }
-
-  /** Fixed mode: close enough to the stick to steer on touch-down (farther out it must drag). */
-  function nearFixed(x, y) {
-    const dx = x - fixedX;
-    const dy = y - fixedY;
-    const r = radius * FIXED_INSTANT_R;
-    return dx * dx + dy * dy <= r * r;
+    return y >= layoutH * FIXED_ZONE_TOP;
   }
 
   function recompute() {
     let x = 0;
     let y = 0;
     if (pointerId !== NO_POINTER) {
-      const dx = fingerX - joystick.baseX;
-      const dy = fingerY - joystick.baseY;
+      const dx = fingerX - centerX;
+      const dy = fingerY - centerY;
       const d = Math.sqrt(dx * dx + dy * dy);
       const n = d / radius;
       if (n > deadzone) {
@@ -190,35 +181,40 @@ export function createInput(canvas, opts = {}) {
     return -1;
   }
 
-  /** Moves the controlling finger to (x, y) CSS px: knob, trailing base (trail mode), output. */
+  /** Moves the controlling finger to (x, y) CSS px: trailing centre, knob, base, output. */
   function moveFinger(x, y) {
     fingerX = x;
     fingerY = y;
-    const dx = x - joystick.baseX;
-    const dy = y - joystick.baseY;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > radius) {
-      if (input.mode === 'trail') {
-        // Drag the base along so it stays exactly one radius behind the finger.
-        const k = (d - radius) / d;
-        joystick.baseX += dx * k;
-        joystick.baseY += dy * k;
-        joystick.knobX = x;
-        joystick.knobY = y;
-      } else {
-        joystick.knobX = joystick.baseX + (dx / d) * radius;
-        joystick.knobY = joystick.baseY + (dy / d) * radius;
-      }
-    } else {
-      joystick.knobX = x;
-      joystick.knobY = y;
+    let dx = x - centerX;
+    let dy = y - centerY;
+    let d = Math.sqrt(dx * dx + dy * dy);
+    if (d > radius && input.mode !== 'float') {
+      // The centre is dragged along so it stays exactly one radius behind the finger: a reversal
+      // never needs a long way back (in 'fixed' this happens unseen – the drawn stick stays put).
+      const k = (d - radius) / d;
+      centerX += dx * k;
+      centerY += dy * k;
+      dx = x - centerX;
+      dy = y - centerY;
+      d = radius;
     }
+    if (input.mode === 'fixed') {
+      joystick.baseX = fixedX;
+      joystick.baseY = fixedY;
+    } else {
+      joystick.baseX = centerX;
+      joystick.baseY = centerY;
+    }
+    // the knob shows finger − centre (clamped to the rim) on the drawn base
+    const k = d > radius ? radius / d : 1;
+    joystick.knobX = joystick.baseX + dx * k;
+    joystick.knobY = joystick.baseY + dy * k;
     recompute();
   }
 
   /**
-   * Makes `id` the controlling contact with its base at (bx, by) – the fixed spot in fixed mode –
-   * and the finger at (x, y).
+   * Makes `id` the controlling contact with its centre at (bx, by) – where it touched down – and
+   * the finger at (x, y). The drawn base is that centre, or the fixed spot in fixed mode.
    */
   function control(id, bx, by, x, y) {
     pointerId = id;
@@ -227,8 +223,8 @@ export function createInput(canvas, opts = {}) {
     } catch {
       // synthetic or already released pointer: events still arrive on the canvas
     }
-    joystick.baseX = input.mode === 'fixed' ? fixedX : bx;
-    joystick.baseY = input.mode === 'fixed' ? fixedY : by;
+    centerX = bx;
+    centerY = by;
     joystick.active = true;
     moveFinger(x, y);
   }
@@ -255,9 +251,9 @@ export function createInput(canvas, opts = {}) {
       anchorX[c] = x;
       anchorY[c] = y;
     }
-    // A fresh touch takes an idle stick at once – in fixed mode only near the stick; a contact
-    // farther out (palm, grip) waits until it drags like any other waiting contact.
-    if (pointerId === NO_POINTER && (!fixed || nearFixed(x, y))) control(id, x, y, x, y);
+    // A fresh touch takes a free stick at once, steering from where it landed (output 0 until it
+    // drags, so nothing jumps); later contacts wait until they drag (see the header).
+    if (pointerId === NO_POINTER) control(id, x, y, x, y);
   }
 
   function onPointerMove(e) {

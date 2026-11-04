@@ -7,7 +7,7 @@
 // (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
 
 export const CONFIG = {
-  version: '1.1.0',
+  version: '1.1.1',
 
   sim: {
     dt: 1 / 60,

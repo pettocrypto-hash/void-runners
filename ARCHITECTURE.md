@@ -406,7 +406,7 @@ Credits-Füllkarte × `chest.creditsMul`.
 ## 6. `src/config.js` – Schlüssel, die Render/UI lesen
 
 ```js
-CONFIG.version            // Spielversion (String, '1.1.0'; package.json gleich halten, dann npm run build:sw)
+CONFIG.version            // Spielversion (String, '1.1.1'; package.json gleich halten, dann npm run build:sw)
 CONFIG.view.width         // sichtbare Breite in Welteinheiten (Hochformat, 400); view.height 720 = Headless-Standard
 CONFIG.view.simWidth|simHeight   // fester Sim-Rahmen 400 × 900 (§5.2)
 CONFIG.view.safeUp|safeDown      // Angriffs-Rahmen: 180 über, 300 unter dem Spieler; safeHeight 710 nur Boss-Leine
@@ -472,15 +472,19 @@ CONFIG.legal              // Stufe 4: { privacyUrl, imprintUrl } – https-Adres
   `paused`, `timeScale`, `hitStop(seconds)`; Stufe 4: `throttle(fps)` (Akku: höchstens `fps` Bildaufrufe pro
   Sekunde über Timer + rAF, `0` = Bildschirmrate; `throttled` = aktuelle Grenze). `visibilitychange`/`pagehide`/
   Fokusverlust (`blur`, nicht mit `?bot=1`)/Handy quer → automatische Pause.
-- **Input:** Pointer-Events nur auf dem Canvas (`touch-action: none`). Modi `fixed` („Fest“, Standard ab
-  1.0: Joystick fest unten links, Abstand zu den Safe-Area-Rändern über `setLayout`; nur Kontakte, die
-  im unteren linken Bereich beginnen, steuern – nahe am Stick sofort, weiter außen erst nach einem
-  Zug), `float` („Frei“: Ursprung am Berührungspunkt) und `trail` („Folgt“: Ursprung wandert mit;
-  hieß vor 1.0 `follow` – gespeichertes `follow` lädt als `fixed`), dazu WASD/Pfeiltasten. Ausgabe
-  `{ mx, my }` mit Totzone 10 %, volles Tempo ab 72 % des Radius (~39 px Daumenweg); der Renderer
+- **Input:** Pointer-Events nur auf dem Canvas (`touch-action: none`). Jeder Kontakt lenkt relativ zu
+  seinem Aufsetzpunkt (Zentrum; danebenlanden oder ein wandernder Daumen bewegt nichts). Modi `fixed`
+  („Fest“, Standard: der gezeichnete Joystick bleibt unten links, Abstand zu den Safe-Area-Rändern über
+  `setLayout`, und zeigt die Richtung; lenken lässt sich überall unterhalb des HUD-Streifens (obere 20 %);
+  das unsichtbare Zentrum wandert mit, sobald der Finger weiter als den Radius weg ist – Richtungswechsel
+  ohne langen Rückweg; seit 1.1 – vorher maß der feste Stick vom Kreismittelpunkt), `float` („Frei“:
+  Stick am Aufsetzpunkt, bleibt dort) und `trail` („Folgt“: wie `fixed`, aber der gezeichnete Stick wandert
+  mit; hieß vor 1.0 `follow` – gespeichertes `follow` lädt als `fixed`), dazu WASD/Pfeiltasten. Ausgabe
+  `{ mx, my }` mit Totzone 10 %, volles Tempo ab 66 % des Radius (~36 px Daumenweg); der Renderer
   zeichnet den Joystick (fest: in Ruhe gedimmt sichtbar, Knopf federt zurück) und dreht den Rumpf
-  weich zur Steuerrichtung (20/s). Weitere Kontakte (bis 5) werden verfolgt und übernehmen nur einen
-  ruhenden Stick, sobald sie einen halben Radius ziehen.
+  weich zur Steuerrichtung (20/s); die Kamera folgt direkt (16/s, kurzer Vorlauf – 1.1, vorher 9/s, das
+  wirkte rutschig). Weitere Kontakte (bis 5) werden verfolgt und übernehmen nur einen ruhenden Stick,
+  sobald sie einen halben Radius ziehen.
 - **Render-Ebenen:** Hintergrund (Zonenfarbe, Neon-Raster mit Parallaxe) → Portal (Wirbel, Lebensbogen,
   Ladungsring; final golden; weiches Pulsieren 2 → 6,5 Hz vor dem Schließen) → Pickups (Truhe gold mit
   Lichtsäule, Credit-Cache) → Gegner, darüber Bosse (`accent`, Phase/Enrage sichtbar; Treffer-Blitz als
@@ -517,7 +521,7 @@ createLoop({ step(dt), frame(realDt, alpha), onError? })
   → { paused, timeScale, alpha, stats: { fps, frameMs, simMs, steps, peakMs }, start(), stop(),
       hitStop(s), running, hitStopLeft,
       throttle(fps), throttled }                               // DT = 1/60, max. 5 Schritte/Frame; Stufe 4: Akku-Grenze
-createInput(canvas, { mode = 'fixed', radius = 54, deadzone = 0.1, fullAt = 0.72 })
+createInput(canvas, { mode = 'fixed', radius = 54, deadzone = 0.1, fullAt = 0.66 })
   → { mx, my, mode, active, joystick: { active, baseX, baseY, knobX, knobY, radius, mode },
       setMode('fixed' | 'float' | 'trail'), setLayout(cssW, cssH, safeLeft, safeBottom), reset(), destroy() }                      // Joystick in CSS-px relativ zum Canvas
 createRenderer(canvas, { config })

@@ -1554,6 +1554,63 @@ export const CONFIG = {
   ],
 
   // ---------------------------------------------------------------------------
+  // 2.0 Phase 5: special abilities (src/game/abilities.js; every player has level 1, the shop's SPEZIAL
+  // tab sells levels 2…maxLevel: costs[level - 1] buys `level`, costs[0] = 0). Values at level L:
+  // cooldown × (1 + cooldownPerLevel × (L − 1)), damage × (1 + damagePerLevel × (L − 1)). Damage scales
+  // with the director's enemy HP (× world.director.hpMul × world.mods.hp) like the storm's strikes, so an
+  // ability stays worth its cooldown all run; bosses take it too. The daily plays at level 1.
+  abilities: {
+    order: ['nova', 'dash', 'storm'], // positional: HUD buttons top → bottom, input ids 1 / 2 / 3
+    maxLevel: 5,
+    nova: {
+      name: 'NEON NOVA',
+      short: 'NOVA',
+      desc: 'Energie-Explosion um dich: schleudert Gegner weg und löscht Geschosse in der Nähe.',
+      color: '#ff3df2',
+      icon: 'nova',
+      cooldown: 14,
+      cooldownPerLevel: -0.08,
+      radius: 150,
+      damage: 55,
+      damagePerLevel: 0.2,
+      knockback: 520,
+      clearBullets: true,
+      costs: [0, 3000, 8000, 20000, 45000],
+    },
+    dash: {
+      name: 'PHANTOM DASH',
+      short: 'DASH',
+      desc: 'Blitzschneller Sprung in Laufrichtung – unverwundbar, schneidet durch die Gegner.',
+      color: '#3ef6ff',
+      icon: 'dash',
+      cooldown: 6,
+      cooldownPerLevel: -0.06,
+      distance: 150,
+      time: 0.18,
+      iframes: 0.45, // s of invulnerability from the start of the dash
+      damage: 30,
+      damagePerLevel: 0.2,
+      costs: [0, 2500, 7000, 18000, 40000],
+    },
+    storm: {
+      name: 'VOID STORM',
+      short: 'STORM',
+      desc: 'Ein Wirbel aus Void-Energie trifft drei Sekunden lang alles im weiten Umkreis.',
+      color: '#9a5cff',
+      icon: 'storm',
+      cooldown: 32,
+      cooldownPerLevel: -0.07,
+      radius: 230,
+      duration: 3,
+      tickEvery: 0.4,
+      damage: 30, // per tick
+      damagePerLevel: 0.2,
+      pull: 60, // units/s towards the centre (bosses excepted)
+      costs: [0, 5000, 14000, 32000, 70000],
+    },
+  },
+
+  // ---------------------------------------------------------------------------
   // Test/autoplay bot tuning (src/game/bot.js).
   bot: {
     dirs: 16,

@@ -178,6 +178,22 @@ export function normReward(r) {
 // --- menu ------------------------------------------------------------------------------------
 
 /** The stage-3 parts of a MenuModel; a part is null when the model does not carry it. */
+/** 2.0: MenuModel.skins[i] → { id, name, color, trail, fx, aura, effectText, selected } (owned skins). */
+export function normMenuSkin(s, i = 0) {
+  const src = obj(s) || {};
+  return {
+    id: str(src.id, 'skin' + i),
+    name: str(src.name, str(src.id, 'Skin')),
+    color: safeColor(src.color) || null,
+    trail: safeColor(src.trail) || null,
+    fx: typeof src.fx === 'string' && /^[a-z]{0,12}$/.test(src.fx) ? src.fx : '',
+    aura: safeColor(src.aura) || '',
+    sparks: safeColor(src.sparks) || '',
+    effectText: str(src.effectText),
+    selected: src.selected === true,
+  };
+}
+
 export function normMenuExtras(m) {
   const src = obj(m) || {};
   const d = obj(src.daily);
@@ -566,6 +582,10 @@ export function normSkin(s, i = 0) {
     sourceText: nbsp(str(src.sourceText)),
     cost: cost !== null && cost > 0 ? cost : null,
     affordable: !!src.affordable,
+    // 2.0: the visual effect (meta/cosmetics.skinEffect) – trail style, aura colour, text
+    fx: obj(src.effect) && typeof src.effect.trail === 'string' && /^[a-z]{0,12}$/.test(src.effect.trail) ? src.effect.trail : '',
+    aura: obj(src.effect) ? safeColor(src.effect.aura) || '' : '',
+    effectText: nbsp(str(src.effectText)),
   };
 }
 

@@ -18,7 +18,9 @@
 // bestCombo / bestLevel / bestTime = profile.best.combo / .level / .time; collectEvolutions =
 // collected evolutions (collection.js); charactersOwned = owned runners (free ones included);
 // collectionPct = collection.js pct; dailyDays = profile.daily.days; loginClaims = profile.login.claims;
-// stage 4: overclock = the bought Kernboost level (shop.overclockLevel).
+// stage 4: overclock = the bought Kernboost level (shop.overclockLevel). 2.0: kills_<type> = the
+// collection's kill count of one enemy type, zoneTime<i> = zoneBest[i].time (s), zonesCleared =
+// zones whose boss was beaten.
 import { CONFIG } from '../config.js';
 import { collectionCount, collectionPct } from './collection.js';
 import { rewardText } from './cosmetics.js';
@@ -45,6 +47,8 @@ const STAT_ICONS = {
   overclock: 'turbo',
 };
 const ZONE_CLEAR_RE = /^zoneClear(\d{1,2})$/;
+const ZONE_TIME_RE = /^zoneTime(\d{1,2})$/; // 2.0
+const KILLS_RE = /^kills_([a-z][a-z0-9]{0,31})$/i; // 2.0
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -115,7 +119,23 @@ export function achievementValue(profile, stat) {
       return Math.floor(num(sub(profile, 'login').claims));
     case 'overclock':
       return overclockLevel(profile);
+    case 'zonesCleared': {
+      const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest : [];
+      let n = 0;
+      for (let i = 0; i < zb.length && i < CONFIG.zones.length; i++) if (isObj(zb[i]) && zb[i].cleared === true) n++;
+      return n;
+    }
     default: {
+      const t = ZONE_TIME_RE.exec(stat);
+      if (t) {
+        const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(t[1])] : null;
+        return isObj(zb) ? num(zb.time) : 0;
+      }
+      const k = KILLS_RE.exec(stat);
+      if (k) {
+        const en = sub(sub(profile, 'collection'), 'enemies');
+        return hasOwn(en, k[1]) ? Math.floor(num(en[k[1]])) : 0;
+      }
       const m = ZONE_CLEAR_RE.exec(stat);
       if (!m) return 0;
       const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(m[1])] : null;
@@ -131,7 +151,10 @@ function target(a) {
 
 function iconOf(a) {
   if (typeof a.icon === 'string') return a.icon;
-  if (ZONE_CLEAR_RE.test(a.stat)) return 'boss';
+  if (ZONE_CLEAR_RE.test(a.stat) || a.stat === 'zonesCleared') return 'boss';
+  if (ZONE_TIME_RE.test(a.stat)) return 'clock';
+  const k = KILLS_RE.exec(a.stat);
+  if (k) return CONFIG.enemies[k[1]] ? k[1] : 'skull'; // the enemy's own icon (ui/icons.js)
   return hasOwn(STAT_ICONS, a.stat) ? STAT_ICONS[a.stat] : 'trophy';
 }
 
@@ -179,7 +202,7 @@ export function checkAchievements(profile, now) {
 }
 
 function fmtValue(stat, v) {
-  if (stat === 'bestTime') return fmtTime(v);
+  if (stat === 'bestTime' || ZONE_TIME_RE.test(stat)) return fmtTime(v);
   return fmtInt(v);
 }
 

@@ -8,9 +8,18 @@ function colorOr(value, fallback) {
   return typeof value === 'string' && HEX_COLOR.test(value) ? value : fallback;
 }
 
+const FX_TRAILS = ['pulse', 'flame', 'glitch', 'bolt', 'prism']; // = meta/cosmetics SKIN_TRAILS
+
+function fxTrailOf(skin) {
+  const t = skin && skin.effect ? skin.effect.trail : '';
+  return typeof t === 'string' && FX_TRAILS.includes(t) ? t : '';
+}
+
 /**
- * skin (stage 3, cosmetic only): { color, trail } | null. Ship colour and trail colour default to the
- * character colour; a skin without a valid trail colour uses its ship colour for the trail.
+ * skin (stage 3, cosmetic only): { color, trail, effect? } | null. Ship colour and trail colour default
+ * to the character colour; a skin without a valid trail colour uses its ship colour for the trail.
+ * 2.0 effect (meta/cosmetics.skinEffect): { trail, aura, sparks } → fxTrail / fxAura / fxSparks
+ * (strings, '' = none) – read by the renderer only, never by the simulation.
  */
 export function createPlayer(characterId, skin = null) {
   const ch = CONFIG.characters[characterId];
@@ -30,6 +39,9 @@ export function createPlayer(characterId, skin = null) {
     characterId,
     color, // ship colour (character colour or skin)
     trailColor: colorOr(skin && skin.trail, color), // motion trail (renderer)
+    fxTrail: fxTrailOf(skin), // 2.0 skin effect: trail style ('' plain)
+    fxAura: colorOr(skin && skin.effect && skin.effect.aura, ''), // aura colour ('' none)
+    fxSparks: colorOr(skin && skin.effect && skin.effect.sparks, ''), // engine spark colour ('' none)
     alive: true,
   };
 }

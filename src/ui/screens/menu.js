@@ -3,7 +3,10 @@
 // the settings gear and a huge START.
 //
 //   ui.showMenu(model /* MenuModel §13.4 */, { onStart(info), onShop, onCharacter(id), onZone(index),
-//                                              onSettings, onBuyCharacter(id) });
+//                                              onSettings, onBuyCharacter(id), onSkin(id), onSkinShop });
+// 2.0 (Phase 3): the skin bar under the runner card – the owned skins (model.skins) as small chips;
+// a tap selects one (onSkin(id), shown at once; the menu ship previews colour and effect), "+" opens
+// the shop's SKINS tab (onSkinShop). The label names the selected skin and its effect.
 //   ui.updateMenu(model);  ui.hideMenu();
 //
 // - The carousel may show a locked character (look before you buy): dimmed with a lock and a
@@ -43,7 +46,7 @@
 
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb, isFailure, isPrimaryPress, now, prefersReducedMotion } from '../dom.js';
-import { heatLabel, normChar, normMenuExtras, normZone, num } from '../models.js';
+import { heatLabel, normChar, normMenuExtras, normMenuSkin, normZone, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
 import { miningCapHours } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
@@ -71,6 +74,12 @@ function charSig(list) {
   return s;
 }
 
+function skinSig(list) {
+  let s = '';
+  for (const k of list) s += `${k.id}:${k.selected ? 1 : 0}:${k.color}:${k.trail}|`;
+  return s;
+}
+
 function zoneSig(list) {
   let s = '';
   for (const z of list) s += `${z.index}:${z.unlocked ? 1 : 0}${z.selected ? 1 : 0}${z.cleared ? 1 : 0}:${z.bestTime}:${z.bestCredits}:${z.name}:${z.lockText}|`;
@@ -95,6 +104,7 @@ export function createMenu(layer, ctx) {
   let model = null;
   let chars = [];
   let zones = [];
+  let skins = []; // 2.0: owned skins (skin bar)
   let viewIdx = 0;
   let requested = null; // character id onCharacter() was last asked for (once per view)
   let sig = { top: '', chars: '', zones: '', foot: '' };
@@ -143,7 +153,8 @@ export function createMenu(layer, ctx) {
     if (!cl.length) cl = [normChar({ id: 'vex', name: 'VEX', owned: true, selected: true }, 0)];
     let zl = Array.isArray(src.zones) ? src.zones.map(normZone) : [];
     if (!zl.length && src.zone) zl = [normZone({ ...src.zone, unlocked: true, selected: true }, 0)];
-    return { src, chars: cl, zones: zl };
+    const sk = Array.isArray(src.skins) ? src.skins.map(normMenuSkin) : [];
+    return { src, chars: cl, zones: zl, skins: sk };
   }
 
   // --- rendering -----------------------------------------------------------------------------
@@ -174,9 +185,19 @@ export function createMenu(layer, ctx) {
         dots += `<i class="${i === viewIdx ? 'on' : ''}${chars[i].owned ? '' : ' is-locked'}"></i>`;
       }
     }
+    // 2.0: the selected runner previews the selected skin's effect (trail style, aura, sparks)
+    const fk = !locked && c.selected ? skins.find((k) => k.selected && (k.fx || k.aura || k.sparks)) : null;
+    const fxCls = fk ? ` has-fx${fk.fx && fk.fx !== 'fx' ? ' fx-' + fk.fx : ''}${fk.aura ? ' has-aura' : ''}${fk.sparks ? ' has-sparks' : ''}` : '';
+    const fxStyle = fk ? ` style="--t:${fk.trail || c.color}${fk.aura ? ';--a:' + fk.aura : ''}${fk.sparks ? ';--k:' + fk.sparks : ''}"` : '';
+    const fxHtml = fk
+      ? (fk.fx && fk.fx !== 'fx' ? '<span class="vr-char-trail" aria-hidden="true"></span>' : '') +
+        (fk.aura ? '<span class="vr-char-aura" aria-hidden="true"></span>' : '') +
+        (fk.sparks ? '<span class="vr-char-sparks" aria-hidden="true"><i></i><i></i><i></i></span>' : '')
+      : '';
     return (
       `<div class="vr-char${locked ? ' is-locked' : ''}${anim}" style="--c:${c.color};--c-rgb:${hexToRgb(c.color)}">` +
-      '<div class="vr-char-ship">' +
+      `<div class="vr-char-ship${fxCls}"${fxStyle}>` +
+      fxHtml +
       '<span class="vr-char-halo" aria-hidden="true"></span>' +
       `<span class="vr-char-ico">${icon('ship', c.color)}</span>` +
       (locked
@@ -200,6 +221,60 @@ export function createMenu(layer, ctx) {
       '</div>' +
       '</div>'
     );
+  }
+
+  // --- 2.0 skin bar ---------------------------------------------------------------------------
+
+  function skinChipHtml(k, runner) {
+    const color = k.color || runner;
+    const trail = k.trail || color;
+    const cls = `vr-skin-chip${k.selected ? ' is-selected' : ''}${k.fx ? ' has-fx fx-' + k.fx : ''}${k.aura ? ' has-aura' : ''}`;
+    const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.selected ? ', ausgewählt' : '');
+    return (
+      `<button type="button" class="${cls}" data-skin="${esc(k.id)}" aria-pressed="${k.selected}" aria-label="${esc(label)}"` +
+      ` style="--s:${color};--t:${trail}${k.aura ? ';--a:' + k.aura : ''}">` +
+      `<span class="vr-skin-ship">${icon('ship', color, { glow: false })}</span><i aria-hidden="true"></i></button>`
+    );
+  }
+
+  function renderSkins() {
+    if (!el.skins) return;
+    const show = skins.length > 0 && (typeof opts.onSkin === 'function' || typeof opts.onSkinShop === 'function');
+    el.skins.hidden = !show;
+    if (!show) return;
+    const c = chars[viewIdx] && chars[viewIdx].selected ? chars[viewIdx] : chars.find((x) => x.selected) || chars[0];
+    const runner = (c && c.color) || '#3ef6ff'; // 'Werkslack' (no colour of its own) shows the runner's
+    const sel = skins.find((k) => k.selected) || skins[0];
+    let chips = '';
+    for (const k of skins) chips += skinChipHtml(k, runner);
+    if (typeof opts.onSkinShop === 'function') {
+      chips += `<button type="button" class="vr-skin-chip is-more" data-act="skinshop" aria-label="Mehr Skins im Shop">${icon('plus', null, { glow: false })}</button>`;
+    }
+    el.skins.innerHTML =
+      `<div class="vr-skinbar-head"><span class="vr-skinbar-label">SKIN</span><b>${esc(sel ? sel.name : '')}</b>` +
+      (sel && sel.effectText ? `<small>${icon('sparkle', null, { glow: false })}${esc(sel.effectText)}</small>` : '') +
+      '</div>' +
+      `<div class="vr-skinbar-list">${chips}</div>`;
+    const on = el.skins.querySelector('.vr-skin-chip.is-selected');
+    if (on && typeof on.scrollIntoView === 'function') {
+      try {
+        on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } catch {
+        // old engines: no options object
+      }
+    }
+  }
+
+  function pickSkin(btn) {
+    const id = btn.getAttribute('data-skin');
+    const k = skins.find((x) => x.id === id);
+    if (!k) return;
+    ctx.sfx('tap');
+    if (k.selected) return;
+    for (const x of skins) x.selected = x === k; // optimistic; updateMenu() confirms
+    sig.skins = skinSig(skins);
+    renderSkins();
+    if (typeof opts.onSkin === 'function') opts.onSkin(id);
   }
 
   function zoneHtml(z) {
@@ -327,10 +402,14 @@ export function createMenu(layer, ctx) {
     const sc = el.scroller;
     const inner = el.menuIn;
     if (sc && inner) {
-      root.classList.remove('is-tight');
+      root.classList.remove('is-tight', 'is-tighter');
       const cs = getComputedStyle(sc);
       const avail = sc.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
-      if (inner.offsetHeight > avail + 1) root.classList.add('is-tight');
+      if (inner.offsetHeight > avail + 1) {
+        root.classList.add('is-tight');
+        // 2.0: still too tall (the skin bar): a smaller ship stage, compact zone tiles and chips
+        if (inner.offsetHeight > avail + 1) root.classList.add('is-tighter');
+      }
     }
   }
   window.addEventListener('resize', () => {
@@ -534,6 +613,7 @@ export function createMenu(layer, ctx) {
       '<div class="vr-car-view"></div>' +
       `<button type="button" class="vr-car-nav is-next" data-act="next" aria-label="Nächster Runner">${icon('chevRight')}</button>` +
       '</section>' +
+      '<section class="vr-skinbar" aria-label="Skin" hidden></section>' +
       '<section class="vr-zones" aria-label="Zone"></section>' +
       '<footer class="vr-menu-foot">' +
       '<nav class="vr-hub" aria-label="Fortschritt" hidden></nav>' +
@@ -555,6 +635,7 @@ export function createMenu(layer, ctx) {
       prev: $('.vr-car-nav.is-prev'),
       next: $('.vr-car-nav.is-next'),
       zones: $('.vr-zones'),
+      skins: $('.vr-skinbar'),
       shop: $('.vr-btn-shop'),
       badge: $('.vr-badge'),
       start: $('.vr-btn-start'),
@@ -575,6 +656,7 @@ export function createMenu(layer, ctx) {
       top: topSigOf(),
       chars: charSig(chars),
       zones: zoneSig(zones),
+      skins: skinSig(skins),
       foot: '',
       hub: hubSig(),
       hubShape: hubShapeSig(),
@@ -586,6 +668,7 @@ export function createMenu(layer, ctx) {
     root.classList.toggle('has-mine', !!extras.mining);
     renderTop();
     renderHero(0);
+    renderSkins();
     renderZones();
     renderFoot();
     renderMine();
@@ -647,6 +730,7 @@ export function createMenu(layer, ctx) {
     model = n.src;
     chars = n.chars;
     zones = n.zones;
+    skins = n.skins;
     extras = normMenuExtras(model);
     clearTimer(leaveTimer);
     buy.reset();
@@ -674,6 +758,7 @@ export function createMenu(layer, ctx) {
     model = n.src;
     chars = n.chars;
     zones = n.zones;
+    skins = n.skins;
     extras = normMenuExtras(model);
     // Selected from outside (shop purchase or WÄHLEN): the carousel follows it – otherwise
     // syncSelection() would select the runner still in view and undo the choice.
@@ -707,6 +792,14 @@ export function createMenu(layer, ctx) {
     if (zs !== sig.zones) {
       sig.zones = zs;
       renderZones();
+    }
+    const ks = skinSig(skins) + (chars[viewIdx] ? chars[viewIdx].id : '');
+    if (ks !== sig.skins) {
+      const shown = !!el.skins && !el.skins.hidden;
+      sig.skins = ks;
+      renderSkins();
+      renderHero(0); // the card previews the new skin's effect
+      if ((!!el.skins && !el.skins.hidden) !== shown) fitHubSoon(); // the bar came or went
     }
     renderFoot();
     renderExtras(prevMine, prevCredits);
@@ -842,6 +935,8 @@ export function createMenu(layer, ctx) {
     if (buy.tap(b)) return;
     const act = b.getAttribute('data-act');
     if (b.hasAttribute('data-zone')) return pickZone(b);
+    if (b.hasAttribute('data-skin')) return pickSkin(b); // 2.0 skin bar
+    if (act === 'skinshop' && typeof opts.onSkinShop === 'function') return opener(opts.onSkinShop);
     if (act === 'prev') return setView(viewIdx - 1, -1);
     if (act === 'next') return setView(viewIdx + 1, 1);
     if (act === 'start') return start();

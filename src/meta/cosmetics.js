@@ -17,8 +17,12 @@
 //   canBuySkin(profile, id) / buySkin(profile, id) → { ok, reason, cost, level }
 //        reason null | 'owned' | 'credits' | 'unknown' | 'notForSale'; a bought skin is selected
 //        right away (like a bought runner); level = 1 when owned afterwards (shop result shape)
-//   skinFor(profile) → { color, trail } | null  null for 'default' (= the character colour)
-//   skinsView(profile, now?) → [{ id, name, desc, color, trail, owned, selected, source, sourceText,
+//   skinFor(profile) → { color, trail, effect } | null  null for 'default' (= the character colour);
+//        2.0 effect = skinEffect(id) (null: a plain skin)
+//   skinEffect(id) → { trail, aura, sparks } | null   the skin's visual effect, validated: trail one of
+//        SKIN_TRAILS or '', aura / sparks '#rrggbb' or ''; null when it has none (purely visual)
+//   effectText(effect) → 'Flammen-Spur · Funken' ('' for none)
+//   skinsView(profile, now?) → [{ id, name, desc, color, trail, effect, effectText, owned, selected, source, sourceText,
 //                          cost, costText, affordable, missing, missingText }]   (ShopModel.skins)
 //        sourceText: 'Standard' | 'Starterpaket' | 'Battle Pass · Stufe 10' |
 //                    'Premium-Pass · Stufe 5' | 'Erfolg „Phantom“' | 'Shop'; a pass skin of another
@@ -35,6 +39,10 @@ import { grantReward } from './rewards.js';
 import { creditsOf } from './shop.js';
 
 export const SKIN_IDS = Object.freeze(Object.keys(CONFIG.cosmetics.skins));
+/** 2.0: trail styles of effect skins (the renderer draws each one). */
+export const SKIN_TRAILS = Object.freeze(['pulse', 'flame', 'glitch', 'bolt', 'prism']);
+const TRAIL_TEXT = { pulse: 'Puls-Spur', flame: 'Flammen-Spur', glitch: 'Glitch-Spur', bolt: 'Blitz-Spur', prism: 'Prisma-Spur' };
+const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const DEFAULT_SKIN = 'default';
 const SOURCE_TEXT = {
@@ -168,7 +176,29 @@ export function skinFor(profile) {
   if (id === DEFAULT_SKIN) return null;
   const def = skinDef(id);
   if (!def || typeof def.color !== 'string') return null;
-  return { color: def.color, trail: typeof def.trail === 'string' ? def.trail : def.color };
+  return { color: def.color, trail: typeof def.trail === 'string' ? def.trail : def.color, effect: skinEffect(id) };
+}
+
+/** 2.0: the validated visual effect of skin `id` (see the header), or null. */
+export function skinEffect(id) {
+  const def = skinDef(id);
+  const fx = def && isObj(def.effect) ? def.effect : null;
+  if (!fx) return null;
+  const out = {
+    trail: SKIN_TRAILS.includes(fx.trail) ? fx.trail : '',
+    aura: typeof fx.aura === 'string' && HEX6.test(fx.aura) ? fx.aura : '',
+    sparks: typeof fx.sparks === 'string' && HEX6.test(fx.sparks) ? fx.sparks : '',
+  };
+  return out.trail || out.aura || out.sparks ? out : null;
+}
+
+export function effectText(effect) {
+  if (!isObj(effect)) return '';
+  const parts = [];
+  if (hasOwn(TRAIL_TEXT, effect.trail)) parts.push(TRAIL_TEXT[effect.trail]);
+  if (effect.aura) parts.push('Aura');
+  if (effect.sparks) parts.push('Funken');
+  return parts.join(' · ');
 }
 
 /** The pass season the profile is in at `now`: the clock's, or the profile's own when it is ahead. */
@@ -214,12 +244,15 @@ export function skinsView(profile, now) {
     const owned = ownsSkin(profile, id);
     const cost = skinCost(id);
     const missing = !owned && cost !== null && credits < cost ? cost - credits : 0;
+    const effect = skinEffect(id);
     return {
       id,
       name: def.name,
       desc: def.desc,
       color: def.color || null,
       trail: def.trail || def.color || null,
+      effect, // 2.0
+      effectText: effectText(effect),
       owned,
       selected: id === selected,
       source: def.source,

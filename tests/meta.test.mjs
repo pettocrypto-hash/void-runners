@@ -2317,7 +2317,7 @@ test('views: menuModel shape and content', () => {
   const m = menuModel(p, NOW);
   assert.deepEqual(p, before, 'views never mutate the profile');
   assert.deepEqual(Object.keys(m), [
-    'credits', 'creditsText', 'heat', 'bestHeat', 'heatInfo', 'character', 'characters', 'zone', 'zones', 'shopBadge', 'version',
+    'credits', 'creditsText', 'heat', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'version',
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
   ]);
   assert.equal(m.credits, 1234);

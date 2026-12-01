@@ -21,7 +21,8 @@
 //   r.draw(world, fx, input.joystick, alpha, dt);
 //   r.drawMenu({ palette, shipColor, trailColor?, accent, calm }, dt);   // menu scene (no world)
 //   r.setMenuAnchor(xCss, yCss, hull) / r.setMenuAnchor(null)   // where the menu ship idles
-//   r.prewarmShip(color, trail?)  // stage 3: menu + run sprites of a ship colour (skin selected in the menu)
+//   r.prewarmShip(color, trail?, fx?)  // stage 3: menu + run sprites of a ship colour (skin selected in the menu);
+//                                 // 2.0 fx = the skin effect { trail, aura, sparks } (meta/cosmetics.skinEffect)
 // Skins (stage 3): the ship, its glow and i-frame bubble use player.color, the trail and the engine
 // flame player.trailColor (default: the ship colour). reset() builds both before the first frame
 // (never a lazy build mid-run) and they are rebuilt with the rest after a sprite flush (resize).
@@ -83,6 +84,16 @@ const STORM_WARN = '#fff27a'; // strike warnings (yellow-white: never mistaken f
 const STORM_TRAIL = '#c9a7ff'; // fallback trail colour (the WEBER's)
 const STORM_BEAM = '#9fd0ff';
 const STORM_EYE = '#9fd0ff';
+// 2.0 skin effects (CONFIG.cosmetics skins[].effect; purely visual)
+const FX_SPARKS = 40; // engine sparks in the run
+const FX_MENU_SPARKS = 24;
+const FX_MENU_TRAIL = 12; // samples of the menu ship's preview trail
+const PRISM = ['#ff3d6e', '#ffb02e', '#f4ff6b', '#4dff88', '#3ef6ff', '#9a5cff'];
+const FLAME_HOT = '#ffd23f';
+
+function makeSparkBuf(n) {
+  return { n, head: 0, x: new Float32Array(n), y: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), life: new Float32Array(n), max: new Float32Array(n), acc: 0 };
+}
 const ELITE_HUE_MIN = 15; // degrees: closer to the elite colour than this → contrasting aura
 const JOYSTICK_RADIUS = 54; // CSS px, input.js default (the first joystick draw replaces it)
 const JOYSTICK_IDLE_A = 0.5; // fixed stick at rest: visible enough to find, quiet enough to ignore
@@ -173,6 +184,12 @@ export function createRenderer(canvas, opts = {}) {
   let sheetY = 0.3;
   let sheetK = 1;
 
+  // 2.0 skin effects: screen-space scratch of the trail samples, engine spark buffers
+  const fxSX = new Float32Array(Math.max(TRAIL, FX_MENU_TRAIL));
+  const fxSY = new Float32Array(Math.max(TRAIL, FX_MENU_TRAIL));
+  const runSparks = makeSparkBuf(FX_SPARKS);
+  const menuSparks = makeSparkBuf(FX_MENU_SPARKS);
+
   const trailX = new Float32Array(TRAIL);
   const trailY = new Float32Array(TRAIL);
   let trailHead = 0;
@@ -243,6 +260,7 @@ export function createRenderer(canvas, opts = {}) {
   let menuAnchorX = -1;
   let menuAnchorY = -1;
   let menuHull = true;
+  let menuStep = 0; // 2.0: dt of the current menu frame (menu sparks)
 
   let jsA = 0;
   let jsBX = 0;
@@ -586,13 +604,168 @@ export function createRenderer(canvas, opts = {}) {
    * Builds the run and menu sprites of a ship colour pair (stage 3: a skin picked in the shop),
    * so neither the menu nor the next run builds them lazily. Remembered for rebuilds after a resize.
    */
-  function prewarmShip(color, trail) {
+  function prewarmShip(color, trail, fx) {
     if (typeof color !== 'string' || !color) return;
     const t = typeof trail === 'string' && trail ? trail : color;
     menuShipColor = color;
     menuTrailColor = t;
     prewarmMenuShip(color, t);
     prewarmRunShip(color, t);
+    prewarmFx(fx);
+  }
+
+  /** 2.0: the sprites a skin effect needs (aura rings at run and menu size, spark and prism dots). */
+  function prewarmFx(fx) {
+    if (!fx || typeof fx !== 'object') return;
+    if (fx.aura) {
+      sprites.dashRing(fx.aura, 10, auraBase(false));
+      sprites.dashRing(fx.aura, 10, auraBase(true));
+      sprites.glow(fx.aura);
+    }
+    if (fx.sparks) sprites.dot(fx.sparks);
+    if (fx.trail === 'prism') for (let i = 0; i < PRISM.length; i++) sprites.dot(PRISM[i]);
+    if (fx.trail === 'flame') sprites.dot(fx.sparks || FLAME_HOT);
+  }
+
+  /** Aura sprite radius in device px (run: around the ship; menu: around the big idle hull). */
+  function auraBase(menu) {
+    return quantize(playerR * pxPerUnit * (menu ? MENU_SHIP_SCALE : 1) * 1.9);
+  }
+
+  // --- 2.0 skin effects ---------------------------------------------------------------------------
+
+  /**
+   * The trail of an effect skin: n samples in screen px (xs/ys, oldest first), base size rs.
+   * 'pulse' – a beat travels down the trail; 'flame' – flickering, jittering, hot sparks in between;
+   * 'glitch' – stepped, shifted bars in ship and trail colour; 'bolt' – a crackling line with a white
+   * core; 'prism' – the colours of the spectrum running along. Additive, like the plain trail.
+   */
+  function drawTrailFx(n, xs, ys, rs, color, ship, style, hot) {
+    if (n <= 0) return;
+    ctx.globalCompositeOperation = 'lighter';
+    if (style === 'bolt') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const f = (i + 1) / (n + 1);
+        const j = rs * 0.55 * (1 - 0.6 * f);
+        const x = xs[i] + (Math.random() - 0.5) * j;
+        const y = ys[i] + (Math.random() - 0.5) * j;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(1, rs * 0.28);
+      ctx.globalAlpha = 0.55;
+      ctx.stroke();
+      ctx.strokeStyle = COL.white;
+      ctx.lineWidth = Math.max(1, rs * 0.09);
+      ctx.globalAlpha = 0.9;
+      ctx.stroke();
+      return;
+    }
+    if (style === 'glitch') {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const stepT = (time * 14) | 0;
+      for (let i = 0; i < n; i++) {
+        const f = (i + 1) / (n + 1);
+        const hsh = ((i * 73 + stepT * 151) % 97) / 97;
+        const jx = (hsh - 0.5) * rs * (hsh > 0.62 ? 1.6 : 0.3);
+        const w = rs * (0.45 + 1.0 * f);
+        const h = rs * (hsh > 0.85 ? 0.5 : 0.26);
+        ctx.fillStyle = i % 2 === 0 ? color : ship;
+        ctx.globalAlpha = 0.12 + 0.55 * f;
+        ctx.fillRect(xs[i] + jx - w * 0.5, ys[i] - h * 0.5, w, h);
+      }
+      return;
+    }
+    const dot = sprites.dot(color);
+    const dotHot = style === 'flame' ? sprites.dot(hot || FLAME_HOT) : dot;
+    const shift = (time * 10) | 0;
+    for (let i = 0; i < n; i++) {
+      const f = (i + 1) / (n + 1);
+      let s = rs * (0.45 + 1.1 * f);
+      let a = 0.05 + 0.33 * f * f;
+      let x = xs[i];
+      let y = ys[i];
+      let spr = dot;
+      if (style === 'pulse') {
+        const w = 0.5 + 0.5 * Math.sin(time * 9 - i * 0.9);
+        s *= 0.7 + 0.7 * w;
+        a *= 0.6 + 1.1 * w;
+      } else if (style === 'flame') {
+        const k = 1 - f;
+        s *= 0.75 + 0.6 * Math.random();
+        a *= 0.8 + 0.7 * Math.random();
+        x += (Math.random() - 0.5) * rs * 0.5 * k;
+        y += (Math.random() - 0.5) * rs * 0.5 * k;
+        if (i % 3 === 1) spr = dotHot;
+      } else if (style === 'prism') {
+        spr = sprites.dot(PRISM[(i + shift) % PRISM.length]);
+        a *= 1.4;
+      }
+      ctx.globalAlpha = a > 1 ? 1 : a;
+      ctx.setTransform(s, 0, 0, s, x, y);
+      blitUnit(spr);
+    }
+  }
+
+  /** A slowly turning dashed ring with a soft glow around the ship (base = auraBase()). */
+  function drawAura(color, sx, sy, k, base) {
+    ctx.globalCompositeOperation = 'lighter';
+    const ring = sprites.dashRing(color, 10, base);
+    ctx.globalAlpha = 0.45 + 0.15 * Math.sin(time * 3.1);
+    spin(time * 1.1, k, sx, sy);
+    blit(ring);
+    ctx.globalAlpha = 0.3 + 0.1 * Math.sin(time * 2.3 + 1);
+    spin(-time * 0.7, k * 0.82, sx, sy);
+    blit(ring);
+    const g = sprites.glow(color);
+    const gk = (base * k * 2.6) / g.w;
+    ctx.globalAlpha = 0.14;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+  }
+
+  /** Engine sparks: emits `rate` per s at (x, y) moving (vx, vy) ± spread, then moves and draws the buffer. */
+  function sparksStep(buf, dt, rate, x, y, vx, vy, spread, life, color, S, ox, oy, size) {
+    if (rate > 0 && dt > 0) {
+      buf.acc += rate * dt;
+      while (buf.acc >= 1) {
+        buf.acc -= 1;
+        const i = buf.head;
+        buf.head = (buf.head + 1) % buf.n;
+        buf.x[i] = x;
+        buf.y[i] = y;
+        buf.vx[i] = vx + (Math.random() - 0.5) * spread;
+        buf.vy[i] = vy + (Math.random() - 0.5) * spread;
+        const l = life * (0.6 + 0.6 * Math.random());
+        buf.life[i] = l;
+        buf.max[i] = l;
+      }
+    }
+    if (!color) return;
+    const dot = sprites.dot(color);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < buf.n; i++) {
+      let l = buf.life[i];
+      if (l <= 0) continue;
+      l -= dt;
+      buf.life[i] = l;
+      if (l <= 0) continue;
+      buf.x[i] += buf.vx[i] * dt;
+      buf.y[i] += buf.vy[i] * dt;
+      const f = l / buf.max[i];
+      const s = size * (0.4 + 0.6 * f);
+      ctx.globalAlpha = 0.9 * f;
+      ctx.setTransform(s, 0, 0, s, buf.x[i] * S + ox, buf.y[i] * S + oy);
+      blitUnit(dot);
+    }
+  }
+
+  function clearSparks(buf) {
+    buf.life.fill(0);
+    buf.acc = 0;
   }
 
   function reset(world) {
@@ -604,7 +777,9 @@ export function createRenderer(canvas, opts = {}) {
       runShipColor = typeof p.color === 'string' && p.color ? p.color : COL.player;
       runTrailColor = typeof p.trailColor === 'string' && p.trailColor ? p.trailColor : runShipColor;
       prewarmRunShip(runShipColor, runTrailColor);
+      prewarmFx({ trail: p.fxTrail || '', aura: p.fxAura || '', sparks: p.fxSparks || '' }); // 2.0 effect skins
     }
+    clearSparks(runSparks);
     camera.targetZoom = 1;
     camera.snap(x, y);
     shipAng = p && Number.isFinite(p.facing) ? p.facing : -Math.PI / 2;
@@ -1948,13 +2123,25 @@ export function createRenderer(canvas, opts = {}) {
     blit(glow);
 
     const dot = sprites.dot(trailColor);
-    for (let i = 0; i < trailCount; i++) {
-      const idx = (trailHead - trailCount + i + TRAIL) % TRAIL;
-      const f = (i + 1) / (trailCount + 1);
-      const s = rs * (0.45 + 1.1 * f);
-      ctx.globalAlpha = 0.05 + 0.33 * f * f;
-      ctx.setTransform(s, 0, 0, s, trailX[idx] * S + view.ox, trailY[idx] * S + view.oy);
-      blitUnit(dot);
+    const style = p.fxTrail || '';
+    if (style) {
+      // 2.0 effect skin: the same samples, drawn in its style
+      for (let i = 0; i < trailCount; i++) {
+        const idx = (trailHead - trailCount + i + TRAIL) % TRAIL;
+        fxSX[i] = trailX[idx] * S + view.ox;
+        fxSY[i] = trailY[idx] * S + view.oy;
+      }
+      drawTrailFx(trailCount, fxSX, fxSY, rs, trailColor, color, style, p.fxSparks);
+      ctx.globalCompositeOperation = 'lighter';
+    } else {
+      for (let i = 0; i < trailCount; i++) {
+        const idx = (trailHead - trailCount + i + TRAIL) % TRAIL;
+        const f = (i + 1) / (trailCount + 1);
+        const s = rs * (0.45 + 1.1 * f);
+        ctx.globalAlpha = 0.05 + 0.33 * f * f;
+        ctx.setTransform(s, 0, 0, s, trailX[idx] * S + view.ox, trailY[idx] * S + view.oy);
+        blitUnit(dot);
+      }
     }
 
     // The sim turns the ship instantly to the stick direction; the hull eases along the shorter
@@ -1973,6 +2160,12 @@ export function createRenderer(canvas, opts = {}) {
       ctx.globalAlpha = 0.85;
       ctx.setTransform(s, 0, 0, s, sx - fc * rs * 0.85, sy - fs * rs * 0.85);
       blitUnit(dot);
+    }
+    // 2.0 effect skin: aura around the hull, sparks from the engine (world space: they stay behind)
+    if (p.fxAura) drawAura(p.fxAura, sx, sy, zoom, auraBase(false));
+    if (p.fxSparks) {
+      const er = r * 0.9;
+      sparksStep(runSparks, dt, p.moving ? 34 : 0, x - fc * er, y - fs * er, -fc * 70 + (p.vx || 0) * 0.2, -fs * 70 + (p.vy || 0) * 0.2, 90, 0.42, p.fxSparks, S, view.ox, view.oy, Math.max(2, rs * 0.32));
     }
 
     ctx.globalCompositeOperation = 'source-over';
@@ -2273,6 +2466,7 @@ export function createRenderer(canvas, opts = {}) {
    */
   function drawMenu(m, dt) {
     const step = dt > 0 ? (dt > 0.1 ? 0.1 : dt) : 0;
+    menuStep = step;
     time += step;
     menuT += m && m.calm ? step * 0.35 : step;
     const pal = (m && m.palette) || FALLBACK_PALETTE;
@@ -2300,7 +2494,7 @@ export function createRenderer(canvas, opts = {}) {
     ctx.globalAlpha = (menuHull ? 0.26 : 0.34) + 0.06 * Math.sin(menuT * 2.2);
     ctx.setTransform(gk, 0, 0, gk, ax, menuHull ? y : ay);
     blit(glow);
-    if (menuHull) drawMenuShip(color, trail, accent, ax, ay, y, rs, sway);
+    if (menuHull) drawMenuShip(color, trail, accent, ax, ay, y, rs, sway, m && m.fx);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
@@ -2311,12 +2505,28 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   /** Menu ship: pad ring, engine flame (deterministic flicker) and the hull, facing up. */
-  function drawMenuShip(color, trail, accent, ax, ay, y, rs, sway) {
+  function drawMenuShip(color, trail, accent, ax, ay, y, rs, sway, fx) {
     const pad = sprites.dashRing(accent, 12, quantize(quantize(portalBaseR * pxPerUnit) * 1.16));
     const pk = (rs * 1.75) / (portalBaseR * pxPerUnit * 1.16);
     ctx.globalAlpha = 0.32;
     ctx.setTransform(pk, 0, 0, pk * 0.42, ax, ay + rs * 1.25);
     blit(pad);
+    // 2.0 effect skins: a preview trail streams down from the engine (the backdrop flows down, so the
+    // ship seems to fly), sparks fly off it, the aura turns around the hull
+    if (fx && fx.trail) {
+      const n = FX_MENU_TRAIL;
+      for (let i = 0; i < n; i++) {
+        const d = n - 1 - i; // 0 = next to the engine (newest)
+        fxSX[i] = ax - Math.sin(sway) * rs * (1.3 + d * 0.42) + Math.sin(menuT * 1.7 + d * 0.55) * rs * 0.12;
+        fxSY[i] = y + Math.cos(sway) * rs * (1.3 + d * 0.42);
+      }
+      drawTrailFx(n, fxSX, fxSY, rs * 0.42, trail, color, fx.trail, fx.sparks);
+    }
+    if (fx && fx.sparks) {
+      sparksStep(menuSparks, menuStep, 26, ax - Math.sin(sway) * rs * 1.25, y + Math.cos(sway) * rs * 1.25, 0, 150 * dpr, 110 * dpr, 0.5, fx.sparks, 1, 0, 0, Math.max(2, rs * 0.14));
+    } else if (menuSparks.acc !== 0 || menuSparks.life[menuSparks.head] > 0) clearSparks(menuSparks);
+    if (fx && fx.aura) drawAura(fx.aura, ax, y, rs / (playerR * pxPerUnit * MENU_SHIP_SCALE), auraBase(true));
+    ctx.globalCompositeOperation = 'lighter';
     // engine flame (deterministic flicker)
     const dot = sprites.dot(trail);
     const flick = 0.8 + 0.12 * Math.sin(menuT * 31) + 0.08 * Math.sin(menuT * 47 + 1.3);

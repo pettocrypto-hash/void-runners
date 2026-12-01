@@ -818,8 +818,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
 
 ## 11. Tests
 
-- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 228 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
-  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18); ~75 s,
+- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 233 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
+  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18), skins 5 (§19); ~80 s,
   unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
@@ -2211,3 +2211,41 @@ Rand des Auges aus.
 Sturm (feste Ziehungen trotz anderer Bewegung, Rahmen, nichts in alten Zonen), FUNKE/WEBER, TEMPEST (Auge erst ab
 Phase 3, alles endet mit ihm), Wiederbelebung, Daily-Stichtag, alter Spielstand → Zone 4 offen. Run-Sicherung: zwei
 Sturm-Lagen in `tests/snapshot.test.mjs` (laufende Blitze und Spuren, TEMPEST mit Sturmauge).
+
+## 19. Effekt-Skins und Skin-Wahl im Menü – 2.0, Phase 3
+
+**Effekt-Feld** (`CONFIG.cosmetics.skins[id].effect`, optional, rein optisch – kein Wert ändert sich, Test „effects are
+purely visual“): `trail` 'pulse' | 'flame' | 'glitch' | 'bolt' | 'prism' (Stil der Spur), `aura` (Farbe: Ring um
+das Schiff), `sparks` (Farbe: Triebwerksfunken beim Fliegen). `meta/cosmetics.js`: `SKIN_TRAILS`,
+`skinEffect(id)` → `{ trail, aura, sparks }` | null (geprüft: unbekannter Stil → '', ungültige Farbe → ''),
+`effectText(effect)` → „Flammen-Spur · Funken“; `skinFor` liefert zusätzlich `effect`, `skinsView` `effect` +
+`effectText`. `main.js` `skinNow()` reicht `effect` an `createWorld` → `createPlayer`: `player.fxTrail` /
+`fxAura` / `fxSparks` (Strings, '' = keiner; nur der Renderer liest sie).
+
+**Sechs neue Skins** (nur angehängt, keine ID geändert; Farben halten die Abstandsregel der Pass-Skins ein):
+Shop – Herzschlag `heartbeat` (Puls, 40.000), Glutkern `ember` (Flamme + Funken, 80.000), Prismenbruch `prismatic`
+(Prisma + Aura, 150.000); Erfolge – Störsignal `glitch` (Glitch; „Kurzschluss“: 500 Funken, `kills_funke`),
+Sturmläufer `stormrunner` (Blitz + Funken; „Auge des Sturms“: 8 Minuten im Ion-Sturm, `zoneTime3`), Weltenbrecher
+`worldbreaker` (Aura + Funken; „Weltenbrecher“: alle vier Zonen-Bosse, `zonesCleared`). Sturmreiter (Phase 2)
+bekam Funken. Neue Erfolgs-Werte in `meta/achievements.js`: `kills_<typ>` = Kills eines Gegnertyps im Sammelbuch
+(Symbol: der Gegner), `zoneTime<i>` = Bestzeit in Zone i (Uhr, „m:ss“), `zonesCleared` = Zonen mit besiegtem Boss.
+
+**Darstellung** (`renderer.js`): `drawTrailFx` zeichnet die Spur-Proben je Stil (Puls: Takt läuft die Spur hinab;
+Flamme: flackernd, zitternd, heiße Punkte dazwischen; Glitch: versetzte Balken in Schiff- und Spurfarbe; Blitz:
+knisternde Linie mit weißem Kern; Prisma: Spektrumfarben laufen mit), `drawAura` zwei gegenläufige gestrichelte
+Ringe + Glühen, `sparksStep` Funken im Weltraum (bleiben zurück); `prewarmShip(color, trail, fx)` baut die
+Effekt-Sprites vorab, `reset` leert die Funken. Das Menü-Schiff auf der Leinwand zeigt dieselben Effekte, wenn es
+gezeichnet wird (`data-menu-ship`); die heutige Runner-Karte (HTML-Schiff) zeigt sie als CSS-Vorschau
+(`.vr-char-trail`, `.vr-char-aura`, `.vr-char-sparks`, pausiert im Leerlauf und unter Bildschirmen).
+
+**Skin-Leiste im Hauptmenü** (`.vr-skinbar` direkt unter der Runner-Karte): `MenuModel.skins` = die eigenen Skins
+in Config-Reihenfolge `{ id, name, color (null = Runner-Farbe), trail, fx, aura, sparks, effectText, selected }`
+(`meta/views.js`), Chips mit Schiff und Spur (Goldpunkt = Effekt-Skin, Spur-Stil und Aura als CSS-Andeutung),
+Tipp → `onSkin(id)` (sofort angezeigt, `select('skin')`), „+“ → `onSkinShop` (Shop, Reiter SKINS); die Zeile
+darüber nennt Skin und Effekt. Platz: `fitHub` hat eine zweite Stufe `is-tighter` (kleinere Schiffsbühne,
+flachere Zonen-Kacheln, kleinere Chips, engere Abstände), damit START auf 375 × 812 sichtbar bleibt. Shop: Effekt-Skins
+zeigen ihre Effekt-Zeile (gold) und die Andeutung im Farbfeld.
+
+**Tests:** `tests/skins.test.mjs` (5): sechs Skins mit gültigen, verschiedenen Effekten (alle Spur-Stile benutzt,
+alle 1.x-IDs vorhanden), Effekt-Modell und Bereinigung, Shop-Kauf und die drei Erfolge (Werte, Fortschritt, Symbol,
+Skin), Menü-Modell der Skin-Leiste, Effekt ändert die Simulation nicht.

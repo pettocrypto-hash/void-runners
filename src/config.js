@@ -1275,6 +1275,9 @@ export const CONFIG = {
   // (late-game credit sink once the upgrades are maxed). A skin granted twice pays duplicateCredits.
   cosmetics: {
     duplicateCredits: 300,
+    // 2.0: skins may carry an `effect` – purely visual, never a stat: trail 'pulse' | 'flame' |
+    // 'glitch' | 'bolt' | 'prism' (the trail's look), aura (colour: a ring around the ship), sparks
+    // (colour: engine sparks while moving). Renderer: drawPlayer and the menu ship.
     skins: {
       default: { name: 'Werkslack', desc: 'Die Originalfarbe deines Runners.', color: null, trail: null, source: 'default' },
       starter: { name: 'Starter-Chrom', desc: 'Silberner Glanz aus dem Starterpaket.', color: '#dfe8ff', trail: '#8fb8ff', source: 'starter' },
@@ -1336,7 +1339,14 @@ export const CONFIG = {
       thunder: { name: 'Donnerschlag', desc: 'Magenta mit grellweißem Blitz.', color: '#d007b8', trail: '#ffffff', source: 'premium' },
       hurricane: { name: 'Orkan', desc: 'Die Saison-Krone: Königsblau mit weißem Blitz.', color: '#1f60d4', trail: '#ffffff', source: 'premium' },
       // 2.0: reward of the achievement „Sturmbrecher" (TEMPEST, zone 4)
-      stormrider: { name: 'Sturmreiter', desc: 'Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.', color: '#3699b8', trail: '#4d8dff', source: 'achievement' },
+      stormrider: { name: 'Sturmreiter', desc: 'Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.', color: '#3699b8', trail: '#4d8dff', source: 'achievement', effect: { sparks: '#e9f1ff' } },
+      // 2.0 effect skins (Phase 3): three in the shop, three for achievements
+      heartbeat: { name: 'Herzschlag', desc: 'Orchidee mit einer Spur, die im Takt pulsiert.', color: '#b954cf', trail: '#f69efe', source: 'shop', cost: 40000, effect: { trail: 'pulse' } },
+      ember: { name: 'Glutkern', desc: 'Bernstein, lodernde Spur und sprühende Funken.', color: '#f7a224', trail: '#fb0086', source: 'shop', cost: 80000, effect: { trail: 'flame', sparks: '#ffd23f' } },
+      prismatic: { name: 'Prismenbruch', desc: 'Kristall, der das Licht in alle Farben bricht.', color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 150000, effect: { trail: 'prism', aura: '#ffffff' } },
+      glitch: { name: 'Störsignal', desc: 'Mint und Magenta, flackernd wie ein kaputter Bildschirm.', color: '#4ee6af', trail: '#ff3df2', source: 'achievement', effect: { trail: 'glitch' } },
+      stormrunner: { name: 'Sturmläufer', desc: 'Elektroblau, Blitzspur, knisternde Funken.', color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' } },
+      worldbreaker: { name: 'Weltenbrecher', desc: 'Gold mit violetter Aura – für alle vier Zonen-Bosse.', color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' } },
     },
   },
 
@@ -1358,6 +1368,11 @@ export const CONFIG = {
     { id: 'boss3', name: 'Herzstillstand', desc: 'Besiege das VOID-HERZ.', stat: 'zoneClear2', n: 1, reward: { credits: 1500 } },
     // 2.0 (appended in the list's order of bosses; ids never change)
     { id: 'boss4', name: 'Sturmbrecher', desc: 'Besiege TEMPEST im Ion-Sturm.', stat: 'zoneClear3', n: 1, reward: { credits: 2500, skin: 'stormrider' } },
+    // 2.0 Phase 3: the achievement skins (stats: kills_<type> = collection kills of one enemy type,
+    // zoneTime<i> = best time in zone i, zonesCleared = zones whose boss was beaten)
+    { id: 'funke500', name: 'Kurzschluss', desc: 'Besiege 500 Funken.', stat: 'kills_funke', n: 500, reward: { credits: 1500, skin: 'glitch' } },
+    { id: 'storm8', name: 'Auge des Sturms', desc: 'Überlebe 8 Minuten im Ion-Sturm.', stat: 'zoneTime3', n: 480, reward: { credits: 2000, skin: 'stormrunner' } },
+    { id: 'allBosses', name: 'Weltenbrecher', desc: 'Besiege alle vier Zonen-Bosse.', stat: 'zonesCleared', n: 4, reward: { credits: 3000, skin: 'worldbreaker' } },
     { id: 'heat3', name: 'Es wird warm', desc: 'Erreiche Heat 3.', stat: 'bestHeat', n: 3, reward: { credits: 300 } },
     { id: 'heat6', name: 'Glühend', desc: 'Erreiche Heat 6.', stat: 'bestHeat', n: 6, reward: { credits: 800 } },
     { id: 'heat10', name: 'Kernschmelze', desc: 'Erreiche Heat 10.', stat: 'bestHeat', n: 10, reward: { credits: 2500 } },

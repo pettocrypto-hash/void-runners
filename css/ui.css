@@ -4211,6 +4211,403 @@
 }
 
 /* zone tiles */
+/* 2.0 Phase 3: skin bar under the runner card – owned skins as chips, effects hinted in CSS */
+.vr-skinbar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  animation: vrRise 0.4s 0.11s ease-out both;
+}
+
+.vr-skinbar-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.vr-skinbar-label {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--vr-cyan);
+}
+
+.vr-skinbar-head b {
+  font-family: var(--vr-font-head);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.vr-skinbar-head small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--vr-gold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vr-skinbar-head small .vr-icon {
+  flex: none;
+  font-size: 11px;
+}
+
+.vr-skinbar-list {
+  display: flex;
+  gap: 7px;
+  padding: 2px 2px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+
+.vr-skinbar-list::-webkit-scrollbar {
+  display: none;
+}
+
+.vr-skin-chip {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 22px;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.07), rgba(8, 7, 24, 0.9) 70%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  scroll-snap-align: start;
+  transition: transform 0.1s ease-out;
+}
+
+.vr-skin-chip:active {
+  transform: scale(0.94);
+}
+
+.vr-skin-chip.is-selected {
+  border-color: var(--s);
+  box-shadow:
+    0 0 0 1px var(--s),
+    0 0 12px rgba(255, 255, 255, 0.18);
+}
+
+.vr-skin-ship {
+  position: relative;
+  z-index: 1;
+  display: block;
+  margin-top: -6px;
+  line-height: 0;
+}
+
+.vr-skin-chip > i {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 6px;
+  height: 16px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: linear-gradient(var(--t), rgba(0, 0, 0, 0));
+}
+
+/* a gold dot marks an effect skin; the streak shows its trail style, the dashed ring its aura */
+.vr-skin-chip.has-fx::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--vr-gold);
+  box-shadow: 0 0 6px var(--vr-gold);
+}
+
+.vr-skin-chip.fx-pulse > i,
+.vr-swatch.fx-pulse > i {
+  animation: vrSkinPulse 0.9s ease-in-out infinite;
+}
+
+.vr-skin-chip.fx-flame > i,
+.vr-swatch.fx-flame > i {
+  background: linear-gradient(#ffd23f, var(--t) 45%, rgba(0, 0, 0, 0));
+  animation: vrSkinFlick 0.18s steps(2) infinite;
+}
+
+.vr-skin-chip.fx-prism > i,
+.vr-swatch.fx-prism > i {
+  background: linear-gradient(#ff3d6e, #ffb02e, #f4ff6b, #4dff88, #3ef6ff, #9a5cff);
+}
+
+.vr-skin-chip.fx-glitch > i,
+.vr-swatch.fx-glitch > i {
+  animation: vrSkinGlitch 0.6s steps(3) infinite;
+}
+
+.vr-swatch.fx-bolt > i,
+.vr-skin-chip.fx-bolt > i {
+  width: 9px;
+  margin-left: -4.5px;
+  border-radius: 0;
+  background: linear-gradient(#ffffff, var(--t) 40%, rgba(0, 0, 0, 0));
+  clip-path: polygon(45% 0, 100% 0, 62% 44%, 92% 44%, 20% 100%, 42% 56%, 8% 56%);
+}
+
+.vr-swatch.has-aura::after,
+.vr-skin-chip.has-aura::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px dashed var(--a);
+  border-radius: 50%;
+  opacity: 0.75;
+  animation: vrSpin 6s linear infinite;
+}
+
+/* shop: the effect line of an effect skin */
+.vr-srow-fx {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--vr-gold);
+}
+
+.vr-srow-fx .vr-icon {
+  flex: none;
+  font-size: 11px;
+}
+
+.vr-skin-chip.is-more {
+  font-size: 17px;
+  color: #aeb7d8;
+  border-style: dashed;
+}
+
+@keyframes vrSkinPulse {
+  50% {
+    opacity: 0.55;
+    transform: scaleY(1.35);
+  }
+}
+
+@keyframes vrSkinFlick {
+  50% {
+    opacity: 0.55;
+    transform: scaleY(0.85);
+  }
+}
+
+@keyframes vrSkinGlitch {
+  33% {
+    transform: translateX(-3px);
+  }
+  66% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-skin-chip > i,
+  .vr-skin-chip.has-aura::after,
+  .vr-swatch > i,
+  .vr-swatch.has-aura::after {
+    animation: none;
+  }
+}
+
+/* the runner card previews the selected skin's effect: a trail streaming from the engine, the aura,
+   sparks flying off (pure CSS, paused with the other loops while idle / covered) */
+.vr-char-trail {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 12px;
+  height: 46%;
+  margin-left: -6px;
+  border-radius: 6px;
+  background: linear-gradient(var(--t), rgba(0, 0, 0, 0));
+  opacity: 0.9;
+  filter: drop-shadow(0 0 6px var(--t));
+}
+
+.vr-char-ship.fx-pulse .vr-char-trail {
+  animation: vrSkinPulse 0.9s ease-in-out infinite;
+  transform-origin: top;
+}
+
+.vr-char-ship.fx-flame .vr-char-trail {
+  background: linear-gradient(var(--k, #ffd23f), var(--t) 45%, rgba(0, 0, 0, 0));
+  animation: vrSkinFlick 0.18s steps(2) infinite;
+  transform-origin: top;
+}
+
+.vr-char-ship.fx-prism .vr-char-trail {
+  background: linear-gradient(#ff3d6e, #ffb02e, #f4ff6b, #4dff88, #3ef6ff, #9a5cff, rgba(0, 0, 0, 0));
+  animation: vrSkinPrism 1.6s linear infinite;
+}
+
+.vr-char-ship.fx-glitch .vr-char-trail {
+  width: 18px;
+  margin-left: -9px;
+  border-radius: 0;
+  background: repeating-linear-gradient(var(--t) 0 5px, var(--c) 5px 8px, rgba(0, 0, 0, 0) 8px 11px);
+  -webkit-mask-image: linear-gradient(#000, rgba(0, 0, 0, 0));
+  mask-image: linear-gradient(#000, rgba(0, 0, 0, 0));
+  animation: vrSkinGlitch 0.6s steps(3) infinite;
+}
+
+.vr-char-ship.fx-bolt .vr-char-trail {
+  width: 16px;
+  margin-left: -8px;
+  border-radius: 0;
+  background: linear-gradient(#ffffff, var(--t) 35%, rgba(0, 0, 0, 0));
+  clip-path: polygon(45% 0, 100% 0, 62% 40%, 92% 40%, 18% 100%, 42% 52%, 8% 52%);
+  animation: vrSkinFlick 0.22s steps(2) infinite;
+}
+
+.vr-char-aura {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118%;
+  max-width: 150px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 2px dashed var(--a);
+  border-radius: 50%;
+  opacity: 0.6;
+  filter: drop-shadow(0 0 6px var(--a));
+  animation: vrSpinCentered 7s linear infinite;
+}
+
+.vr-char-sparks {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  width: 0;
+  height: 0;
+}
+
+.vr-char-sparks i {
+  position: absolute;
+  left: -2px;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--k);
+  box-shadow: 0 0 6px var(--k);
+  animation: vrSkinSpark 0.9s ease-out infinite;
+}
+
+.vr-char-sparks i:nth-child(2) {
+  --dx: -14px;
+  animation-delay: 0.3s;
+}
+
+.vr-char-sparks i:nth-child(3) {
+  --dx: 12px;
+  animation-delay: 0.6s;
+}
+
+@keyframes vrSkinSpark {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 4px), 46px) scale(0.4);
+  }
+}
+
+@keyframes vrSkinPrism {
+  to {
+    filter: hue-rotate(360deg) drop-shadow(0 0 6px var(--t));
+  }
+}
+
+@keyframes vrSpinCentered {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-char-trail,
+  .vr-char-aura,
+  .vr-char-sparks i {
+    animation: none;
+  }
+}
+
+.vr-menu.is-covered .vr-char-ship.has-fx *,
+#app.vr-idle .vr-char-ship.has-fx * {
+  animation-play-state: paused;
+}
+
+/* second fit level (menu.js fitHub): still too tall with the skin bar on a phone */
+.vr-menu.is-tight.is-tighter .vr-char-ship {
+  height: 72px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-char-ico {
+  font-size: 56px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-char-halo {
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-zones.is-4 .vr-zone {
+  min-height: 52px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-skinbar {
+  gap: 3px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-menu-in {
+  gap: 5px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-skinbar-head b {
+  font-size: 12px;
+}
+
+.vr-menu.is-tight.is-tighter .vr-skin-chip {
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+
+.vr-menu.is-tight .vr-skin-chip {
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+}
+
 .vr-zones {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

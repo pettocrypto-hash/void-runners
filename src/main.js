@@ -351,7 +351,7 @@ let settingsOpen = false;
 let menuAcc = 0;
 let menuDirty = true;
 let menuAnchorAcc = MENU_ANCHOR_EVERY;
-const menuView = { palette: null, shipColor: '#3ef6ff', trailColor: '#3ef6ff', accent: '#3ef6ff', calm: false };
+const menuView = { palette: null, shipColor: '#3ef6ff', trailColor: '#3ef6ff', accent: '#3ef6ff', calm: false, fx: null };
 const botOut = { mx: 0, my: 0 };
 // stage 3
 let firstLaunch = false; // this session started with runs === 0 (instant first run, no login popup)
@@ -1478,7 +1478,8 @@ function skinNow() {
   if (!profile) return null;
   const s = metaCall('cosmetics', 'skinFor', profile);
   if (!isObj(s) || typeof s.color !== 'string' || !s.color) return null;
-  return { color: s.color, trail: typeof s.trail === 'string' && s.trail ? s.trail : s.color };
+  // 2.0: the effect (trail style, aura, sparks) goes along – visual only, also in the daily
+  return { color: s.color, trail: typeof s.trail === 'string' && s.trail ? s.trail : s.color, effect: isObj(s.effect) ? s.effect : null };
 }
 
 /**
@@ -1791,10 +1792,12 @@ function syncMenuView() {
   const skin = skinNow();
   const ship = (skin && skin.color) || (ch && ch.color) || (CONFIG.colors && CONFIG.colors.player) || '#3ef6ff';
   const trail = (skin && skin.trail) || ship;
-  if (ship !== menuView.shipColor || trail !== menuView.trailColor) {
+  const fx = (skin && skin.effect) || null; // 2.0: the menu ship previews the skin's effect
+  if (ship !== menuView.shipColor || trail !== menuView.trailColor || fx !== menuView.fx) {
     menuView.shipColor = ship;
     menuView.trailColor = trail;
-    safe(() => renderer.prewarmShip(ship, trail), 'prewarmShip'); // built now, not on the next menu frame
+    menuView.fx = fx;
+    safe(() => renderer.prewarmShip(ship, trail, fx), 'prewarmShip'); // built now, not on the next menu frame
   }
   menuView.calm = !!(REDUCED_MOTION_MQ && REDUCED_MOTION_MQ.matches); // slower drift and bobbing
   menuDirty = true;
@@ -1877,6 +1880,9 @@ const menuHandlers = {
   onZone: (index) => select('zone', index),
   onSettings: () => openSettings(),
   onBuyCharacter: (id) => buy('character', id),
+  // 2.0 Phase 3: the skin bar under the runner card
+  onSkin: (id) => select('skin', id),
+  onSkinShop: () => openShop('skins'),
   // stage 3
   onDaily: () => openDaily(),
   onMissions: () => openMissions(),

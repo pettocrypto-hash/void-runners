@@ -529,6 +529,26 @@ function offerModel(p) {
   return def ? { id, name: def.name, desc: def.desc, price: def.price } : null;
 }
 
+/**
+ * 2.0 Phase 3: the owned skins for the menu's skin bar, in config order ('default' first): { id, name,
+ * color (null = the runner's colour), trail, fx (trail style '' | 'pulse' …), aura, effectText, selected }.
+ */
+function menuSkins(p, t) {
+  return skinsView(p, t)
+    .filter((s) => s.owned)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      color: s.color,
+      trail: s.trail,
+      fx: s.effect ? s.effect.trail || 'fx' : '',
+      aura: s.effect && s.effect.aura ? s.effect.aura : '',
+      sparks: s.effect && s.effect.sparks ? s.effect.sparks : '',
+      effectText: s.effectText || '',
+      selected: s.selected,
+    }));
+}
+
 export function menuModel(profile, now) {
   const p = isObj(profile) ? profile : defaultProfile(0);
   const t = timeOf(now, p);
@@ -558,6 +578,7 @@ export function menuModel(profile, now) {
     },
     character: { id: cur.id, name: cur.name, title: cur.title, desc: cur.desc, color: cur.color },
     characters,
+    skins: menuSkins(p, t), // 2.0: the menu's skin bar (owned skins only)
     zone: { index: zone.index, name: zone.name, palette: { ...zone.palette }, bossName: zone.bossName },
     zones,
     shopBadge: countAffordable(p),

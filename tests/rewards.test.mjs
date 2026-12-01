@@ -254,6 +254,9 @@ test('achievements: every stat maps to the profile value of ARCHITECTURE §14.4'
     zoneClear1: 1,
     zoneClear2: 0,
     zoneClear3: 0, // 2.0
+    zonesCleared: 1, // 2.0 Phase 3: zoneBest[1] is cleared
+    zoneTime3: 0,
+    kills_funke: 0,
     bestHeat: 6,
     bestCombo: 150,
     bestLevel: 31,
@@ -738,7 +741,7 @@ test('skins: buy for credits (reasons), duplicate payout, selection and colours'
   assert.deepEqual(buySkin(p, 'sunset'), { ok: true, reason: null, cost, level: 1 });
   assert.equal(p.credits, 5);
   assert.equal(selectedSkinId(p), 'sunset', 'a bought skin is worn right away');
-  assert.deepEqual(skinFor(p), { color: CONFIG.cosmetics.skins.sunset.color, trail: CONFIG.cosmetics.skins.sunset.trail });
+  assert.deepEqual(skinFor(p), { color: CONFIG.cosmetics.skins.sunset.color, trail: CONFIG.cosmetics.skins.sunset.trail, effect: null });
   assert.equal(buySkin(p, 'sunset').reason, 'owned');
   assert.equal(p.credits, 5);
 
@@ -755,7 +758,7 @@ test('skins: buy for credits (reasons), duplicate payout, selection and colours'
 
   assert.equal(selectSkin(p, 'gold'), false, 'not owned');
   assert.equal(selectSkin(p, 'toxic'), true);
-  assert.deepEqual(skinFor(p), { color: CONFIG.cosmetics.skins.toxic.color, trail: CONFIG.cosmetics.skins.toxic.trail });
+  assert.deepEqual(skinFor(p), { color: CONFIG.cosmetics.skins.toxic.color, trail: CONFIG.cosmetics.skins.toxic.trail, effect: null });
   assert.equal(selectSkin(p, 'default'), true);
   assert.equal(skinFor(p), null);
 

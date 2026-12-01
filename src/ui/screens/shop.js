@@ -149,12 +149,15 @@ function skinRow(s, fallbackColor) {
     !s.owned && s.sourceText
       ? `<div class="vr-srow-src">${icon(SOURCE_ICON[s.source] || 'star', null, { glow: false })}<span>${esc(s.sourceText)}</span></div>`
       : '';
+  // 2.0: effect skins – the swatch hints the trail style / aura, a gold line names the effect
+  const fxCls = s.fx || s.aura ? `has-fx${s.fx ? ' fx-' + s.fx : ''}${s.aura ? ' has-aura' : ''}` : '';
   return (
-    `<div class="vr-srow k-skin${s.owned ? '' : ' is-locked'}${s.selected ? ' is-active' : ''}" data-key="${esc(key)}" style="--c:${color};--c-rgb:${hexToRgb(color)}">` +
-    swatchHtml(color, trail) +
+    `<div class="vr-srow k-skin${s.owned ? '' : ' is-locked'}${s.selected ? ' is-active' : ''}" data-key="${esc(key)}" style="--c:${color};--c-rgb:${hexToRgb(color)}${s.aura ? ';--a:' + s.aura : ''}">` +
+    swatchHtml(color, trail, fxCls) +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(s.name)}</b></div>` +
     (s.desc ? `<div class="vr-srow-desc">${esc(s.desc)}</div>` : '') +
+    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText)}</span></div>` : '') +
     src +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +

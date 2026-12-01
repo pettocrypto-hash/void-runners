@@ -366,6 +366,8 @@ const S = {
     '<path d="M4.6 19.4l1-4.3L15.4 5.3a2 2 0 0 1 2.8 0l.5.5a2 2 0 0 1 0 2.8L8.9 18.4z"/>' +
     '<path d="M13.6 7.1l3.3 3.3M4.6 19.4h14.8" opacity=".7"/>',
   user: '<circle cx="12" cy="8.4" r="4"/><path d="M4.4 20.4c.9-4 3.9-6.2 7.6-6.2s6.7 2.2 7.6 6.2"/>',
+  // 2.0: the skin bar's "more in the shop" chip
+  plus: '<path d="M12 5v14M5 12h14"/>',
   sparkle:
     '<path d="M12 2.8l2.1 6.6 6.6 2.1-6.6 2.1L12 20.2l-2.1-6.6-6.6-2.1 6.6-2.1z"/>' +
     `<circle cx="19.4" cy="4.6" r="1.1"${F}/><circle cx="4.6" cy="19.4" r="1.1"${F}/>`,

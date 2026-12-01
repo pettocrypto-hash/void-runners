@@ -7,7 +7,7 @@
 // (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
 
 export const CONFIG = {
-  version: '1.1.1',
+  version: '1.1.2',
 
   sim: {
     dt: 1 / 60,
@@ -1299,16 +1299,17 @@ export const CONFIG = {
     mockSeconds: { rewarded: 5, interstitial: 3 }, // length of the demo ad overlay
   },
 
-  // Android app (Capacitor, README „Android-App“): AdMob ad units of src/native/ads-admob.js. Until the
-  // real ones exist these are Google's published test units – they only ever show test ads, no
-  // revenue. testing: test ads load even when Google's consent request fails (the sample app id has no
-  // consent message); set it false together with the real units. The AdMob app id goes into
-  // android/app/build.gradle (admobAppId). The Play products are CONFIG.products by id.
+  // Android app (Capacitor, README „Android-App“): AdMob ad units of src/native/ads-admob.js – the real
+  // units of the AdMob app VOID RUNNERS (app id in android/gradle.properties, admobAppId). Debug builds
+  // (window.Capacitor.DEBUG) and testing: true use Google's published test units instead: tapping real
+  // ads while developing can get the AdMob account suspended. Testing also loads ads when the consent
+  // request fails. The Play products are CONFIG.products by id.
   native: {
     admob: {
-      testing: true,
-      rewarded: 'ca-app-pub-3940256099942544/5224354917',
-      interstitial: 'ca-app-pub-3940256099942544/1033173712',
+      testing: false,
+      rewarded: 'ca-app-pub-6947867468027529/1177636591',
+      interstitial: 'ca-app-pub-6947867468027529/9363248372',
+      test: { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' },
     },
   },
 

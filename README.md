@@ -5,7 +5,7 @@ Du steuerst mit dem Daumen, die Waffen feuern automatisch. Alle 60 Sekunden öff
 **jetzt sichern oder noch eine Minute riskieren?** Wer stirbt, behält nur 30 % der Credits.
 
 Reines HTML5-Canvas mit ES-Modulen – kein Build-Schritt, keine Abhängigkeiten, installierbar und offline
-spielbar; dazu eine Android-App für Google Play (Abschnitt „Android-App“). **Version 1.1.1.**
+spielbar; dazu eine Android-App für Google Play (Abschnitt „Android-App“). **Version 1.1.2.**
 
 **Spielen:** <https://pettocrypto-hash.github.io/void-runners/> – am Handy öffnen und „App installieren“
 bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
@@ -319,14 +319,18 @@ höhere Version, also wie bei der Website vorher anheben) und synchronisieren da
 1. Entwicklerkonto „Für mich selbst“: 25 US-Dollar, Identitätsprüfung, Android-Gerät bestätigen.
 2. App erstellen: „VOID RUNNERS“, Spiel, kostenlos.
 3. Zahlungsprofil (Händlerkonto) einrichten – ohne kann die App nichts verkaufen.
-4. Monetarisieren → Produkte → In-App-Produkte mit genau diesen IDs: `noads` (Werbefrei), `starter`
-   (Starterpaket), `pass` (Premium-Pass – wird in jeder Saison neu gekauft). Die Preise legst du dort fest;
-   die App zeigt die Play-Preise.
+4. Monetarisieren → Produkte → Einmalkaufprodukte mit genau diesen IDs: `noads` (Werbefrei), `starter`
+   (Starterpaket), `pass` (Premium-Pass – wird in jeder Saison neu gekauft), je eine Kaufoption `kaufen`
+   (Kaufen, „Digitale Inhalte“, abwärtskompatibel). Die Preise legst du dort fest; die App zeigt die
+   Play-Preise. Achtung: „Preise im Bulk-Verfahren bearbeiten“ nimmt den Betrag **netto** – für 3,99 € in
+   Deutschland 3,35 eingeben (2,99 € → 2,51, 4,99 € → 4,19), dann Deutschland in der Liste prüfen.
+   Angelegt am 2026-11-07: 3,99 / 2,99 / 4,99 € (Deutschland).
 5. Store-Eintrag mit den Texten und Grafiken aus `store/`.
-6. App-Inhalte: Datenschutzerklärung `https://pettocrypto-hash.github.io/void-runners/datenschutz.html`,
-   „enthält Werbung“, Werbe-ID-Erklärung (AdMob nutzt sie), Datensicherheit (Antworten in
-   `store/datensicherheit.md`), Altersfreigabe (IARC-Fragebogen), Zielgruppe ab 13 Jahren (jünger hieße
-   Familienrichtlinie und nur dafür zertifizierte Werbung), Kontaktdaten und EU-Händlerstatus (mit Werbung und
+6. App-Inhalte (alle Antworten in `store/datensicherheit.md`): Datenschutzerklärung
+   `https://pettocrypto-hash.github.io/void-runners/datenschutz.html`, „enthält Werbung“, Werbe-ID-Erklärung
+   (AdMob nutzt sie), Datensicherheit, Finanzfunktionen und Gesundheit (keine), KI-Kennzeichnung der
+   Store-Grafiken, Altersfreigabe (IARC-Fragebogen), Zielgruppe „18 Jahre und älter“ (jede Gruppe unter 18
+   bringt Teile der Familienrichtlinie mit; Jüngere können trotzdem laden), Kontaktdaten und EU-Händlerstatus (mit Werbung und
    Käufen „Händler“: Adresse, Telefon und E-Mail stehen dann öffentlich im Store).
 7. Upload-Schlüssel erstellen (unten), `npm run build:android:release`, das AAB im **internen Test**
    hochladen. Käufe testest du dort ohne echte Belastung mit Lizenztestern (Einstellungen → Lizenztests).
@@ -339,9 +343,10 @@ höhere Version, also wie bei der Website vorher anheben) und synchronisieren da
 2. Zwei Anzeigenblöcke erstellen: „Mit Prämie“ (Belohnungen) und „Interstitial“.
 3. Datenschutz und Mitteilungen → eine DSGVO-Mitteilung für die App erstellen und veröffentlichen. Ohne sie
    zeigt die App in der EU kein Einwilligungsformular und damit keine Werbung.
-4. Die echten IDs eintragen: `admobAppId` in `android/gradle.properties`, `rewarded` und `interstitial` in
-   `CONFIG.native.admob` (`src/config.js`), dort auch `testing: false`. Nie auf echte Anzeigen in eigenen
-   Tests tippen (das sperrt das Konto) – das eigene Handy in AdMob als Testgerät eintragen.
+4. Die echten IDs stehen schon drin (App-ID `admobAppId` in `android/gradle.properties`, die Anzeigenblöcke
+   „Belohnung“ und „Interstitial“ in `CONFIG.native.admob`). Die Test-App (`npm run build:android`, ein
+   Debug-Build) nimmt trotzdem immer Googles Test-Anzeigen, nur die Store-Version echte: Nie auf echte Anzeigen
+   tippen, das gilt als ungültige Zugriffe und kann das Konto sperren.
 5. Optional `app-ads.txt`: AdMob nennt eine Zeile, die als Datei an der Wurzel der Website liegen muss, die im
    Play-Eintrag steht. Unter `…github.io/void-runners/` geht das nicht; dafür bräuchte es eine eigene Domain
    oder das Repository `pettocrypto-hash.github.io`.

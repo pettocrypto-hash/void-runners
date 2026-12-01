@@ -406,7 +406,7 @@ Credits-Füllkarte × `chest.creditsMul`.
 ## 6. `src/config.js` – Schlüssel, die Render/UI lesen
 
 ```js
-CONFIG.version            // Spielversion (String, '1.1.1'; package.json gleich halten, dann npm run build:sw)
+CONFIG.version            // Spielversion (String, '1.1.2'; package.json gleich halten, dann npm run build:sw)
 CONFIG.view.width         // sichtbare Breite in Welteinheiten (Hochformat, 400); view.height 720 = Headless-Standard
 CONFIG.view.simWidth|simHeight   // fester Sim-Rahmen 400 × 900 (§5.2)
 CONFIG.view.safeUp|safeDown      // Angriffs-Rahmen: 180 über, 300 unter dem Spieler; safeHeight 710 nur Boss-Leine

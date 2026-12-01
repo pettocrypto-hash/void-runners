@@ -1,6 +1,6 @@
-# Google Play – Formular „Datensicherheit“ (Android-App)
+# Google Play – Antworten für „App-Inhalte“ und „Datensicherheit“ (Android-App)
 
-Antworten für die Play Console (App-Inhalte → Datensicherheit), passend zur Datenschutzerklärung
+Antworten für die Play Console (App-Inhalte, darunter Datensicherheit), passend zur Datenschutzerklärung
 (`datenschutz.html`, Abschnitte 6 und 7). Grundlage: Googles Angaben zum Google Mobile Ads SDK
 (developers.google.com/admob/android/privacy/play-data-disclosure) und die Play-Hilfe zur Datensicherheit.
 Vor dem Absenden mit der aktuellen Google-Seite abgleichen – Google ändert die Angaben gelegentlich.
@@ -30,9 +30,52 @@ Vor dem Absenden mit der aktuellen Google-Seite abgleichen – Google ändert di
   löschen. Wenn du Anfragen per E-Mail annehmen willst, „Ja“ mit der E-Mail-Adresse aus dem Impressum,
   sonst „Nein“.
 
-## Weitere Fragen in der Play Console
+## Alle Erklärungen unter „App-Inhalte“ (Reihenfolge wie in der Play Console)
 
-- **Werbe-ID:** „Ja, die App nutzt die Werbe-ID“ → Zweck „Werbung oder Marketing“ (und „Analysen“).
-- **Enthält Werbung:** Ja.
-- **Zielgruppe:** ab 13 Jahren (keine Kinder unter 13 als Zielgruppe).
-- **Datenschutzerklärung:** https://pettocrypto-hash.github.io/void-runners/datenschutz.html
+Schon erledigt: Datenschutzerklärung (https://pettocrypto-hash.github.io/void-runners/datenschutz.html),
+App-Zugriff (keine Anmeldung), enthält Werbung (ja), behördliche App (nein).
+
+1. **Altersfreigaben** (IARC-Fragebogen, Kategorie „Spiel“, E-Mail = Kontakt-E-Mail des Store-Eintrags).
+   Wer den Fragebogen ausfüllt, stimmt den IARC-Nutzungsbedingungen zu – „Fragebogen starten“ klickt der
+   Entwickler selbst.
+   - Gewalt: ja, aber nur gegen abstrakte Neon-Gegner (Fantasy), kein Blut, nichts Realistisches.
+   - Angst/Horror, Sexualität, Nacktheit, Schimpfwörter, Drogen/Alkohol/Tabak, Diskriminierung: nein.
+   - Glücksspiel (echt oder simuliert): nein. Zufallsbelohnungen gegen echtes Geld (Lootboxen): nein – Truhen
+     gibt es nur im Run und sie sind nicht käuflich; „Neu mischen“ kostet Werbung, kein Geld.
+   - Nutzer interagieren miteinander oder teilen Inhalte: nein (die Bestenliste bleibt auf dem Gerät).
+     Standort an andere weitergeben: nein. Uneingeschränkter Internetzugang (Browser): nein.
+   - Digitale Käufe: ja (Werbefrei, Starterpaket, Premium-Pass).
+   - Ergebnis (eingereicht 2026-11-07): PEGI 7, USK ab 6, ESRB „Jedes Alter“ (gemäßigte Fantasy-Gewalt),
+     Brasilien ab 14, Australien PG, sonst ab 7. Gewalt-Details: gegen nicht-menschliche Figuren, Fantasy-Setting,
+     kein pixeliger/kindgerechter Stil, unrealistische Reaktionen, häufig aus einiger Entfernung, kein Blut,
+     keine menschlichen Züge, keine echten Tiere, nichts Bedrohliches. Käufe: „Kauf digitaler Waren“, keine
+     Lootboxen, kein Tausch. Sonstiges (Kommunikation, Standort, NS-Symbole, Korea, Terror, Verbrechen): alles nein.
+2. **Zielgruppe und Inhalte:** eingetragen (2026-11-07) ist nur **„18 Jahre und älter“**; die Inhalte passen
+   für jedes Alter, und Jüngere können das Spiel weiter laden. Keine Gruppe unter 13 (sonst gilt die
+   Familienrichtlinie mit nur dafür zertifizierter Werbung). Achtung: Sobald eine Gruppe unter 18 dabei ist (13–15 oder 16–17), zeigt Google,
+   dass diese Nutzer in manchen Ländern als Kinder gelten – für sie gelten dann Teile der Familienrichtlinie
+   (geeignete Inhalte und Anzeigen, zertifizierte Werbenetzwerke, Kinderdatenschutz) oder es braucht eine
+   neutrale Altersabfrage. Nur „18 Jahre und älter“ vermeidet das; herunterladen können Jüngere trotzdem (die
+   Option, Minderjährige auszusperren, bleibt aus). „Könnte die App Kinder ansprechen?“ – Nein.
+3. **Datensicherheit:** Tabelle oben. Für jeden der vier Datentypen: erhoben und geteilt, nicht nur
+   sitzungsspezifisch verarbeitet, Erhebung erforderlich, Zwecke Analysen, Werbung oder Marketing,
+   Betrugsprävention/Sicherheit/Compliance (bei Erhebung und Weitergabe). Konten: keine, auch kein Login mit
+   fremden Konten. Löschanfrage (freiwillig): leer gelassen – „Ja“ verlangt eine URL mit Lösch-Anleitung, und
+   der Entwickler hat keine Daten (die Werbedaten liegen bei Google). Senden lässt sich das Formular erst, wenn
+   „Zielgruppe und Inhalte“ fertig ist.
+4. **Werbe-ID:** Ja (das AdMob-SDK nutzt sie) → Zwecke wie in der Tabelle: Werbung oder Marketing, Analysen,
+   Betrugsprävention/Sicherheit/Compliance.
+5. **Finanzfunktionen:** keine. In-App-Käufe zählen nicht dazu (gemeint sind Bank, Kredite, Krypto,
+   Zahlungsdienste usw.).
+6. **Gesundheits-Apps:** keine Gesundheitsfunktionen.
+7. **Händlerstatus auf App-Ebene und Nutzungsbedingungen:** „Ja, mein Händlerstatus gilt für diese App“
+   (Werbung und Käufe sind Geschäftstätigkeit). Die URL zu Nutzungsbedingungen ist freiwillig – leer lassen,
+   solange es keine gibt.
+
+**Store-Eintrag → „Erklärung zu KI-Assets“** (beim Speichern des Eintrags): Keines der Bilder stammt aus einem
+Bildgenerator. Symbol und Vorstellungsgrafik zeichnet Programmcode (`tools/make-icons.mjs`, `store/feature.html`
+– den Code hat eine KI geschrieben), die Screenshots sind echte Aufnahmen aus dem Spiel
+(`tools/store-shots.mjs`). Die EU-KI-Verordnung verlangt eine Kennzeichnung vor allem für täuschend echte
+Inhalte (Deepfakes), Spielgrafik gehört nicht dazu. Daher „Assets nicht kennzeichnen“. Wer es trotzdem
+offenlegen will, wählt „als mit KI erstellt kennzeichnen“, dann zeigt Play bei den Bildern ein KI-Label. Die
+Entscheidung trifft der Entwickler.

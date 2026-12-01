@@ -9,10 +9,10 @@
 //   the status is REQUIRED – and the first preloads. main.js calls it on a calm screen (results, menu),
 //   never during a run: the form is a dialog over the game. Nothing loads before. With Werbefrei it
 //   does nothing at all – the SDK never starts (as the privacy policy says).
-// - Ads load only while the consent info reports canRequestAds. A testing build (CONFIG.native.admob
-//   .testing, Google's test units) also loads them when the consent request failed – Google's sample
-//   app id has no consent message, so the flow stays testable before the AdMob account exists. A
-//   release build never does.
+// - Ads load only while the consent info reports canRequestAds. Debug builds (window.Capacitor.DEBUG)
+//   and CONFIG.native.admob.testing use Google's test units (cfg.test) and also load when the consent
+//   request failed, so the flow stays testable; release builds use the real units and never skip the
+//   consent.
 // - One rewarded and one interstitial ad stay preloaded (a failed load retries after 15 s … 5 min).
 //   rewardedAvailable() → a rewarded ad is ready (or Werbefrei); the UI hides ad buttons otherwise.
 // - showRewarded → true only when the SDK reported the reward (its show call resolves, or the Rewarded
@@ -51,8 +51,15 @@ export function createAdService(opts) {
   const onShow = typeof o.onShow === 'function' ? o.onShow : null;
   const onClose = typeof o.onClose === 'function' ? o.onClose : null;
   const cfg = isObj(CONFIG.native) && isObj(CONFIG.native.admob) ? CONFIG.native.admob : {};
-  const testing = cfg.testing === true;
-  const units = { rewarded: typeof cfg.rewarded === 'string' ? cfg.rewarded : '', interstitial: typeof cfg.interstitial === 'string' ? cfg.interstitial : '' };
+  // a debug build (Capacitor sets DEBUG for debuggable APKs) never requests real ads: tapping them
+  // while developing counts as invalid traffic and can get the AdMob account suspended
+  const debugBuild = !!(globalThis.window && globalThis.window.Capacitor && globalThis.window.Capacitor.DEBUG === true);
+  const testing = cfg.testing === true || debugBuild;
+  const unit = (kind) => {
+    const set = testing && isObj(cfg.test) ? cfg.test : cfg;
+    return typeof set[kind] === 'string' ? set[kind] : '';
+  };
+  const units = { rewarded: unit('rewarded'), interstitial: unit('interstitial') };
 
   let P = null; // the plugins, once start() has loaded them
   let started = null;

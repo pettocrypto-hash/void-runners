@@ -101,11 +101,11 @@ function shade(u, v, scale) {
   return [1 - Math.exp(-cr * 1.25), 1 - Math.exp(-cg * 1.25), 1 - Math.exp(-cb * 1.25)];
 }
 
-function render(size, { scale, rounded, circle }) {
+function render(size, { scale, rounded, circle, alpha }) {
   const ss = 3;
   // Rounded icons need alpha for their corners; the full-bleed ones are opaque and carry no alpha
   // channel at all (RGB): App Store Connect rejects an app icon with one (store-1024.png).
-  const ch = rounded || circle ? 4 : 3;
+  const ch = rounded || circle || alpha ? 4 : 3; // alpha: opaque, but a 32-bit PNG (Play listing icon)
   const data = Buffer.alloc((size * ch + 1) * size);
   const radius = rounded ? 0.22 : 0;
   for (let py = 0; py < size; py++) {
@@ -270,6 +270,6 @@ if (existsSync(androidRes)) {
   console.log('android/app/src/main/res/mipmap-*/ic_launcher*.png');
   const storeDir = join(root, 'store');
   mkdirSync(storeDir, { recursive: true });
-  writeFileSync(join(storeDir, 'play-icon-512.png'), render(512, { scale: 0.9, rounded: false }));
+  writeFileSync(join(storeDir, 'play-icon-512.png'), render(512, { scale: 0.9, rounded: false, alpha: true })); // Play: 32-bit PNG
   console.log('store/play-icon-512.png');
 }

@@ -22,7 +22,7 @@ const android = join(root, 'android');
 const release = process.argv.includes('--release');
 const syncOnly = process.argv.includes('--sync');
 
-/** Reads a line from the terminal without echoing it (the upload key's password). */
+/** Reads a line from the terminal without echoing it – one * per typed character (the upload key's password). */
 function askHidden(question) {
   const input = process.stdin;
   if (!input.isTTY) throw new Error('The release build asks for the upload key password: run it in a terminal (npm run build:android:release).');
@@ -46,8 +46,13 @@ function askHidden(question) {
           done();
           process.exit(130); // Ctrl-C
         }
-        if (c === '\u007f' || c === '\b') value = value.slice(0, -1);
-        else value += c;
+        if (c === '\u007f' || c === '\b') {
+          if (value) process.stdout.write('\b \b');
+          value = value.slice(0, -1);
+        } else if (c >= ' ') {
+          value += c;
+          process.stdout.write('*'); // visible progress, never the character itself
+        }
       }
     };
     input.setEncoding('utf8');
@@ -74,7 +79,7 @@ const uploadKey = join(keyDir, 'upload.jks');
 if (release && !syncOnly) {
   if (!existsSync(uploadKey)) console.warn(`\nNo upload key at ${uploadKey}: the bundle stays UNSIGNED (README „Upload-Schlüssel“).\n`);
   else if (!env.VR_KEYSTORE_PASSWORD && !existsSync(join(keyDir, 'keystore.properties'))) {
-    env.VR_KEYSTORE_PASSWORD = await askHidden('Passwort des Upload-Schlüssels (Eingabe bleibt unsichtbar): ');
+    env.VR_KEYSTORE_PASSWORD = await askHidden('Passwort des Upload-Schlüssels eintippen, dann Enter (es erscheinen nur Sternchen): ');
     if (!env.VR_KEYSTORE_PASSWORD) throw new Error('No password entered');
   }
 }

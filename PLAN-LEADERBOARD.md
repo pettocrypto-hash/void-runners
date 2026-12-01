@@ -41,68 +41,63 @@ Empfohlener Platz für das Leaderboard:
 | Simulation | **Deterministisch** (fester Zeitschritt, Seeds, reine Funktionen): ein Run mit denselben Eingaben ergibt immer dasselbe Ergebnis. Das ist der stärkste Hebel gegen Betrug (Abschnitt 4). |
 | Datenschutz | `datenschutz.html` und die Play-Console-Angaben sagen heute: kein Konto, Name bleibt auf dem Gerät, Daten nur durch AdMob. **Ein Online-Leaderboard ändert beides** (Abschnitt 5). |
 
-## 2. Empfohlene Architektur
+## 2. Architektur (entschieden: Cloudflare Workers + D1)
 
-**Backend: Supabase** (Postgres-Datenbank, Edge Functions, anonyme Anmeldung, Region EU/Frankfurt).
+**Backend: Cloudflare Workers** (kleines Server-Programm) **+ D1** (SQL-Datenbank auf SQLite-Basis).
 
 - **Warum:**
-  - Eindeutige Namen über einen Datenbank-Constraint.
-  - Zeilenrechte (Row Level Security): Der Client darf nichts direkt schreiben.
-  - Serverseitige Funktionen für alle Schreibzugriffe.
-  - Anonyme Konten ohne E-Mail und Passwort, mit fester Player-ID.
-  - Kostenloser Start, ein Dashboard für dich.
-- **Haken:**
-  - Kostenlose Projekte werden nach einer Woche ohne Aufrufe pausiert und müssen dann im Dashboard wieder gestartet werden.
-  - Ohne Pause kostet es 25 US-$ im Monat.
-  - Das ist eine Entscheidung für dich (6.1).
-- **Alternative:** Cloudflare Workers + D1.
-  - Pausiert nie, kostenlos bis 100.000 Aufrufe am Tag.
-  - Dafür schreibe ich die Anmeldung (Geräteschlüssel) selbst.
+  - Der Gratis-Tarif pausiert nie.
+  - Er reicht weit: 100.000 Worker-Aufrufe am Tag, D1 mit 5 GB Speicher, Millionen gelesener und 100.000 geschriebener Zeilen am Tag.
+  - Eindeutige Namen über einen `UNIQUE`-Index.
+  - Schreiben nur über den Worker. Der Datenbank-Zugang ist eine Bindung im Worker, kein Schlüssel im Spiel.
+- **Grenzen des Gratis-Tarifs:**
+  - Über den Tageslimits lehnt Cloudflare Aufrufe ab (Fehler, keine Kosten).
+  - Das Spiel fängt das ab: Postausgang, später erneut senden.
+  - Bezahlt wird nur, wenn du selbst auf einen Bezahltarif wechselst.
+  - Cloudflare kann seine Tarife ändern. „Dauerhaft kostenlos“ gilt, solange die Gratis-Grenzen so bleiben und das Spiel darunter liegt. Bei einigen tausend Spielern am Tag ist das der Fall.
+- **Standort:** D1 mit Standort-Hinweis Westeuropa; wenn verfügbar, EU-Zuständigkeit für die Datenhaltung. Das prüfen wir beim Einrichten.
 
 ```
-Spiel (Web/App) ──HTTPS──► Edge Functions (prüfen, schreiben) ──► Postgres
-      │                                                            ▲
-      └──── Lesen: RPC top100 / my_rank (nur öffentliche Spalten) ─┘
+Spiel (Web/App) ──HTTPS──► Worker (prüft, schreibt, vergibt Rang) ──► D1
 ```
 
-**Identität:**
-- Beim ersten Öffnen der Rangliste meldet sich das Spiel anonym an. Daraus entsteht eine unveränderliche Player-ID (UUID).
-- Der Anmelde-Token liegt nur auf dem Gerät.
+**Identität (ohne E-Mail, ohne Passwort):**
+- Beim ersten Öffnen der Rangliste erzeugt das Spiel einen zufälligen **Geräteschlüssel** (256 Bit) und legt ihn nur auf dem Gerät ab.
+- Bei der Registrierung bekommt der Server den Schlüssel einmal über HTTPS und speichert nur dessen Hash.
+- Daraus entsteht eine unveränderliche **Player-ID** (UUID, vom Server vergeben).
+- Jede spätere Anfrage weist sich mit dem Schlüssel aus.
 - Der öffentliche Name ist eine eigene Spalte, nie die ID.
 - Ein vorhandener Spieler behält Name und ID ohne neue Registrierung.
-- Gerätewechsel: Ein Übertragungscode („Spieler-Code“) bindet dasselbe Konto an ein zweites Gerät. Vorschlag für später.
+- Gerätewechsel: Ein Übertragungscode („Spieler-Code“, aus dem Schlüssel abgeleitet) bindet dasselbe Konto an ein zweites Gerät. Vorschlag für später.
 
 ### Datenbank
 
 ```
-players       player_id uuid PK (= auth uid) · username text · normalized_username text UNIQUE ·
-              created_at · renamed_at · banned bool
+players       player_id text PK (UUID) · key_hash text UNIQUE · username text · normalized_username text UNIQUE ·
+              created_at · renamed_at · banned int
 scores        score_id bigserial PK · player_id FK · run_id uuid · score int · zone int · character text ·
               heat int · time_s real · kills int · level int · version text · flags int · created_at
               UNIQUE (player_id, run_id)                       – keine doppelte Übertragung
 best_scores   player_id PK FK · best_score int · best_at timestamptz · score_id FK · zone · character
               INDEX (best_score DESC, best_at ASC, player_id)  – Top 100 und eigener Rang schnell
-rate_events   player_id · kind · at                            – Rate-Limit (oder ein Zähler je Minute)
+rate_limits   bucket text PK (z. B. 'submit:<player>:<minute>') · count · expires – Rate-Limit
 ```
 
-- **Rangvergabe** nur auf dem Server: `rank() over (order by best_score desc, best_at asc, player_id)`.
+- **Rangvergabe** nur auf dem Server, im Worker per SQL: `rank() over (order by best_score desc, best_at asc, player_id)`. SQLite in D1 kann Fensterfunktionen.
 - **Gleichstand:** Wer die Punktzahl zuerst erreicht hat, steht vorn. Danach entscheidet die Player-ID, damit die Reihenfolge immer eindeutig ist.
-- Die Rangliste ist eine Abfrage, keine Tabelle, in die jemand schreiben könnte.
-- **Rechte:**
-  - Clients lesen nur über zwei Funktionen: `top100()` und `my_rank()`.
-  - Es gibt keine direkten Tabellenrechte.
-  - Geschrieben wird nur von Edge Functions mit dem geheimen Service-Schlüssel. Der liegt nur als Secret bei Supabase, **nie im Repo und nie im Spiel**.
+- **Rechte:** Das Spiel spricht nur mit dem Worker. Die Datenbank hat keinen öffentlichen Zugang.
+- **Geheimnisse:** Es gibt keine geheimen Schlüssel im Spiel oder im Repo. Falls einmal nötig (z. B. für das Admin-Werkzeug), stehen sie nur als Secret bei Cloudflare.
 
-### Schnittstellen (Edge Functions)
+### Schnittstellen (Worker, JSON über HTTPS, Versionspfad `/v1`)
 
-| Funktion | Zweck |
+| Anfrage | Zweck |
 |---|---|
-| `name-check` | `GET ?name=` → `{ available, reason }`. Prüft Regeln und Belegung, Rate-Limit. Nur ein Hinweis – verbindlich ist erst `register`. |
-| `register` | Name reservieren. Der Unique-Constraint entscheidet auch bei zwei gleichzeitigen Anfragen; der Verlierer bekommt „vergeben“. |
-| `rename` | Namensänderung, z. B. höchstens alle 30 Tage, gleiche Prüfung. |
-| `submit-score` | Ergebnis prüfen (Abschnitt 4), speichern, Bestwert nur bei mehr Punkten ersetzen. Antwort: neuer Rang, Bestwert, Abstand nach oben. |
-| `top100` / `my-rank` | Lesen: Platz, Name, Punkte, Runner, Zone; eigener Rang (auch außerhalb der Top 100), Abstand zum Nächsthöheren, letzter Rekord. |
-| `delete-account` | Konto und alle Ergebnisse löschen (Pflicht bei Google Play, Abschnitt 5). |
+| `GET /v1/names/{name}` | → `{ available, reason }`. Prüft Regeln und Belegung, Rate-Limit. Nur ein Hinweis – verbindlich ist erst die Registrierung. |
+| `POST /v1/players` | Name reservieren und Konto anlegen: Geräteschlüssel-Hash + Name. Der `UNIQUE`-Index entscheidet auch bei zwei gleichzeitigen Anfragen; der Verlierer bekommt „vergeben“. |
+| `PATCH /v1/players/me` | Namensänderung, z. B. höchstens alle 30 Tage, gleiche Prüfung. |
+| `POST /v1/scores` | Ergebnis prüfen (Abschnitt 4), speichern, Bestwert nur bei mehr Punkten ersetzen. Antwort: neuer Rang, Bestwert, Abstand nach oben. |
+| `GET /v1/leaderboard/top?n=100`, `GET /v1/leaderboard/me` | Lesen: Platz, Name, Punkte, Runner, Zone; eigener Rang (auch außerhalb der Top 100), Abstand zum Nächsthöheren, letzter Rekord. Kurz zwischengespeichert (Cache 30 s), schont die Gratis-Grenzen. |
+| `DELETE /v1/players/me` | Konto und alle Ergebnisse löschen (Pflicht bei Google Play, Abschnitt 5). |
 
 **Namensregeln** (Client und Server gleich, Server verbindlich):
 - 3–16 Zeichen aus `A–Z a–z 0–9 _`.
@@ -163,7 +158,7 @@ Punkte. Deshalb gilt:
    - Je Spieler höchstens 1 Ergebnis in 20 s und 300 am Tag.
    - Namensprüfung höchstens 2 pro Sekunde.
    - Registrierungen je Netz begrenzt.
-   - Anonyme Anmeldung mit Supabase-Schutz (Captcha optional, nur bei Missbrauch).
+   - Cloudflare-Rate-Limiting-Bindung und die Tabelle `rate_limits`; ein Bot-Schutz (Turnstile) nur bei Missbrauch.
 5. **Stufe 2 (später, stark): Nachspielen auf dem Server.**
    - Weil die Simulation deterministisch ist, kann der Server die Eingaben eines Runs nachspielen und das Ergebnis selbst ausrechnen.
    - Eingaben sind Lenkrichtung je Schritt (komprimiert), Kartenwahl, Portal und Spezialattacken.
@@ -182,7 +177,7 @@ Punkte. Deshalb gilt:
 
 - **Datenschutzerklärung** (`datenschutz.html`) neu fassen:
   - Was gespeichert wird: Name, Player-ID, Ergebnisse, technische Zugriffsdaten.
-  - Wo: Supabase, EU-Region. Auftragsverarbeitung nach DSGVO Art. 28 mit Supabase.
+  - Wo: Cloudflare, Standort Westeuropa bzw. EU. Auftragsverarbeitung nach DSGVO Art. 28 mit Cloudflare (Cloudflares DPA gilt für alle Konten).
   - Wie lange, und wie man löscht.
 - **Google Play – Datensicherheit:**
   - Neu als erhoben:
@@ -201,27 +196,28 @@ Punkte. Deshalb gilt:
 
 ## 6. Entscheidungen für dich
 
-1. **Backend:** ✅ **entschieden (2026-12-01): Supabase**, Region EU (Frankfurt). Kostenloser Tarif: pausiert nach 7 Tagen ohne Aufrufe – vor dem Start prüfen wir, ob das reicht oder der bezahlte Tarif nötig ist (nur mit deiner Zustimmung).
+1. **Backend:** ✅ **entschieden (2026-12-01): Cloudflare Workers + D1** – bleibt im Gratis-Tarif dauerhaft kostenlos (pausiert nie). Zuerst war Supabase gewählt, dann gewechselt wegen der Pause im Gratis-Tarif.
 2. **Was zählt:**
    - **(A)** jeder Run mit der bekannten Punkteformel. Upgrades helfen; Zone und Heat könnten zusätzlich gewichten.
    - **(B)** nur Daily-Runs: fair für alle, gleicher Seed, ohne Upgrades, später voll nachspielbar.
    - Empfehlung: (A) als „Allzeit“, (B) als zweite Liste „Daily weltweit“ im selben System.
 3. **Zeitpunkt:** mit 2.0 veröffentlichen oder als 2.1 danach. Empfehlung: 2.1 – 2.0 ist schon groß, und das Leaderboard braucht ein Backend, eine neue Datenschutzerklärung und neue Play-Angaben.
 4. **Konto anlegen:**
-   - Das Supabase- bzw. Cloudflare-Konto und das Projekt legst **du** an; ich lege keine Konten für dich an.
-   - Danach richte ich mit deinem OK im Browser die Datenbank ein. Die Schlüssel trägst du selbst ein bzw. sie bleiben im Dashboard.
+   - Das Cloudflare-Konto legst **du** an (kostenlos); ich lege keine Konten für dich an.
+   - Danach richte ich mit deinem OK Worker und D1 ein: mit dem Werkzeug `wrangler`, nach deiner Anmeldung im Browser, oder im Dashboard.
+   - Bezahltarife wähle ich nie.
 5. **Gerätewechsel:** Spieler-Code jetzt oder später.
 
 ## 7. Umsetzung in Schritten (nach deinen Entscheidungen)
 
 | Schritt | Inhalt | Prüfung |
 |---|---|---|
-| L1 | Datenbank-Schema, Rechte, Funktionen, Edge Functions als Code im Repo (`backend/`), ohne Geheimnisse | SQL-Tests; ein Node-Testserver mit derselben Schnittstelle für die Spiel-Tests |
+| L1 | Worker und D1-Schema als Code im Repo (`backend/`, ohne Geheimnisse) | Worker-Tests lokal mit `wrangler dev` / Miniflare (läuft ohne Konto); ein Node-Testserver für die Spiel-Tests |
 | L2 | Spiel: Identität, Postausgang, Netz-Adapter (baut auf `createOnlineLeaderboard` auf) | Unit-Tests: Offline, Wiederverbindung, doppelte Sendung, Serverausfall |
 | L3 | Registrierung (Live-Prüfung) und Ranglisten-Bildschirm (Top 100 + eigene Zeile) | Browser im Handy-Format, 320–430 px |
 | L4 | Plausibilitätsgrenzen aus Bot-Messungen, Rate-Limits, Markierung auffälliger Ergebnisse | Tests mit manipulierten Einsendungen |
 | L5 | Kontolöschung (App + Web-Seite), Datenschutzerklärung, Vorlage für die Play-Angaben | Durchsicht mit dir |
-| L6 | Echtes Backend (dein Projekt), Testkonten, die 14 Szenarien aus deinem Auftrag gegen den Server | Testbericht |
+| L6 | Echtes Backend (dein Cloudflare-Konto), Testkonten, die 14 Szenarien aus deinem Auftrag gegen den Server | Testbericht |
 | L7 | Feature-Branch pushen, Testversion, dein Handy-Test | **keine Veröffentlichung ohne deine Freigabe** |
 
 **Die 14 Testszenarien** aus deinem Auftrag laufen in L2 und L4 gegen den Testserver und in L6 gegen das echte Backend:

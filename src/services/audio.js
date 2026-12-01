@@ -13,10 +13,14 @@
 //     another (≤ 0.9 s), the same one again within 1.5 s rings a short chime a step higher instead
 //     'count' (count-up tick, ≥ 50 ms apart; arg = progress 0..1 lifts it ≤ 4 semitones)
 //     'combo' (milestone; arg = milestone index 0..6 for ×25 … ×1000, the pitch climbs with it)
-//   audio.music('menu' | 'zone1' | 'zone2' | 'zone3' | 'boss' | null, { restart })
+//   audio.music('menu' | 'results' | 'zone1' … 'zone4' | 'boss' | 'boss4' | 'mini' | 'extract' | null, { restart })
 //                                      // crossfades; a song file resumes where it stopped unless
 //                                      // restart (then it begins at its tracks.json start – also
 //                                      // when that song is the one playing: NOCHMAL, NEUSTART)
+//   audio.has(track)                   // 2.0: can music(track) play it – a listed, working file or a
+//                                      // procedural song ('mini', 'extract', 'results', 'boss4' are
+//                                      // files only: false without the file, offline uncached, or
+//                                      // while tracks.json is still loading)
 //   audio.prefetch(track)              // download a song file early (the next zone, the boss): in
 //                                      // the background, one song at a time, the wanted one first;
 //                                      // only with music on and never with Data Saver
@@ -126,8 +130,8 @@ const SONGS = {
     bpm: 124, root: 40, prog: [[0, 'm'], [8, 'M'], [5, 'm'], [11, 'M']],
     kit: 'drive', bass: 'gallop', arp: 'down', lead: [7, null, 5, null, 3, null, 2, null, 3, null, 5, null, 7, 8, 7, null], bright: 0.62, padVol: 0.9,
   },
-  // 2.0 ION-STURM (until its file song from Phase 7): fast, driving, a minor key with a raised
-  // fourth for the electric edge
+  // 2.0 ION-STURM – the fallback for assets/music/zone4.mp3: fast, driving, a minor key with a
+  // raised fourth for the electric edge
   zone4: {
     bpm: 128, root: 43, prog: [[0, 'm'], [6, 'M'], [3, 'M'], [10, 'M']],
     kit: 'drive', bass: 'octave', arp: 'down', lead: [0, null, 6, null, 7, null, 3, null, 0, 2, 3, null, 6, null, 7, null], bright: 0.7, padVol: 0.85,
@@ -652,31 +656,35 @@ export function createAudio(options = {}) {
       tone(t, 'square', 600, 2400, 0.25, 0.03, { filter: 'lowpass', ff0: 5000, send: 0.4 });
       noise(t, 0.45, 0.12, { type: 'lowpass', f0: 3000, f1: 200, send: 0.3 });
     },
+    // levels from the audio lab (Phase 7): the dash sits with the medium sounds, the storm and its
+    // tick carry a mid band so a phone speaker (no sub-bass) still hears them
     abDash(t) {
-      noise(t, 0.22, 0.09, { type: 'bandpass', f0: 600, f1: 5200, q: 1.8 });
-      tone(t, 'triangle', 420, 1300, 0.16, 0.05, { filter: 'lowpass', ff0: 4000 });
+      noise(t, 0.22, 0.18, { type: 'bandpass', f0: 600, f1: 5200, q: 1.8 });
+      tone(t, 'triangle', 420, 1300, 0.16, 0.1, { filter: 'lowpass', ff0: 4000 });
     },
     abStorm(t) {
       tone(t, 'sawtooth', 55, 160, 0.9, 0.1, { filter: 'lowpass', ff0: 300, ff1: 2400, send: 0.4 });
-      noise(t, 1.1, 0.08, { type: 'bandpass', f0: 200, f1: 3000, q: 1.2, attack: 0.2, send: 0.5 });
+      noise(t, 1.1, 0.16, { type: 'bandpass', f0: 200, f1: 3000, q: 1.2, attack: 0.2, send: 0.5 });
       tone(t, 'sine', 70, 45, 0.8, 0.12);
+      tone(t, 'sawtooth', 330, 990, 0.85, 0.15, { filter: 'bandpass', ff0: 1100, q: 0.8, send: 0.4 }); // phone band
     },
     voidTick(t) {
       tone(t, 'sine', 160, 90, 0.18, 0.05, { filter: 'lowpass', ff0: 1200 });
+      tone(t, 'triangle', 760, 520, 0.09, 0.05, { filter: 'lowpass', ff0: 2600 }); // phone band
     },
     abReady(t) {
-      tone(t, 'sine', 1046, 1046, 0.12, 0.03, { send: 0.3 });
-      tone(t + 0.07, 'sine', 1568, 1568, 0.16, 0.025, { send: 0.3 });
+      tone(t, 'sine', 1046, 1046, 0.12, 0.045, { send: 0.3 });
+      tone(t + 0.07, 'sine', 1568, 1568, 0.16, 0.038, { send: 0.3 });
     },
     // 2.0 PHALANX: a hit glances off the shield – a short metallic ting
     block(t) {
-      tone(t, 'triangle', 2100, 1650, 0.09, 0.035, { filter: 'bandpass', ff0: 2400, q: 3 });
-      tone(t, 'square', 3150, 2900, 0.05, 0.012, { filter: 'lowpass', ff0: 6000 });
+      tone(t, 'triangle', 2100, 1650, 0.09, 0.05, { filter: 'bandpass', ff0: 2400, q: 3 });
+      tone(t, 'square', 3150, 2900, 0.05, 0.017, { filter: 'lowpass', ff0: 6000 });
     },
     // the warning of a storm volley: a dry crackle that rises (the strikes follow ~1 s later)
     stormWarn(t) {
-      noise(t, 0.32, 0.05, { type: 'bandpass', f0: 1800, f1: 5200, q: 2.5, attack: 0.08 });
-      tone(t, 'square', 1240, 1660, 0.22, 0.012, { filter: 'lowpass', ff0: 5000 });
+      noise(t, 0.32, 0.08, { type: 'bandpass', f0: 1800, f1: 5200, q: 2.5, attack: 0.08 });
+      tone(t, 'square', 1240, 1660, 0.22, 0.02, { filter: 'lowpass', ff0: 5000 });
     },
     blast(t, evo) {
       if (evo) tone(t, 'sawtooth', 90, 900, 0.12, 0.04, { filter: 'lowpass', ff0: 400, ff1: 3000 });
@@ -1205,6 +1213,18 @@ export function createAudio(options = {}) {
     const a = +l[0];
     const b = Math.min(+l[1], buf.duration);
     return Number.isFinite(a) && Number.isFinite(b) && a >= 0 && b - a >= 10 ? [a, b] : null;
+  }
+
+  /**
+   * 2.0 Phase 7: can music(track) play this song? A file listed in tracks.json that has not failed,
+   * or a procedural song. False while tracks.json is loading: main.js then keeps the zone or boss
+   * song, because the file-only songs (mini-boss, final portal, results, a zone's own boss song)
+   * have no procedural version. Offline the service worker lists only the cached files.
+   */
+  function has(track) {
+    if (typeof track !== 'string') return false;
+    if (manifest !== null && manifest.has(track) && bytes.get(track) !== null) return true;
+    return Object.prototype.hasOwnProperty.call(SONGS, track);
   }
 
   /** Downloads a listed track's MP3 once and keeps the compressed bytes; resolves to success. */
@@ -1926,6 +1946,7 @@ export function createAudio(options = {}) {
     consume,
     ui,
     music,
+    has,
     prefetch,
     prepare,
     setIntensity,

@@ -82,8 +82,9 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
 
 ## Sound, Musik und Vibration
 
-- **Musik:** Menü-Song, ein Song je Zone und ein Boss-Song. Der Zonen-Boss bringt seinen Song, nach seinem
-  Tod läuft der Zonen-Song dort weiter, wo er aufgehört hat; der JÄGER behält den Zonen-Song. Unter
+- **Musik:** Menü-Song, ein Song je Zone, ein Boss-Song (TEMPEST in Zone 4 hat einen eigenen), ein
+  Mini-Boss-Song, ein Song für das goldene End-Portal und einer für den Ergebnis-Bildschirm. Nach einem
+  Boss, Mini-Boss oder dem End-Portal läuft der Zonen-Song dort weiter, wo er aufgehört hat. Unter
   Karten, Pause, Portal-Entscheidung, Werbung und Kaufdialog wird die Musik leiser. Fehlt eine Musikdatei
   (oder ist man offline und der Song wurde noch nie gespielt), spielt eine eingebaute Synth-Version.
 - **Soundeffekte** sind komplett synthetisch (WebAudio): Kampf, Beute, Bosse, Portale und jede
@@ -190,18 +191,19 @@ node tools/browser-check.mjs --url "http://localhost:5173/?debug=1&bot=1" --seco
 
 ## Musik
 
-Fünf instrumentale Tracks, erzeugt mit **Suno** im Pro-Plan (Liste, Links und Befehle:
-[assets/music/TRACKS.md](assets/music/TRACKS.md)). Laut Suno-Bedingungen dürfen Songs, die während
-eines aktiven Pro-/Premier-Abos erzeugt wurden, **kommerziell genutzt** werden – die Abo-Rechnung
+Zehn instrumentale Tracks, erzeugt mit **Suno**: fünf im Pro-Plan (November 2026), fünf für 2.0 im
+Premier-Plan (Dezember 2026). Liste, Links und Befehle stehen in [assets/music/TRACKS.md](assets/music/TRACKS.md).
+Laut Suno-Bedingungen dürfen Songs, die während eines aktiven Pro-/Premier-Abos erzeugt **und
+heruntergeladen** wurden, **kommerziell genutzt** werden, auch nach dem Abo-Ende. Die Abo-Rechnungen
 als Nachweis aufbewahren. Ein Song wird ausgetauscht mit:
 
 ```bash
 node tools/encode-music.mjs "<pfad>/Song.wav" zone1
 ```
 
-Mit `--start <s>` beginnt ein Song später, `--gain <dB>` korrigiert die Lautstärke, `--loop <Start> <Ende>` setzt die
-taktgenaue Schleife zwischen Intro und Outro (Sekunden der kodierten Datei, nach jedem neuen Kodieren neu messen –
-Werte und Befehle in TRACKS.md). Fehlt eine Datei, spielt das Spiel automatisch seine eingebaute Synth-Musik. Lautstärken der
+Mit `--start <s>` beginnt ein Song später, `--gain <dB>` korrigiert die Lautstärke, `--cut <s>` kürzt die Quelle, `--loop <Start> <Ende>` setzt die
+taktgenaue Schleife zwischen Intro und Outro (Sekunden der kodierten Datei, nach jedem neuen Kodieren neu messen mit
+`node tools/find-loop.mjs assets/music/<song>.mp3` – Werte und Befehle in TRACKS.md). Fehlt eine Datei, spielt das Spiel automatisch seine eingebaute Synth-Musik. Lautstärken der
 Soundeffekte stehen je Effekt in `LEVEL_DB` (`src/services/audio.js`) und werden mit dem Audio-Labor
 gemessen; vor einem Store-Release lohnt ein Hördurchgang auf einem echten Handy.
 

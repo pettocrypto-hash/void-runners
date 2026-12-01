@@ -78,6 +78,16 @@ const VARIANTS = [
   ['bossPhase:mini', 'bossPhase', [1, 1], 'big'],
   ['bossPhase:zone', 'bossPhase', [2, 1], 'big'],
   ['bossPhase:zone2', 'bossPhase', [2, 2], 'big'],
+  // 2.0: ION-STURM, PHALANX, special abilities
+  ['strike', 'strike', [false], 'medium'],
+  ['strike:close', 'strike', [true], 'medium'],
+  ['stormWarn', 'stormWarn', [], 'small'],
+  ['block', 'block', [], 'small'],
+  ['abNova', 'abNova', [], 'big'],
+  ['abDash', 'abDash', [], 'medium'],
+  ['abStorm', 'abStorm', [], 'big'],
+  ['voidTick', 'voidTick', [], 'small'],
+  ['abReady', 'abReady', [], 'small'],
   ['tap', 'tap', [], 'tap'],
   ['toggle', 'toggle', [], 'tap'],
   ['open', 'open', [], 'tap'],
@@ -329,9 +339,9 @@ async function renderFile(name) {
  */
 async function gameMusicRef(files = null, songs = null, key = 'loudness') {
   const refs = [];
-  for (const k of ['zone1', 'zone2', 'zone3', 'boss']) {
+  for (const k of ['zone1', 'zone2', 'zone3', 'zone4', 'boss', 'boss4', 'mini', 'extract']) { // 2.0: every song a fight runs over
     let r = files ? files[k] : await renderFileIfListed(k);
-    if (!r) r = songs ? songs[k + '@0.9'] : await renderSong(k, 0.9);
+    if (!r) r = songs ? songs[k + '@0.9'] : live.songs.includes(k) ? await renderSong(k, 0.9) : null; // file-only songs (mini …) have no synth version
     if (r) refs.push(r[key]);
   }
   return refs.length ? r1(refs.reduce((s, v) => s + v, 0) / refs.length) : -28;
@@ -688,6 +698,24 @@ async function selfTest() {
   const z2 = snap('zone1 (resume)');
   check(z2.position >= z.position - 0.5 && z2.position < z.position + 3, `zone1 setzt nicht fort: ${z.position} → ${z2.position}`);
   await settled('zone1');
+
+  // 2.0 Phase 7: has() follows tracks.json (the file-only songs need their file); a mini-boss song
+  // begins at its start offset and the zone song resumes where it stopped
+  check(a.has('zone1') === true && a.has('nope') === false, 'has(): zone1 / unbekannter Song falsch');
+  for (const t of ['mini', 'extract', 'results', 'boss4']) check(a.has(t) === listed.tracks.includes(t), `has(${t}) passt nicht zu tracks.json`);
+  if (a.has('mini')) {
+    const z3 = snap('zone1 before mini');
+    a.music('mini', { restart: true });
+    check(await until((st) => st.track === 'mini'), 'mini startet nicht');
+    const mi = snap('mini (restart)');
+    check(Math.abs(mi.position - startOf('mini')) < 1, 'mini beginnt nicht am Start-Offset: ' + mi.position);
+    await settled('mini');
+    a.music('zone1');
+    check(await until((st) => st.track === 'zone1'), 'zone1 kommt nach mini nicht zurück');
+    const z4 = snap('zone1 (resume after mini)');
+    check(z4.position >= z3.position - 0.5 && z4.position < z3.position + 4, `zone1 setzt nach mini nicht fort: ${z3.position} → ${z4.position}`);
+    await settled('zone1');
+  }
 
   // NOCHMAL while the results' menu song still decodes: the zone song that is still audible begins
   // anew, and the menu decode that lands afterwards is not kept

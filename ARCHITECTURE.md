@@ -81,7 +81,8 @@ tests/pwa.test.mjs         4  node --test: Precache-Liste, sw.js-Protokoll im Fa
 tools/serve.mjs browser-check.mjs   Dev-Server (npm run serve → http://localhost:5173), Headless-Chrome-Check (§11; Stufe 4: --offline, --install …)
 tools/build-www.mjs        3  kopiert das Spiel nach www/ (Capacitor-webDir, sauberes Deploy)
 tools/build-sw.mjs         4  schreibt Precache-Liste + VERSION in sw.js (npm run build:sw, --check = npm run check:sw)
-tools/make-icons.mjs encode-music.mjs audio-lab.html   4  App-Icons (deckende als RGB ohne Alphakanal, verlustfrei gefiltert), Musik kodieren (tracks.json, --loop), Pegel- und Musik-Labor
+tools/make-icons.mjs encode-music.mjs audio-lab.html   4  App-Icons (deckende als RGB ohne Alphakanal, verlustfrei gefiltert), Musik kodieren (tracks.json, --loop, 2.0 --cut), Pegel- und Musik-Labor
+tools/find-loop.mjs        2.0  taktgenaue Schleifenpunkte per Beat-Tracking (§23)
 ```
 
 ## 3. Datenfluss
@@ -790,8 +791,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   Server-API) stehen als Kommentar in den Dateien, die Release-Checkliste im README.
 - **Klang (Stufe 4, §15.1/§15.2):** `services/audio.js` `createAudio({ settings: { music, sfx } })` → `unlock()`
   (bei jeder Geste; startet den AudioContext auch nach einer iOS-Unterbrechung), `consume(events, world)`,
-  `ui(name, arg?)`, `music(track | null, { restart }?)` (`'menu'`, `'zone1'…'zone3'` aus `CONFIG.zones[i].music`,
-  `'boss'`; Dateien aus `assets/music/tracks.json` per Web Audio, sonst ein prozeduraler Synth-Song; entpackt ist
+  `ui(name, arg?)`, `music(track | null, { restart }?)` (`'menu'`, `'zone1'…'zone4'` aus `CONFIG.zones[i].music`,
+  `'boss'`, 2.0: `'boss4'`, `'mini'`, `'extract'`, `'results'` nur als Datei, §23; `has(track)` sagt, ob ein Song spielen kann; Dateien aus `assets/music/tracks.json` per Web Audio, sonst ein prozeduraler Synth-Song; entpackt ist
   nur der hörbare Song, ein Song setzt dort fort, wo er aufhörte, `restart` beginnt am `tracks.json`-Start – auch
   beim Song, der gerade läuft; `mix.<song>.loop: [Start, Ende]` = taktgenaue Schleife zwischen Intro und Outro,
   `loopStart`/`loopEnd` der Quelle), `prefetch(track)` (im Hintergrund, ein Song nach dem anderen, der gewünschte
@@ -1720,7 +1721,7 @@ gilt dieser Abschnitt.
   lässt, hört den Ton erst beim ersten Loslassen – spätestens beim Tipp auf eine Level-up-Karte.
 - **Pro Run-Frame** (nur wenn Events da sind), je in eigenem `try/catch`, vor `events.clear()`:
   `audio.consume(events, world)`, `haptics.consume(events)` (nur bei Vibration an).
-- **Musik** (`syncAudio`, jedes Frame, nur Vergleiche): Menü, Shop, Sheets und Ergebnis → `'menu'` (das Ergebnis
+- **Musik** (`syncAudio`, jedes Frame, nur Vergleiche; 2.0-Erweiterung in §23): Menü, Shop, Sheets und Ergebnis → `'menu'` (das Ergebnis
   erst nach den End-FX); Run-Start → Zonensong von vorn (Daily: Song der Daily-Zone; auch wenn derselbe Song läuft
   oder der Menüsong noch entpackt wird – `audio.music(track, { restart })` blendet in den Anfang); **Zonenboss** (`spawnBoss` mit
   `e.a === 2` – die Art steht in `a`, §5.4; der Vertragstext nannte `b`) → `'boss'` von vorn (ab dem Start aus
@@ -2354,3 +2355,47 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - Rekord-Kacheln mit „bisher …“, Hinweis „Neue Rekorde“, Erfolgs-Skin mit „NEU“.
   - Bekannte Lücke: Das Kaufziel kennt Preise nur aus der zuletzt gesehenen Shop-Ansicht. Ein `reward.nextGoal` aus `progression.js` würde das schließen.
 - **Tests:** `tests/progression2.test.mjs` (15); `MAX_META` in `tests/sim.test.mjs` enthält die drei neuen Upgrades. 280 Tests insgesamt.
+
+## 23. Suno-Musik für 2.0 – 2.0, Phase 7
+
+**Neue Songs** (Suno v6, instrumental, im Premier-Abo erzeugt und heruntergeladen; Quellen und Lizenz in `assets/music/TRACKS.md`):
+
+| Song | Einsatz | Datei | Start | Schleife |
+|---|---|---|---|---|
+| `zone4` | Zone 4 ION-STURM (ersetzt den Synth-Song) | 3:01 (gekürzt) | – | 76 Takte |
+| `boss4` | TEMPEST (`CONFIG.zones[3].bossMusic`) | 2:43 (gekürzt) | ein Takt vor dem Drop | 80 Takte |
+| `mini` | jeder Mini-Boss | 1:12 | ein Takt vor dem Drop | 24 Takte |
+| `extract` | goldenes End-Portal nach dem Zonenboss | 1:24 | ein Takt vor dem Drop | 32 Takte |
+| `results` | Ergebnis-Bildschirm (−3 dB wie das Menü) | 2:00 | – | 20 Takte |
+
+**Abspielen** (`main.js desiredTrack`, Vorrang von oben):
+1. Zonenboss → `zoneBossSong`: `bossMusic` der Zone, wenn `audio.has` sie kennt, sonst `'boss'`.
+2. Mini-Boss (`world.bossBar.kind === 1`) → `'mini'`.
+3. Goldenes End-Portal offen (`world.portal.final`) → `'extract'`. Die normalen Portale jede Minute wechseln den Song nicht (20 s, zu oft).
+4. Sonst der Zonensong.
+
+- Ergebnis → `'results'`, Menü → `'menu'`.
+- `mini`, `extract` und `results` beginnen bei jedem Einsatz am `tracks.json`-Start (`startsFresh`). Der unterbrochene Song setzt danach fort, wo er aufhörte (wie bisher nach dem Boss).
+- **Ohne Datei** gibt es für diese Songs keine Synth-Fassung. `audio.has(track)` ist dann falsch: wenn die Datei fehlt, offline nicht im Cache liegt, kaputt ist oder `tracks.json` noch lädt. Das Spiel bleibt dann beim bisherigen Song (Zonensong, `'boss'` oder `'menu'`).
+- **Downloads:** Ab Run-Start lädt `prefetchRunSongs` der Reihe nach `mini` (2:00), den Zonenboss-Song, `extract` und `results`, nur mit Musik an und ohne Data Saver. `audio.prepare` entpackt 10 s vor dem Zonenboss dessen eigenen Song.
+- **Speicher:** Die selten gehörten Songs sind kurz kodiert (`encode-music.mjs --cut`, Datei endet ein paar Sekunden nach der Schleife). Entpackt brauchen `mini` und `extract` je ≈ 25–30 MB statt ≈ 60 MB.
+
+**Werkzeug** `tools/find-loop.mjs`:
+- Ablauf: Spektralfluss-Onsets → Tempo (Autokorrelation, `--bpm` als Vorgabe) → Beats per dynamischer Programmierung (folgt Sunos Tempo-Schwankung) → Taktanfänge am stärksten Harmoniewechsel.
+- Paarwahl: Für jedes Taktpaar werden die Takte davor und danach verglichen (Chroma + vier Bandpegel).
+- Feinschnitt: Beide Punkte liegen 3 ms vor dem Kick-Transienten; das Ende wird per Kreuzkorrelation des Drum-Musters ausgerichtet.
+- Optionen: `--at` (Schleife am Drop), `--min`/`--max` (Länge), `--profile 1` (Pegel je Takt).
+- Geprüft an den November-Songs: Tempo und Taktraster stimmen mit den alten, von Hand bestätigten Punkten überein.
+
+**Prüfung:**
+- `tools/audio-lab.html`: `__audioLab.run()` misst Pegel und Schleifennähte aller Dateien; der Kampf-Bezugspegel enthält jetzt `zone4`, `boss4`, `mini` und `extract`.
+- `__audioLab.selfTest()` prüft zusätzlich `has()` gegen `tracks.json`, den `mini`-Start und das Fortsetzen des Zonensongs danach.
+- Die Kampf-Effekte bleiben synthetisch.
+- Das Labor misst jetzt auch die Effekte aus Phase 2–5: `strike`, `stormWarn`, `block`, `abNova`, `abDash`, `abStorm`, `voidTick`, `abReady`. Angepasst wurden:
+  - `stormWarn` +4 dB, `block` +3 dB, `abReady` +3,5 dB;
+  - `abDash` +6 dB (mittlere Gruppe);
+  - `abStorm` und `voidTick` bekommen einen Mittenanteil, damit ein Handy-Lautsprecher ohne Tiefbass sie hört.
+
+**Offen:**
+- Älter als Phase 7 und unabhängig von der Musik (gemessen ohne Musik): Die Kampfszene „Mitte“ (4:00, PHALANX) ist 3,9 LU lauter als das Scharmützel, die Grenze liegt bei 3 LU. Das gehört in den Mix-Feinschliff (Phase 8/10).
+- Sechs Akzent-Sounds (Level-up, Evolution, Sieg, Freischalten, Spezialattacke, Game Over) liegen als Suno-Kandidaten bereit. Sie warten auf die Auswahl und werden noch nicht genutzt.

@@ -61,10 +61,12 @@
 //            every gesture with transient activation. Per run frame, before events.clear():
 //            audio.consume + haptics.consume, each guarded on its own (haptics.js itself sends
 //            nothing before the first gesture). Music (syncAudio, each
-//            frame, string compares only): menu / shop / sheets / results → 'menu' (the results
-//            only after the end FX), run start → the zone's song from its start, the zone boss
-//            (spawnBoss a = 2; §15.1 says b, the sim puts the kind in a – §5.4) → 'boss' from its
-//            start, a mini-boss keeps the zone song, zone boss gone → the zone song resumes, a
+//            frame, string compares only): menu / shop / sheets → 'menu', results → 'results'
+//            from its start (only after the end FX; 'menu' without the file), run start → the
+//            zone's song from its start, the zone boss (spawnBoss a = 2; §15.1 says b, the sim puts
+//            the kind in a – §5.4) → its zone's bossMusic ('boss4' in zone 4) or 'boss' from its
+//            start, 2.0: a mini-boss → 'mini', the golden final portal → 'extract' (each from its
+//            start; without the file the zone song plays on), boss gone → the zone song resumes, a
 //            revive keeps the music; intensity (synth fallback) ≤ 4×/s; duck while an overlay
 //            covers the run or the results; suspend while hidden. UI sounds: createUI(…, { onSfx })
 //            → audio.ui(name, arg) (+ haptics.pulse for the tactile ones); the engine adds 'reward'
@@ -195,6 +197,12 @@ const MENU_INTENSITY = 0.3;
 const DAILY_SCORE_EVERY = 0.5; // s between live daily score updates in the HUD (≤ 2×/s)
 const RUN_FADE_MS = 340; // menu / results → run: the field fades in from the app background
 const MUSIC_RESTART = Object.freeze({ restart: true });
+// 2.0 Phase 7 songs that exist only as files (audio.has says whether one can play): the mini-boss
+// fight, the golden final portal after the zone boss, the results screen. Each starts at its
+// tracks.json start whenever it comes on; the song it interrupted resumes afterwards.
+const MINI_SONG = 'mini';
+const EXTRACT_SONG = 'extract';
+const RESULTS_SONG = 'results';
 // s before the zone boss (CONFIG.bosses.zoneAt) the boss song is decoded ahead (audio.prepare): the
 // switch is then instant and its drop lands under the boss banner instead of 0.4–1.7 s late
 const BOSS_SONG_LEAD = 10;
@@ -736,7 +744,7 @@ function applyAudioSettings(s) {
       // song is decoded ahead again if it is due (audio.prepare ignores a repeat and the playing song)
       primeMusic();
       if (scene === 'run') {
-        prefetchSong('boss');
+        prefetchRunSongs(world);
         bossSongReady = false;
       }
     }
@@ -774,6 +782,37 @@ function zoneSong(w) {
   return z && typeof z.music === 'string' && z.music ? z.music : zoneSongOf(w ? w.zoneIndex : 0);
 }
 
+/** Can audio play this song (2.0: the file-only songs need their file)? Direct call: syncAudio asks per frame. */
+function songAvailable(track) {
+  if (audio === null || typeof audio.has !== 'function') return false;
+  try {
+    return audio.has(track) === true;
+  } catch (err) {
+    reportError(err, 'audio.has');
+    return false;
+  }
+}
+
+/** The zone boss's song as configured (CONFIG.zones[].bossMusic, 2.0 TEMPEST 'boss4'; default 'boss') – for downloads. */
+function zoneBossSongName(w) {
+  const z = w && w.zone;
+  return z && typeof z.bossMusic === 'string' && z.bossMusic ? z.bossMusic : 'boss';
+}
+
+/** The zone boss's song that plays: its own when it can, else the shared 'boss' song. */
+function zoneBossSong(w) {
+  const t = zoneBossSongName(w);
+  return t === 'boss' || songAvailable(t) ? t : 'boss';
+}
+
+/** The run's other songs download in the background (mini-boss at 2:00 first, then the zone boss, …). */
+function prefetchRunSongs(w) {
+  prefetchSong(MINI_SONG);
+  prefetchSong(zoneBossSongName(w));
+  prefetchSong(EXTRACT_SONG);
+  prefetchSong(RESULTS_SONG);
+}
+
 /** A zone boss lives (bossState.zoneAlive – readable sim state, §5.2; the boss bar as a fallback). */
 function zoneBossAlive(w) {
   const bs = w.bossState;
@@ -781,15 +820,27 @@ function zoneBossAlive(w) {
   return !!(w.bossBar && w.bossBar.kind === 2);
 }
 
-/** The song the current scene wants (see the header: menu / results 'menu', run zone song or 'boss'). */
+/** The song the current scene wants (see the header: menu, results, run zone / boss / mini / extract song). */
 function desiredTrack() {
-  if (scene === 'menu' || scene === 'results') return 'menu';
+  if (scene === 'menu') return 'menu';
+  if (scene === 'results') return songAvailable(RESULTS_SONG) ? RESULTS_SONG : 'menu';
   if (scene === 'run' && world) {
     // the death / extraction FX and the revive offer keep what is playing (no switch mid-explosion)
     if (phase === 'end' || phase === 'revive' || phase === 'reviveAd') return musicWant;
-    return zoneBossAlive(world) ? 'boss' : zoneSong(world);
+    if (zoneBossAlive(world)) return zoneBossSong(world);
+    // 2.0 Phase 7: a mini-boss brings its own song, the golden final portal the extraction song
+    const bb = world.bossBar;
+    if (bb && bb.kind === 1 && songAvailable(MINI_SONG)) return MINI_SONG;
+    const pt = world.portal;
+    if (pt && pt.final === true && songAvailable(EXTRACT_SONG)) return EXTRACT_SONG;
+    return zoneSong(world);
   }
   return musicWant;
+}
+
+/** 2.0: the mini-boss, final-portal and results songs start at their beginning each time they come on. */
+function startsFresh(track) {
+  return track === MINI_SONG || track === EXTRACT_SONG || track === RESULTS_SONG;
 }
 
 /**
@@ -883,10 +934,10 @@ function setIntensity(v) {
 function syncAudio(dt) {
   if (audio === null) return;
   const track = desiredTrack();
-  if (track !== musicWant) setMusic(track, false);
+  if (track !== musicWant) setMusic(track, startsFresh(track));
   if (!bossSongReady && scene === 'run' && world !== null && world.bossState && !world.bossState.zoneSpawned && world.time >= ZONE_BOSS_AT - BOSS_SONG_LEAD) {
     bossSongReady = true;
-    audioCall('prepare', 'boss'); // once per run (a rest argument allocates – fine at this rate)
+    audioCall('prepare', zoneBossSong(world)); // once per run (a rest argument allocates – fine at this rate)
   }
   // about once a second: a context the system stopped behind our back (a call, another app's
   // sound, a WebView hiccup) is started again – audio.heal() does nothing while all is well
@@ -2616,7 +2667,7 @@ function enterRun(w) {
   // zone boss (syncAudio); the HUD's daily chip follows the run kind
   fadeInRun();
   setMusic(zoneSong(w), true);
-  prefetchSong('boss');
+  prefetchRunSongs(w);
   bossSongReady = false;
   intensityAcc = INTENSITY_EVERY;
   lastDailyScore = undefined;
@@ -3866,8 +3917,9 @@ function onBossSpawned(e) {
   const kind = e.a === 2 ? 2 : 1;
   const bb = world && world.bossBar;
   const name = typeof e.ref === 'string' && e.ref ? e.ref : (bb && bb.name) || 'BOSS';
-  // stage 4: the zone boss brings its song from the start; a mini-boss keeps the zone's song
-  if (kind === 2) setMusic('boss', true);
+  // stage 4: the zone boss brings its song from the start (2.0: its zone's own, e.g. TEMPEST's);
+  // a mini-boss's song follows in syncAudio (2.0 Phase 7, from its start; without the file the zone song)
+  if (kind === 2) setMusic(zoneBossSong(world), true);
   ui.showBossBanner(name, kind, bossTitleOf(name, kind));
   learnHint('boss');
 }

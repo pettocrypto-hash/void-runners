@@ -1,17 +1,27 @@
 {
   "tracks": [
     "boss",
+    "boss4",
+    "extract",
     "menu",
+    "mini",
+    "results",
     "zone1",
     "zone2",
-    "zone3"
+    "zone3",
+    "zone4"
   ],
   "versions": {
     "boss": "ea82145f72",
+    "boss4": "56a24b7ca8",
+    "extract": "e88d62af53",
     "menu": "0c43df6813",
+    "mini": "c365ccf37e",
+    "results": "209c410939",
     "zone1": "e4bbda1b3a",
     "zone2": "c7612f64e1",
-    "zone3": "4226725d3e"
+    "zone3": "4226725d3e",
+    "zone4": "7bda702325"
   },
   "mix": {
     "boss": {
@@ -21,8 +31,36 @@
         190.295
       ]
     },
+    "boss4": {
+      "start": 27.58,
+      "loop": [
+        29.18,
+        157.119
+      ]
+    },
+    "extract": {
+      "start": 21.46,
+      "loop": [
+        23.284,
+        80.318
+      ]
+    },
     "menu": {
       "gainDb": -3
+    },
+    "mini": {
+      "start": 11.98,
+      "loop": [
+        27.399,
+        68.503
+      ]
+    },
+    "results": {
+      "gainDb": -3,
+      "loop": [
+        65.955,
+        115.822
+      ]
     },
     "zone1": {
       "loop": [
@@ -40,6 +78,12 @@
       "loop": [
         13.687,
         169.98
+      ]
+    },
+    "zone4": {
+      "loop": [
+        38.574,
+        176.567
       ]
     }
   }

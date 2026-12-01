@@ -1575,6 +1575,7 @@ export const CONFIG = {
       creditMul: 3.0,
       boss: 'boss4',
       music: 'zone4',
+      bossMusic: 'boss4', // 2.0 Phase 7: TEMPEST's own song (main.js falls back to 'boss' without the file)
       isNew: true, // 2.0: the menu tile says „Neu" until the first run here (only the newest zone)
       storm: {
         start: 14, // s: the first strike

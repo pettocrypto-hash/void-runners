@@ -1,7 +1,7 @@
 // Encodes a music source (WAV/MP3 from Suno) into a web-friendly, loudness-normalised MP3 and
 // registers it in assets/music/tracks.json (the game only loads tracks listed there and falls
 // back to its procedural synth music otherwise).
-//   node tools/encode-music.mjs <input file> <name> [--start <s>] [--gain <dB>] [--loop <start> <end>]
+//   node tools/encode-music.mjs <input file> <name> [--start <s>] [--gain <dB>] [--loop <start> <end>] [--cut <s>]
 //     --start  where the track begins in game (seconds into the encoded file, e.g. to skip a long
 //              intro so a boss track opens on its drop)
 //     --gain   mix trim for this track in dB (e.g. -3 for a calmer menu)
@@ -10,6 +10,10 @@
 //              the outro (services/audio.js). Without it the loop runs over the whole file. Measure
 //              it on the encoded MP3 (beat-tracked; Suno songs drift 1–2.5 % in tempo, so one BPM is
 //              not enough) and again after every re-encode – a new file never inherits the old values.
+//     --cut    keep only the first <s> seconds of the source (before the silence trim), e.g. a short
+//              mini-boss or portal song that ends a few seconds after its loop end: a shorter file
+//              decodes to less memory (≈ 23 MB per minute of decoded stereo). Measure --loop on the
+//              cut encoding (find-loop.mjs) – the loop must end before the cut's 1.5 s fade-out.
 // Needs ffmpeg on PATH (or FFMPEG=<path to ffmpeg>).
 // Silence is trimmed at both ends and the very end gets a short fade (the game loops the track,
 // so an abrupt last chord would cut hard into the intro). Loudness is normalised in two passes:
@@ -27,15 +31,17 @@ const flags = {};
 const positional = [];
 let loop;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--start' || args[i] === '--gain') flags[args[i].slice(2)] = Number(args[++i]);
+  if (args[i] === '--start' || args[i] === '--gain' || args[i] === '--cut') flags[args[i].slice(2)] = Number(args[++i]);
   else if (args[i] === '--loop') loop = [Number(args[++i]), Number(args[++i])];
   else positional.push(args[i]);
 }
 const [input, name] = positional;
 const loopBad = loop !== undefined && !(loop.every(Number.isFinite) && loop[0] >= 0 && loop[1] - loop[0] >= 10);
-if (!input || !name || !/^[a-z0-9-]+$/.test(name) || Object.values(flags).some((v) => !Number.isFinite(v)) || loopBad) {
+const cutBad = flags.cut !== undefined && !(flags.cut >= 15);
+if (!input || !name || !/^[a-z0-9-]+$/.test(name) || Object.values(flags).some((v) => !Number.isFinite(v)) || loopBad || cutBad) {
   console.error(
-    'usage: node tools/encode-music.mjs <input.wav|mp3> <name: menu|zone1|zone2|zone3|boss> [--start <s>] [--gain <dB>] [--loop <start> <end>]' +
+    'usage: node tools/encode-music.mjs <input.wav|mp3> <name: menu|results|zone1…zone4|boss|boss4|mini|extract> [--start <s>] [--gain <dB>] [--loop <start> <end>] [--cut <s>]' +
+      (cutBad ? '\n--cut needs seconds ≥ 15' : '') +
       (loopBad ? '\n--loop needs two numbers in seconds, start ≥ 0 and end − start ≥ 10' : ''),
   );
   process.exit(2);
@@ -48,6 +54,7 @@ if (!existsSync(input)) {
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const TARGET = 'I=-18:TP=-1.5:LRA=11';
 const TRIM =
+  (flags.cut !== undefined ? `atrim=0:${flags.cut},` : '') +
   'silenceremove=start_periods=1:start_threshold=-50dB,afade=t=in:d=0.02,areverse,' +
   'silenceremove=start_periods=1:start_threshold=-50dB,afade=t=in:d=1.5,areverse';
 

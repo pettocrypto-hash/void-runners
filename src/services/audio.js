@@ -126,6 +126,12 @@ const SONGS = {
     bpm: 124, root: 40, prog: [[0, 'm'], [8, 'M'], [5, 'm'], [11, 'M']],
     kit: 'drive', bass: 'gallop', arp: 'down', lead: [7, null, 5, null, 3, null, 2, null, 3, null, 5, null, 7, 8, 7, null], bright: 0.62, padVol: 0.9,
   },
+  // 2.0 ION-STURM (until its file song from Phase 7): fast, driving, a minor key with a raised
+  // fourth for the electric edge
+  zone4: {
+    bpm: 128, root: 43, prog: [[0, 'm'], [6, 'M'], [3, 'M'], [10, 'M']],
+    kit: 'drive', bass: 'octave', arp: 'down', lead: [0, null, 6, null, 7, null, 3, null, 0, 2, 3, null, 6, null, 7, null], bright: 0.7, padVol: 0.85,
+  },
   boss: {
     bpm: 136, root: 48, prog: [[0, 'm'], [8, 'M'], [5, 'm'], [7, 'M']],
     kit: 'drive', bass: 'gallop', arp: 'up', lead: [0, null, 3, null, 7, null, 8, 7, 3, null, 2, null, 0, null, 2, 3], bright: 0.8, padVol: 0.8,
@@ -630,6 +636,19 @@ export function createAudio(options = {}) {
     mine(t) {
       tone(t, 'square', 1500, 1500, 0.035, 0.016, { filter: 'lowpass', ff0: 5000 });
     },
+    // 2.0 ION-STURM: a strike – crack, crackle and rumble (close: the player stood in it, louder)
+    strike(t, close) {
+      noise(t, 0.07, close ? 0.17 : 0.11, { type: 'highpass', f0: 2600 });
+      tone(t, 'sawtooth', 2600, 320, 0.12, close ? 0.06 : 0.04, { filter: 'bandpass', ff0: 3200, q: 1.4 });
+      noise(t + 0.03, 0.75, close ? 0.15 : 0.09, { type: 'lowpass', f0: 1900, f1: 110, send: 0.35 });
+      tone(t + 0.03, 'sine', 92, 34, 0.55, close ? 0.13 : 0.08);
+      tone(t + 0.03, 'sawtooth', 184, 60, 0.35, 0.05, { filter: 'lowpass', ff0: 1600, ff1: 300 }); // phone body
+    },
+    // the warning of a storm volley: a dry crackle that rises (the strikes follow ~1 s later)
+    stormWarn(t) {
+      noise(t, 0.32, 0.05, { type: 'bandpass', f0: 1800, f1: 5200, q: 2.5, attack: 0.08 });
+      tone(t, 'square', 1240, 1660, 0.22, 0.012, { filter: 'lowpass', ff0: 5000 });
+    },
     blast(t, evo) {
       if (evo) tone(t, 'sawtooth', 90, 900, 0.12, 0.04, { filter: 'lowpass', ff0: 400, ff1: 3000 });
       const t0 = evo ? t + 0.1 : t;
@@ -852,6 +871,8 @@ export function createAudio(options = {}) {
     let wave = -1;
     let beam = -1;
     let blast = -1;
+    let strike = -1; // 2.0: -1 none, 0 a strike, 1 one that hit the player
+    let stormWarn = false;
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
@@ -893,6 +914,12 @@ export function createAudio(options = {}) {
           break;
         case 'blast':
           blast = e.a === 1 ? 1 : blast < 0 ? 0 : blast;
+          break;
+        case 'strike':
+          strike = e.a === 1 ? 1 : strike < 0 ? 0 : strike;
+          break;
+        case 'stormWarn':
+          stormWarn = true;
           break;
         case 'mine':
           mine = true;
@@ -1032,6 +1059,8 @@ export function createAudio(options = {}) {
     if (wave >= 0 && canPlay(1) && gate('wave', 0.12, t)) fire('wave', t, wave === 1);
     if (beam >= 0 && canPlay(1) && gate('beam', 0.06, t)) fire('beam', t, beam === 1);
     if (blast >= 0 && canPlay(1) && gate('blast', 0.07, t)) fire('blast', t, blast === 1);
+    if (strike >= 0 && canPlay(1) && gate('strike', 0.09, t)) fire('strike', t, strike === 1);
+    if (stormWarn && gate('stormWarn', 0.4, t)) fire('stormWarn', t);
     if (mine && small('mine', 0.1, t)) fire('mine', t);
     if (enemyFire && small('enemyFire', 0.09 + dense * 0.06, t)) fire('enemyFire', t);
   }

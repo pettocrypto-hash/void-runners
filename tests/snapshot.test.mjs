@@ -43,6 +43,8 @@ function runner(world) {
 }
 
 const bossAlive = (w, kind) => w.boss !== null && w.boss.alive && w.boss.boss === kind;
+// 2.0: live hazards of a kind (1 strike, 2 trail, 3 beam, 4 eye)
+const hazards = (w, kind) => w.hazards.items.filter((h, i) => i < w.hazards.count && h.alive && h.kind === kind).length;
 
 const SCENARIOS = [
   {
@@ -166,6 +168,28 @@ const SCENARIOS = [
     },
     expect: (w) => w.zoneBossDone && w.portal === null && w.state === 'playing',
     n: 6000,
+  },
+  {
+    name: '2.0 ION-STURM: strikes warning and WEBER trails live (vex)',
+    opts: { seed: 'snap-l', characterId: 'vex', zoneIndex: 3 },
+    reach: (w, run) => {
+      w.debug.god = true;
+      sim.cheats.skipTime(w, 150);
+      run(6000, () => hazards(w, 1) > 0 && hazards(w, 2) > 0 && w.hazards.items.some((h, i) => i < w.hazards.count && h.alive && h.kind === 1 && !h.hit));
+    },
+    expect: (w) => hazards(w, 1) > 0 && hazards(w, 2) > 0,
+  },
+  {
+    name: '2.0 TEMPEST in its third phase, storm eye closing (krait)',
+    opts: { seed: 'snap-m', characterId: 'krait', zoneIndex: 3 },
+    reach: (w, run) => {
+      w.debug.god = true;
+      sim.cheats.skipTime(w, 296);
+      run(1500, () => bossAlive(w, 2));
+      w.boss.hp = Math.round(w.boss.maxHp * 0.3); // test-side: into the third phase
+      run(6000, () => hazards(w, 4) > 0 && bossAlive(w, 2));
+    },
+    expect: (w) => bossAlive(w, 2) && w.boss.phase === 2 && hazards(w, 4) > 0,
   },
 ];
 

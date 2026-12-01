@@ -13,12 +13,15 @@ import { updateWeapons } from './weapons.js';
 import { addWeapon, checkLevelUp, checkChest } from './upgrades.js';
 import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
 import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
+import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 
 function heatMods(zone, heat) {
   const h = CONFIG.heat;
   return {
     hp: (zone.hpMul ?? 1) * (1 + heat * h.hp),
     bossHp: (zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
+    // 2.0: mini-bosses (zone.miniHpMul, default the zone boss multiplier)
+    miniHp: (zone.miniHpMul ?? zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
     damage: (zone.damageMul ?? 1) * (1 + heat * h.damage),
     speed: 1 + heat * h.speed,
     spawn: 1 + heat * h.spawnRate,
@@ -69,6 +72,7 @@ export function createWorld(opts = {}) {
     rngAI: rng.fork('ai'), // per-enemy AI/cosmetic draws, splitter splits, pack scatter, cheats
     rngEvents: rng.fork('events'), // scripted events: director events, portal and boss spawns (fixed draws)
     rngBoss: rng.fork('boss'), // boss attack details (play-dependent)
+    rngStorm: rng.fork('storm'), // 2.0: the zone's lightning (fixed draws per volley; a fork never advances rng)
     runId: opts.runId ?? null,
     time: 0,
     tick: 0,
@@ -90,6 +94,8 @@ export function createWorld(opts = {}) {
     bullets: createBulletPool(),
     enemyBullets: pools.enemyBullets,
     pickups: createPickupPool(),
+    hazards: createHazardPool(), // 2.0: strikes, trails, boss beams and the storm eye (hazards.js)
+    storm: createStorm(), // 2.0: the zone's lightning schedule (zone.storm)
     grid: new SpatialGrid(CONFIG.limits.gridCell, CONFIG.limits.enemies),
     weapons: [],
     passives: {},
@@ -200,12 +206,15 @@ export function stepWorld(world, dt, input) {
   updateEnemyBullets(world, dt);
   updatePickups(world, dt);
   updateBosses(world, dt);
+  updateStorm(world, dt);
+  updateHazards(world, dt);
   updateExtraction(world, dt);
   updateCombo(world, dt);
   world.enemies.sweep();
   world.bullets.sweep();
   world.enemyBullets.sweep();
   world.pickups.sweep();
+  world.hazards.sweep();
   // death (or automatic revive) first, then the portal decision, then chests before level-ups
   if (checkDeath(world)) return;
   if (checkPortal(world)) return;

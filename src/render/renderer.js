@@ -74,6 +74,15 @@ const MENU_SHIP_SCALE = 2.6;
 const MENU_SHIP_Y = 0.36; // default menu ship height (fraction of the canvas)
 
 const FALLBACK_PALETTE = { bg: '#0a0618', grid: '#5b2bff', accent: '#00f0ff', accent2: '#ff2bd6' };
+// 2.0 storm theme (palette.theme 'storm', zone ION-STURM)
+const RAIN = 110;
+const RIPPLE_CELL = 120; // world units: one puddle ripple per cell (about half of the cells)
+const RIPPLE_TIME = 1.3; // s per ripple
+const CLOUD_PAR = [0.18, 0.4]; // parallax of the two cloud layers
+const STORM_WARN = '#fff27a'; // strike warnings (yellow-white: never mistaken for the zone's blue)
+const STORM_TRAIL = '#c9a7ff'; // fallback trail colour (the WEBER's)
+const STORM_BEAM = '#9fd0ff';
+const STORM_EYE = '#9fd0ff';
 const ELITE_HUE_MIN = 15; // degrees: closer to the elite colour than this → contrasting aura
 const JOYSTICK_RADIUS = 54; // CSS px, input.js default (the first joystick draw replaces it)
 const JOYSTICK_IDLE_A = 0.5; // fixed stick at rest: visible enough to find, quiet enough to ignore
@@ -150,6 +159,19 @@ export function createRenderer(canvas, opts = {}) {
   const moteVY = new Float32Array(MOTES);
   const moteC = new Uint8Array(MOTES);
   const moteS = new Uint8Array(MOTES); // integer size in device px (set with the depth on resize)
+
+  // 2.0 storm theme: rain streaks (screen space, parallax depth), two tileable cloud layers, sheet
+  // lightning (render-only randomness, like the motes)
+  const rainX = new Float32Array(RAIN);
+  const rainY = new Float32Array(RAIN);
+  const rainZ = new Float32Array(RAIN);
+  let cloudCanvas = null;
+  let cloudCanvas2 = null;
+  let sheetT = 0; // s left of the current sheet lightning
+  let sheetNext = 2; // s until the next one
+  let sheetX = 0.5;
+  let sheetY = 0.3;
+  let sheetK = 1;
 
   const trailX = new Float32Array(TRAIL);
   const trailY = new Float32Array(TRAIL);
@@ -658,11 +680,157 @@ export function createRenderer(canvas, opts = {}) {
     blob(c, w * 0.1, h * 0.14, w * 0.95, rgba(accent2, 0.11));
     blob(c, w * 0.95, h * 0.88, w * 0.9, rgba(accent, 0.08));
     bgCanvas = cv;
+    if (pal.theme === 'storm') buildStorm(pal, w, h);
+    else {
+      cloudCanvas = null;
+      cloudCanvas2 = null;
+    }
     gridNearStyle = gridGradient(gridColor, 1, 0.3);
     gridFarStyle = gridGradient(gridColor, 0.8, 0.15);
     moteColors[0] = accent;
     moteColors[1] = accent2;
     moteColors[2] = '#ffffff';
+  }
+
+  /**
+   * Storm theme: two tileable cloud textures (soft blobs drawn with wrap-around, so the layers can
+   * scroll forever without a seam) and the rain drops' start positions.
+   */
+  function buildStorm(pal, w, h) {
+    const accent = pal.accent || FALLBACK_PALETTE.accent;
+    const white = pal.accent2 || '#ffffff';
+    const layer = (n, seedA, alphaA, alphaW) => {
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const c = cv.getContext('2d');
+      for (let i = 0; i < n; i++) {
+        // a deterministic scatter per layer (no Math.random: the clouds look the same every run)
+        const u = (Math.sin(seedA * 12.9898 + i * 78.233) * 43758.5453) % 1;
+        const v = (Math.sin(seedA * 39.3468 + i * 11.135) * 24634.6345) % 1;
+        const x = Math.abs(u) * w;
+        const y = Math.abs(v) * h;
+        const r = w * (0.18 + 0.22 * Math.abs((u * 7.3) % 1));
+        const col = i % 3 === 0 ? rgba(white, alphaW) : rgba(accent, alphaA);
+        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) blob(c, x + ox * w, y + oy * h, r, col);
+      }
+      return cv;
+    };
+    cloudCanvas = layer(9, 1.7, 0.09, 0.045);
+    cloudCanvas2 = layer(7, 4.1, 0.12, 0.06);
+    for (let i = 0; i < RAIN; i++) {
+      rainX[i] = Math.random() * W;
+      rainY[i] = Math.random() * H;
+      rainZ[i] = 0.25 + Math.random() * 0.75;
+    }
+    sheetT = 0;
+    sheetNext = 1.5 + Math.random() * 3;
+  }
+
+  /** One tileable layer scrolled by (cx, cy) world units × parallax. */
+  function drawCloudLayer(cv, par, cx, cy, alpha) {
+    if (!cv) return;
+    const S = view.S;
+    let x = -((cx * par * S) % W);
+    let y = -((cy * par * S) % H);
+    if (x > 0) x -= W;
+    if (y > 0) y -= H;
+    ctx.globalAlpha = alpha;
+    for (let ix = x; ix < W; ix += W) for (let iy = y; iy < H; iy += H) ctx.drawImage(cv, ix | 0, iy | 0, W + 1, H + 1);
+  }
+
+  /**
+   * Storm background (palette.theme 'storm'): the base gradient, two drifting cloud layers, sheet
+   * lightning behind the clouds every few seconds, a faint wet grid and puddle ripples locked to the
+   * ground (they show the movement the grid shows elsewhere), and slanted rain in front.
+   */
+  function drawStormBackground(pal, dt, cx, cy) {
+    const S = view.S;
+    ctx.globalCompositeOperation = 'lighter';
+    // sheet lightning: a big soft flash somewhere in the clouds, flickering twice
+    if (!calm) {
+      sheetNext -= dt;
+      if (sheetNext <= 0 && sheetT <= 0) {
+        sheetT = 0.55;
+        sheetX = 0.15 + Math.random() * 0.7;
+        sheetY = 0.1 + Math.random() * 0.5;
+        sheetK = 0.6 + Math.random() * 0.6;
+        sheetNext = 3 + Math.random() * 5;
+      }
+    }
+    if (sheetT > 0) {
+      sheetT -= dt;
+      const f = sheetT > 0 ? sheetT / 0.55 : 0;
+      const flick = f > 0.7 ? 1 : f > 0.55 ? 0.35 : f * 1.4;
+      const g = sprites.glow(pal.accent2 || '#ffffff');
+      const gk = (Math.max(W, H) * 1.1 * sheetK) / g.w;
+      ctx.globalAlpha = 0.22 * flick;
+      ctx.setTransform(gk, 0, 0, gk, W * sheetX, H * sheetY);
+      blit(g);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    drawCloudLayer(cloudCanvas, CLOUD_PAR[0], cx + time * 6, cy, 1);
+    drawCloudLayer(cloudCanvas2, CLOUD_PAR[1], cx + time * 14, cy, sheetT > 0 ? 1.4 : 1);
+
+    // the wet ground: a faint near grid …
+    const step = NEAR_GRID * S;
+    gridPath(step, cx * S, cy * S);
+    ctx.strokeStyle = gridNearStyle;
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.stroke();
+    // … and puddle ripples locked to it
+    const cell = RIPPLE_CELL;
+    const x0 = Math.floor((cx - (W * 0.5) / S) / cell) - 1;
+    const x1 = Math.ceil((cx + (W * 0.5) / S) / cell);
+    const y0 = Math.floor((cy - (H * 0.5) / S) / cell) - 1;
+    const y1 = Math.ceil((cy + (H * 0.5) / S) / cell);
+    ctx.strokeStyle = pal.accent || FALLBACK_PALETTE.accent;
+    ctx.lineWidth = Math.max(1, 1.2 * dpr);
+    for (let gx = x0; gx <= x1; gx++) {
+      for (let gy = y0; gy <= y1; gy++) {
+        let hsh = (gx * 73856093) ^ (gy * 19349663);
+        hsh = (hsh ^ (hsh >>> 13)) * 1274126177;
+        hsh ^= hsh >>> 16;
+        if ((hsh & 1) === 0) continue;
+        const px = (gx + ((hsh >>> 2) & 255) / 255) * cell;
+        const py = (gy + ((hsh >>> 10) & 255) / 255) * cell;
+        const ph = (time / RIPPLE_TIME + ((hsh >>> 18) & 255) / 255) % 1;
+        const sx = px * S + view.ox;
+        const sy = py * S + view.oy;
+        ctx.globalAlpha = 0.22 * (1 - ph);
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, (3 + 15 * ph) * S, (1.6 + 6 * ph) * S, 0, 0, TAU);
+        ctx.stroke();
+      }
+    }
+
+    // rain: slanted streaks; the near ones longer, faster and brighter
+    const wind = 0.28;
+    const fall = calm ? 380 : 1150;
+    ctx.strokeStyle = pal.accent2 || '#ffffff';
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (let i = 0; i < RAIN; i++) {
+        const z = rainZ[i];
+        if (pass === 0 ? z >= 0.6 : z < 0.6) continue;
+        let y = rainY[i] + fall * z * dpr * dt;
+        let x = rainX[i] + fall * z * wind * dpr * dt;
+        if (y > H) {
+          y -= H + 20 * dpr;
+          x = Math.random() * W;
+        }
+        if (x > W) x -= W;
+        rainX[i] = x;
+        rainY[i] = y;
+        const len = (8 + 16 * z) * dpr;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * wind, y - len);
+      }
+      ctx.globalAlpha = pass === 0 ? 0.12 : 0.26;
+      ctx.lineWidth = Math.max(1, (pass === 0 ? 0.8 : 1.2) * dpr);
+      ctx.stroke();
+    }
   }
 
   function gridPath(step, offX, offY) {
@@ -689,6 +857,10 @@ export function createRenderer(canvas, opts = {}) {
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.drawImage(bgCanvas, 0, 0, W, H);
+    if (pal.theme === 'storm') {
+      drawStormBackground(pal, dt, cx, cy);
+      return;
+    }
 
     ctx.globalCompositeOperation = 'lighter';
     const S = view.S;
@@ -1346,6 +1518,147 @@ export function createRenderer(canvas, opts = {}) {
     if (line !== null) ctx.globalCompositeOperation = 'source-over';
   }
 
+  // --- 2.0 hazards (src/game/hazards.js): kinds 1 strike, 2 trail, 3 beam, 4 eye -------------
+
+  /**
+   * Hazards above the enemies (a warning must never hide under the horde): the storm eye first (it
+   * darkens everything outside it), then strikes, trails and beams additively.
+   */
+  function drawHazards(pool) {
+    const items = pool.items;
+    const n = pool.count;
+    const S = view.S;
+    const ox = view.ox;
+    const oy = view.oy;
+    for (let i = 0; i < n; i++) {
+      const h = items[i];
+      if (h.alive && h.kind === 4) drawEye(h, h.x * S + ox, h.y * S + oy, h.r * S);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const line = sprites.beam(COL.white, false);
+    const trailLane = sprites.beam(STORM_TRAIL, true);
+    const beamLane = sprites.beam(STORM_BEAM, true);
+    for (let i = 0; i < n; i++) {
+      const h = items[i];
+      if (!h.alive) continue;
+      const k = h.kind;
+      if (k === 1) drawStrikeWarn(h, h.x * S + ox, h.y * S + oy, h.r * S);
+      else if (k === 2 || k === 3) drawSegment(h, h.x * S + ox, h.y * S + oy, h.x2 * S + ox, h.y2 * S + oy, line, k === 2 ? trailLane : beamLane, i);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Strike: ground glow, a rim that flickers faster as it nears, a countdown ring closing in; after the hit a fading scorch. */
+  function drawStrikeWarn(h, sx, sy, R) {
+    const g = sprites.glow(h.hit ? COL.white : STORM_WARN);
+    if (h.hit) {
+      const f = h.life > 0 ? 1 - (h.t - h.warn) / h.life : 0;
+      if (f <= 0) return;
+      const gk = (R * 2.6) / g.w;
+      ctx.globalAlpha = 0.55 * f;
+      ctx.setTransform(gk, 0, 0, gk, sx, sy);
+      blit(g);
+      return;
+    }
+    const k = h.warn > 0 ? (h.t >= h.warn ? 1 : h.t / h.warn) : 1;
+    const pulse = 0.5 + 0.5 * Math.sin(TAU * k * (2 + 4 * k));
+    const gk = (R * 2.2) / g.w;
+    ctx.globalAlpha = 0.08 + 0.22 * k;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = STORM_WARN;
+    ctx.globalAlpha = (0.35 + 0.6 * k) * (0.7 + 0.3 * pulse);
+    ctx.lineWidth = (1.4 + 2.2 * k) * dpr;
+    ctx.beginPath();
+    ctx.arc(sx, sy, R, 0, TAU);
+    ctx.stroke();
+    // the countdown: a thin ring closes from the rim to the centre – it lands when they meet
+    ctx.globalAlpha = 0.3 + 0.5 * k;
+    ctx.lineWidth = Math.max(1, 1.4 * dpr);
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(1, R * (1 - k)), 0, TAU);
+    ctx.stroke();
+    // a cross on the spot (readable at a glance, also for colour-blind players)
+    const c = R * 0.28;
+    ctx.globalAlpha = 0.25 + 0.45 * k;
+    ctx.beginPath();
+    ctx.moveTo(sx - c, sy);
+    ctx.lineTo(sx + c, sy);
+    ctx.moveTo(sx, sy - c);
+    ctx.lineTo(sx, sy + c);
+    ctx.stroke();
+  }
+
+  /** Trail / beam: a coloured corridor plus a white core; dim while it arms (warn), flickering when live. */
+  function drawSegment(h, ax, ay, bx, by, line, lane, i) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 0.5) return;
+    const c = dx / len;
+    const s = dy / len;
+    const lx = len / line.w;
+    const live = h.t >= h.warn;
+    let a;
+    if (!live) a = 0.18 + 0.22 * (h.warn > 0 ? h.t / h.warn : 1) * (0.6 + 0.4 * Math.sin(time * 18 + i));
+    else {
+      const left = h.life - (h.t - h.warn);
+      const fade = left < 0.3 ? left / 0.3 : 1;
+      a = (0.75 + 0.25 * Math.sin(time * 41 + i * 1.7)) * (fade > 0 ? fade : 0);
+    }
+    const S = view.S;
+    const laneW = (h.r * 2 * S * (live ? 1.6 : 1.1)) / lane.h;
+    ctx.globalAlpha = a * (live ? 0.7 : 0.5);
+    ctx.setTransform(c * lx, s * lx, -s * laneW, c * laneW, ax, ay);
+    blit(lane);
+    if (!live) return;
+    const coreW = ((h.kind === 3 ? 2.4 : 1.4) * dpr * 2.4) / line.h;
+    ctx.globalAlpha = a;
+    ctx.setTransform(c * lx, s * lx, -s * coreW, c * coreW, ax, ay);
+    blit(line);
+  }
+
+  /** Storm eye: darkens the storm outside the ring; the ring is dashed while it warns, a solid lightning wall when live. */
+  function drawEye(h, sx, sy, R) {
+    const live = h.t >= h.warn;
+    const k = h.warn > 0 ? Math.min(1, h.t / h.warn) : 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = live ? 0.34 : 0.12 * k;
+    ctx.fillStyle = '#01030c';
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    ctx.arc(sx, sy, R, 0, TAU, true);
+    ctx.fill('evenodd');
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = STORM_EYE;
+    if (!live) {
+      ctx.setLineDash([10 * dpr, 8 * dpr]);
+      ctx.lineDashOffset = -time * 40 * dpr;
+      ctx.globalAlpha = 0.3 + 0.5 * k;
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.arc(sx, sy, R, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      return;
+    }
+    const flick = 0.8 + 0.2 * Math.sin(time * 37);
+    ctx.globalAlpha = 0.25 * flick;
+    ctx.lineWidth = 16 * dpr;
+    ctx.beginPath();
+    ctx.arc(sx, sy, R + 8 * dpr, 0, TAU);
+    ctx.stroke();
+    ctx.globalAlpha = 0.85 * flick;
+    ctx.lineWidth = 3 * dpr;
+    ctx.strokeStyle = COL.white;
+    ctx.beginPath();
+    ctx.arc(sx, sy, R, 0, TAU);
+    ctx.stroke();
+  }
+
   /** 'ring': a radial volley is coming – a danger ring grows around the boss with tele. */
   function drawRingTele(e, sx, sy, tele) {
     const S = view.S;
@@ -1918,6 +2231,7 @@ export function createRenderer(canvas, opts = {}) {
     drawPickups(world.pickups, ext);
     drawEnemies(world.enemies, ext);
     drawTelegraphs(world.enemies, ext);
+    if (world.hazards && world.hazards.count > 0) drawHazards(world.hazards);
     // Hostile shots are the top world layer (above player shots, the ship, FX and damage numbers:
     // a dodging game must never hide them); after a death they sink under the darkening.
     if (dead) drawEnemyBullets(world.enemyBullets, ext);

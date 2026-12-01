@@ -49,17 +49,17 @@ const sumCredits = (list) => list.reduce((s, r) => s + (r && r.credits ? r.credi
 // ---------------------------------------------------------------------------------------------
 // collection
 
-test('collection: 29 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
+test('collection: 32 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
   assert.equal(CONFIG.pass.epoch, '2026-11-02');
   const all = collectionEntries();
-  assert.equal(all.length, 29);
+  assert.equal(all.length, 32); // 2.0: + FUNKE, WEBER, TEMPEST
   const by = (c) => all.filter((e) => e.category === c);
   assert.deepEqual(COLLECTION_CATEGORIES, ['weapons', 'evolutions', 'passives', 'enemies']);
   assert.deepEqual(by('weapons').map((e) => e.id), ['plasma', 'drones', 'chain', 'wave', 'railgun', 'mines']);
   assert.deepEqual(by('evolutions').map((e) => e.id), ['plasmaStorm', 'droneHalo', 'stormNet', 'novaBastion', 'ionLance', 'singularity']);
   assert.equal(by('passives').length, 8);
-  assert.deepEqual(by('enemies').map((e) => e.id), ['glitch', 'brute', 'dasher', 'shooter', 'splitter', 'hunter', 'boss1', 'boss2', 'boss3']);
-  assert.deepEqual(by('enemies').map((e) => e.name), ['Glitch', 'Koloss', 'Sprinter', 'Schütze', 'Teiler', 'JÄGER', 'OVERSEER', 'SANDWURM', 'VOID-HERZ']);
+  assert.deepEqual(by('enemies').map((e) => e.id), ['glitch', 'brute', 'dasher', 'shooter', 'splitter', 'funke', 'weber', 'hunter', 'boss1', 'boss2', 'boss3', 'boss4']);
+  assert.deepEqual(by('enemies').map((e) => e.name), ['Glitch', 'Koloss', 'Sprinter', 'Schütze', 'Teiler', 'Funke', 'Weber', 'JÄGER', 'OVERSEER', 'SANDWURM', 'VOID-HERZ', 'TEMPEST']);
   for (const e of by('weapons')) {
     assert.equal(e.name, CONFIG.weapons[e.id].name);
     assert.equal(e.icon, CONFIG.weapons[e.id].icon);
@@ -146,15 +146,15 @@ test('collection: % per category and overall – whole numbers, 100 only when co
     weapons: Object.keys(CONFIG.weapons).map((id) => ({ id, level: 1 })),
     evolutions: Object.keys(CONFIG.evolutions),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
-    enemyKills: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1, hunter: 1, boss1: 1, boss2: 1 }, // no boss3
+    enemyKills: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1, funke: 1, weber: 1, hunter: 1, boss1: 1, boss2: 1, boss4: 1 }, // no boss3
   };
   updateCollection(p, everything);
   const v = collectionView(p);
-  assert.equal(v.unlocked, 28);
-  assert.equal(v.total, 29);
-  assert.equal(v.pct, 96, '28 / 29 = 96,6 % → 96, never rounded up to 100');
+  assert.equal(v.unlocked, 31);
+  assert.equal(v.total, 32);
+  assert.equal(v.pct, 96, '31 / 32 = 96,9 % → 96, never rounded up to 100');
   assert.equal(collectionPct(p), 96);
-  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 88]);
+  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 91]);
   assert.deepEqual(v.categories.map((c) => c.name), ['Waffen', 'Evolutionen', 'Passive', 'Gegner']);
   assert.equal(collectionCount(p, 'evolutions'), 6);
   const locked = v.categories[3].entries.find((e) => e.id === 'boss3');
@@ -168,6 +168,12 @@ test('collection: % per category and overall – whole numbers, 100 only when co
   assert.equal(evo.hint, 'Minenleger Stufe 5 + Magnetfeld');
   const arsenal = collectionView(fresh()).categories[0].entries.find((e) => e.id === 'railgun');
   assert.equal(arsenal.hint, 'Im Shop-Arsenal kaufen (1.500 Credits)');
+  // 2.0: the zone-4 types say where they live; TEMPEST names its zone like every zone boss
+  const enemies = collectionView(fresh()).categories[3].entries;
+  assert.equal(enemies.find((e) => e.id === 'funke').hint, 'Besiege ihn im ION-STURM');
+  assert.equal(enemies.find((e) => e.id === 'weber').hint, 'Besiege ihn im ION-STURM');
+  assert.equal(enemies.find((e) => e.id === 'boss4').hint, 'Zonen-Boss von ION-STURM');
+  assert.equal(enemies.find((e) => e.id === 'glitch').hint, 'Besiege ihn einmal');
 });
 
 test('collection + pass XP read a real run summary of the simulation', () => {
@@ -247,6 +253,7 @@ test('achievements: every stat maps to the profile value of ARCHITECTURE §14.4'
     zoneClear0: 0,
     zoneClear1: 1,
     zoneClear2: 0,
+    zoneClear3: 0, // 2.0
     bestHeat: 6,
     bestCombo: 150,
     bestLevel: 31,
@@ -324,9 +331,9 @@ test('achievements: skin rewards and rewards that unlock the next achievement', 
   updateCollection(r, {
     weapons: Object.keys(CONFIG.weapons).map((id) => ({ id, level: 1 })),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
-    enemyKills: { glitch: 1 },
+    enemyKills: { glitch: 1, brute: 1 },
   });
-  assert.equal(collectionPct(r), 51);
+  assert.equal(collectionPct(r), 50); // 6 weapons + 8 passives + 2 enemies = 16 of 32 (2.0: 3 more entries)
   assert.ok(checkAchievements(r, NOW).some((a) => a.id === 'book50'));
 });
 

@@ -32,6 +32,8 @@ const SOFT_PARTICLES = 1400; // above this, bursts are thinned out
 const MAX_NUMBERS = 80;
 const MAX_RINGS = 64;
 const MAX_BOLTS = 24;
+const STRIKE_POINTS = 9; // 2.0: points of a lightning bolt from the sky
+const STRIKE_HEIGHT = 560; // world units above the strike where the bolt starts (off screen)
 const BOLT_POINTS = 32;
 const NUMBERS_PER_FRAME = 16;
 const SPARKS_PER_FRAME = 140;
@@ -101,6 +103,9 @@ export function createFx(opts = {}) {
     railEvo: (weapons.railgun && weapons.railgun.evolution && weapons.railgun.evolution.color) || '#7a8cff',
     mine: (weapons.mines && weapons.mines.color) || '#2bffc6',
     mineEvo: (weapons.mines && weapons.mines.evolution && weapons.mines.evolution.color) || '#7f9dff',
+    // 2.0 ION-STURM
+    stormBolt: '#cfe2ff',
+    stormWarn: '#fff27a',
   };
   const shopCfg = config.shop && config.shop.upgrades;
   if (shopCfg && shopCfg.revive && shopCfg.revive.color) COL.phoenix = shopCfg.revive.color;
@@ -918,6 +923,41 @@ export function createFx(opts = {}) {
     }
   }
 
+  // 2.0 ION-STURM: a lightning strike (e.v = radius, e.a = 1 when it hit the player). A jagged bolt
+  // from far above the screen, a white flash, a ring of sparks; the camera only shakes for strikes
+  // near the ship.
+  const strikePts = new Array(STRIKE_POINTS * 2).fill(0);
+  function boltFromSky(x, y, sway, width, life, color) {
+    const top = y - STRIKE_HEIGHT;
+    let ox = (Math.random() - 0.5) * sway;
+    for (let i = 0; i < STRIKE_POINTS; i++) {
+      const f = i / (STRIKE_POINTS - 1);
+      const jag = i === 0 || i === STRIKE_POINTS - 1 ? 0 : (Math.random() - 0.5) * 34 * (1 - f * 0.6);
+      strikePts[i * 2] = x + ox * (1 - f) + jag;
+      strikePts[i * 2 + 1] = top + (y - top) * f;
+    }
+    addBolt(strikePts, color, life, width);
+  }
+
+  function onStrike(e, world) {
+    const R = e.v > 0 ? e.v : 44;
+    boltFromSky(e.x, e.y, 120, 4, 0.2, COL.stormBolt);
+    boltFromSky(e.x, e.y, 60, 2, 0.14, COL.white);
+    flashAt(e.x, e.y, COL.white, R * 2.4, 0.18, 0.95, true);
+    flashAt(e.x, e.y, COL.stormBolt, R * 3.4, 0.3, 0.5, true);
+    addRing(e.x, e.y, R * 0.25, R * 1.25, 0.3, 5, COL.stormWarn, 0);
+    addRing(e.x, e.y, R * 0.15, R * 0.9, 0.22, 3, COL.white, 0.03);
+    burst(e.x, e.y, 14, COL.stormWarn, 90, 360, 0.2, 0.5, 3, 6, 0.7);
+    const p = world && world.player;
+    if (p) {
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 260 * 260) shake(e.a === 1 ? 0.3 : 0.1 + 0.08 * (1 - Math.sqrt(d2) / 260));
+      if (e.a === 1) screenFlash(COL.stormBolt, 0.35);
+    }
+  }
+
   function onPhoenix(e) {
     const c = COL.phoenix;
     addRing(e.x, e.y, 10, 240, 0.7, 9, c, 0);
@@ -1051,6 +1091,9 @@ export function createFx(opts = {}) {
           break;
         case 'blast':
           onBlast(e);
+          break;
+        case 'strike':
+          onStrike(e, world);
           break;
         default:
           break;

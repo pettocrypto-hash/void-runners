@@ -33,7 +33,7 @@ const CATEGORY_INFO = {
   passives: { name: 'Passive', icon: 'cell' },
   enemies: { name: 'Gegner', icon: 'skull' },
 };
-const BOSS_IDS = ['hunter', 'boss1', 'boss2', 'boss3'];
+const BOSS_IDS = ['hunter', 'boss1', 'boss2', 'boss3', 'boss4']; // positional: only ever append
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -95,12 +95,15 @@ function hintFor(category, id) {
     const zone = CONFIG.zones.find((z) => z.boss === id);
     return zone ? 'Zonen-Boss von ' + zone.name : 'Besiege den Zonen-Boss';
   }
+  // 2.0: a type only one zone brings (its mixAs / eventTypes) says where to find it
+  const home = CONFIG.zones.find((z) => (isObj(z.mixAs) && hasOwn(z.mixAs, id)) || (isObj(z.eventTypes) && Object.values(z.eventTypes).includes(id)));
+  if (home) return 'Besiege ihn im ' + home.name;
   return 'Besiege ihn einmal';
 }
 
 let entryCache = null;
 
-/** The 29 entries in display order (built on first use – no work at module level). */
+/** The 32 entries in display order (built on first use – no work at module level). */
 export function collectionEntries() {
   if (entryCache) return entryCache;
   const out = [];

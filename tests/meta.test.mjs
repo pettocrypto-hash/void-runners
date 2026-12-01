@@ -1409,10 +1409,12 @@ test('progression: zone boss unlocks the next zone (capped, not from locked zone
   const r4 = applyRunResult(p, summary({ runId: 4, bossKilled: true, zoneIndex: 1 }), { now: NOW });
   assert.equal(r4.zoneUnlocked, 2);
   const r5 = applyRunResult(p, summary({ runId: 5, bossKilled: true, zoneIndex: 2 }), { now: NOW });
-  assert.equal(r5.zoneUnlocked, null);
-  assert.equal(p.zonesUnlocked, ZONES, 'capped at the zone count');
-  assert.equal(p.stats.bossKills, 5);
+  assert.equal(r5.zoneUnlocked, 3, '2.0: VOID-HERZ opens the fourth zone');
   assert.equal(p.zoneBest[2].cleared, true, 'now unlocked, so its boss clears it');
+  const r6 = applyRunResult(p, summary({ runId: 6, bossKilled: true, zoneIndex: ZONES - 1 }), { now: NOW });
+  assert.equal(r6.zoneUnlocked, null);
+  assert.equal(p.zonesUnlocked, ZONES, 'capped at the zone count');
+  assert.equal(p.stats.bossKills, 6);
   assert.equal(migrateProfile(clone(p), PROFILE_VERSION, { now: NOW }).zonesUnlocked, ZONES);
 });
 
@@ -2345,6 +2347,7 @@ test('views: menuModel shape and content', () => {
     [true, true, null, CONFIG.bosses.boss1.name],
     [false, false, 'Besiege ' + CONFIG.bosses.boss1.name, CONFIG.bosses.boss2.name],
     [false, false, 'Besiege ' + CONFIG.bosses.boss2.name, CONFIG.bosses.boss3.name],
+    [false, false, 'Besiege ' + CONFIG.bosses.boss3.name, CONFIG.bosses.boss4.name], // 2.0
   ]);
   assert.deepEqual(m.zones[0].best, { time: 0, credits: 0, timeText: '0:00', creditsText: '0' });
   assert.equal(m.shopBadge, countAffordable(p));

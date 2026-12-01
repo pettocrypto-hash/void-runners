@@ -91,7 +91,7 @@ const STAT_KEYS = [
 ];
 const BEST_KEYS = ['time', 'kills', 'level', 'combo', 'credits'];
 const COLLECTION_KEYS = ['weapons', 'evolutions', 'passives', 'enemies'];
-const BOSS_IDS = ['hunter', 'boss1', 'boss2', 'boss3'];
+const BOSS_IDS = ['hunter', 'boss1', 'boss2', 'boss3', 'boss4']; // positional: only ever append
 const DEFAULT_SKIN = 'default';
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
 const MAX_TIME_MS = 8.64e15; // largest valid timestamp

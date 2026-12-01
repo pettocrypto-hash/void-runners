@@ -86,22 +86,45 @@ function dailyCharacters() {
   return list.length ? list : [defaultCharacterId()];
 }
 
-function dailyZones() {
+/**
+ * The zone rotation of UTC day `day`: daily.zones, or (2.0) the newest daily.zoneRotations entry whose
+ * `from` day has begun – a new zone joins the daily on a fixed day, never in the middle of one.
+ */
+function dailyZones(day) {
   const n = CONFIG.zones.length;
-  const list = Array.isArray(D().zones) ? D().zones.filter((z) => Number.isInteger(z) && z >= 0 && z < n) : [];
+  let src = D().zones;
+  const rot = Array.isArray(D().zoneRotations) ? D().zoneRotations : [];
+  let from = -Infinity;
+  for (const r of rot) {
+    if (!isObj(r) || !isDayKey(r.from) || !Array.isArray(r.zones)) continue;
+    const at = dayIndex(r.from);
+    if (at <= dayIndex(day) && at > from) {
+      from = at;
+      src = r.zones;
+    }
+  }
+  const list = Array.isArray(src) ? src.filter((z) => Number.isInteger(z) && z >= 0 && z < n) : [];
   return list.length ? list : [0];
+}
+
+function gcd(a, b) {
+  return b === 0 ? a : gcd(b, a % b);
 }
 
 export function dailyInfo(now) {
   const day = dayKey(now, { utc: true });
   const idx = dayIndex(day);
   const chars = dailyCharacters();
-  const zones = dailyZones();
+  const zones = dailyZones(day);
+  // Equal counts (3 runners, 3 zones) would pair the same runner with the same zone forever: the
+  // zone index then skips one every runner cycle. Coprime counts (2.0: 3 runners, 4 zones) already
+  // walk through every pair (12 days) – the skip would hide a zone for good.
+  const zk = gcd(chars.length, zones.length) === 1 ? idx : idx + Math.floor(idx / chars.length);
   return {
     day,
     seed: 'daily-' + day,
     characterId: chars[mod(idx, chars.length)],
-    zoneIndex: zones[mod(idx + Math.floor(idx / chars.length), zones.length)],
+    zoneIndex: zones[mod(zk, zones.length)],
     endsInMs: msUntilNextDay(now, { utc: true }),
     title: 'DAILY ' + day.slice(8, 10) + '.' + day.slice(5, 7) + '.',
   };

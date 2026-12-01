@@ -218,6 +218,7 @@ const ZONE_FALLBACK = [
   ['#3ef6ff', '#ff3df2'],
   ['#ff9a3c', '#a66bff'],
   ['#4dff88', '#ff3b4d'],
+  ['#4d8dff', '#e9f1ff'],
 ];
 
 /**
@@ -294,6 +295,10 @@ const ENEMY_FALLBACK = {
   boss1: { name: 'OVERSEER', color: '#ff3df2' },
   boss2: { name: 'SANDWURM', color: '#ff9a3c' },
   boss3: { name: 'VOID-HERZ', color: '#4dff88' },
+  // 2.0
+  funke: { name: 'Funke', color: '#f4ff6b' },
+  weber: { name: 'Weber', color: '#c9a7ff' },
+  boss4: { name: 'TEMPEST', color: '#6fb6ff' },
 };
 
 /** { name, color } of an enemy type or boss key ('glitch', 'hunter', 'boss2' …), or null. */

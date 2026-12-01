@@ -1,6 +1,7 @@
 // Autoplay bot for headless tests and ?bot=1: samples move directions and scores each against
-// predicted enemy positions, dash lines, boss telegraphs and bullets (closest approach), then adds
-// pickup attraction and inertia. Pure function of the world (scratch state lives in world.bot).
+// predicted enemy positions, dash lines, boss telegraphs, bullets (closest approach) and – 2.0 – the
+// hazards on the ground (strikes about to land, electric trails, boss beams, the storm eye), then
+// adds pickup attraction and inertia. Pure function of the world (scratch state lives in world.bot).
 //
 // Portal policy (world.bot, optional; tests set it right after createWorld):
 //   world.bot = { extractAt: n, extractFinal: bool }
@@ -12,6 +13,7 @@
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { AI_BOSS, AI_CHASE, AI_DASHER, DASH_APPROACH } from './enemies.js';
+import { HZ_BEAM, HZ_EYE, HZ_STRIKE, HZ_TRAIL } from './hazards.js';
 
 const BC = CONFIG.bot;
 const NDIR = BC.dirs;
@@ -27,6 +29,8 @@ const nearE = new Array(MAX_NEAR).fill(null);
 const MAX_BUL = 160;
 const nearB = new Array(MAX_BUL).fill(null);
 const MAX_CAND = 40;
+const MAX_HZ = 96;
+const nearH = new Array(MAX_HZ).fill(null);
 const candP = new Array(MAX_CAND).fill(null);
 const candV = new Float64Array(MAX_CAND);
 const candD = new Float64Array(MAX_CAND);
@@ -55,6 +59,11 @@ function wantsExtract(st, pt) {
 export function botPortal(world) {
   if (world.state !== 'portal' || world.portal === null) return false;
   return wantsExtract(botState(world), world.portal);
+}
+
+/** Distance² from the player to a hazard's segment (trail, beam). */
+function segDistTo(px, py, h) {
+  return segDist2(px, py, h.x, h.y, h.x2, h.y2);
 }
 
 /** Distance² from point (px, py) to segment (ax, ay)–(bx, by). */
@@ -107,6 +116,24 @@ export function botInput(world, out) {
     const dx = b.x - px;
     const dy = b.y - py;
     if (dx * dx + dy * dy < 90000) nearB[nb++] = b;
+  }
+
+  // 2.0: hazards that can matter within the longest horizon
+  let nh = 0;
+  const hzp = world.hazards;
+  if (hzp && hzp.count > 0) {
+    const reach2 = (speed * BC.horizons[BC.horizons.length - 1] + 300) ** 2;
+    for (let i = 0; i < hzp.count && nh < MAX_HZ; i++) {
+      const h = hzp.items[i];
+      if (!h.alive) continue;
+      if (h.kind === HZ_STRIKE && h.hit) continue;
+      if (h.kind !== HZ_EYE) {
+        const dx = h.x - px;
+        const dy = h.y - py;
+        if (dx * dx + dy * dy > reach2 && (h.kind === HZ_STRIKE || segDistTo(px, py, h) > reach2)) continue;
+      }
+      nearH[nh++] = h;
+    }
   }
 
   // Pickup target: the best cluster value / distance, avoiding crowded spots; heal when hurt.
@@ -301,6 +328,42 @@ export function botInput(world, out) {
         }
       }
     }
+    // 2.0 hazards: keep out of strikes landing within the horizon, live (or arming) trails and
+    // beams, and stay inside a closing storm eye
+    for (let i = 0; i < nh; i++) {
+      const z = nearH[i];
+      const zk = z.kind;
+      if (zk === HZ_STRIKE) {
+        const left = z.warn - z.t;
+        if (left > T + 0.3) continue;
+        const R2 = z.r + pr + 16;
+        for (let k = 0; k < NDIR; k++) {
+          const dx = px + DX[k] * ring - z.x;
+          const dy = py + DY[k] * ring - z.y;
+          const dd = Math.sqrt(dx * dx + dy * dy);
+          if (dd < R2) scores[k] -= W * 5 * (1.2 - dd / R2);
+        }
+      } else if (zk === HZ_EYE) {
+        const tt = z.t + T;
+        const f = tt <= z.warn ? 0 : z.life > 0 ? Math.min(1, (tt - z.warn) / z.life) : 1;
+        const rIn = z.r0 + (z.r2 - z.r0) * f - pr - 22;
+        for (let k = 0; k < NDIR; k++) {
+          const dx = px + DX[k] * ring - z.x;
+          const dy = py + DY[k] * ring - z.y;
+          const dd = Math.sqrt(dx * dx + dy * dy);
+          if (dd > rIn) scores[k] -= W * 4 * (1 + Math.min(2, (dd - rIn) / 40));
+        }
+      } else {
+        // trail or beam: the segment as it is now (a beam turns; the pad covers part of that)
+        const pad = zk === HZ_BEAM ? 26 : 10;
+        const lw = z.r + pr + pad;
+        const lw2 = lw * lw;
+        const wgt = zk === HZ_BEAM ? 4 : 3;
+        for (let k = 0; k < NDIR; k++) {
+          if (segDist2(px + DX[k] * ring, py + DY[k] * ring, z.x, z.y, z.x2, z.y2) < lw2) scores[k] -= W * wgt;
+        }
+      }
+    }
     if (h < 2) {
       for (let i = 0; i < nb; i++) {
         const b = nearB[i];
@@ -350,6 +413,7 @@ export function botInput(world, out) {
   for (let i = 0; i < ne; i++) nearE[i] = null;
   for (let i = 0; i < nb; i++) nearB[i] = null;
   for (let i = 0; i < MAX_CAND; i++) candP[i] = null;
+  for (let i = 0; i < nh; i++) nearH[i] = null;
   return out;
 }
 

@@ -1,5 +1,5 @@
 // Bosses (ARCHITECTURE §13.1 / §13.2): mini-boss JÄGER ('hunter') at 2:00, 4:00, 6:00 … and the zone
-// boss (CONFIG.zones[i].boss: OVERSEER / SANDWURM / VOID-HERZ) at 5:00. Bosses live in the enemy pool
+// boss (CONFIG.zones[i].boss: OVERSEER / SANDWURM / VOID-HERZ / 2.0 TEMPEST) at 5:00. Bosses live in the enemy pool
 // (boss 1 / 2, kind AI_BOSS: updateEnemies moves them with the intent set here, handles contact damage
 // and separation). This module schedules and spawns them, runs their telegraphed attack patterns,
 // phases and enrage, keeps world.bossBar up to date and pays out the kill (chest, credit cache, XP,
@@ -17,6 +17,7 @@ import { isLive } from '../core/pool.js';
 import { spawnBossEntity, spawnEnemy, spawnEnemyBullet } from './enemies.js';
 import { dropXp, spawnBossLoot, spawnPickup } from './pickups.js';
 import { openFinalPortal } from './extraction.js';
+import { spawnBeam, spawnEye, spawnStrike } from './hazards.js';
 
 const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
@@ -106,7 +107,7 @@ export function spawnBossAt(world, type, kind, x, y) {
   const s = st.slots[si];
   const rep = kind === 1 ? st.miniCount : 0;
   const m = world.mods;
-  const hp = cfg.hp * m.bossHp * (1 + (cfg.hpRepeat || 0) * rep);
+  const hp = cfg.hp * (kind === 1 ? m.miniHp : m.bossHp) * (1 + (cfg.hpRepeat || 0) * rep);
   const dmgMul = m.damage * (1 + (cfg.dmgRepeat || 0) * rep);
   const e = spawnBossEntity(world, type, cfg, kind, x, y, hp, cfg.damage * dmgMul, cfg.speed * m.speed);
   if (e === null) return null;
@@ -374,6 +375,100 @@ function actTeleport(world, e, s, pat) {
   return 0;
 }
 
+/**
+ * 2.0 Lightning volley: ring telegraph, then strikes around the player – the first on the player's
+ * spot, the others within `spread` – each with its own ground warning (staggered). They burn the horde
+ * too (enemyDmg), never a boss; they end with their boss.
+ */
+function actStrikes(world, e, s, pat) {
+  setTele(e, 'ring', s.actT / pat.tele);
+  e.teleLen = e.r + 36;
+  if (s.actT >= pat.tele) {
+    const n = Math.min(12, pat.count + Math.floor((pat.countPerPhase || 0) * s.phase));
+    const p = world.player;
+    const rng = world.rngBoss;
+    const V = CONFIG.view;
+    const r = pat.r;
+    const hx = V.simWidth * 0.5 - r - 6;
+    const up = V.safeUp - r - 6;
+    const down = V.safeDown - r - 6;
+    const dmg = pat.dmg * s.dmgMul;
+    const edmg = (pat.enemyDmg || 0) * world.director.hpMul * world.mods.hp;
+    for (let i = 0; i < n; i++) {
+      let ox = 0;
+      let oy = 0;
+      if (i > 0) {
+        const a = rng.angle();
+        const dist = 50 + rng.next() * pat.spread;
+        ox = Math.cos(a) * dist;
+        oy = Math.sin(a) * dist;
+        if (ox > hx) ox = hx;
+        else if (ox < -hx) ox = -hx;
+        if (oy > down) oy = down;
+        else if (oy < -up) oy = -up;
+      }
+      const h = spawnStrike(world, p.x + ox, p.y + oy, r, pat.warn + i * (pat.stagger || 0), dmg, edmg, true);
+      if (h === null) break;
+      h.slot = e.bossSlot;
+      h.sid = e.id;
+    }
+    world.events.emit('enemyFire', e.x, e.y, 0, 0, 0, null);
+    endAction(e, s);
+  }
+  return 0.3;
+}
+
+/**
+ * 2.0 Lightning wheel: ring telegraph, then `arms` spokes around the boss – dim for `warn` s, then live
+ * for `time` s while they turn (the direction flips every wheel). The boss drifts slowly meanwhile.
+ */
+function actWheel(world, e, s, pat) {
+  if (s.stage === 0) {
+    setTele(e, 'ring', s.actT / pat.tele);
+    e.teleLen = e.r + 40;
+    if (s.actT >= pat.tele) {
+      s.stage = 1;
+      s.actT = 0;
+      s.spin = -s.spin;
+      clearTele(e);
+      const arms = Math.min(6, pat.arms + Math.floor((pat.armsPerPhase || 0) * s.phase));
+      const a0 = world.rngBoss.angle();
+      for (let i = 0; i < arms; i++) {
+        if (spawnBeam(world, e, e.bossSlot, a0 + (i * TAU) / arms, pat.turn * s.spin, pat.len, pat.width, pat.warn, pat.time, pat.dmg * s.dmgMul) === null) break;
+      }
+    }
+    return 0.3;
+  }
+  if (s.actT >= pat.warn + pat.time) endAction(e, s);
+  return 0.25;
+}
+
+/**
+ * 2.0 Storm eye (from pattern.minPhase): ring telegraph, then the eye closes around the player's
+ * spot – a ring that shrinks from r0 to r1 after its own warning; outside it the storm hurts. The
+ * boss attacks on meanwhile; the eye ends with its boss.
+ */
+function actEye(world, e, s, pat) {
+  if (s.stage === 0) {
+    setTele(e, 'ring', s.actT / pat.tele);
+    e.teleLen = e.r + 46;
+    if (s.actT >= pat.tele) {
+      s.stage = 1;
+      s.actT = 0;
+      clearTele(e);
+      const p = world.player;
+      const h = spawnEye(world, p.x, p.y, pat.r0, pat.r1, pat.warn, pat.time, pat.dmg * s.dmgMul);
+      if (h !== null) {
+        h.slot = e.bossSlot;
+        h.sid = e.id;
+      }
+    }
+    return 0.3;
+  }
+  if (s.actT >= 0.4) endAction(e, s);
+  return 0.5;
+}
+
 /** Homing orbs: aim telegraph, then slow orbs that turn towards the player. */
 function actOrbs(world, e, s, pat, nx, ny) {
   setTele(e, 'aim', s.actT / pat.tele);
@@ -409,6 +504,12 @@ function runAction(world, e, s, dt, nx, ny) {
       return actTeleport(world, e, s, pat);
     case 'orbs':
       return actOrbs(world, e, s, pat, nx, ny);
+    case 'strikes':
+      return actStrikes(world, e, s, pat);
+    case 'wheel':
+      return actWheel(world, e, s, pat);
+    case 'eye':
+      return actEye(world, e, s, pat);
     default:
       endAction(e, s);
       return 1;
@@ -481,7 +582,7 @@ function updateBoss(world, s, dt) {
     if (s.gap > 0) s.gap -= dt * rate;
     else if (canAttack && p.alive) {
       for (let k = 0; k < n; k++) {
-        if (s.cds[k] <= 0) {
+        if (s.cds[k] <= 0 && (pats[k].minPhase || 0) <= s.phase) {
           startAction(world, e, s, k, nx, ny);
           break;
         }

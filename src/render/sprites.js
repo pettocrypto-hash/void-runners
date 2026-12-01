@@ -106,6 +106,9 @@ const POLYS = {
   diamond: [1.22, 0, 0, 0.8, -1.22, 0, 0, -0.8],
   star: starPoints(5, 1.2, 0.52, 0),
   boss: starPoints(9, 1.08, 0.8, 0),
+  // 2.0: FUNKE – a four-point spark; WEBER – a swept double chevron (points along +x)
+  spark: starPoints(4, 1.3, 0.36, 0),
+  weaver: [1.2, 0, -0.35, 0.95, -0.95, 0.95, -0.25, 0, -0.95, -0.95, -0.35, -0.95],
   ship: [1.38, 0, -0.9, 0.9, -0.42, 0, -0.9, -0.9],
   gem: [0, -1.32, 0.86, 0, 0, 1.32, -0.86, 0],
   coin: regular(6, 1, Math.PI / 6),

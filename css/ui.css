@@ -4218,6 +4218,15 @@
   animation: vrRise 0.4s 0.14s ease-out both;
 }
 
+/* 2.0: four zones – two rows of two (three columns would squeeze the names on a phone) */
+.vr-zones.is-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vr-zones.is-4 .vr-zone {
+  min-height: 62px;
+}
+
 .vr-zone {
   --z: var(--vr-cyan);
   --z-rgb: var(--vr-cyan-rgb);

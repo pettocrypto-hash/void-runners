@@ -1,4 +1,4 @@
-// Enemy pool, spawning, AI (chase / dasher / shooter; bosses steer from bosses.js), separation,
+// Enemy pool, spawning, AI (chase / dasher / shooter, 2.0: zigzag chase and weaver; bosses steer from bosses.js), separation,
 // contact damage, stun and enemy bullets (incl. homing boss orbs and the boss bullet count).
 // Positions that decide behaviour use the fixed simulation frame (CONFIG.view.simWidth/simHeight),
 // never world.view, so a seed plays the same on every screen (daily challenge).
@@ -6,12 +6,14 @@ import { CONFIG } from '../config.js';
 import { Pool } from '../core/pool.js';
 import { TAU } from '../core/math.js';
 import { damagePlayer } from './player.js';
+import { spawnTrail } from './hazards.js';
 
 export const AI_CHASE = 0;
 export const AI_DASHER = 1;
 export const AI_SHOOTER = 2;
 export const AI_BOSS = 3; // movement intent (vx, vy) comes from bosses.js
-const AI_KIND = { chase: AI_CHASE, dasher: AI_DASHER, shooter: AI_SHOOTER };
+export const AI_WEAVER = 4; // 2.0 WEBER: circles the player and drops an electric trail (ai = 1: last drop point set)
+const AI_KIND = { chase: AI_CHASE, dasher: AI_DASHER, shooter: AI_SHOOTER, weaver: AI_WEAVER };
 
 // Dasher states (enemy.ai)
 export const DASH_APPROACH = 0;
@@ -176,6 +178,7 @@ export function spawnEnemy(world, type, x, y, elite = false, child = false, pare
   e.child = child;
   if (e.kind === AI_SHOOTER) e.cdT = c.fireEvery * (0.5 + 0.5 * rng.next());
   else if (e.kind === AI_DASHER) e.cdT = c.cooldown * 0.5;
+  else if (e.kind === AI_WEAVER) e.cdT = c.trailEvery;
   return e;
 }
 
@@ -333,8 +336,17 @@ export function updateEnemies(world, dt) {
         e.ai = DASH_RECOVER;
         e.t = 0;
       }
+      if (e.kind === AI_WEAVER) e.ai = 0; // the trail starts anew once it moves again
     } else if (e.kind === AI_CHASE) {
-      if (c.wobble > 0) {
+      if (c.zigzag > 0) {
+        // FUNKE: straight legs at ±zigzag off the direct line; the side flips every zigEvery s
+        // (phase: each spark has its own rhythm)
+        const w = (Math.floor(e.t / c.zigEvery + e.phase) & 1) === 1 ? c.zigzag : -c.zigzag;
+        const cw = Math.cos(w);
+        const sw = Math.sin(w);
+        mvx = (nx * cw - ny * sw) * spd;
+        mvy = (nx * sw + ny * cw) * spd;
+      } else if (c.wobble > 0) {
         const w = Math.sin(e.t * c.wobbleFreq + e.phase) * c.wobble;
         let ux = nx - ny * w;
         let uy = ny + nx * w;
@@ -393,6 +405,39 @@ export function updateEnemies(world, dt) {
           e.t = 0;
           e.cdT = c.cooldown;
         }
+      }
+    } else if (e.kind === AI_WEAVER) {
+      // WEBER: circles the player while its orbit swings between orbitMin and orbitMax, so the trail
+      // it drops (a segment every trailEvery s, only inside the attack frame) sweeps across the
+      // player's path; it turns around every turnEvery s
+      if (e.t >= c.turnEvery) {
+        e.t = 0;
+        e.dir = -e.dir;
+      }
+      const sw = 0.5 - 0.5 * Math.cos((e.spawnT * TAU) / c.orbitTime + e.phase);
+      const keep = c.orbitMin + (c.orbitMax - c.orbitMin) * sw;
+      let radial = (d - keep) / 50;
+      if (radial > 1) radial = 1;
+      else if (radial < -1) radial = -1;
+      const tang = 0.9 * e.dir;
+      let ux = nx * radial - ny * tang;
+      let uy = ny * radial + nx * tang;
+      const ul = Math.sqrt(ux * ux + uy * uy) || 1;
+      mvx = (ux / ul) * spd;
+      mvy = (uy / ul) * spd;
+      e.angle = Math.atan2(mvy, mvx);
+      e.cdT -= dt;
+      if (e.cdT <= 0) {
+        e.cdT += c.trailEvery;
+        if (e.cdT < 0) e.cdT = c.trailEvery;
+        const inFrame = Math.abs(dx) < halfW - e.r && dy < safeUp - e.r && -dy < safeDown - e.r;
+        if (inFrame && playing && e.ai === 1) {
+          const tdmg = c.trailDmg * world.director.dmgMul * world.mods.damage * (e.elite ? CONFIG.elite.damageMul : 1);
+          spawnTrail(world, e.dashX, e.dashY, e.x, e.y, c.trailWidth * (e.elite ? 1.5 : 1), c.trailArm, c.trailLife, tdmg);
+        }
+        e.dashX = e.x;
+        e.dashY = e.y;
+        e.ai = inFrame ? 1 : 0;
       }
     } else {
       // shooter: keep distance, strafe, fire slow aimed bullets. It orbits inside the portrait

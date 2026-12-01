@@ -16,7 +16,7 @@ bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
   Mini-Boss JÄGER alle 2 Minuten, ein Zonen-Boss pro Zone (OVERSEER, SANDWURM, VOID-HERZ), Truhen.
 - **Extraktion mit Risiko:** Portal jede Minute, Heat steigt mit jeder Extraktion (mehr und zähere
   Gegner, mehr Credits), 30 %-Regel beim Tod.
-- **Meta:** 3 Runner (VEX frei, NOVA und KRAIT für Credits), 3 Zonen, Shop mit 16 permanenten
+- **Meta:** 3 Runner (VEX frei, NOVA und KRAIT für Credits), 4 Zonen (2.0: ION-STURM mit Blitzeinschlägen), Shop mit 16 permanenten
   Upgrades, 2 Arsenal-Waffen (Railgun, Minenleger), Skins. Sind alle Upgrades auf Max, öffnet sich
   **Kernboost**: +2 % Schaden je Stufe, jede Stufe teurer – die endlose Credit-Senke, gilt nie in der Daily.
 - **Bindung:** Daily Seed Challenge mit Bestenliste und Live-Punkten im HUD, 7-Tage-Login-Bonus,

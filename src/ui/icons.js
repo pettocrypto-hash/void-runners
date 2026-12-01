@@ -398,6 +398,18 @@ const S = {
     '<path d="M12 20.6s-8.2-4.8-8.2-10.8A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.2 2.9c0 6-8.2 10.8-8.2 10.8z"/>' +
     '<path d="M12 9.6l2.4 3-2.4 3-2.4-3z"/>' +
     `<circle cx="12" cy="12.6" r=".9"${F}/>`,
+  // 2.0: ION-STURM – the spark, the weaver with its trail, TEMPEST's storm eye with a bolt
+  funke:
+    '<path d="M13.4 3.2l1.4 6.2 6 1.6-6 1.6-1.4 6.2-1.4-6.2-6-1.6 6-1.6z"/>' +
+    '<path d="M2.8 7.2l2.6 1.8-2 1.6 2.6 1.8" opacity=".6"/>',
+  weber:
+    '<path d="M21 9.8 12.6 4l1.6 5.8-1.6 5.8L21 9.8z"/>' +
+    '<path d="M12.6 9.8H9.4" opacity=".7"/>' +
+    '<path d="M2.6 17.6c1.8-2 3.2 2 5 0s3.2 2 5 0 3.2 2 5 0" opacity=".6"/>',
+  boss4:
+    '<circle cx="12" cy="12" r="8.8"/>' +
+    '<path d="M13.4 5.6 8.8 12.4h3.4l-1.6 6 4.6-6.8h-3.4z"/>' +
+    `<circle cx="12" cy="12" r="11" opacity=".35"/>`,
 
   // Stage 4: KERNBOOST (endless credit sink) – a spinning turbine with a spark; Vollbild (settings)
   turbo:

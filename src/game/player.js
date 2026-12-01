@@ -165,6 +165,12 @@ export function reviveCore(world, hpFraction, auto) {
     if (dx * dx + dy * dy < BR2) b.alive = false;
   }
   eb.sweep();
+  // 2.0: every hazard goes too (strikes, trails, boss beams, the storm eye): a clean restart
+  const hz = world.hazards;
+  if (hz) {
+    for (let i = 0; i < hz.count; i++) hz.items[i].alive = false;
+    hz.sweep();
+  }
   if (world.bossState) world.bossState.interrupt = true; // bosses drop their current attack
   world.state = 'playing';
   world.revives++;

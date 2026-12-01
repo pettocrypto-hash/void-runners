@@ -67,6 +67,7 @@ export const CONFIG = {
     pickups: 600,
     events: 3072,
     gridCell: 64,
+    hazards: 256, // 2.0: lightning strikes, electric trails, TEMPEST's wheel and eye (src/game/hazards.js)
   },
 
   player: {
@@ -709,6 +710,57 @@ export const CONFIG = {
       childRadius: 7,
       childSpeed: 1.1, // × glitch speed
     },
+    // 2.0 (zone 4 ION-STURM; the other zones' mix leaves them out). New types always go to the end:
+    // the director's weighted pick skips zero weights, so the older zones keep their spawn streams.
+    funke: {
+      name: 'Funke',
+      desc: 'Zuckt im Zickzack heran – fast nie allein, fast nie geradeaus.',
+      color: '#f4ff6b',
+      shape: 'spark',
+      ai: 'chase',
+      radius: 8,
+      hp: 6,
+      speed: 124,
+      damage: 7,
+      xp: 1,
+      credit: 0.05,
+      kbRes: 0,
+      mass: 0.8,
+      wobble: 0,
+      wobbleFreq: 0,
+      group: [3, 5],
+      zigzag: 0.85, // rad off the direct line, the side flips every zigEvery s (sharp turns)
+      zigEvery: 0.34,
+    },
+    weber: {
+      name: 'Weber',
+      desc: 'Kreist um dich und zieht eine Stromspur hinter sich her. Nicht hindurchfliegen!',
+      color: '#c9a7ff',
+      shape: 'weaver',
+      ai: 'weaver',
+      radius: 14,
+      hp: 26,
+      speed: 104,
+      damage: 10,
+      xp: 3,
+      credit: 0.12,
+      kbRes: 0.3,
+      mass: 1.5,
+      wobble: 0,
+      wobbleFreq: 0,
+      group: [1, 1],
+      // orbits the player between orbitMin and orbitMax (the radius swings with orbitTime), so its
+      // trail sweeps across the player's path; it only drops trail inside the attack frame
+      orbitMin: 80,
+      orbitMax: 165,
+      orbitTime: 2.8,
+      turnEvery: 4.5, // s between changes of the circling direction
+      trailEvery: 0.15, // s between two trail segments
+      trailLife: 1.5, // s a segment stays live
+      trailWidth: 5, // half width (world units)
+      trailDmg: 8, // × director × zone × heat, like contact damage
+      trailArm: 0.12, // s after dropping before a segment hurts (it fades in first)
+    },
   },
 
   // Elites: any type, scaled up, drop credits + a big crystal. Chance grows with time.
@@ -890,6 +942,43 @@ export const CONFIG = {
         { kind: 'orbs', every: 4.5, first: 0.3, tele: 0.5, count: 3, spread: 0.9, speed: 90, homing: 1.2, life: 6, dmg: 16, r: 9 },
       ],
     },
+    // 2.0: zone boss of ION-STURM. Its own pattern kinds (bosses.js) work through the hazards:
+    //   strikes  ring telegraph, then `count` lightning strikes (+countPerPhase per phase) around the
+    //            player, each with its own warning of `warn` s (staggered by `stagger`); the first
+    //            lands where the player is. Strikes hit the horde too (enemyDmg), never a boss.
+    //   wheel    ring telegraph, then `arms` electric spokes around the boss: `warn` s dim, then live
+    //            for `time` s while turning at `turn` rad/s (the direction flips each time)
+    //   eye      from phase minPhase: the storm eye – a ring centred on the player that shrinks from r0
+    //            to r1 within `time` s after a `warn` s warning; outside it the storm hurts
+    // minPhase (any pattern): not before this boss phase (0 = from the start).
+    boss4: {
+      name: 'TEMPEST',
+      title: 'Zonen-Boss · Ion-Sturm',
+      desc: 'Ruft Blitze herab, dreht ein Blitzrad und schließt dich im Sturmauge ein.',
+      color: '#6fb6ff',
+      accent: '#f4ff6b',
+      shape: 'boss',
+      radius: 50,
+      hp: 26000,
+      speed: 76,
+      damage: 32,
+      kbRes: 1,
+      xp: 480,
+      credits: 150,
+      chestCredits: 50,
+      chest: true,
+      heal: true,
+      spin: 1.1,
+      keepDist: 150,
+      phases: [0.66, 0.33],
+      patterns: [
+        { kind: 'eye', every: 15, first: 0.25, tele: 0.8, minPhase: 2, warn: 1.2, r0: 270, r1: 125, time: 6, dmg: 16 },
+        { kind: 'strikes', every: 5.5, first: 0.3, tele: 0.6, count: 4, countPerPhase: 2, warn: 1.0, stagger: 0.14, r: 44, dmg: 22, enemyDmg: 30, spread: 150 },
+        { kind: 'wheel', every: 9, first: 0.8, tele: 0.7, arms: 3, armsPerPhase: 1, warn: 0.9, len: 230, width: 7, time: 4, turn: 1.05, dmg: 18 },
+        { kind: 'summon', every: 10, first: 0.6, tele: 0.5, type: 'funke', count: 10 },
+        { kind: 'fan', every: 3, first: 0.3, tele: 0.5, count: 5, spread: 0.7, speed: 165, dmg: 12, r: 6, life: 4, volleys: 1, volleysPhase2: 1 },
+      ],
+    },
   },
 
   // ---------------------------------------------------------------------------
@@ -1058,6 +1147,10 @@ export const CONFIG = {
   daily: {
     characters: ['vex', 'nova', 'krait'], // rotates by UTC day index
     zones: [0, 1, 2], // rotates by UTC day index (offset so the pairs vary)
+    // 2.0: later rotations, each from a UTC day on (the newest that has begun wins). A version that
+    // adds a zone schedules it a few days after its release, so no player sees the daily change in
+    // the middle of a day. Positional: only ever append.
+    zoneRotations: [{ from: '2027-01-04', zones: [0, 1, 2, 3] }],
     reward: 150, // credits for the first finished daily run of a UTC day
     passXp: 80,
     // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract
@@ -1242,6 +1335,8 @@ export const CONFIG = {
       duskstorm: { name: 'Abendgewitter', desc: 'Pinker Himmel, violette Wolken.', color: '#da51a0', trail: '#8f7bff', source: 'premium' },
       thunder: { name: 'Donnerschlag', desc: 'Magenta mit grellweißem Blitz.', color: '#d007b8', trail: '#ffffff', source: 'premium' },
       hurricane: { name: 'Orkan', desc: 'Die Saison-Krone: Königsblau mit weißem Blitz.', color: '#1f60d4', trail: '#ffffff', source: 'premium' },
+      // 2.0: reward of the achievement „Sturmbrecher" (TEMPEST, zone 4)
+      stormrider: { name: 'Sturmreiter', desc: 'Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.', color: '#3699b8', trail: '#4d8dff', source: 'achievement' },
     },
   },
 
@@ -1261,6 +1356,8 @@ export const CONFIG = {
     { id: 'boss1', name: 'Overseer offline', desc: 'Besiege den OVERSEER.', stat: 'zoneClear0', n: 1, reward: { credits: 500 } },
     { id: 'boss2', name: 'Wurmfänger', desc: 'Besiege den SANDWURM.', stat: 'zoneClear1', n: 1, reward: { credits: 800 } },
     { id: 'boss3', name: 'Herzstillstand', desc: 'Besiege das VOID-HERZ.', stat: 'zoneClear2', n: 1, reward: { credits: 1500 } },
+    // 2.0 (appended in the list's order of bosses; ids never change)
+    { id: 'boss4', name: 'Sturmbrecher', desc: 'Besiege TEMPEST im Ion-Sturm.', stat: 'zoneClear3', n: 1, reward: { credits: 2500, skin: 'stormrider' } },
     { id: 'heat3', name: 'Es wird warm', desc: 'Erreiche Heat 3.', stat: 'bestHeat', n: 3, reward: { credits: 300 } },
     { id: 'heat6', name: 'Glühend', desc: 'Erreiche Heat 6.', stat: 'bestHeat', n: 6, reward: { credits: 800 } },
     { id: 'heat10', name: 'Kernschmelze', desc: 'Erreiche Heat 10.', stat: 'bestHeat', n: 10, reward: { credits: 2500 } },
@@ -1365,6 +1462,41 @@ export const CONFIG = {
       creditMul: 2.2,
       boss: 'boss3',
       music: 'zone3',
+    },
+    // 2.0: zone 4. palette.theme 'storm' (renderer, also the menu backdrop): cloud bands, sheet
+    // lightning, rain and puddle ripples instead of the neon grid. mixAs: a new type follows another type's timeline weight (× its own mix value);
+    // eventTypes: the scripted director events spawn these types instead. storm: lightning strikes
+    // with a warning on the ground that hit the player AND the horde (src/game/hazards.js).
+    {
+      id: 'storm',
+      name: 'ION-STURM',
+      palette: { bg: '#030818', grid: '#102a63', accent: '#4d8dff', accent2: '#e9f1ff', theme: 'storm' },
+      mix: { glitch: 0.35, brute: 1.1, dasher: 0.9, shooter: 0.5, splitter: 0.8, funke: 0.8, weber: 1.1 },
+      mixAs: { funke: 'glitch', weber: 'dasher' },
+      eventTypes: { glitch: 'funke', shooter: 'weber' },
+      hpMul: 2.6,
+      damageMul: 1.25,
+      xpMul: 2.3,
+      bossHpMul: 1.55,
+      // 2.0: the mini-boss (JÄGER) uses this instead of bossHpMul – the storm already keeps the player
+      // busy, so its fight stays near the other zones' (default: bossHpMul)
+      miniHpMul: 1.2,
+      creditMul: 3.0,
+      boss: 'boss4',
+      music: 'zone4',
+      storm: {
+        start: 14, // s: the first strike
+        every: [5.5, 2.4], // s between strikes at the start → after rampTime
+        rampTime: 300,
+        count: [1, 3], // strikes per volley at the start → after rampTime
+        warn: 1.15, // s warning on the ground
+        radius: 46,
+        dmg: 14, // to the player, × director × zone × heat (like contact damage)
+        enemyDmg: 40, // to every enemy in reach, × director hp × zone × heat: the horde burns too
+        near: [0, 45], // the first strike of a volley lands this close to the player …
+        far: [70, 175], // … the others this far
+        bossRelief: 0.5, // interval × 1 / this while the zone boss lives (TEMPEST brings its own)
+      },
     },
   ],
 

@@ -68,10 +68,12 @@ export function updateDirectorValues(world) {
   // a run past the last keyframe never ends. (Heat speed is applied separately at spawn.)
   d.spdMul = (a.spd + (b.spd - a.spd) * k) * (1 + (ot.spd || 0) * over);
   const zm = world.zone.mix;
+  const as = world.zone.mixAs; // 2.0: a type the timeline does not know follows another type's weight
   for (let i = 0; i < d.mix.length; i++) {
     const type = d.mix[i][0];
-    const wa = a.mix[type] || 0;
-    const wb = b.mix[type] || 0;
+    const key = (as && as[type]) || type;
+    const wa = a.mix[key] || 0;
+    const wb = b.mix[key] || 0;
     d.mix[i][1] = (wa + (wb - wa) * k) * (zm[type] ?? 1);
   }
   const ec = CONFIG.elite;
@@ -144,13 +146,15 @@ export function spawnEvent(world, ev) {
   const rng = world.rngEvents;
   const p = world.player;
   const n = ev.count || 1;
+  const swap = world.zone.eventTypes; // 2.0: the zone's own types for the scripted events
+  const type = (swap && swap[ev.type]) || ev.type;
   if (ev.kind === 'ring') {
     const V = CONFIG.view;
     const R = Math.sqrt(V.simWidth * V.simWidth + V.simHeight * V.simHeight) * 0.5 + CONFIG.spawner.margin;
     const a0 = rng.angle();
     for (let i = 0; i < n; i++) {
       const a = a0 + (i * TAU) / n;
-      if (spawnEnemy(world, ev.type, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, false, false, null) === null) break;
+      if (spawnEnemy(world, type, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, false, false, null) === null) break;
     }
   } else if (ev.kind === 'swarm') {
     spawnPointAt(world, randomSpawnAngle(world, rng), 30, spot);
@@ -158,12 +162,12 @@ export function spawnEvent(world, ev) {
     for (let i = 0; i < n; i++) {
       const a = scatter.angle();
       const r = scatter.range(0, 70);
-      if (spawnEnemy(world, ev.type, spot.x + Math.cos(a) * r, spot.y + Math.sin(a) * r, false, false, null) === null) break;
+      if (spawnEnemy(world, type, spot.x + Math.cos(a) * r, spot.y + Math.sin(a) * r, false, false, null) === null) break;
     }
   } else {
     for (let i = 0; i < n; i++) {
       spawnPointAt(world, rng.angle(), 0, spot);
-      spawnEnemy(world, ev.type, spot.x, spot.y, true, false, null);
+      spawnEnemy(world, type, spot.x, spot.y, true, false, null);
     }
   }
 }

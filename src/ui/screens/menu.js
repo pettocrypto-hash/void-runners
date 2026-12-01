@@ -496,6 +496,7 @@ export function createMenu(layer, ctx) {
   function renderZones() {
     el.zones.innerHTML = zones.map(zoneHtml).join('');
     el.zones.hidden = zones.length === 0;
+    el.zones.classList.toggle('is-4', zones.length === 4); // 2.0: 2 × 2 (three per row is the default)
   }
 
   /** Footer: SHOP badge and START state; writes the DOM only when one of them changed. */

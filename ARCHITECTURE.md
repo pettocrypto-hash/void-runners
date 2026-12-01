@@ -124,6 +124,7 @@ Run-Ende ─► sofort (commitRun, auch aus hidden/pagehide): getRunSummary(worl
 | `core/grid.js` | `new SpatialGrid(cellSize=64, capacity=2048)` → `.clear()`, `.insert(obj{x,y,r})`, `.query(x, y, r, out)` (Kandidaten, Aufrufer prüft Distanz), `.queryInto(x, y, r, out) → n` (allokationsfrei: schreibt `out[0..n)`, kürzt `out` nie – **in heißen Schleifen verwenden**; `query()` leert per `length = 0`, wodurch V8 den Speicher verwirft und jeder Aufruf neu alloziert), `.nearest(x, y, maxDist, filter?)` |
 | `core/events.js` | `new EventQueue(cap)` → `.emit(type, x, y, v, a, b, ref)`, `.items`, `.count`, `.clear()` |
 | `core/lifecycle.js` (2.0) | `createLifecycle({ onHold, onRelease, onExpire, onHide, onShow, onPageGone, isHidden?, now?, wall?, graceMs? })` → `.set(kind, value, why)` (`visible` / `focused` / `native`), `.touch()`, `.update()` (jeder Frame), `.pageGone()`, `.note(ev, detail)`, `.log`, `.state` (`active` / `inactive` / `hidden`), `.holding`; `bindLifecycle(life, window, document)` → `unbind()` – §17 |
+| `game/hazards.js` (2.0) | `createHazardPool()`, `spawnStrike / spawnTrail / spawnBeam / spawnEye`, `updateHazards(world, dt)`, `clearHazards(world)`, `createStorm()`, `updateStorm(world, dt)`, `segDist2`; Arten `HZ_STRIKE 1`, `HZ_TRAIL 2`, `HZ_BEAM 3`, `HZ_EYE 4` – §18 |
 | `core/timers.js` (2.0) | `setTimer(fn, ms)`, `setEvery(fn, ms)`, `clearTimer(id)` statt `setTimeout`/`setInterval`/`clear…` in UI, Diensten und Speicher; `pumpTimers()` einmal pro Frame; `timerStats` `{ rescued, stalled, stalls }`, `onTimerStall(fn)`, `robustTimers` (DOM-Namen, für `timers`-Optionen), `createTimers(env)` (Tests) – §17 |
 
 ## 5. Simulations-Vertrag (`src/game`)
@@ -817,8 +818,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
 
 ## 11. Tests
 
-- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 217 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
-  2.0: lifecycle 20, snapshot 20 (§17); ~70 s,
+- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 228 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
+  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18); ~75 s,
   unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
@@ -1229,6 +1230,7 @@ als Test beschriftet.
   Pass-Belohnungen erhalten“ und die Speicher-Warnung. Die Notizen stehen im Kopf des Ergebnisses (ohne
   Scrollen sichtbar), NOCHMAL bleibt in der Daumenzone.
 - **Sammelbuch:** 29 Einträge – Waffen 6, Evolutionen 6, Passive 8, Gegner 9 (5 Typen, JÄGER, 3 Zonen-Bosse).
+  2.0: 32 – Gegner 12 (+ FUNKE, WEBER, TEMPEST; Hinweis „Besiege ihn im ION-STURM“ für Typen nur einer Zone, §18).
   Freigeschaltet: Waffe/Passiv einmal im Run gehabt, Evolution erreicht, Gegner einmal besiegt; Gegner tragen
   Sterne ★ / ★★ / ★★★ bei 1 / 100 / 1.000 Kills (kumulativ). % je Kategorie und gesamt (abgerundet, 100 erst
   komplett); gesperrt = „???“ mit einem Hinweis, der den Eintrag nicht verrät („Im Shop-Arsenal kaufen
@@ -2140,3 +2142,72 @@ Aktionen (`tests/snapshot-drive.mjs`) ergibt denselben `worldDigest` wie ohne Un
 Karten, Truhe, Portal offen/Entscheidung, JÄGER, Evolutionen mit Meta, spät und voll, Zonen-Boss, Tod mit
 Wiederbelebung, Daily, endlos; alle Figuren und Zonen); Werte-Arten-Wanderer über echte Welten, −0/NaN/±∞,
 Identität (Boss, Bossleiste, Geschoss → Waffe), ~400 zufällig verdorbene Daten ohne Ausnahme.
+
+## 18. Vierte Zone ION-STURM – 2.0, Phase 2
+
+Zone 4 (`CONFIG.zones[3]`, `id 'storm'`, angehängt: Zonen-Indizes sind positionsgebunden): Nachtblau, elektrisches
+Blau und Weiß, eigener Hintergrund, eigene Zonen-Mechanik, zwei neue Gegner und der Zonen-Boss TEMPEST.
+
+**Konfiguration:** `palette.theme 'storm'` (Renderer und Menü-Hintergrund), `mix` (die alten Typen seltener, FUNKE
+und WEBER dazu), `mixAs { funke: 'glitch', weber: 'dasher' }` – ein neuer Typ folgt dem Zeitplan-Gewicht eines alten
+(× eigener Mix-Wert), `eventTypes { glitch: 'funke', shooter: 'weber' }` – die geskripteten Director-Ereignisse
+bringen hier die Zonen-Typen. Leben ×2,6, Schaden ×1,25, XP ×2,3, Boss-Leben ×1,55, **`miniHpMul` 1,2** (neu:
+JÄGER-Leben je Zone, Standard = `bossHpMul`; `world.mods.miniHp`), Credits ×3,0, Musik `zone4` (bis Phase 7 der
+Synth-Song `SONGS.zone4` in `services/audio.js`). Neue Typen stehen am Ende von `CONFIG.enemies`: der gewichtete
+Wurf überspringt Gewicht 0, die alten Zonen behalten ihre Spawn-Ströme (Test).
+
+**Gefahrenfelder** (`src/game/hazards.js`, Pool `world.hazards`, `CONFIG.limits.hazards` 256, nach den Bossen und
+vor der Extraktion im Schritt): `HZ_STRIKE` Blitzeinschlag – Vorwarnung `warn` s, dann ein Treffer auf Spieler
+(`damagePlayer`, I-Frames) und jeden normalen Gegner im Radius (`damageEnemy`, nie ein Boss), Ereignis
+`'strike'` (`v` Radius, `a` 1 = Spieler getroffen, `b` 1 = vom Boss); `HZ_TRAIL` Stromspur-Segment (nur der
+Spieler, nach `warn` s Einblenden; 64 Plätze bleiben Blitzen vorbehalten); `HZ_BEAM` Speiche eines Bosses
+(Slot + id, dreht sich nach der Vorwarnung, endet mit dem Boss); `HZ_EYE` Sturmauge (Ring um einen Punkt, schrumpft
+nach der Vorwarnung von `r0` auf `r2`, außerhalb Schaden). Boss-Gefahren (`slot ≥ 0`) enden mit ihrem Boss; eine
+Wiederbelebung räumt alle ab. Fairness: Blitze, Speichen und Auge warnen ≥ 0,6 s (Test), Platzierung nur im
+Angriffsrahmen (`CONFIG.view`, nie unter dem HUD).
+
+**Sturm** (`zone.storm`, `updateStorm`): ab `start` (14 s) eine Salve alle `every` s (5,5 → 2,4 über `rampTime`
+300 s) mit `count` (1 → 3) Blitzen, Vorwarnung 1,15 s (+0,12 s je weiterem), der erste nah am Spieler (`near`
+0–45), die übrigen weiter weg (`far` 70–175), wo die Horde läuft. Spieler-Schaden 14 × Director × Zone × Heat,
+Gegner-Schaden 40 × Director-HP × Zone × Heat (die Horde verbrennt mit – wer gut steht, lässt den Sturm für sich
+arbeiten). Während TEMPEST lebt halb so oft (`bossRelief`). Zufall aus `world.rngStorm` (eigener Fork; ein Fork
+verschiebt `world.rng` nicht): genau 2 Ziehungen je möglichem Blitz, der Rhythmus hängt nie vom Spiel ab (Daily).
+Ereignis `'stormWarn'` je Salve (Knistern), `'strike'` je Einschlag (Donner, Blitz aus dem Himmel, Funken, Wackeln
+nur in der Nähe).
+
+**Gegner:** FUNKE (`shape 'spark'`, Schwarm 3–5, schnell, wenig Leben) – `zigzag` 0,85 rad: gerade Abschnitte neben
+der direkten Linie, die Seite wechselt alle `zigEvery` 0,34 s (eigener Takt über `phase`). WEBER (`ai 'weaver'`,
+`AI_WEAVER` 4, `shape 'weaver'`) – kreist um den Spieler, der Radius pendelt zwischen `orbitMin` 80 und
+`orbitMax` 165 (`orbitTime`), wendet alle `turnEvery` s; legt alle `trailEvery` 0,15 s ein Spursegment (nur im
+Angriffsrahmen; `dashX/dashY` = letzter Ablagepunkt, `ai 1` = gesetzt; Betäubung, Rückholen und Wiederbelebung
+beginnen die Spur neu). Elite: breitere, stärkere Spur.
+
+**TEMPEST** (`bosses.boss4`, Zonen-Boss bei 5:00, 3 Phasen): neue Muster in `bosses.js` – `strikes`
+(Ringvorwarnung, dann 4 + 2 je Phase Blitze, der erste auf den Spieler, gestaffelt), `wheel` (Blitzrad: 3 + 1 je
+Phase Speichen, 0,9 s Vorwarnung, 4 s aktiv, Drehrichtung wechselt), `eye` (`minPhase` 2: Sturmauge um den Spieler,
+270 → 125 in 6 s), dazu Funken-Beschwörung und Fächer. **`minPhase`** (jedes Muster, neu): erst ab dieser Phase.
+
+**Darstellung:** `renderer.js` `drawStormBackground` (zwei kachelbare Wolkenschichten mit Parallaxe, Wetterleuchten
+alle 3–8 s – nicht mit reduzierter Bewegung –, ein schwaches nasses Raster, Pfützen-Ringe fest am Boden, schräger
+Regen in zwei Tiefen) statt Raster und Lichtpunkten; `drawHazards` über den Gegnern (Auge verdunkelt außen, Blitz:
+Bodenleuchten, Rand flackert schneller, Countdown-Ring schließt sich, Kreuz; Spur/Speiche: Korridor + weißer Kern,
+gedimmt während der Vorwarnung). Formen `spark` und `weaver` in `sprites.js`; Symbole `funke`, `weber`, `boss4`.
+
+**Meta:** freigeschaltet nach VOID-HERZ (wie jede Zone; `normalizeProfile` leitet es aus `zoneBest[2].cleared` ab,
+wer Zone 3 in 1.x schon geschafft hat, hat Zone 4 sofort). Erfolg `boss4` „Sturmbrecher“ (`zoneClear3`, 2.500
+Credits + Skin „Sturmreiter“ `stormrider`). `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` um `boss4`
+ergänzt (nur anhängen). Menü: `.vr-zones.is-4` 2 × 2 Kacheln. **Daily:** `daily.zoneRotations` – je Eintrag ab
+einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), ION-STURM ab **2027-01-04** (vor der Veröffentlichung
+von 2.0 auf einen Tag kurz nach dem Release legen); bei teilerfremden Anzahlen (3 Runner, 4 Zonen) einfache Rotation
+(alle 12 Paare in 12 Tagen), bei gleichen Anzahlen die alte versetzte Formel (sonst fiele eine Zone immer aus).
+
+**Balance** (`sim.test.mjs` prüft jede Zone, mittleres Meta): ION-STURM JÄGER@2:00 Median 13,7 s (12/12),
+TEMPEST 5/9 besiegt (Median 52,5 s), behaltene Credits/min 172,5 (Portal 3) / 154,7 (voller Run) – mehr als jede
+andere Zone. Spätes Spiel und Kernboost-Prüfung laufen jetzt in Zone 4 (oberste Zone): Wirtschaft und „Heat fordert
+noch“ bestehen. Der Test-Bot weicht Blitzen (die innerhalb seines Horizonts einschlagen), Spuren, Speichen und dem
+Rand des Auges aus.
+
+**Tests:** `tests/zone4.test.mjs` (9): Konfiguration, Blitz (Vorwarnung, Spieler + Horde, nie Boss), Spur/Speiche/Auge,
+Sturm (feste Ziehungen trotz anderer Bewegung, Rahmen, nichts in alten Zonen), FUNKE/WEBER, TEMPEST (Auge erst ab
+Phase 3, alles endet mit ihm), Wiederbelebung, Daily-Stichtag, alter Spielstand → Zone 4 offen. Run-Sicherung: zwei
+Sturm-Lagen in `tests/snapshot.test.mjs` (laufende Blitze und Spuren, TEMPEST mit Sturmauge).

@@ -51,6 +51,7 @@ export function normZone(z, i = 0) {
     selected: !!src.selected,
     cleared: !!src.cleared,
     bossName: str(src.bossName),
+    isNew: src.isNew === true,
     lockText: str(src.lockText, src.bossName ? 'Besiege ' + src.bossName : 'Gesperrt'),
     bestTime: num(best.time),
     bestCredits: num(best.credits),

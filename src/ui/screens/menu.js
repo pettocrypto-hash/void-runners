@@ -215,8 +215,10 @@ export function createMenu(layer, ctx) {
         (z.bestTime > 0 ? `<span>${icon('clock', null, { glow: false })}${fmtClock(Math.floor(z.bestTime))}</span>` : '') +
         (z.bestCredits > 0 ? `<span class="is-cr">${icon('credits', null, { glow: false })}${fmtInt(z.bestCredits)}</span>` : '') +
         '</span>';
+    } else if (z.isNew) {
+      meta = '<span class="vr-zone-best is-new">Neu</span>'; // 2.0: only the newest zone (CONFIG zone.isNew)
     } else {
-      meta = '<span class="vr-zone-best is-new">Neu</span>';
+      meta = '<span class="vr-zone-best">Noch nicht gespielt</span>';
     }
     const label = `Zone ${z.index + 1}: ${z.name}${z.unlocked ? (z.cleared ? ', geschafft' : '') : ', gesperrt – ' + z.lockText}`;
     return (

@@ -434,6 +434,7 @@ function zoneEntries(p) {
       selected: i === sel,
       cleared: isUnlocked && b.cleared === true, // a locked zone never shows as cleared
       bossName: bossNameOf(z.boss),
+      isNew: z.isNew === true, // 2.0: only the newest zone carries the „Neu" badge
       lockText: isUnlocked ? null : prevBoss ? 'Besiege ' + prevBoss : 'Gesperrt',
       best: { time, credits, timeText: fmtTime(time), creditsText: fmtInt(credits) },
     };

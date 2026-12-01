@@ -57,6 +57,7 @@ export function normalizeSettings(s) {
     vibration: src.vibration !== false,
     control: controlOf(src.control),
     showFps: src.showFps === true,
+    autoAbility: src.autoAbility === true, // 2.0 Phase 5: NOVA / STORM fire on their own
   };
 }
 
@@ -95,6 +96,7 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     `<div class="vr-seg-note">${controlNote(state.control)}</div>` +
     '</div>' +
+    switchRow({ key: 'autoAbility', label: 'Spezial automatisch', icon: 'sparkle' }, state.autoAbility) +
     switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
     '</div>'
   );
@@ -322,7 +324,7 @@ export function createSettings(layer, ctx) {
         name = pn;
         input.value = pn;
       }
-      for (const t of ['music', 'sfx', 'vibration', 'showFps']) {
+      for (const t of ['music', 'sfx', 'vibration', 'autoAbility', 'showFps']) {
         const row = root.querySelector(`.vr-row[data-key="${t}"]`);
         if (row) row.setAttribute('aria-checked', String(state[t]));
       }

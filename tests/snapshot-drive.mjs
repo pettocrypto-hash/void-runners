@@ -1,9 +1,10 @@
 // Shared by tests/snapshot.test.mjs (records a run) and tests/snapshot-child.mjs (replays it in a
 // fresh process after restoreWorld). Not a test file itself (no .test. in the name).
 //
-// An action log entry per sim call: ['s', mx, my] stepWorld · ['c', index] applyChoice ·
-// ['p', extract] chooseExtraction · ['r'] revivePlayer. The recorder decides with the bot and
-// always keeps fighting at portals and revives after a death, so runs go on.
+// An action log entry per sim call: ['s', mx, my] stepWorld (2.0 Phase 5: ['s', mx, my, ab] when the
+// bot asks for an ability, world.bot.abilities) · ['c', index] applyChoice · ['p', extract]
+// chooseExtraction · ['r'] revivePlayer. The recorder decides with the bot and always keeps fighting at
+// portals and revives after a death, so runs go on.
 
 export const DT = 1 / 60;
 export const DENSE = 300; // digest after every one of the first DENSE actions …
@@ -19,7 +20,7 @@ export function botAct(sim, world, inp) {
     case 'playing':
       sim.botInput(world, inp);
       sim.stepWorld(world, DT, inp);
-      return ['s', inp.mx, inp.my];
+      return inp.ab ? ['s', inp.mx, inp.my, inp.ab] : ['s', inp.mx, inp.my];
     case 'levelup': {
       const i = sim.botChoose(world);
       sim.applyChoice(world, i);
@@ -39,7 +40,7 @@ export function botAct(sim, world, inp) {
 export function applyAction(sim, world, a) {
   switch (a[0]) {
     case 's':
-      sim.stepWorld(world, DT, { mx: a[1], my: a[2] });
+      sim.stepWorld(world, DT, a.length > 3 ? { mx: a[1], my: a[2], ab: a[3] } : { mx: a[1], my: a[2] });
       return;
     case 'c':
       sim.applyChoice(world, a[1]);

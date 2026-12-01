@@ -14,6 +14,7 @@ import { addWeapon, checkLevelUp, checkChest } from './upgrades.js';
 import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
 import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
+import { createAbilities, updateAbilities } from './abilities.js';
 
 function heatMods(zone, heat) {
   const h = CONFIG.heat;
@@ -37,9 +38,10 @@ function heatMods(zone, heat) {
  * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
  *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null }
  * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
- *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id] }
+ *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id],
+ *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1) }
  * daily (stage 3): the fair daily challenge always plays at heat 0 without meta bonuses (no shop
- *   stats, rerolls, Phönix, vault or arsenal weapons), whatever the caller passes; auto-aim uses the
+ *   stats, rerolls, Phönix, vault, arsenal weapons or ability levels), whatever the caller passes; auto-aim uses the
  *   fixed CONFIG.targeting.dailyView, so a seed plus the same inputs give the same run on every screen.
  * skin (stage 3, purely visual): { color, trail } | null → player.color / player.trailColor
  *   (default: the character colour for both; a skin without trail uses its ship colour).
@@ -140,6 +142,8 @@ export function createWorld(opts = {}) {
     bossKilled: false,
     pendingChests: 0,
     chestsOpened: 0,
+    // 2.0 Phase 5: special abilities (abilities.js) – levels, cooldowns, the dash and the storm
+    abilities: createAbilities(meta),
   };
   recomputeStats(world);
   world.player.hp = world.stats.maxHp;
@@ -192,12 +196,16 @@ function checkDeath(world) {
   return true;
 }
 
-/** One fixed simulation step. No-op unless world.state === 'playing'. */
+/**
+ * One fixed simulation step. No-op unless world.state === 'playing'. input = { mx, my, ab? }
+ * (ab, 2.0 Phase 5: 0 none, 1 NEON NOVA, 2 PHANTOM DASH, 3 VOID STORM – tried once this step).
+ */
 export function stepWorld(world, dt, input) {
   if (world.state !== 'playing') return;
   world.time += dt;
   world.tick++;
   updatePlayer(world, dt, input);
+  updateAbilities(world, dt, input); // 2.0: cooldowns, input.ab, dash flight, storm
   updateSpawner(world, dt);
   rebuildGrid(world);
   updateEnemies(world, dt);
@@ -303,6 +311,7 @@ export function getRunSummary(world) {
     zoneCleared: world.bossKilled,
     revivesUsed: world.revives,
     abandoned: world.abandoned,
+    abilitiesUsed: { ...world.abilities.used }, // 2.0 Phase 5: { nova, dash, storm } uses this run
     deathContext: outcome === 'dead' ? deathContext(world) : null, // stage 3 (near-miss notes)
   };
 }

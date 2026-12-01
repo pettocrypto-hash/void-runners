@@ -153,7 +153,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
 const LEVELUP_DELAY = 0.18; // s highlight (ring burst) before the cards appear (~23 picks per 3-min run: keep it brisk)
@@ -336,6 +336,7 @@ let paused = false;
 let pauseWanted = false; // auto-pause requested while a screen was open; applied on return to play
 let softHold = false; // the focus is elsewhere for a moment (lifecycle hold): the sim waits, no pause panel
 let restoredNote = null; // runId of a run continued from its snapshot: its first pause says so
+let pendingAbility = 0; // 2.0 Phase 5: ability id 1…3 the next simulation step uses (0 = none)
 let coveredT = 0; // s a full-screen screen has covered the canvas (see COVER_FREEZE)
 let backGuard = false; // a same-document history entry absorbs the next Back (see armBackGuard)
 let hintActive = false;
@@ -569,7 +570,7 @@ let rawUI = null;
 try {
   // `config` is an optional extra of the UI implementation: it skips its lazy config import.
   // stage 4: onSfx(name, arg) – the UI's own sounds (taps, picks, count ticks, combo milestones …)
-  rawUI = typeof createUI === 'function' ? createUI(uiRoot, { onPause: () => openPause(), config: CONFIG, onSfx: playUiSound }) : null;
+  rawUI = typeof createUI === 'function' ? createUI(uiRoot, { onPause: () => openPause(), config: CONFIG, onSfx: playUiSound, onAbility: (id) => requestAbility(id) }) : null;
   if (!rawUI) console.warn('[VOID RUNNERS] createUI missing – running without UI');
 } catch (err) {
   reportError(err, 'createUI');
@@ -2077,6 +2078,10 @@ function shopItemName(kind, id) {
     return (s && s.name) || id;
   }
   if (kind === 'overclock') return overclockCfg().name || 'Kernboost';
+  if (kind === 'ability') {
+    const ab = CONFIG.abilities && CONFIG.abilities[id];
+    return (ab && ab.name) || id;
+  }
   const w = CONFIG.weapons && CONFIG.weapons[id];
   return (w && w.name) || id;
 }
@@ -2094,7 +2099,8 @@ function buy(kind, id) {
     // stage 4: „Kernboost" (id overclock) – the endless credit sink once every upgrade is maxed (meta/shop.buy)
     res = metaCall('shop', 'buy', profile, 'overclock', id);
   } else {
-    const fnName = kind === 'upgrade' ? 'buyUpgrade' : kind === 'character' ? 'buyCharacter' : kind === 'weapon' ? 'buyWeapon' : '';
+    const fnName =
+      kind === 'upgrade' ? 'buyUpgrade' : kind === 'character' ? 'buyCharacter' : kind === 'weapon' ? 'buyWeapon' : kind === 'ability' ? 'buyAbility' : '';
     if (!fnName) return null;
     res = metaCall('shop', fnName, profile, id);
   }
@@ -2107,12 +2113,13 @@ function buy(kind, id) {
     refreshMenus();
     const name = shopItemName(kind, id);
     let text;
-    if (kind === 'upgrade' || kind === 'overclock') text = res.level > 0 ? `${name} – Stufe ${res.level}` : `${name} gekauft`;
+    if (kind === 'upgrade' || kind === 'overclock' || kind === 'ability') text = res.level > 0 ? `${name} – Stufe ${res.level}` : `${name} gekauft`;
     else if (kind === 'character') text = `${name} freigeschaltet`;
     else if (kind === 'skin') text = `Skin „${name}“ freigeschaltet`;
     else text = `${name} freigeschaltet – kommt jetzt als Karte`;
     const up = kind === 'upgrade' && CONFIG.shop && CONFIG.shop.upgrades ? CONFIG.shop.upgrades[id] : kind === 'overclock' ? overclockCfg() : null;
-    const icon = kind === 'character' ? 'ship' : kind === 'skin' ? 'palette' : kind === 'weapon' ? id : (up && up.icon) || 'shop';
+    const ab = kind === 'ability' && CONFIG.abilities ? CONFIG.abilities[id] : null; // 2.0
+    const icon = kind === 'character' ? 'ship' : kind === 'skin' ? 'palette' : kind === 'weapon' ? id : ab ? ab.icon : (up && up.icon) || 'shop';
     if (!shopOpen) ui.toast(text, 'good', { icon }); // the shop shows its own snack (global toasts wait)
   }
   return res;
@@ -3500,6 +3507,7 @@ function pauseOptions() {
 
 function openPause() {
   if (scene !== 'run' || !world || paused || phase !== 'play' || world.state !== 'playing' || overlayDepth > 0) return false;
+  pendingAbility = 0; // a press from before the pause never fires after it
   paused = true;
   loop.paused = true;
   input.reset();
@@ -3772,11 +3780,74 @@ function updateFlow(dt) {
 // ---------------------------------------------------------------------------------------------
 // loop callbacks
 
+/**
+ * 2.0 Phase 5: an ability button (HUD) – handed to the next simulation step (input.ab), only while
+ * the run is in play. The steering thumb that hopped to the button keeps its heading for a moment.
+ */
+function requestAbility(id) {
+  if (scene !== 'run' || !world || world.state !== 'playing' || phase !== 'play' || paused || softHold || overlayDepth > 0) return;
+  const n = id | 0;
+  if (n < 1 || n > 3) return;
+  pendingAbility = n;
+  noteInput();
+  input.holdDir(380);
+}
+
+/**
+ * 2.0 Phase 5 setting „Spezial automatisch" (one hand on the phone): NEON NOVA fires when a crowd
+ * closes in, VOID STORM when a big crowd or a boss is within its reach. PHANTOM DASH stays manual
+ * (only the player knows where to go). Checked about four times a second.
+ */
+let autoAbAcc = 0;
+function autoAbility(w, dt) {
+  if (pendingAbility || !profile || !profile.settings || profile.settings.autoAbility !== true || !w.abilities) return;
+  autoAbAcc += dt;
+  if (autoAbAcc < 0.25) return;
+  autoAbAcc = 0;
+  const A = CONFIG.abilities;
+  const p = w.player;
+  const ab = w.abilities;
+  const near = (R) => {
+    let n = 0;
+    let boss = false;
+    const R2 = R * R;
+    const pool = w.enemies;
+    for (let i = 0; i < pool.count; i++) {
+      const e = pool.items[i];
+      if (!e.alive) continue;
+      const dx = e.x - p.x;
+      const dy = e.y - p.y;
+      if (dx * dx + dy * dy < R2) {
+        n++;
+        if (e.boss > 0) boss = true;
+      }
+    }
+    return { n, boss };
+  };
+  if (ab.storm && ab.storm.cd <= 0) {
+    const c = near(A.storm.radius * 0.85);
+    if (c.n >= 16 || c.boss) {
+      pendingAbility = 3;
+      return;
+    }
+  }
+  if (ab.nova && ab.nova.cd <= 0) {
+    const c = near(A.nova.radius * 0.75);
+    if (c.n >= 7) pendingAbility = 1;
+  }
+}
+
 function step(dt) {
   const w = world;
   if (scene !== 'run' || !w || w.state !== 'playing' || softHold) return;
   const inp = botEnabled ? botModule.botInput(w, botOut) || botOut : input;
+  if (inp === input) autoAbility(w, dt);
+  if (inp === input) {
+    input.ab = pendingAbility; // consumed by this step (CONFIG.abilities.order: 1 nova, 2 dash, 3 storm)
+    pendingAbility = 0;
+  }
   sim.stepWorld(w, dt, inp);
+  if (inp === input) input.ab = 0;
   if (hintActive && inp === input && input.mx * input.mx + input.my * input.my > 0.04) hintMoveT += dt;
 }
 
@@ -3919,6 +3990,7 @@ function frameMenu(dt) {
 function frame(realDt, alpha) {
   pumpTimers(); // timers the browser failed to fire (a stalled WebView timer queue) fire here
   life.update(); // a hold's grace runs on display frames
+  input.update(); // 2.0: a thumb hop's direction hold ends
   if (scene === 'menu') {
     frameMenu(realDt);
     return;

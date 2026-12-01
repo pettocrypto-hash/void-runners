@@ -585,7 +585,7 @@ test('time: local days follow the zone offset of each instant (DST, half hours, 
 test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
-    'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'characters', 'weapons',
+    'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'ads', 'seen',
   ]);
@@ -604,7 +604,7 @@ test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
   ]);
   assert.deepEqual(Object.keys(p.best), ['time', 'kills', 'level', 'combo', 'credits']);
   assert.equal(p.zoneBest.length, ZONES);
-  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false });
+  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
   assert.deepEqual(p.hints, { move: false, portal: false, boss: false, chest: false, death: false });
   assert.equal(p.name, null);
   assert.equal(p.lastSeenAt, NOW);
@@ -677,7 +677,7 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
   assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false });
   assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false });
   assert.equal(p.lastRunId, null);
-  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false });
+  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
   assert.deepEqual(p.hints, { move: false, portal: true, boss: false, chest: false, death: false, shopVisited: true });
   assert.equal('junk' in p, false);
 });
@@ -794,12 +794,12 @@ test('profile: __proto__ keys from save data never reach a prototype', () => {
 
 test('profile: stage-1 keys are imported once as version 0', () => {
   const b = fakeBackend({
-    [LEGACY_KEYS.settings]: JSON.stringify({ music: false, sfx: true, vibration: false, control: 'float', showFps: true }),
+    [LEGACY_KEYS.settings]: JSON.stringify({ music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false }),
     [LEGACY_KEYS.hints]: JSON.stringify({ move: true }),
   });
   assert.deepEqual(readLegacy(b), {
     version: 0,
-    settings: { music: false, sfx: true, vibration: false, control: 'float', showFps: true },
+    settings: { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false },
     hints: { move: true },
   });
   const errors = [];
@@ -809,7 +809,7 @@ test('profile: stage-1 keys are imported once as version 0', () => {
   assert.equal(r.migratedFrom, 0);
   assert.equal(r.data.version, PROFILE_VERSION, '0 → 1 → 2');
   assert.equal(r.data.createdAt, NOW);
-  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true });
+  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false });
   assert.equal(r.data.hints.move, true);
   assert.equal(r.data.stats.runs, 0);
   assert.equal(r.data.mining.lastAt, NOW);
@@ -839,7 +839,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
     upgrades: { hp: 2, reroll: 1 }, characters: ['vex', 'nova'], weapons: ['railgun'], selected: { character: 'nova', zone: 1 },
     zonesUnlocked: 2, stats: { runs: 40, deaths: 30, extractions: 10, kills: 9000, playTime: 7200, creditsEarned: 5000, bossKills: 1, miniBossKills: 6, chestsOpened: 7, evolutions: 9 },
     best: { time: 400, kills: 700, level: 30, combo: 120, credits: 600 }, zoneBest: [{ time: 400, credits: 600, cleared: true }],
-    lastRunId: 'r-40', settings: { music: false, sfx: true, vibration: true, control: 'float', showFps: false }, hints: { move: true, portal: true },
+    lastRunId: 'r-40', settings: { music: false, sfx: true, vibration: true, control: 'float', showFps: false, autoAbility: false }, hints: { move: true, portal: true },
   };
   const b = fakeBackend({ [SAVE_KEY]: JSON.stringify(v1) });
   const st = createProfileStorage({ backend: b, now: NOW });
@@ -1096,7 +1096,7 @@ test('shop: zone selection only for unlocked zones', () => {
 
 test('shop: computeMetaBonuses sums mods and effects per level', () => {
   const p = defaultProfile(NOW);
-  assert.deepEqual(computeMetaBonuses(p), { add: {}, pct: {}, rerolls: 0, revives: 0, retention: 0, weapons: [] });
+  assert.deepEqual(computeMetaBonuses(p), { add: {}, pct: {}, rerolls: 0, revives: 0, retention: 0, weapons: [], abilities: { nova: 1, dash: 1, storm: 1 } });
   Object.assign(p.upgrades, { hp: 3, armor: 2, regen: 3, cooldown: 5, crit: 2, reroll: 3, revive: 1, retention: 4, credits: 1 });
   const m = computeMetaBonuses(p);
   assert.deepEqual(m.add, { armor: 2, regen: 0.6, crit: 0.06 });
@@ -1111,7 +1111,7 @@ test('shop: computeMetaBonuses sums mods and effects per level', () => {
   const before = computeMetaBonuses(p);
   p.upgrades.mining = CONFIG.shop.upgrades.mining.maxLevel;
   assert.deepEqual(computeMetaBonuses(p), before);
-  assert.deepEqual(Object.keys(computeMetaBonuses(p)), ['add', 'pct', 'rerolls', 'revives', 'retention', 'weapons']);
+  assert.deepEqual(Object.keys(computeMetaBonuses(p)), ['add', 'pct', 'rerolls', 'revives', 'retention', 'weapons', 'abilities']);
 });
 
 test('shop: affordability count and grantCredits clamps', () => {
@@ -1226,7 +1226,7 @@ test('overclock: price curve rounded to 100, unlock once every upgrade is maxed,
 test('overclock: level × mods in the MetaBonuses, kept when a later update locks it, never in the daily', () => {
   const p = defaultProfile(NOW);
   p.overclock = 12;
-  assert.deepEqual(computeMetaBonuses(p), { add: {}, pct: { damage: 0.24 }, rerolls: 0, revives: 0, retention: 0, weapons: [] });
+  assert.deepEqual(computeMetaBonuses(p), { add: {}, pct: { damage: 0.24 }, rerolls: 0, revives: 0, retention: 0, weapons: [], abilities: { nova: 1, dash: 1, storm: 1 } });
   p.upgrades.damage = CONFIG.shop.upgrades.damage.maxLevel;
   assert.equal(computeMetaBonuses(p).pct.damage, 0.54, 'Waffenkalibrierung +30 % and Kernboost +24 % add up like upgrades');
   p.overclock = 1e6;
@@ -2422,7 +2422,7 @@ test('views: shopModel effects, prices, skins and premium', () => {
   p.credits = C.hp.cost[2]; // exactly enough for hull level 3 (prices follow the config)
   Object.assign(p.upgrades, { hp: 2, regen: 2, cooldown: 2, crit: 2, luck: 1, area: 1, retention: 1, revive: 1 });
   const s = shopModel(p);
-  assert.deepEqual(Object.keys(s), ['credits', 'creditsText', 'upgrades', 'characters', 'weapons', 'skins', 'premium', 'overclock']);
+  assert.deepEqual(Object.keys(s), ['credits', 'creditsText', 'upgrades', 'characters', 'weapons', 'abilities', 'skins', 'premium', 'overclock']);
   assert.deepEqual(s.upgrades.map((u) => u.id), Object.keys(CONFIG.shop.upgrades), 'config order');
   assert.equal(s.upgrades.length, 16);
   const u = Object.fromEntries(s.upgrades.map((e) => [e.id, e]));

@@ -79,6 +79,7 @@ function enemyFactory() {
     bossSlot: -1,
     face: 0, // 2.0: heading of a shielded boss (its shield points there)
     blockT: 0, // 2.0: s until the next 'block' event of that shield
+    dashHit: 0, // 2.0 Phase 5: world.abilities.dashSeq of the last PHANTOM DASH that hit it (once per dash)
   };
 }
 
@@ -106,6 +107,7 @@ function resetExtra(e) {
   e.bossSlot = -1;
   e.face = 0;
   e.blockT = 0;
+  e.dashHit = 0;
 }
 
 /**

@@ -1721,6 +1721,74 @@ export function createRenderer(canvas, opts = {}) {
     if (line !== null) ctx.globalCompositeOperation = 'source-over';
   }
 
+  // --- 2.0 Phase 5: ability effects that last (the storm's vortex; the dash's afterimages) ----------
+
+  function drawAbilityFx(world) {
+    const ab = world.abilities;
+    const S = view.S;
+    const acfg = config.abilities || {};
+    if (ab.stormT > 0 && acfg.storm) {
+      const c = acfg.storm.color || '#9a5cff';
+      const R = (acfg.storm.radius || 230) * S;
+      const sx = ab.stormX * S + view.ox;
+      const sy = ab.stormY * S + view.oy;
+      const dur = acfg.storm.duration || 3;
+      const life = ab.stormT / dur; // 1 → 0
+      const fade = life < 0.15 ? life / 0.15 : life > 0.92 ? (1 - life) / 0.08 : 1;
+      ctx.globalCompositeOperation = 'lighter';
+      const g = sprites.glow(c);
+      const gk = (R * 2.4) / g.w;
+      ctx.globalAlpha = 0.22 * fade;
+      ctx.setTransform(gk, 0, 0, gk, sx, sy);
+      blit(g);
+      const ring = sprites.dashRing(c, 16, quantize(TELE_RING_R * pxPerUnit));
+      const k = R / (TELE_RING_R * pxPerUnit);
+      for (let i = 0; i < 3; i++) {
+        ctx.globalAlpha = (0.55 - i * 0.14) * fade;
+        spin(time * (2.2 + i * 1.3) * (i % 2 ? -1 : 1), k * (1 - i * 0.22), sx, sy);
+        blit(ring);
+      }
+      // two spiral arms
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.strokeStyle = c;
+      ctx.lineWidth = Math.max(2, 3 * dpr);
+      for (let arm = 0; arm < 2; arm++) {
+        ctx.globalAlpha = 0.5 * fade;
+        ctx.beginPath();
+        for (let j = 0; j <= 24; j++) {
+          const f = j / 24;
+          const a = time * 3 + arm * Math.PI + f * 5;
+          const r = R * (0.12 + 0.85 * f);
+          const x = sx + Math.cos(a) * r;
+          const y = sy + Math.sin(a) * r;
+          if (j === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    if (ab.dashT > 0 && world.player) {
+      // afterimages of the ship along the dash
+      const p = world.player;
+      const c = (acfg.dash && acfg.dash.color) || COL.player;
+      const ship = sprites.ship(p.color || c, quantize(playerR * pxPerUnit * 1.05));
+      const fc = Math.cos(shipAng);
+      const fs = Math.sin(shipAng);
+      const zoom = view.zoom;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 1; i <= 4; i++) {
+        const back = i * 9;
+        const x = (p.x - (ab.dashX || 0) * back) * S + view.ox;
+        const y = (p.y - (ab.dashY || 0) * back) * S + view.oy;
+        ctx.globalAlpha = 0.32 - i * 0.06;
+        ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, x, y);
+        blit(ship);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
   // --- 2.0 hazards (src/game/hazards.js): kinds 1 strike, 2 trail, 3 beam, 4 eye -------------
 
   /**
@@ -2463,6 +2531,7 @@ export function createRenderer(canvas, opts = {}) {
     drawEnemies(world.enemies, ext);
     drawTelegraphs(world.enemies, ext);
     if (world.hazards && world.hazards.count > 0) drawHazards(world.hazards);
+    if (world.abilities) drawAbilityFx(world); // 2.0 Phase 5: the VOID STORM vortex
     // Hostile shots are the top world layer (above player shots, the ship, FX and damage numbers:
     // a dodging game must never hide them); after a death they sink under the darkening.
     if (dead) drawEnemyBullets(world.enemyBullets, ext);

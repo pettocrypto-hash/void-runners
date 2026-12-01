@@ -118,6 +118,8 @@ export function createInput(canvas, opts = {}) {
     setLayout,
     reset,
     dropKeys,
+    holdDir, // 2.0
+    update, // 2.0
     destroy,
   };
 
@@ -150,10 +152,23 @@ export function createInput(canvas, opts = {}) {
     return y >= layoutH * FIXED_ZONE_TOP;
   }
 
+  // 2.0 Phase 5: direction hold – the thumb hops from the stick to an ability button and back; the
+  // ship keeps the last heading meanwhile instead of stopping (holdDir, called by the shell on a press)
+  const clock = typeof performance !== 'undefined' && performance.now ? () => performance.now() : () => Date.now();
+  let lastMx = 0;
+  let lastMy = 0;
+  let lastRelAt = -1e9;
+  let holdMx = 0;
+  let holdMy = 0;
+  let holdUntil = 0;
+
   function recompute() {
     let x = 0;
     let y = 0;
-    if (pointerId !== NO_POINTER) {
+    if (pointerId === NO_POINTER && keyMask === 0 && holdUntil > 0) {
+      x = holdMx;
+      y = holdMy;
+    } else if (pointerId !== NO_POINTER) {
       const dx = fingerX - centerX;
       const dy = fingerY - centerY;
       const d = Math.sqrt(dx * dx + dy * dy);
@@ -288,6 +303,9 @@ export function createInput(canvas, opts = {}) {
   }
 
   function release() {
+    lastMx = input.mx; // the heading a thumb hop may keep (holdDir)
+    lastMy = input.my;
+    lastRelAt = clock();
     pointerId = NO_POINTER;
     joystick.active = false;
     if (input.mode === 'fixed') parkFixed(); // knob back to the centre (the renderer eases it)
@@ -365,7 +383,29 @@ export function createInput(canvas, opts = {}) {
    * Drops the controlling contact, every tracked contact and all held keys (overlay opened/closed,
    * focus lost). Fingers still on the glass are ignored until they lift and touch down again.
    */
+  /**
+   * 2.0: keep the heading of a stick released less than 300 ms ago for `ms` (an ability button was
+   * pressed by the steering thumb). A finger on the stick or a key always wins; expires in update().
+   */
+  function holdDir(ms) {
+    if (pointerId !== NO_POINTER || clock() - lastRelAt > 300 || (lastMx === 0 && lastMy === 0)) return false;
+    holdMx = lastMx;
+    holdMy = lastMy;
+    holdUntil = clock() + (ms > 0 ? ms : 400);
+    recompute();
+    return true;
+  }
+
+  /** Once per frame (main.js): ends an expired direction hold. */
+  function update() {
+    if (holdUntil > 0 && clock() >= holdUntil) {
+      holdUntil = 0;
+      recompute();
+    }
+  }
+
   function reset() {
+    holdUntil = 0;
     if (pointerId !== NO_POINTER) {
       const id = pointerId;
       pointerId = NO_POINTER;

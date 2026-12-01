@@ -107,6 +107,10 @@ export function createFx(opts = {}) {
     stormBolt: '#cfe2ff',
     stormWarn: '#fff27a',
     mineWarn: '#ff8a2a', // 2.0 PHALANX
+    // 2.0 Phase 5 abilities
+    abNova: (config.abilities && config.abilities.nova && config.abilities.nova.color) || '#ff3df2',
+    abDash: (config.abilities && config.abilities.dash && config.abilities.dash.color) || '#3ef6ff',
+    abStorm: (config.abilities && config.abilities.storm && config.abilities.storm.color) || '#9a5cff',
   };
   const shopCfg = config.shop && config.shop.upgrades;
   if (shopCfg && shopCfg.revive && shopCfg.revive.color) COL.phoenix = shopCfg.revive.color;
@@ -959,6 +963,32 @@ export function createFx(opts = {}) {
     }
   }
 
+  /** 2.0 Phase 5: an ability fires (e.a = 1 NEON NOVA, 2 PHANTOM DASH, 3 VOID STORM; e.v = radius / distance). */
+  function onAbility(e) {
+    const R = e.v > 0 ? e.v : 150;
+    if (e.a === 1) {
+      addRing(e.x, e.y, 10, R, 0.42, 10, COL.abNova, 0);
+      addRing(e.x, e.y, 10, R * 0.8, 0.34, 5, COL.white, 0.05);
+      addRing(e.x, e.y, R * 0.2, R * 1.15, 0.55, 3, COL.abNova, 0.1);
+      burst(e.x, e.y, 34, COL.abNova, 160, 520, 0.3, 0.7, 4, 8, 0.6);
+      flashAt(e.x, e.y, COL.abNova, R * 2.2, 0.3, 0.8, true);
+      screenFlash(COL.abNova, 0.35);
+      shake(0.3);
+      onHitStop(0.05);
+    } else if (e.a === 2) {
+      burst(e.x, e.y, 16, COL.abDash, 120, 380, 0.2, 0.45, 3, 6, 0.8);
+      addRing(e.x, e.y, 6, 60, 0.25, 4, COL.abDash, 0);
+      flashAt(e.x, e.y, COL.white, 50, 0.1, 0.9, false);
+      shake(0.08);
+    } else if (e.a === 3) {
+      swirl(e.x, e.y, 40, R, 0.7, COL.abStorm, 6, 5);
+      addRing(e.x, e.y, R * 1.1, R * 0.15, 0.6, 8, COL.abStorm, 0);
+      flashAt(e.x, e.y, COL.abStorm, R * 2, 0.4, 0.6, true);
+      screenFlash(COL.abStorm, 0.3);
+      shake(0.22);
+    }
+  }
+
   /** 2.0 PHALANX mine goes off: an orange blast (no bolt), shake when it hit the player. */
   function onBossMine(e, world) {
     const R = e.v > 0 ? e.v : 34;
@@ -1109,6 +1139,17 @@ export function createFx(opts = {}) {
           break;
         case 'bossMine':
           onBossMine(e, world);
+          break;
+        case 'ability':
+          onAbility(e);
+          break;
+        case 'voidTick':
+          // 2.0 VOID STORM tick: a pulse through the vortex
+          addRing(e.x, e.y, (e.v || 230) * 0.95, (e.v || 230) * 0.35, 0.3, 4, COL.abStorm, 0);
+          swirl(e.x, e.y, 10, (e.v || 230) * 0.9, 0.4, COL.abStorm, 5, 6);
+          break;
+        case 'dashHit':
+          burst(e.x, e.y, 5, COL.abDash, 80, 220, 0.12, 0.3, 2, 4, 0.8);
           break;
         case 'block':
           // 2.0 PHALANX shield: a spark burst where the hit glanced off

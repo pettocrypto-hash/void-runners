@@ -644,6 +644,30 @@ export function createAudio(options = {}) {
       tone(t + 0.03, 'sine', 92, 34, 0.55, close ? 0.13 : 0.08);
       tone(t + 0.03, 'sawtooth', 184, 60, 0.35, 0.05, { filter: 'lowpass', ff0: 1600, ff1: 300 }); // phone body
     },
+    // 2.0 Phase 5 abilities: NEON NOVA boom with a bright sweep, PHANTOM DASH whoosh, VOID STORM rumble
+    // that rises, a soft pulse per storm tick and a two-note chime when an ability is ready again
+    abNova(t) {
+      tone(t, 'sine', 120, 38, 0.6, 0.16);
+      tone(t, 'sawtooth', 240, 70, 0.4, 0.1, { filter: 'lowpass', ff0: 3000, ff1: 300 });
+      tone(t, 'square', 600, 2400, 0.25, 0.03, { filter: 'lowpass', ff0: 5000, send: 0.4 });
+      noise(t, 0.45, 0.12, { type: 'lowpass', f0: 3000, f1: 200, send: 0.3 });
+    },
+    abDash(t) {
+      noise(t, 0.22, 0.09, { type: 'bandpass', f0: 600, f1: 5200, q: 1.8 });
+      tone(t, 'triangle', 420, 1300, 0.16, 0.05, { filter: 'lowpass', ff0: 4000 });
+    },
+    abStorm(t) {
+      tone(t, 'sawtooth', 55, 160, 0.9, 0.1, { filter: 'lowpass', ff0: 300, ff1: 2400, send: 0.4 });
+      noise(t, 1.1, 0.08, { type: 'bandpass', f0: 200, f1: 3000, q: 1.2, attack: 0.2, send: 0.5 });
+      tone(t, 'sine', 70, 45, 0.8, 0.12);
+    },
+    voidTick(t) {
+      tone(t, 'sine', 160, 90, 0.18, 0.05, { filter: 'lowpass', ff0: 1200 });
+    },
+    abReady(t) {
+      tone(t, 'sine', 1046, 1046, 0.12, 0.03, { send: 0.3 });
+      tone(t + 0.07, 'sine', 1568, 1568, 0.16, 0.025, { send: 0.3 });
+    },
     // 2.0 PHALANX: a hit glances off the shield – a short metallic ting
     block(t) {
       tone(t, 'triangle', 2100, 1650, 0.09, 0.035, { filter: 'bandpass', ff0: 2400, q: 3 });
@@ -932,6 +956,18 @@ export function createAudio(options = {}) {
           break;
         case 'block':
           block = true;
+          break;
+        case 'ability':
+          if (gate('ability' + (e.a | 0), 0.2, t)) {
+            fire(e.a === 1 ? 'abNova' : e.a === 2 ? 'abDash' : 'abStorm', t);
+            if (e.a !== 2) dip(0.7, 0.6);
+          }
+          break;
+        case 'voidTick':
+          if (small('voidTick', 0.2, t)) fire('voidTick', t);
+          break;
+        case 'abilityReady':
+          if (gate('abReady', 0.4, t)) fire('abReady', t);
           break;
         case 'mine':
           mine = true;

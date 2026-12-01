@@ -2,7 +2,8 @@
 // like a killed Android WebView) → the same recorded inputs give the same worldDigest as the
 // uninterrupted run, over thousands of steps, for many states (seeds, all zones and characters,
 // level-up / chest offer, portal open / decision, JÄGER, zone boss, crowded late game, evolved
-// arsenal, death + revive, daily, endless). Plus: CONFIG and entity identity, a just-killed
+// arsenal, death + revive, daily, endless; 2.0: ION-STURM hazards, TEMPEST, a VOID STORM and a PHANTOM
+// DASH in flight). Plus: CONFIG and entity identity, a just-killed
 // entity that is still referenced, exotic numbers, value-kind coverage (unknown kinds fail loudly), robustness
 // against bad data, size and speed.
 import { test } from 'node:test';
@@ -190,6 +191,29 @@ const SCENARIOS = [
       run(6000, () => hazards(w, 4) > 0 && bossAlive(w, 2));
     },
     expect: (w) => bossAlive(w, 2) && w.boss.phase === 2 && hazards(w, 4) > 0,
+  },
+  {
+    // 2.0 Phase 5: a VOID STORM turning and a PHANTOM DASH in flight at the interruption; the bot keeps
+    // using abilities afterwards (the recorded actions carry ab)
+    name: '2.0 abilities: VOID STORM active, PHANTOM DASH in flight, levels from meta (nova, desert)',
+    opts: { seed: 'snap-n', characterId: 'nova', zoneIndex: 1, meta: { ...META, abilities: { nova: 2, dash: 3, storm: 4 } } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      w.bot = { extractAt: 0, extractFinal: false, abilities: true };
+      sim.cheats.skipTime(w, 250); // a crowd: the bot asks for all three after the interruption
+      run(900);
+      for (let tries = 0; tries < 20; tries++) {
+        run(6000, () => w.state === 'playing' && sim.abilityReady(w, 'storm') && sim.abilityReady(w, 'dash'));
+        sim.useAbility(w, 'storm');
+        for (let i = 0; i < 40 && w.state === 'playing'; i++) sim.stepWorld(w, 1 / 60, { mx: 0.6, my: -0.8 });
+        if (sim.useAbility(w, 'dash')) {
+          sim.stepWorld(w, 1 / 60, { mx: -1, my: 0 });
+          sim.stepWorld(w, 1 / 60, { mx: -1, my: 0 });
+        }
+        if (w.state === 'playing' && w.abilities.stormT > 0 && w.abilities.dashT > 0) return;
+      }
+    },
+    expect: (w) => w.state === 'playing' && w.abilities.stormT > 0 && w.abilities.dashT > 0 && w.abilities.storm.level === 4,
   },
 ];
 

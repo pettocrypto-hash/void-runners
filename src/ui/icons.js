@@ -83,6 +83,17 @@ function orbs(cx, cy, r, n, size, rot = -90) {
   return s;
 }
 
+/** Spiral path from radius r0 (centre) out to r1 over `turns` turns (clockwise on screen). */
+function spiral(cx, cy, r0, r1, turns, rot = -90) {
+  const steps = Math.max(8, Math.round(turns * 24));
+  const pts = [];
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    pts.push(polar(cx, cy, r0 + (r1 - r0) * t, rot + 360 * turns * t));
+  }
+  return 'M' + pts.map((p) => r2(p[0]) + ' ' + r2(p[1])).join('L');
+}
+
 const quadArcs = (r) =>
   arc(12, 12, r, -125, -55) + arc(12, 12, r, -35, 35) + arc(12, 12, r, 55, 125) + arc(12, 12, r, 145, 215);
 
@@ -432,6 +443,22 @@ const S = {
     `<circle cx="12" cy="12" r="1.25"${F}/>` +
     '<path d="M19.6 1.6 16.6 5.3h3l-2.5 3.4"/>',
   fullscreen: '<path d="M4 9.2V4h5.2M14.8 4H20v5.2M20 14.8V20h-5.2M9.2 20H4v-5.2"/>' + '<path d="M9 9l-3.2-3.2M15 9l3.2-3.2M15 15l3.2 3.2M9 15l-3.2 3.2" opacity=".55"/>',
+
+  // 2.0 Phase 5: special abilities (CONFIG.abilities[id].icon) – NEON NOVA: a burst inside its shock
+  // ring, the outer wave breaking up; PHANTOM DASH: a chevron with its afterimage and speed lines;
+  // VOID STORM: a spiral vortex with debris
+  nova:
+    `<path d="${star(12, 12, 8, 4.9, 2.1, -90)}"${F}/>` +
+    '<circle cx="12" cy="12" r="7.3"/>' +
+    `<path d="${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => arc(12, 12, 10.4, -78 + 45 * k, -57 + 45 * k)).join('')}" opacity=".6"/>`,
+  dash:
+    '<path d="M13.2 5.4 19.8 12l-6.6 6.6"/>' +
+    '<path d="M8.2 5.4 14.8 12l-6.6 6.6" opacity=".5"/>' +
+    '<path d="M2.4 8.8h4.2M2.4 15.2h4.2M4 12h3" opacity=".7"/>',
+  storm:
+    `<path d="${spiral(12, 12, 0.9, 9.4, 2.2, 200)}"/>` +
+    `<circle cx="12" cy="12" r="1.2"${F}/>` +
+    `<circle cx="20.4" cy="5.6" r="1.1"${F}/><circle cx="3.8" cy="18.8" r=".9"${F}/>`,
 };
 
 // Same glyphs under the stage-2 ids (kept as real ids so ICON_IDS lists them).

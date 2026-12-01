@@ -14,6 +14,9 @@
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
 //                                 level: '30 Credits/h')
 //   overclockEffectText(level) → string   Kernboost in total: '+24 % Schaden' ('–' at level 0)
+//   abilityEffects(id, level) → [string]  2.0 Phase 5: level → level + 1 ('Abklingzeit 14 s → 12,9 s',
+//                                 'Schaden +20 %' / 'Schaden +20 % → +40 %'); at max the values of
+//                                 that level ('Abklingzeit 9,5 s', 'Schaden +80 %'); [] for an unknown id
 //   heatLabel(heat) → string     short, for the menu chip: 'Credits ×1,75 · Gegner +45 %' (at 360 px
 //                                 the chip has room for about 200 px – the full list does not fit)
 //   heatDetail(heat) → string    everything heat does: 'Gegner: +45 % Anzahl, +36 % HP, +9 % Tempo,
@@ -33,7 +36,8 @@
 //   zone: { index, name, palette, bossName },
 //   zones: [{ index, name, palette, unlocked, selected, cleared, bossName,
 //             lockText (null when unlocked), best: { time, credits, timeText, creditsText } }],
-//   shopBadge (purchases affordable right now, skins excluded), version,
+//   shopBadge (purchases affordable right now: countAffordable + 2.0 ability levels
+//              (countAffordableAbilities), skins excluded), version,
 //   // stage 3
 //   daily: { title, day, characterId, characterName, characterColor, zoneIndex, zoneName, zoneColor,
 //            endsInMs, endsInText, best, bestText, played, attempts, rewardAvailable, rewardText },
@@ -64,6 +68,9 @@
 //   characters: [Character],
 //   weapons: [{ id, name, desc, icon, color, owned, cost, costText, affordable, missing, missingText,
 //               evolution: { id, name, icon, color, requires: { id, name, icon } } }],
+//   abilities: [{ id, name, short, desc, color, icon, level (1..max), maxLevel, cost (next level; null =
+//                 MAX), costText ('MAX'), affordable, missing, missingText, effects: abilityEffects(id,
+//                 level) }]   2.0 Phase 5, CONFIG.abilities.order; buy: onBuy('ability', id)
 //   skins: cosmetics.skinsView(profile) [{ id, name, desc, color, trail, owned, selected, source,
 //          sourceText, cost, costText, affordable, missing, missingText }],
 //   premium: [{ id, name, desc, price, type, owned, ownedText, restorable,
@@ -113,10 +120,15 @@ import { defaultProfile } from './profile.js';
 import { heatInfo, nextHeat } from './progression.js';
 import { offerDue } from './rewards.js';
 import {
+  abilityCost,
+  abilityIds,
+  abilityLevel,
+  abilityMaxLevel,
   arsenalWeaponIds,
   characterCost,
   computeMetaBonuses,
   countAffordable,
+  countAffordableAbilities,
   creditsOf,
   deathRetention,
   overclockCost,
@@ -301,6 +313,79 @@ export function overclockEffectText(level) {
   if (isObj(mods.add)) for (const k in mods.add) if (finite(mods.add[k])) parts.push(statText(k, mods.add[k] * l, false));
   if (isObj(mods.pct)) for (const k in mods.pct) if (finite(mods.pct[k])) parts.push(statText(k, mods.pct[k] * l, true));
   return parts.length ? parts.join(', ') : DASH;
+}
+
+// 2.0 Phase 5: special abilities (CONFIG.abilities) – values at level L: cooldown × (1 +
+// cooldownPerLevel × (L − 1)), damage × (1 + damagePerLevel × (L − 1)) (config comment)
+function abilityDef(id) {
+  const A = isObj(CONFIG.abilities) ? CONFIG.abilities : null;
+  return A && typeof id === 'string' && abilityIds().indexOf(id) >= 0 && isObj(A[id]) ? A[id] : null;
+}
+
+const round9 = (v) => Math.round(v * 1e9) / 1e9;
+
+function abilityCooldown(def, level) {
+  const per = finite(def.cooldownPerLevel) ? def.cooldownPerLevel : 0;
+  return finite(def.cooldown) && def.cooldown > 0 ? Math.max(0, round9(def.cooldown * (1 + per * (level - 1)))) : null;
+}
+
+/** Damage bonus over level 1 as a share (0.2 = +20 %); null when the ability has no damage. */
+function abilityDamageBonus(def, level) {
+  if (!finite(def.damage) || def.damage <= 0) return null;
+  return round9((finite(def.damagePerLevel) ? def.damagePerLevel : 0) * (level - 1));
+}
+
+/** Effect lines of ability `id` at `level`: what the next level changes, at max what this one does. */
+export function abilityEffects(id, level) {
+  const def = abilityDef(id);
+  if (!def) return [];
+  const max = abilityMaxLevel();
+  const n = Number(level);
+  const l = Number.isFinite(n) ? Math.max(1, Math.min(max, Math.floor(n))) : 1;
+  const next = l < max ? l + 1 : null;
+  const out = [];
+  const secs = (v) => fmtNum(v, 1) + ' s';
+  const cd = abilityCooldown(def, l);
+  if (cd !== null) {
+    const cdNext = next === null ? null : abilityCooldown(def, next);
+    out.push('Abklingzeit ' + secs(cd) + (cdNext !== null && cdNext !== cd ? ' → ' + secs(cdNext) : ''));
+  }
+  const dmg = abilityDamageBonus(def, l);
+  if (dmg !== null) {
+    const pct = (v) => fmtSigned(v * 100, 0) + ' %';
+    const dmgNext = next === null ? null : abilityDamageBonus(def, next);
+    if (dmgNext === null || dmgNext === dmg) {
+      if (dmg !== 0) out.push('Schaden ' + pct(dmg));
+    } else out.push('Schaden ' + (dmg === 0 ? '' : pct(dmg) + ' → ') + pct(dmgNext));
+  }
+  return out;
+}
+
+function abilityEntries(p, credits) {
+  const maxLevel = abilityMaxLevel();
+  return abilityIds().map((id) => {
+    const def = CONFIG.abilities[id];
+    const level = abilityLevel(p, id);
+    const cost = abilityCost(p, id);
+    const affordable = cost !== null && credits >= cost;
+    const missing = cost !== null && !affordable ? cost - credits : 0;
+    return {
+      id,
+      name: String(def.name || id),
+      short: String(def.short || def.name || id),
+      desc: String(def.desc || ''),
+      color: def.color || '#3ef6ff',
+      icon: def.icon || id,
+      level,
+      maxLevel,
+      cost,
+      costText: cost === null ? 'MAX' : fmtInt(cost),
+      affordable,
+      missing,
+      missingText: fmtInt(missing),
+      effects: abilityEffects(id, level),
+    };
+  });
 }
 
 /** ShopModel.overclock (stage 4): the Kernboost row below the upgrades; null without config. */
@@ -581,7 +666,7 @@ export function menuModel(profile, now) {
     skins: menuSkins(p, t), // 2.0: the menu's skin bar (owned skins only)
     zone: { index: zone.index, name: zone.name, palette: { ...zone.palette }, bossName: zone.bossName },
     zones,
-    shopBadge: countAffordable(p),
+    shopBadge: countAffordable(p) + countAffordableAbilities(p), // 2.0: ability levels are run upgrades too
     version: String(CONFIG.version || ''),
     daily: dailyMenu(p, t),
     login: { claimable: login.claimable, dayInCycle: login.dayInCycle },
@@ -722,6 +807,7 @@ export function shopModel(profile, products, now) {
     upgrades,
     characters: characterEntries(p, credits),
     weapons,
+    abilities: abilityEntries(p, credits), // 2.0 Phase 5: the SPEZIAL tab
     skins: skinsView(p, t),
     premium: premiumEntries(p, products, t),
     overclock: overclockModel(p, credits),

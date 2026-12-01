@@ -26,6 +26,9 @@
 //   upgrades: { [id]: level } (every CONFIG.shop.upgrades id, 0 = not bought),
 //   overclock: n (stage 4, bought Kernboost levels 0..CONFIG.shop.overclock.maxLevel; added by the
 //              normalisation like every new field – the version stays 2),
+//   abilities: { [id]: level } (2.0 Phase 5: every CONFIG.abilities.order id, 1..CONFIG.abilities.maxLevel;
+//              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; added by the
+//              normalisation – an old save gets level 1 each, the version stays 2),
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
 //   selected: { character, zone }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
@@ -66,9 +69,10 @@
 // 1..pass.tiers, unique and sorted, premium also when the season was bought; cosmetics own 'default'
 // plus known skins (config order), the selection must be owned; purchases booleans, passSeasons
 // integers ≥ 1; ads counters ≥ 0, doubled = a run id or null; the four new stats are counts.
+// 2.0: ability levels integer 1..abilities.maxLevel (missing / broken → 1), unknown ids dropped.
 // Future saves (version > PROFILE_VERSION, e.g. after an app rollback) are never wiped: their
-// version, unknown top-level fields, unknown ids and upgrade levels above today's maximum are kept
-// (shop.js clamps when reading); only what this version uses is made safe.
+// version, unknown top-level fields, unknown ids and upgrade / ability levels above today's maximum
+// are kept (shop.js clamps when reading); only what this version uses is made safe.
 import { CONFIG } from '../config.js';
 import { createStorage, getDefaultBackend } from '../core/storage.js';
 import { dayIndex, isDayKey } from '../core/time.js';
@@ -78,7 +82,8 @@ export const SAVE_KEY = 'voidrunners.save';
 export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hints: 'voidrunners.hints' });
 export const MAX_CREDITS = 999999999;
 export const NAME_MAX = 16;
-export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false });
+// 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
+export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
 /** Joystick kinds (src/core/input.js). The pre-1.0 default 'follow' – and anything unknown – loads
  *  as the fixed stick, the 1.0 default. */
 export const CONTROL_MODES = Object.freeze(['fixed', 'float', 'trail']);
@@ -180,6 +185,19 @@ function upgradeMax(id) {
   return m > 0 ? m : Array.isArray(def.cost) ? def.cost.length : 0;
 }
 
+/** 2.0 Phase 5: ability ids in config order (CONFIG.abilities.order, only ids with a definition). */
+function abilityIds() {
+  const A = isObj(CONFIG.abilities) ? CONFIG.abilities : null;
+  if (!A || !Array.isArray(A.order)) return [];
+  return A.order.filter((id, i) => safeKey(id) && isObj(A[id]) && A.order.indexOf(id) === i);
+}
+
+/** Highest ability level of the config (CONFIG.abilities.maxLevel, like shop.js); at least 1. */
+function abilityMax() {
+  const m = Math.floor(toNum(isObj(CONFIG.abilities) ? CONFIG.abilities.maxLevel : NaN));
+  return m > 1 ? Math.min(KEEP_LEVEL_MAX, m) : 1;
+}
+
 /** Highest Kernboost level of the config (CONFIG.shop.overclock.maxLevel, like shop.js). */
 function overclockMax() {
   const def = isObj(CONFIG.shop.overclock) ? CONFIG.shop.overclock : null;
@@ -274,6 +292,8 @@ export function defaultProfile(now = 0) {
   for (const k of BEST_KEYS) best[k] = 0;
   const hints = {};
   for (const k of HINT_IDS) hints[k] = false;
+  const abilities = {};
+  for (const id of abilityIds()) abilities[id] = 1; // level 1 is everyone's
   return {
     version: PROFILE_VERSION,
     createdAt: t,
@@ -283,6 +303,7 @@ export function defaultProfile(now = 0) {
     bestHeat: 0,
     upgrades,
     overclock: 0,
+    abilities,
     characters: freeCharacterIds(),
     weapons: [],
     selected: { character: defaultCharacterId(), zone: 0 },
@@ -579,6 +600,18 @@ export function normalizeProfile(p, opts) {
   // waits for the unlock, shop.js); a future save keeps levels above today's maximum
   const ocMax = overclockMax();
   out.overclock = clampInt(src.overclock, 0, future ? Math.max(ocMax, KEEP_OVERCLOCK_MAX) : ocMax, 0);
+  // 2.0 Phase 5: ability levels – 1 (free) when missing or broken (an old save), never below 1; a
+  // future save keeps levels above today's maximum and ability ids this build does not know
+  const ab = isObj(src.abilities) ? src.abilities : {};
+  const abMax = abilityMax();
+  for (const id in out.abilities) out.abilities[id] = clampInt(ab[id], 1, future ? Math.max(abMax, KEEP_LEVEL_MAX) : abMax, 1);
+  if (future) {
+    for (const id in ab) {
+      if (hasOwn(out.abilities, id) || !safeKey(id)) continue;
+      const lvl = clampInt(ab[id], 0, KEEP_LEVEL_MAX, 0);
+      if (lvl > 0) out.abilities[id] = lvl;
+    }
+  }
 
   out.characters = idList(src.characters, Object.keys(CONFIG.characters), isCharacter, freeCharacterIds(), future);
   out.weapons = idList(src.weapons, Object.keys(CONFIG.weapons), isArsenalWeapon, [], future);

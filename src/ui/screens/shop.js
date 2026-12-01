@@ -8,7 +8,7 @@
 //   ui.updateShop(model);  ui.hideShop();
 //
 // Buying: first tap on a price → "KAUFEN?" (2.5 s), second tap → onBuy(kind, id) with kind
-// 'upgrade' | 'character' | 'weapon' | 'skin'. main.js buys (meta/shop.js), saves and calls
+// 'upgrade' | 'character' | 'weapon' | 'skin' | 'ability' (2.0). main.js buys (meta/shop.js), saves and calls
 // updateShop(shopModel(profile)) – inside onBuy is fine. The success feedback (row flash, the new
 // level pip fills, a small in-screen toast) comes from comparing the old and the new model, so it
 // also works when the update arrives later. onBuy may return the meta result ({ ok, reason, cost }
@@ -26,10 +26,15 @@
 // level, total bonus (totalText) and the usual arm/confirm price button → onBuy('overclock'); MAX at
 // maxLevel. Sounds: price armed 'tap' → bought 'buy' / refused or too expensive 'error', tabs and
 // WÄHLEN 'tap', ZURÜCK / Escape 'close', real-money buttons 'tap' (main.js plays 'purchase').
+// 2.0 Phase 5: SPEZIAL (between ARSENAL and SKINS, shown when model.abilities has entries) – the three
+// special abilities like upgrade rows: icon, name, level pips (level 1 is everyone's), description,
+// what the next level changes (model effects: 'Abklingzeit 14 s → 12,9 s', 'Schaden +20 %'), price with
+// the same arm/confirm → onBuy('ability', id) (meta/shop.buyAbility, same result shape as upgrades);
+// MAX at maxLevel.
 
 import { hasIcon, icon } from '../icons.js';
 import { createCountUp, esc, fmtInt, h, hexToRgb, isFailure, isThenable, now } from '../dom.js';
-import { normChar, normOverclock, normProduct, normSkin, normUpgrade, normWeapon, num } from '../models.js';
+import { normAbility, normChar, normOverclock, normProduct, normSkin, normUpgrade, normWeapon, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
 import { overclockInfo } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
@@ -43,10 +48,11 @@ const ALL_TABS = [
   { id: 'upgrades', label: 'UPGRADES', icon: 'star' },
   { id: 'characters', label: 'RUNNER', icon: 'ship' },
   { id: 'weapons', label: 'ARSENAL', icon: 'railgun' },
+  { id: 'spezial', label: 'SPEZIAL', icon: 'nova' }, // 2.0 Phase 5: special abilities
   { id: 'skins', label: 'SKINS', icon: 'palette' },
   { id: 'premium', label: 'PREMIUM', icon: 'premium' },
 ];
-const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', skins: 'skin', premium: 'product' };
+const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
 const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship' };
 const PRODUCT_ICON = { noads: 'noads', starter: 'gift', pass: 'crown' };
 
@@ -78,6 +84,34 @@ function upgradeRow(u, fresh) {
     eff +
     '</div>' +
     `<div class="vr-srow-act">${priceHtml(key, u)}</div>` +
+    '</div>'
+  );
+}
+
+/** One effect line: 'Abklingzeit 14 s → 12,9 s' → now, arrow, the next value in bold; without an arrow the
+ *  whole line is the next level's gain (bold) – or, at MAX, what this level does. */
+function abilityEffHtml(text, max) {
+  const i = text.indexOf(' → ');
+  if (max) return `<span class="vr-ab-fx">${esc(text)}</span>`;
+  if (i < 0) return `<span class="vr-ab-fx"><b>${esc(text)}</b></span>`;
+  return `<span class="vr-ab-fx"><span>${esc(text.slice(0, i))}</span>${icon('arrowRight', null, { glow: false })}<b>${esc(text.slice(i + 3))}</b></span>`;
+}
+
+function abilityRow(a, fresh) {
+  const key = 'ability:' + a.id;
+  const max = a.cost === null;
+  const eff = a.effects.length
+    ? `<span class="vr-srow-eff vr-ab-eff${max ? ' is-max' : ''}">${a.effects.map((t) => abilityEffHtml(t, max)).join('')}</span>`
+    : '';
+  return (
+    `<div class="vr-srow k-ability${max ? ' is-max' : ''}" data-key="${esc(key)}" style="--c:${a.color};--c-rgb:${hexToRgb(a.color)}">` +
+    `<span class="vr-srow-lead"><span class="vr-srow-ico">${icon(hasIcon(a.icon) ? a.icon : 'star', a.color)}</span>${pipsHtml(a.level, a.maxLevel, fresh)}</span>` +
+    '<div class="vr-srow-main">' +
+    `<div class="vr-srow-top"><b class="vr-srow-name">${esc(a.name)}</b></div>` +
+    (a.desc ? `<div class="vr-srow-desc">${esc(a.desc)}</div>` : '') +
+    eff +
+    '</div>' +
+    `<div class="vr-srow-act">${priceHtml(key, a)}</div>` +
     '</div>'
   );
 }
@@ -264,7 +298,7 @@ export function createShop(layer, ctx) {
   let leaveTimer = 0;
   let snackTimer = 0;
   let tab = lastTab;
-  let data = { credits: 0, upgrades: [], characters: [], weapons: [], skins: null, premium: null, overclock: null };
+  let data = { credits: 0, upgrades: [], characters: [], weapons: [], abilities: null, skins: null, premium: null, overclock: null };
   let tabs = ALL_TABS.slice(0, 3);
   let listSig = '';
   let tabsSig = '';
@@ -290,15 +324,21 @@ export function createShop(layer, ctx) {
       upgrades,
       characters: Array.isArray(src.characters) ? src.characters.map(normChar) : [],
       weapons: Array.isArray(src.weapons) ? src.weapons.map(normWeapon) : [],
+      abilities: Array.isArray(src.abilities) ? src.abilities.map(normAbility) : null, // 2.0; null: no SPEZIAL tab
       skins: Array.isArray(src.skins) ? src.skins.map(normSkin) : null, // null: a stage-2 model (no tab)
       premium: Array.isArray(src.premium) ? src.premium.map(normProduct) : null,
       overclock: normOverclock(src.overclock, upgrades), // stage 4; null: no card
     };
   }
 
-  /** Tabs this model fills: the stage-2 three plus SKINS / PREMIUM when present. */
+  /** Tabs this model fills: the stage-2 three plus SPEZIAL / SKINS / PREMIUM when present. */
   function tabsOf(d) {
-    return ALL_TABS.filter((t) => (t.id === 'skins' ? !!(d.skins && d.skins.length) : t.id === 'premium' ? !!(d.premium && d.premium.length) : true));
+    return ALL_TABS.filter((t) => {
+      if (t.id === 'spezial') return !!(d.abilities && d.abilities.length);
+      if (t.id === 'skins') return !!(d.skins && d.skins.length);
+      if (t.id === 'premium') return !!(d.premium && d.premium.length);
+      return true;
+    });
   }
 
   /** Colour of the runner a "Werkslack" (default) skin shows. */
@@ -316,6 +356,7 @@ export function createShop(layer, ctx) {
     }
     else if (t === 'characters') for (const c of d.characters) s += `${c.id}:${c.owned ? 1 : 0}${c.selected ? 1 : 0}${c.affordable ? 1 : 0}:${c.cost}|`;
     else if (t === 'weapons') for (const w of d.weapons) s += `${w.id}:${w.owned ? 1 : 0}${w.affordable ? 1 : 0}:${w.cost}|`;
+    else if (t === 'spezial') for (const a of d.abilities || []) s += `${a.id}:${a.level}/${a.maxLevel}:${a.cost}:${a.affordable ? 1 : 0}:${a.effects.join('/')}:${a.name}:${a.icon}:${a.color}|`;
     else if (t === 'skins') {
       s += runnerColor() + '|';
       for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}|`;
@@ -327,6 +368,7 @@ export function createShop(layer, ctx) {
     if (t === 'upgrades') return data.upgrades.some((u) => u.cost !== null && u.affordable) || !!(data.overclock && data.overclock.affordable);
     if (t === 'characters') return data.characters.some((c) => !c.owned && c.affordable);
     if (t === 'weapons') return data.weapons.some((w) => !w.owned && w.affordable);
+    if (t === 'spezial') return !!data.abilities && data.abilities.some((a) => a.cost !== null && a.affordable);
     if (t === 'skins') return !!data.skins && data.skins.some((s) => !s.owned && s.cost !== null && s.affordable);
     return false; // never a dot on real-money items
   }
@@ -364,11 +406,16 @@ export function createShop(layer, ctx) {
       if (data.overclock) html += overclockRow(data.overclock, !!f[OVERCLOCK_KEY]);
     } else if (tab === 'characters') for (const c of data.characters) html += charRow(c);
     else if (tab === 'weapons') for (const w of data.weapons) html += weaponRow(w);
+    else if (tab === 'spezial') for (const a of data.abilities || []) html += abilityRow(a, f['ability:' + a.id] || 0);
     else if (tab === 'skins') for (const s of data.skins || []) html += skinRow(s, runnerColor());
     else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id));
     if (!html) html = '<div class="vr-shop-empty">Hier gibt es noch nichts.</div>';
     else if (tab === 'weapons') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Gekaufte Waffen kommen im Run als Level-up-Karte.</span></div>`;
+    } else if (tab === 'spezial') {
+      html +=
+        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Im Run löst du die Fähigkeiten mit den drei Knöpfen rechts aus. ` +
+        'Stufe 1 hat jeder – in der Daily spielen alle mit Stufe 1.</span></div>';
     } else if (tab === 'characters') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Jeder Runner startet mit eigener Waffe und eigenen Werten.</span></div>`;
     } else if (tab === 'skins') {
@@ -454,6 +501,10 @@ export function createShop(layer, ctx) {
     if (kind === 'upgrade') {
       const u = d.upgrades.find((x) => x.id === id);
       return u ? { text: u.level >= u.maxLevel ? `${u.name} – MAX` : `${u.name} – Stufe ${u.level}`, icon: u.icon } : null;
+    }
+    if (kind === 'ability') {
+      const a = (d.abilities || []).find((x) => x.id === id);
+      return a ? { text: a.level >= a.maxLevel ? `${a.name} – MAX` : `${a.name} – Stufe ${fmtInt(a.level)}`, icon: hasIcon(a.icon) ? a.icon : 'star' } : null;
     }
     if (kind === 'character') {
       const c = d.characters.find((x) => x.id === id);
@@ -573,6 +624,13 @@ export function createShop(layer, ctx) {
       if (p && u.level > p.level) {
         wins.push('upgrade:' + u.id);
         fresh['upgrade:' + u.id] = u.level;
+      }
+    }
+    for (const a of data.abilities || []) {
+      const p = (prev.abilities || []).find((x) => x.id === a.id);
+      if (p && a.level > p.level) {
+        wins.push('ability:' + a.id);
+        fresh['ability:' + a.id] = a.level;
       }
     }
     for (const c of data.characters) {

@@ -562,6 +562,38 @@ export function normOverclock(o, upgrades) {
   };
 }
 
+// --- shop: SPEZIAL (2.0 Phase 5, special abilities) --------------------------------------------
+
+/**
+ * ShopModel.abilities[i] (meta/views: { id, name, short, desc, color, icon, level, maxLevel, cost, affordable,
+ * effects }) → { id, name, short, desc, color, icon, level (1..maxLevel: level 1 is everyone's), maxLevel,
+ * cost (null = MAX), affordable, effects: [text] (at most 4 lines, e.g. 'Abklingzeit 14 s → 12,9 s') }.
+ */
+export function normAbility(a, i = 0) {
+  const src = obj(a) || {};
+  const id = str(src.id, 'a' + i);
+  const maxLevel = Math.max(1, num(src.maxLevel, 1) | 0);
+  const level = Math.max(1, Math.min(maxLevel, num(src.level, 1) | 0));
+  const cost = src.cost == null || level >= maxLevel || !Number.isFinite(Number(src.cost)) ? null : Math.max(0, num(src.cost));
+  const name = str(src.name, id.toUpperCase());
+  return {
+    id,
+    name,
+    short: str(src.short, name),
+    desc: nbsp(str(src.desc)),
+    color: safeColor(src.color) || '#3ef6ff',
+    icon: str(src.icon, id),
+    level,
+    maxLevel,
+    cost,
+    affordable: cost !== null && src.affordable === true,
+    effects: arr(src.effects)
+      .filter((e) => typeof e === 'string' && e.trim())
+      .slice(0, 4)
+      .map((e) => nbsp(e)),
+  };
+}
+
 // --- shop: skins + premium -------------------------------------------------------------------
 
 /** ShopModel.skins[i] → { id, name, desc, color, trail, owned, selected, source, sourceText, cost, affordable }. */

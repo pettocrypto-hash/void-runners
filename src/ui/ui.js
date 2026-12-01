@@ -149,6 +149,11 @@ export function createUI(root, options) {
       sfx.play('open');
       opts.onPause();
     },
+    // 2.0 Phase 5: an ability button (id 1…3); main.js hands it to the next simulation step
+    onAbility(id) {
+      if (isBlocking() || typeof opts.onAbility !== 'function') return;
+      opts.onAbility(id);
+    },
     sfx: sfx.play,
   });
   const hints = createHints(layers.hints);

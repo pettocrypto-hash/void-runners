@@ -1636,6 +1636,20 @@ export const CONFIG = {
     bossEngageBox: [150, 320],
     flank: 1.6, // 2.0: pull towards the back of a shielded boss (PHALANX) …
     flankDist: 130, // … to this far behind it
+    // 2.0 Phase 5: special abilities, only with world.bot.abilities === true (botAbility in bot.js)
+    abilityUse: {
+      novaReach: 0.8, // enemies within this share of the NOVA radius count (elite 2, boss 4) …
+      novaCrowd: 16, // … NOVA from this many, or this many enemy bullets inside its radius …
+      novaBullets: 8,
+      novaDanger: 150, // … or from this immediate danger (st.danger) with novaDangerCrowd in reach
+      novaDangerCrowd: 2,
+      stormReach: 0.75, // STORM: enemies within this share of its radius (elite 2) …
+      stormCrowd: 24, // … from this many, or a boss in reach
+      dashDanger: 250, // DASH from this immediate danger (half of it below hurtHp of max HP) …
+      hurtHp: 0.45,
+      dashLandPad: 34, // … if the landing point has at most dashLandRatio × the threat around the ship now
+      dashLandRatio: 0.5,
+    },
   },
 
 };

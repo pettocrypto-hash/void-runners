@@ -138,6 +138,9 @@ export function createHaptics(options = {}) {
         case 'levelup':
           name = 'levelup';
           break;
+        case 'ability': // 2.0 Phase 5: an ability fires – the big ones like an evolution, the dash short
+          name = e.a === 2 ? 'eliteKill' : 'evolve';
+          break;
         case 'evolve':
           name = 'evolve';
           break;

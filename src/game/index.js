@@ -2,7 +2,7 @@
 //
 //   createWorld(opts?) → World             opts: seed, characterId, zoneIndex, heat, meta, view, daily, runId, skin
 //                                          (daily: heat 0 and no meta bonuses, whatever is passed)
-//   stepWorld(world, dt, input)            dt = 1/60, input = { mx, my } (length ≤ 1)
+//   stepWorld(world, dt, input)            dt = 1/60, input = { mx, my, ab? } (length ≤ 1; ab 2.0: 0 none, 1 nova, 2 dash, 3 storm)
 //   applyChoice(world, index) → Card|null  state 'levelup' only (level-up or chest offer, world.choiceSource)
 //   rerollChoices(world) → boolean         consumes world.rerolls; false (nothing consumed) when no different offer is possible
 //   canReroll(world) → boolean             a reroll is left AND could change the offer (UI: show the button)
@@ -18,6 +18,9 @@
 //   snapshotWorld(world) → data            2.0: JSON-safe run snapshot (throws on a value kind without codec)
 //   restoreWorld(data) → World|null        2.0: continue a snapshotted run (null: corrupt / other version); never throws
 //   worldDigest(world) → string            2.0: hash of the future-relevant state (tests)
+//   ABILITY_IDS                            2.0 Phase 5: CONFIG.abilities.order (input.ab = index + 1)
+//   abilityReady(world, key) → boolean     'playing', player alive, cooldown 0 (world.abilities[key].cd)
+//   useAbility(world, key) → boolean       fires it now (false when not ready); stepWorld does it for input.ab
 export { createWorld, stepWorld, getRunSummary, abandonRun } from './world.js';
 export { applyChoice, rerollChoices, canReroll, isWeaponUnlocked, grantRerolls, canAdReroll, adRerollsLeft } from './upgrades.js';
 export { revivePlayer, xpForLevel } from './player.js';
@@ -25,3 +28,4 @@ export { chooseExtraction } from './extraction.js';
 export { botInput, botChoose, botPortal } from './bot.js';
 export * as cheats from './cheats.js';
 export { SNAPSHOT_VERSION, snapshotWorld, restoreWorld, worldDigest } from './snapshot.js';
+export { ABILITY_IDS, abilityReady, useAbility } from './abilities.js';

@@ -819,7 +819,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
 ## 11. Tests
 
 - `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 238 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
-  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18), skins 5 (§19), phalanx 5 (§20); ~80 s,
+  2.0: lifecycle 20, snapshot 23 (§17), zone4 9 (§18), skins 5 (§19), phalanx 5 (§20), abilities 13 +
+  shop-abilities 13 (§21); 265 Tests insgesamt, ~85 s,
   unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
@@ -2280,3 +2281,53 @@ gemessen 22–27 s je Zone (JÄGER 13–21 s).
 
 **Tests:** `tests/phalanx.test.mjs` (5): Wechsel, Schild vorn/Seite/hinten/ohne Richtung, Drehtempo und Sturmlauf-
 Sperre, Minenfeld, Boss-Liste und Spielstand.
+
+## 21. Spezialattacken NEON NOVA, PHANTOM DASH, VOID STORM – 2.0, Phase 5
+
+**Konfiguration** `CONFIG.abilities` (`order` nova/dash/storm = Eingabe-IDs 1/2/3, `maxLevel` 5): Abklingzeit, Schaden und
+Wirkung je Attacke. Stufe L wirkt mit `× (1 + …PerLevel × (L − 1))`. Schaden = Basis × Stufe × `director.hpMul` ×
+`mods.hp` × `stats.damage`: Er wächst mit dem Run, auch Bosse nehmen ihn. Der PHALANX-Schild blockt NOVA und STORM von vorn.
+
+**Simulation** (`src/game/abilities.js`, Export `ABILITY_IDS`, `abilityReady`, `useAbility`):
+- `stepWorld` liest `input.ab` einmal je Schritt (0 keiner). `updateAbilities` läuft direkt nach `updatePlayer`.
+- Zustand `world.abilities`:
+  - `{ nova|dash|storm: { level, cd, max } }`
+  - `dashT`, `dashX/Y`, `dashSeq`, `stormT`, `stormX/Y`, `stormAcc`
+  - `used` – auch in `getRunSummary().abilitiesUsed`.
+- **NOVA:** Treffer und Rückstoß im Radius, löscht feindliche Geschosse.
+- **DASH:** 150 Einheiten in 11 Schritten in Blickrichtung; Lenkung aus, I-Frames ≥ 0,45 s, jeder Gegner höchstens einmal getroffen (Feld `dashHit`).
+- **STORM:** Bleibt am Ort, Treffer beim Wirken und dann alle 0,4 s (8 in 3 s), zieht normale Gegner an, Bosse nicht.
+- **Stufen** aus `opts.meta.abilities`. Die Daily spielt Stufe 1. Eine Wiederbelebung behält die Abklingzeiten.
+- **Ereignisse:**
+  - `ability`: a = ID, b = Stufe, v = Radius bzw. Weg.
+  - `abilityReady`.
+  - `voidTick`: a = Zahl der Treffer.
+  - `dashHit`.
+- **Test-Bot:** setzt `out.ab` nur mit `world.bot.abilities === true` (Schwellen `CONFIG.bot.abilityUse`). Ohne das Feld bleiben alle bisherigen Balance-Zahlen gleich.
+
+**Meta und Shop:**
+- Profil `abilities: { nova, dash, storm }` (1…5, alte Spielstände bekommen 1).
+- `shop.abilityLevel / abilityCost / canBuyAbility / buyAbility`.
+- `computeMetaBonuses().abilities`.
+- Neuer Shop-Reiter **SPEZIAL** (`onBuy('ability', id)`; `main.js buy` → `buyAbility`) mit Stufen-Punkten und Effekt-Zeilen („Abklingzeit 14 s → 12,9 s“).
+- Der Kernboost-Freischalt-Regel ist das egal.
+- Das Menü-Abzeichen zählt bezahlbare Attacken-Stufen mit.
+
+**Bedienung:**
+- **Knöpfe:** Drei runde Knöpfe unten rechts (`.vr-abil`, `hud.js`) mit Abklingring (`--p`), Sekunden und Bereit-Leuchten. Sie reagieren auf `pointerdown` → `ui.onAbility(id)` → `main.requestAbility` → `input.ab` des nächsten Schritts, nur in `play` ohne Pause oder Halten.
+- **Richtung halten:** Springt der Lenk-Daumen zum Knopf (Stick vor < 300 ms losgelassen), hält `input.holdDir(380)` die letzte Richtung.
+- **Einstellung „Spezial automatisch“** (`settings.autoAbility`, Standard aus): NOVA bei ≥ 7 Gegnern nah, STORM bei ≥ 16 Gegnern oder einem Boss in Reichweite. DASH bleibt von Hand.
+
+**Darstellung und Klang:**
+- **FX:** NOVA Ringe, Blitz, Wackeln; DASH Funken und Nachbilder des Schiffs; STORM Wirbel aus Ringen und zwei Spiralarmen, solange `stormT` läuft, mit Puls je Treffer.
+- **Klänge:** `abNova`, `abDash`, `abStorm`, `voidTick`, `abReady`.
+- **Vibration** beim Auslösen.
+
+**Balance** (Bot, mittleres Meta): Überleben mit Attacken in Zone 1 ×1,06, in Zone 4 ×1,19. Zone 1 reagiert kaum, weil späte
+Läufe dort am Gegner-Limit stehen. Der Test verlangt je Zone ×0,97…×1,6.
+
+**Tests:** `tests/abilities.test.mjs` (13), `tests/shop-abilities.test.mjs` (13), eine Szenario-Lage in `tests/snapshot.test.mjs`
+(Sturm aktiv, DASH im Flug, Bot nutzt alle drei).
+
+**Hinweis:** Run-Sicherungen von vor dieser Phase passen nicht mehr. Sie werden wie vorgesehen als Tod gebucht. Für Spieler gibt
+es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.

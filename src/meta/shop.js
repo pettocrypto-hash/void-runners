@@ -18,12 +18,13 @@
 //   selectCharacter(profile, id) → boolean            only owned characters
 //   selectZone(profile, index) → boolean              only unlocked zones
 //   computeMetaBonuses(profile) → { add: { stat: n }, pct: { stat: n }, rerolls, revives,
-//                                   retention, weapons: [id] }
+//                                   retention, weapons: [id], abilities: { nova, dash, storm } }
 //       add / pct = Σ mods × level (same format as passives, only non-zero stats);
 //       rerolls / revives = Σ effect × level; retention = bonus share on top of
 //       CONFIG.run.deathRetention, already capped at run.retentionMax − deathRetention;
 //       weapons = bought arsenal ids (CONFIG order). effect.mining (the offline mining bot,
-//       meta/mining.js) never reaches a run and is ignored here.
+//       meta/mining.js) never reaches a run and is ignored here. abilities = the ability levels
+//       (1..maxLevel, every CONFIG.abilities.order id; the simulation reads opts.meta.abilities).
 //   deathRetention(bonus = 0) → share kept on death (base + bonus, capped at run.retentionMax)
 //   creditsOf(profile) → int · grantCredits(profile, n) → balance (rewards / debug, clamped)
 //   ownsCharacter / ownsWeapon(profile, id) → boolean · characterCost(id) / weaponCost(id) → n | null
@@ -33,7 +34,19 @@
 //                                                     upgrades, runners, arsenal weapons and the next
 //                                                     Kernboost level – skins are optional cosmetics (a
 //                                                     lasting dot for them would be noise; the SKINS tab
-//                                                     shows affordability)
+//                                                     shows affordability). Ability levels are not in
+//                                                     here: the menu badge adds countAffordableAbilities
+// 2.0 Phase 5 – special abilities (CONFIG.abilities, the SPEZIAL tab): level 1 is free and owned by
+// everyone, costs[L − 1] buys level L. Separate from the shop upgrades: they never count for the
+// Kernboost unlock (upgradesMaxed) nor for countAffordable.
+//   abilityIds() → [id] (CONFIG.abilities.order) · isAbility(id) → boolean · abilityMaxLevel() → n
+//   abilityLevel(profile, id) → n (1..maxLevel; 0 for an unknown id)
+//   abilityCost(profile, id) → number | null           price of the next level; null = max (or unknown id)
+//   canBuyAbility(profile, id) → { ok, reason: null | 'max' | 'credits' | 'unknown', cost }
+//   buyAbility(profile, id) → { ok, reason, cost, level }   level = level after the call
+//   buy(profile, 'ability', id) → buyAbility(profile, id)
+//   abilityLevels(profile) → { [id]: level }           = computeMetaBonuses(profile).abilities
+//   countAffordableAbilities(profile) → n              abilities whose next level is affordable (menu badge)
 // Stage 4 – Kernboost (CONFIG.shop.overclock, ARCHITECTURE §15.6), the endless credit sink:
 //   upgradesMaxed(profile) → { done, total }           upgrades at their max level (the unlock condition)
 //   overclockUnlocked(profile) → boolean               every CONFIG.shop.upgrades entry at max level
@@ -218,6 +231,7 @@ export function buy(profile, kind, id) {
   if (kind === 'weapon') return buyWeapon(profile, id);
   if (kind === 'skin') return buySkin(profile, id);
   if (kind === 'overclock') return buyOverclock(profile);
+  if (kind === 'ability') return buyAbility(profile, id);
   return { ok: false, reason: 'unknown', cost: null, level: 0 };
 }
 
@@ -287,6 +301,78 @@ export function buyOverclock(profile) {
   profile.credits = creditsOf(profile) - check.cost;
   profile.overclock = level + 1;
   return { ok: true, reason: null, cost: check.cost, level: level + 1 };
+}
+
+// ---------------------------------------------------------------------------------------------
+// special abilities (2.0 Phase 5)
+
+const MAX_ABILITY_LEVEL = 99; // sanity cap for the config value
+
+function abilitiesDef() {
+  return isObj(CONFIG.abilities) ? CONFIG.abilities : null;
+}
+
+export function abilityIds() {
+  const A = abilitiesDef();
+  if (!A || !Array.isArray(A.order)) return [];
+  return A.order.filter((id, i) => typeof id === 'string' && hasOwn(A, id) && isObj(A[id]) && A.order.indexOf(id) === i);
+}
+
+export function isAbility(id) {
+  return abilityIds().indexOf(id) >= 0;
+}
+
+export function abilityMaxLevel() {
+  const A = abilitiesDef();
+  const m = A ? Math.floor(Number(A.maxLevel)) : 0;
+  return Number.isFinite(m) && m > 1 ? Math.min(MAX_ABILITY_LEVEL, m) : 1;
+}
+
+export function abilityLevel(profile, id) {
+  if (!isAbility(id)) return 0;
+  const n = isObj(profile) && isObj(profile.abilities) ? Number(profile.abilities[id]) : NaN;
+  if (!Number.isFinite(n) || n < 1) return 1; // level 1 is everyone's
+  return Math.min(abilityMaxLevel(), Math.floor(n));
+}
+
+export function abilityCost(profile, id) {
+  if (!isAbility(id)) return null;
+  const level = abilityLevel(profile, id);
+  if (level >= abilityMaxLevel()) return null;
+  const costs = abilitiesDef()[id].costs;
+  return Array.isArray(costs) ? price(costs[level]) : null; // costs[L − 1] buys L: the next one is costs[level]
+}
+
+export function canBuyAbility(profile, id) {
+  if (!isAbility(id) || !isObj(profile)) return fail('unknown', null);
+  const cost = abilityCost(profile, id);
+  if (cost === null) return fail('max', null);
+  if (creditsOf(profile) < cost) return fail('credits', cost);
+  return { ok: true, reason: null, cost };
+}
+
+export function buyAbility(profile, id) {
+  const check = canBuyAbility(profile, id);
+  const level = abilityLevel(profile, id);
+  if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level };
+  profile.credits = creditsOf(profile) - check.cost;
+  if (!isObj(profile.abilities)) profile.abilities = {};
+  profile.abilities[id] = level + 1;
+  return { ok: true, reason: null, cost: check.cost, level: level + 1 };
+}
+
+/** { [id]: level } for every ability (CONFIG order) – what a run plays with (computeMetaBonuses). */
+export function abilityLevels(profile) {
+  const out = {};
+  for (const id of abilityIds()) out[id] = abilityLevel(profile, id);
+  return out;
+}
+
+/** Abilities whose next level the player can afford right now (the menu's SHOP dot adds these). */
+export function countAffordableAbilities(profile) {
+  let n = 0;
+  for (const id of abilityIds()) if (canBuyAbility(profile, id).ok) n++;
+  return n;
 }
 
 /** Adds id to a list kept in config order (ids the config does not know stay at the end). */
@@ -376,6 +462,7 @@ export function computeMetaBonuses(profile) {
     revives: Math.max(0, Math.floor(revives + 1e-9)),
     retention: round9(deathRetention(retention) - base),
     weapons: arsenalWeaponIds().filter((id) => ownsWeapon(profile, id)),
+    abilities: abilityLevels(profile), // 2.0 Phase 5: levels 1..max (the daily plays at 1: createWorld)
   };
 }
 

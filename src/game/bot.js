@@ -10,6 +10,8 @@
 // When the bot intends to extract it flies into the portal and holds still inside; otherwise it
 // keeps out of portals. botPortal(world) returns the decision for state 'portal' (the caller
 // applies it with chooseExtraction).
+// 2.0 Phase 5: world.bot.abilities === true lets botInput request special abilities (out.ab, see
+// botAbility); without it out.ab is always 0, so balance and determinism runs keep their numbers.
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { AI_BOSS, AI_CHASE, AI_DASHER, DASH_APPROACH } from './enemies.js';
@@ -81,12 +83,80 @@ function segDist2(px, py, ax, ay, bx, by) {
   return dx * dx + dy * dy;
 }
 
-/** Sets out.mx / out.my (unit vector or 0) for the current world. Returns out. */
+/**
+ * 2.0 Phase 5: which ability the bot asks for (0 none, 1 NEON NOVA, 2 PHANTOM DASH, 3 VOID STORM).
+ * NOVA when a crowd (or a volley of bullets) is close, or when it is in danger with enemies in
+ * reach; DASH when the danger is high and the landing point along the chosen direction (dx, dy) is
+ * clearly calmer; STORM when a big crowd or a boss is within its reach.
+ */
+function botAbility(world, ne, nb, danger, dx, dy) {
+  const ab = world.abilities;
+  if (!ab) return 0;
+  const A = CONFIG.abilities;
+  const U = BC.abilityUse;
+  const p = world.player;
+  const px = p.x;
+  const py = p.y;
+  const nR = A.nova.radius * U.novaReach;
+  const sR = A.storm.radius * U.stormReach;
+  let nNova = 0;
+  let nStorm = 0;
+  let boss = false;
+  for (let i = 0; i < ne; i++) {
+    const e = nearE[i];
+    const ex = e.x - px;
+    const ey = e.y - py;
+    const d2 = ex * ex + ey * ey;
+    const rn = nR + e.r;
+    if (d2 < rn * rn) nNova += e.boss > 0 ? 4 : e.elite ? 2 : 1;
+    const rs = sR + e.r;
+    if (d2 < rs * rs) {
+      nStorm += e.elite ? 2 : 1;
+      if (e.boss > 0) boss = true;
+    }
+  }
+  let bNova = 0;
+  const bR2 = A.nova.radius * A.nova.radius;
+  for (let i = 0; i < nb; i++) {
+    const b = nearB[i];
+    const bx = b.x - px;
+    const by = b.y - py;
+    if (bx * bx + by * by < bR2) bNova++;
+  }
+  const hurt = p.hp < p.maxHp * U.hurtHp;
+  if (ab.nova.cd <= 0 && (nNova >= U.novaCrowd || bNova >= U.novaBullets || (danger >= U.novaDanger && nNova >= U.novaDangerCrowd))) return 1;
+  if (ab.storm.cd <= 0 && (nStorm >= U.stormCrowd || boss)) return 3;
+  if (ab.dash.cd <= 0 && (dx !== 0 || dy !== 0) && (danger >= U.dashDanger || (hurt && danger >= U.dashDanger * 0.5))) {
+    // landing point: clearly calmer than where the ship is now
+    const D = A.dash.distance;
+    const lx = px + dx * D;
+    const ly = py + dy * D;
+    const pad = p.r + U.dashLandPad;
+    let here = 0;
+    let there = 0;
+    for (let i = 0; i < ne; i++) {
+      const e = nearE[i];
+      const w = 1 + e.damage / 20 + (e.boss > 0 ? 2 : 0);
+      const rr = e.r + pad;
+      let ex = e.x - px;
+      let ey = e.y - py;
+      if (ex * ex + ey * ey < rr * rr) here += w;
+      ex = e.x - lx;
+      ey = e.y - ly;
+      if (ex * ex + ey * ey < rr * rr) there += w;
+    }
+    if (there <= here * U.dashLandRatio) return 2;
+  }
+  return 0;
+}
+
+/** Sets out.mx / out.my (unit vector or 0) for the current world, and out.ab (2.0). Returns out. */
 export function botInput(world, out) {
   const st = botState(world);
   const p = world.player;
   out.mx = 0;
   out.my = 0;
+  out.ab = 0;
   if (world.state !== 'playing' || !p.alive) return out;
   const speed = world.stats.moveSpeed;
   const px = p.x;
@@ -417,6 +487,7 @@ export function botInput(world, out) {
     out.mx = 0;
     out.my = 0;
   }
+  if (st.abilities === true) out.ab = botAbility(world, ne, nb, totalDanger, out.mx, out.my);
 
   for (let i = 0; i < ne; i++) nearE[i] = null;
   for (let i = 0; i < nb; i++) nearB[i] = null;

@@ -447,6 +447,105 @@
   transition: transform 0.1s ease-out;
 }
 
+/* 2.0 Phase 5: special abilities – a column of three round buttons at the bottom right (thumb
+   zone), each with its cooldown ring (--p 0 → 1), the seconds left and a glow when ready */
+.vr-abil {
+  position: fixed;
+  right: calc(var(--vr-sar, 0px) + 12px);
+  bottom: calc(var(--vr-sab, 0px) + 22px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.vr-abil[hidden] {
+  display: none;
+}
+
+.vr-ab {
+  --p: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  background: rgba(8, 7, 24, 0.66);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.vr-ab-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: conic-gradient(var(--a) calc(var(--p) * 360deg), rgba(255, 255, 255, 0.08) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  opacity: 0.85;
+}
+
+.vr-ab-ico {
+  font-size: 28px;
+  line-height: 0;
+  opacity: 0.45;
+  transition: opacity 0.15s;
+}
+
+.vr-ab-cd {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--vr-font-head);
+  font-size: 17px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.vr-ab.is-ready {
+  border-color: var(--a);
+  box-shadow: 0 0 14px var(--a), inset 0 0 10px rgba(255, 255, 255, 0.08);
+}
+
+.vr-ab.is-ready .vr-ab-ico {
+  opacity: 1;
+}
+
+.vr-ab.is-ready .vr-ab-ring {
+  animation: vrAbReady 1.6s ease-in-out infinite;
+}
+
+.vr-ab.is-press {
+  animation: vrAbPress 0.22s ease-out;
+}
+
+@keyframes vrAbReady {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes vrAbPress {
+  40% {
+    transform: scale(0.86);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-ab.is-ready .vr-ab-ring,
+  .vr-ab.is-press {
+    animation: none;
+  }
+}
+
 .vr-pause-btn:active {
   transform: scale(0.9);
 }
@@ -11574,4 +11673,30 @@ a.vr-row-link:focus {
     animation-name: vrFadeIn;
     animation-duration: 0.25s;
   }
+}
+
+/* --- 2.0 Phase 5: shop SPEZIAL tab (special abilities, src/ui/screens/shop.js abilityRow) ---------- */
+
+/* one effect per line ("Abklingzeit 14 s → 12,9 s", "Schaden +20 %"); a line breaks only between its parts */
+.vr-srow-eff.vr-ab-eff {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.vr-ab-fx {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  min-width: 0;
+}
+
+.vr-ab-fx > span,
+.vr-ab-fx > b {
+  white-space: nowrap;
+}
+
+.vr-srow-eff.vr-ab-eff.is-max {
+  color: var(--vr-gold);
 }

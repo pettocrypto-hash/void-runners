@@ -1,5 +1,9 @@
 // In-run HUD: XP bar + level badge, HP bar, run timer, kills, run credits, heat badge,
-// combo counter and the pause button (the only element that takes pointer input).
+// combo counter and the pause button (the only element that takes pointer input – 2.0: and the
+// three special ability buttons, bottom right: NEON NOVA, PHANTOM DASH, VOID STORM).
+// 2.0 Phase 5: createHud({ onAbility(id) }) – a press (pointerdown, at once) asks for ability id 1…3
+// (CONFIG.abilities.order); update(world) draws each cooldown ring from world.abilities[key].cd / .max,
+// the seconds left, "bereit" glow, and hides the column while world.abilities is missing.
 // Stage 2: portal indicator (open → "PORTAL 0:14", red + pulse in the last CONFIG.portal.warnAt s,
 // gold for the final portal; closed → subtle "Portal 0:23" until world.nextPortalAt) and the boss
 // bar from world.bossBar (name, phase pips, HP with a lagging damage chunk; hidden when null).
@@ -69,7 +73,15 @@ function makePopper(el, a, b) {
   };
 }
 
-export function createHud(parent, { onPause, sfx } = {}) {
+// 2.0: ability buttons (CONFIG.abilities via data.js would be nicer; the HUD only needs id, icon, colour)
+const AB_FALLBACK = [
+  { key: 'nova', icon: 'nova', color: '#ff3df2', label: 'NEON NOVA' },
+  { key: 'dash', icon: 'dash', color: '#3ef6ff', label: 'PHANTOM DASH' },
+  { key: 'storm', icon: 'storm', color: '#9a5cff', label: 'VOID STORM' },
+];
+
+export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
+  const abList = Array.isArray(abilities) && abilities.length ? abilities : AB_FALLBACK;
   const root = h('div', 'vr-hud is-hidden');
   root.innerHTML =
     '<div class="vr-hud-shade" aria-hidden="true"></div>' +
@@ -99,6 +111,17 @@ export function createHud(parent, { onPause, sfx } = {}) {
     '<div class="vr-bossbar">' +
     '<div class="vr-bb-head"><span class="vr-bb-ico"></span><small class="vr-bb-kind"></small><b class="vr-bb-name"></b><span class="vr-bb-pips"></span></div>' +
     '<div class="vr-bar vr-bb-bar"><i class="vr-bar-trail"></i><i class="vr-bar-fill"></i><span class="vr-bb-ticks"></span></div>' +
+    '</div>' +
+    '<div class="vr-abil" hidden>' +
+    abList
+      .map(
+        (a, i) =>
+          `<button type="button" class="vr-ab" data-ab="${i + 1}" aria-label="${a.label}" style="--a:${a.color}">` +
+          '<span class="vr-ab-ring" aria-hidden="true"></span>' +
+          `<span class="vr-ab-ico">${icon(a.icon, a.color, { glow: false })}</span>` +
+          '<b class="vr-ab-cd"></b></button>',
+      )
+      .join('') +
     '</div>' +
     '<div class="vr-combo" aria-hidden="true"><div class="vr-combo-inner">' +
     '<div class="vr-combo-num"><small>×</small><b></b></div>' +
@@ -157,6 +180,62 @@ export function createHud(parent, { onPause, sfx } = {}) {
   const mileCombo = makePopper(comboInner, 'mile-a', 'mile-b');
   const popBoss = makePopper(bossEl, 'pop-a', 'pop-b');
   let mileFlip = false;
+
+  // 2.0 ability buttons: react on pointerdown (no wait for the click), never reach the canvas
+  const abBar = $('.vr-abil');
+  const abBtns = Array.from(root.querySelectorAll('.vr-ab'));
+  const abCdText = abBtns.map((b) => textNode(b.querySelector('.vr-ab-cd')));
+  const abState = abBtns.map(() => ({ p: -1, ready: null, sec: -1 }));
+  let abShown = false;
+  for (const b of abBtns) {
+    b.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      const id = Number(b.getAttribute('data-ab'));
+      b.classList.remove('is-press');
+      void b.offsetWidth; // restart the press animation (a tap is rare: one reflow is fine)
+      b.classList.add('is-press');
+      if (typeof onAbility === 'function') onAbility(id);
+    });
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  function updateAbilities(world) {
+    const ab = world && world.abilities;
+    const show = !!ab;
+    if (show !== abShown) {
+      abShown = show;
+      abBar.hidden = !show;
+    }
+    if (!show) return;
+    for (let i = 0; i < abBtns.length; i++) {
+      const s = ab[abList[i].key];
+      if (!s) continue;
+      const max = s.max > 0 ? s.max : 1;
+      const cd = s.cd > 0 ? s.cd : 0;
+      // quantised to 1/48: the ring moves smoothly, the DOM is written ~48× per cooldown at most
+      const p = cd > 0 ? Math.round((1 - cd / max) * 48) / 48 : 1;
+      const st = abState[i];
+      if (p !== st.p) {
+        st.p = p;
+        abBtns[i].style.setProperty('--p', String(p));
+      }
+      const ready = cd <= 0;
+      if (ready !== st.ready) {
+        st.ready = ready;
+        abBtns[i].classList.toggle('is-ready', ready);
+      }
+      const sec = ready ? 0 : Math.ceil(cd);
+      if (sec !== st.sec) {
+        st.sec = sec;
+        abCdText[i].nodeValue = ready ? '' : String(sec);
+      }
+    }
+  }
 
   pauseBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
   pauseBtn.addEventListener('click', (e) => {
@@ -278,6 +357,7 @@ export function createHud(parent, { onPause, sfx } = {}) {
   }
 
   function update(world) {
+    updateAbilities(world);
     if (!visible || !world) return;
     const p = world.player;
 

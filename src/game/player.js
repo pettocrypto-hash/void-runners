@@ -46,9 +46,23 @@ export function createPlayer(characterId, skin = null) {
   };
 }
 
-/** Moves the player from analog input {mx, my} (length ≤ 1), applies regen and timers. */
+/**
+ * Moves the player from analog input {mx, my} (length ≤ 1), applies regen and timers. 2.0: while a
+ * PHANTOM DASH flies (world.abilities.dashT > 0) steering is ignored – abilities.js moves the ship.
+ */
 export function updatePlayer(world, dt, input) {
   const p = world.player;
+  const ab = world.abilities;
+  if (!ab || !(ab.dashT > 0)) steerPlayer(world, p, dt, input);
+  if (p.iframes > 0) p.iframes = Math.max(0, p.iframes - dt);
+  if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
+  const s = world.stats;
+  if (s.regen > 0 && p.hp > 0 && p.hp < p.maxHp) {
+    p.hp = Math.min(p.maxHp, p.hp + s.regen * dt);
+  }
+}
+
+function steerPlayer(world, p, dt, input) {
   const s = world.stats;
   let mx = input ? +input.mx || 0 : 0;
   let my = input ? +input.my || 0 : 0;
@@ -70,12 +84,6 @@ export function updatePlayer(world, dt, input) {
   const sp2 = p.vx * p.vx + p.vy * p.vy;
   p.moving = sp2 > 64;
   if (l2 > 0.0025) p.facing = Math.atan2(my, mx);
-
-  if (p.iframes > 0) p.iframes = Math.max(0, p.iframes - dt);
-  if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
-  if (s.regen > 0 && p.hp > 0 && p.hp < p.maxHp) {
-    p.hp = Math.min(p.maxHp, p.hp + s.regen * dt);
-  }
 }
 
 /**

@@ -71,3 +71,13 @@ export class Pool {
 export function isLive(obj, id) {
   return obj != null && obj.alive === true && obj.id === id;
 }
+
+/** Snapshot support (game/snapshot.js): the next id spawn() hands out (one counter for all pools). */
+export function getNextPoolId() {
+  return nextId;
+}
+
+/** Snapshot support: raises the id counter to at least n (never lowers it, so live ids stay unique). */
+export function ensureNextPoolId(n) {
+  if (n > nextId) nextId = n;
+}

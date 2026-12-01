@@ -15,9 +15,13 @@
 //   isWeaponUnlocked(world, id) → boolean  arsenal weapons only after purchase (opts.meta.weapons)
 //   getRunSummary(world) → RunSummary      stage 3: + deathContext (outcome 'dead' only)
 //   botInput / botChoose / botPortal       autoplay (bot.js); botPortal returns the decision, the caller applies it
+//   snapshotWorld(world) → data            2.0: JSON-safe run snapshot (throws on a value kind without codec)
+//   restoreWorld(data) → World|null        2.0: continue a snapshotted run (null: corrupt / other version); never throws
+//   worldDigest(world) → string            2.0: hash of the future-relevant state (tests)
 export { createWorld, stepWorld, getRunSummary, abandonRun } from './world.js';
 export { applyChoice, rerollChoices, canReroll, isWeaponUnlocked, grantRerolls, canAdReroll, adRerollsLeft } from './upgrades.js';
 export { revivePlayer, xpForLevel } from './player.js';
 export { chooseExtraction } from './extraction.js';
 export { botInput, botChoose, botPortal } from './bot.js';
 export * as cheats from './cheats.js';
+export { SNAPSHOT_VERSION, snapshotWorld, restoreWorld, worldDigest } from './snapshot.js';

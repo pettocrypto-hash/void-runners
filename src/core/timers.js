@@ -23,13 +23,16 @@
 //
 // The probe: about once a second a zero-delay timeout is started; when it has not fired although
 // frames kept coming the whole time, the timer queue is stalled – reported once (onTimerStall: the
-// lifecycle log, and the native shell is asked to resume its timers).
+// lifecycle log, and the native shell is asked to resume its timers). While stalled, a fresh probe
+// follows every REPROBE_MS: a timer queue that was cleared instead of paused never fires the first
+// one, and the return of the timers must still be noticed.
 
 export const PUMP_SLACK_MS = 50; // the pump fires a timer only when it is this late (the browser's timer goes first)
 export const SELF_PUMP_MS = 5000; // one-shots up to this delay keep their own frame chain
 const STEADY_GAP_MS = 100; // frames closer than this: the page was awake in between
 const PROBE_EVERY_MS = 1000;
 const PROBE_STALL_MS = 500; // a zero-delay timeout this late under steady frames: timers are stalled
+const REPROBE_MS = 5000; // while stalled: another probe this often (the first one may have been dropped)
 
 function byDue(a, b) {
   return a.at - b.at || a.id - b.id;
@@ -187,8 +190,11 @@ export function createTimers(env = {}) {
         probeAt = n;
         nativeSet(onProbe, 0);
       }
-    } else if (!stats.stalled && n - probeAt >= PROBE_STALL_MS && steadySince <= probeAt) {
-      setStalled(true);
+    } else if (!stats.stalled) {
+      if (n - probeAt >= PROBE_STALL_MS && steadySince <= probeAt) setStalled(true);
+    } else if (n - lastProbeAt >= REPROBE_MS) {
+      lastProbeAt = n;
+      nativeSet(onProbe, 0); // any probe that fires ends the stall
     }
 
     if (list.length === 0) return 0;

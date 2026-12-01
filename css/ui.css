@@ -10863,6 +10863,26 @@ a.vr-row-link:focus {
   opacity: 0.5;
 }
 
+/* 2.0: why the pause is on screen (a run continued after the app was ended) */
+.vr-pause-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #c9fbff;
+  background: rgba(var(--vr-cyan-rgb), 0.1);
+  border: 1px solid rgba(var(--vr-cyan-rgb), 0.4);
+}
+
+.vr-pause-note > .vr-icon {
+  font-size: 13px;
+  color: var(--vr-cyan);
+}
+
 .vr-pause-daily.is-ahead {
   border-color: var(--vr-gold);
   box-shadow: 0 0 12px rgba(var(--vr-gold-rgb), 0.3);

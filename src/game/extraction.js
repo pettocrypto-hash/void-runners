@@ -229,3 +229,13 @@ export function chooseExtraction(world, extract) {
 export function skipPortalSchedule(world) {
   while (world.nextPortalAt <= world.time) advanceSchedule(world);
 }
+
+/** Snapshot support (snapshot.js): the last portal id handed out this session. */
+export function getPortalSeq() {
+  return portalSeq;
+}
+
+/** Snapshot support: raises the portal id counter to at least n (never lowers it). */
+export function ensurePortalSeq(n) {
+  if (n > portalSeq) portalSeq = n;
+}

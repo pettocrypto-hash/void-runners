@@ -123,6 +123,8 @@ Run-Ende ─► sofort (commitRun, auch aus hidden/pagehide): getRunSummary(worl
 | `core/math.js` | `TAU, clamp, lerp, invLerp, dist2, dist, len, approach, wrapAngle, angleLerp, damp, easeOutCubic, easeInCubic, easeInOutSine, easeOutBack` |
 | `core/grid.js` | `new SpatialGrid(cellSize=64, capacity=2048)` → `.clear()`, `.insert(obj{x,y,r})`, `.query(x, y, r, out)` (Kandidaten, Aufrufer prüft Distanz), `.queryInto(x, y, r, out) → n` (allokationsfrei: schreibt `out[0..n)`, kürzt `out` nie – **in heißen Schleifen verwenden**; `query()` leert per `length = 0`, wodurch V8 den Speicher verwirft und jeder Aufruf neu alloziert), `.nearest(x, y, maxDist, filter?)` |
 | `core/events.js` | `new EventQueue(cap)` → `.emit(type, x, y, v, a, b, ref)`, `.items`, `.count`, `.clear()` |
+| `core/lifecycle.js` (2.0) | `createLifecycle({ onHold, onRelease, onExpire, onHide, onShow, onPageGone, isHidden?, now?, wall?, graceMs? })` → `.set(kind, value, why)` (`visible` / `focused` / `native`), `.touch()`, `.update()` (jeder Frame), `.pageGone()`, `.note(ev, detail)`, `.log`, `.state` (`active` / `inactive` / `hidden`), `.holding`; `bindLifecycle(life, window, document)` → `unbind()` – §17 |
+| `core/timers.js` (2.0) | `setTimer(fn, ms)`, `setEvery(fn, ms)`, `clearTimer(id)` statt `setTimeout`/`setInterval`/`clear…` in UI, Diensten und Speicher; `pumpTimers()` einmal pro Frame; `timerStats` `{ rescued, stalled, stalls }`, `onTimerStall(fn)`, `robustTimers` (DOM-Namen, für `timers`-Optionen), `createTimers(env)` (Tests) – §17 |
 
 ## 5. Simulations-Vertrag (`src/game`)
 
@@ -470,8 +472,9 @@ CONFIG.legal              // Stufe 4: { privacyUrl, imprintUrl } – https-Adres
   CONFIG.view.width`; `world.view` = sichtbarer Ausschnitt in Welteinheiten.
 - **Loop:** `requestAnimationFrame`, Akkumulator mit DT = 1/60, max. 5 Schritte pro Frame,
   `paused`, `timeScale`, `hitStop(seconds)`; Stufe 4: `throttle(fps)` (Akku: höchstens `fps` Bildaufrufe pro
-  Sekunde über Timer + rAF, `0` = Bildschirmrate; `throttled` = aktuelle Grenze). `visibilitychange`/`pagehide`/
-  Fokusverlust (`blur`, nicht mit `?bot=1`)/Handy quer → automatische Pause.
+  Sekunde über Timer + rAF, `0` = Bildschirmrate; `throttled` = aktuelle Grenze); 2.0: `kick()` – nach jeder
+  Unterbrechung genau ein Frame unterwegs, Akkumulator leer, keine Aufholschritte (§17). Verborgen, Fokusverlust
+  und Handy quer regelt der Lebenszyklus (§17).
 - **Input:** Pointer-Events nur auf dem Canvas (`touch-action: none`). Jeder Kontakt lenkt relativ zu
   seinem Aufsetzpunkt (Zentrum; danebenlanden oder ein wandernder Daumen bewegt nichts). Modi `fixed`
   („Fest“, Standard: der gezeichnete Joystick bleibt unten links, Abstand zu den Safe-Area-Rändern über
@@ -578,7 +581,7 @@ AUFGEBEN → `abandonRun` (Todes-Ablauf, zählt als Tod); NEUSTART in der Pause 
 Ergebnis und ohne Heat-Änderung. Rekorde zeigt der Ergebnis-Screen selbst (Abzeichen aus
 `reward.records`); `notes` trägt die Erklärung beim ersten Tod und, wenn das Speichern scheiterte, die Warnung
 „Speichern nicht möglich – Fortschritt geht beim Schließen verloren“ (`kind 'warn'`). `world.view` = sichtbarer Ausschnitt bei Zoom 1, bei Resize
-in place aktualisiert. Auto-Pause bei `visibilitychange`/`pagehide`, Fokusverlust und Handy quer,
+in place aktualisiert. Auto-Pause bei `visibilitychange`/`pagehide`, Fokusverlust länger als 1,5 s (§17) und Handy quer,
 nur im Spiel; kommt sie während der Level-up-Karten (inkl. 150-ms-Bestätigung), holt main.js sie
 beim Zurückkehren nach, außer Fokus/Sichtbarkeit sind zurück. Escape/P toggelt Pause. Nach der
 letzten Kartenwahl läuft die Zeit über 0,5 s wieder an (0,1 → 1), nach WEITER über 0,8 s
@@ -759,6 +762,10 @@ Stufe 4 ergänzt `__vr` um `audio()` (`audio.state()` + `engine: { want, duck, i
 (`pwaState()` → `{ allowed, registered, controlled, waiting, installing, active, updateNotified, installed,
 persistAsked, persisted }`), `fullscreen()`, `idle()` → `{ idle, cap, fps, sinceInput }`, `idleShift(ms)`.
 `?dpr=…` überschreibt die DPR-Grenze von 2 (nur zum Testen).
+2.0 (Phase 1): `__vr.life()` → `{ state, holding, softHold, visible, focused, timers }`, `__vr.saveRun()` (legt den
+laufenden Run ab wie beim Verlassen der App; → gespeicherte Zeichen), `__vr.lifeReport()` →
+der Text der LOG-Ansicht. **LOG** (Debug-Overlay, auch auf Release-Hosts und in der App, nur außerhalb eines
+Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (§17).
 
 ## 10. Meta & Dienste
 
@@ -810,7 +817,8 @@ persistAsked, persisted }`), `fullscreen()`, `idle()` → `{ idle, cap, fps, sin
 
 ## 11. Tests
 
-- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 177 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26; ~70 s,
+- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 217 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
+  2.0: lifecycle 20, snapshot 20 (§17); ~70 s,
   unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
@@ -2020,7 +2028,9 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   mit esbuild über die Kopie in `www/`. `src/native/native.js`: `isNativeApp()`, `loadPlugins()` (lehnt auf der
   Website ab) und `installNativeVibrate()` – ersetzt `navigator.vibrate` durch Haptics-Pulse (Muster als Kette);
   `services/haptics.js` prüft `navigator.vibrate` deshalb bei jedem Puls, nicht beim Erzeugen.
-  `@capacitor/app` hat kein JavaScript: Sein natives Back-Handling ruft `history.back()` (popstate-Guard).
+  `@capacitor/app`: Sein natives Back-Handling ruft `history.back()` (popstate-Guard) – das geht nur, solange
+  **kein** `backButton`-Listener registriert ist; 2.0 hört nur auf `pause` / `resume` / `appStateChange` (§17).
+  `VrSystem` ist das eigene Plugin der App (`VrSystemPlugin.java`, `resumeTimers()`).
 - **Werbung** (`ads-admob.js`): `start()` – `AdMob.initialize()`, UMP-Einwilligung (`requestConsentInfo()`,
   bei `REQUIRED` `showConsentForm()`), dann je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag:
   neuer Versuch nach 15 s … 5 min). `main.js` ruft `startAds()` nur auf ruhigen Bildschirmen: Menü und Ergebnis
@@ -2048,3 +2058,85 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   `CONFIG.version`, Release-Signatur aus einer Properties-Datei außerhalb des Projekts.
 - **Website-Precache:** `src/native/` ist ausgeschlossen (`tools/build-sw.mjs`, Test in `tests/pwa.test.mjs`).
 - **Store:** `store/` – Eintragstexte, Datensicherheit, Feature-Grafik und Screenshots (`tools/store-shots.mjs`).
+- **Debug-Builds (2.0)** sind eine eigene App: `applicationIdSuffix ".dev"`, Name „VOID RUNNERS DEV“
+  (`android/app/src/debug/res/values/strings.xml`). Sie installieren sich neben der Play-Version und haben
+  ihren eigenen Spielstand – ein Test-Build kann den echten nie überschreiben. Release-Builds unverändert.
+
+## 17. Lebenszyklus und Unterbrechungen – 2.0, Phase 1
+
+Anlass: Auf dem Handy konnte das Spiel bei einer Push-Benachrichtigung hängen oder einfrieren. Die genaue
+Ursache auf dem Gerät ist (Stand Phase 1) nicht bewiesen; die Mechanismen, die dazu führen können, sind alle
+abgedeckt, und das Protokoll (unten) zeigt beim nächsten Fall, welcher es war.
+
+**Zustände** (`core/lifecycle.js`), abgeleitet aus drei Fakten – Seite sichtbar, Fenster fokussiert, Activity
+fortgesetzt (Android, `@capacitor/app` `pause`/`resume`):
+
+| Zustand | Bedeutung | main.js |
+|---|---|---|
+| `active` | sichtbar, Fokus, Activity läuft | Spiel läuft |
+| `inactive` | sichtbar, aber Fokus woanders (Benachrichtigungsleiste, Banner auf manchen Geräten, Systemdialog, anderes Fenster) oder Activity pausiert | **Halten:** `softHold` – `step()` macht nichts, FX/Zeitlupe stehen, keine Render-Extrapolation, kein Pause-Panel, Finger bleiben; nur gehaltene Tasten werden losgelassen. Zurück innerhalb von 1,5 s (`HOLD_GRACE_MS`): weiter, ab 250 ms gehalten mit kurzer Zeitlupe (0,2 → 1 über 0,35 s). Länger: `autoPause()` wie bisher (Pause-Panel bzw. Wunsch während Karten/Portal) |
+| `hidden` | Seite nicht zu sehen (Hintergrund, Bildschirm aus, anderer Tab) | `leaveApp()`: Pause, `commitOnLeave`, `flushSave`, Audio `suspend`, Protokoll speichern; zurück: `loop.kick()` + `onReturn()`. `pagehide` = dasselbe mit `pageGone` |
+
+Der Bot ignoriert den Fokus (DevTools anklicken stoppt `?bot=1` nicht). **Selbstheilung**, weil Ereignisse auf
+einer WebView verloren gehen können: jede Berührung, jeder Tastendruck und jede Touch-/Stift-Bewegung
+(`life.touch()`) stellt Fokus und Activity wieder her (die Maus nur per Klick); ein Frame auf einem laut
+`document.hidden` sichtbaren Dokument stellt die Sichtbarkeit wieder her. `document.hasFocus()` wird nie gepollt.
+
+**Timer** (`core/timers.js`): Android kann die JavaScript-Timer der WebView anhalten, während sie weiter zeichnet
+(`WebView.pauseTimers()` gilt für den ganzen Prozess; SDKs rufen es). Dann hingen alle Abläufe, die auf einen
+Timer warten – Kartenwahl (150 ms Bestätigung), Bildschirmwechsel, Werbe-Ergebnis. Deshalb laufen alle Timer von
+UI, Diensten, Speicher (`saveSoon`), Audio, PWA und nativen Adaptern über `setTimer`/`setEvery`: zwei Uhren
+(Browser-Timer und Frames), es feuert, was zuerst kommt; die Frame-Pumpe greift erst 50 ms nach Fälligkeit, gesund
+feuert also immer der Browser. Frames kommen aus `frame()` (`pumpTimers()`) und, für kurze Einmal-Timer
+(≤ 5 s), aus einer eigenen rAF-Kette – so sind auch der Boot und gedrosselte Ruhe-Bildschirme abgedeckt. Eine
+**Sonde** (Null-Timeout etwa jede Sekunde) meldet einen angehaltenen Timer-Strom bei laufenden Frames
+(`onTimerStall` → Protokoll + nativ `resumeTimers`), während des Anhaltens alle 5 s eine neue Sonde, bis sie
+wieder feuert. Ausnahmen: `core/loop.js` (der Drossel-Timer der Ruhe-Bildschirme; steht er, weckt die nächste
+Berührung), `main.js`-Boot-Timeout, Tests.
+
+**Schleife:** `loop.kick()` bei jeder Rückkehr (sichtbar, Fokus zurück): ein Frame unterwegs, nie eine zweite
+Kette, keine Zeitschuld (`last = now`, Akkumulator leer). Lange Pausen erzeugen so keine Delta-Sprünge.
+
+**Audio:** `audio.heal()` (etwa 1×/s aus `syncAudio`) startet einen Kontext neu, den das System angehalten hat,
+obwohl er laufen sollte (Anruf, andere App, WebView-Rückkehr ohne Ereignis). Eine Geste auf sichtbarer Seite hebt
+ein hängengebliebenes `suspend` auf (das „sichtbar“-Ereignis kam nie).
+
+**Android:** `MainActivity` ruft bei `onResume` und jedem Fokusgewinn `WebView.resumeTimers()`; das Plugin
+`VrSystem` (`resumeTimers()`) erlaubt dasselbe aus der Seite. `src/native/native.js` `bindNativeLifecycle()`
+setzt das dritte Fakt aus den `pause`/`resume`-Ereignissen. Noch nicht behandelt: `onRenderProcessGone` (stirbt
+der WebView-Renderer, beendet Android die App wie bisher).
+
+**Run-Sicherung** (`src/game/snapshot.js`, `sim.snapshotWorld` / `restoreWorld` / `worldDigest`,
+`SNAPSHOT_VERSION` 1): Beim Verlassen der App (`hidden` / `pagehide`) legt `main.js` einen laufenden Run
+(`playing`, `levelup`, `portal`; nie mit Bot) unter `voidrunners.run` ab: `{ v: 1, version, at, runId,
+adReviveUsed, summary, world }` – etwa 10–35 KB, späte volle Runs ~130 KB, alle Pools voll ~300 KB, 1–4 ms.
+Kommt die Seite zurück, wird er wieder gelöscht (nichts ging verloren); ebenso bei jedem neuen Run und sobald
+ein Run gebucht ist (`commitRun`). Beendet Android die App im Hintergrund, setzt der nächste Start den Run fort
+(`resumeSavedRun()` vor Menü/Erststart, einmal verbraucht): im Pause-Fenster mit „Run wiederhergestellt“
+(`opts.note` der Pause), bzw. direkt mit den wartenden Karten / der Portal-Entscheidung. Lässt er sich nicht
+fortsetzen (andere Version, kaputte Daten, Speicher voll – dann nur `summary`), wird er aus `summary` als Tod
+gebucht (30 %, Toast) – ein Run geht nie verloren; schon gebucht (`lastRunId`) → nichts. Die Sicherung ist ein
+Graph mit Identitätstabelle: CONFIG-Bezüge als Pfad, Pools spaltenweise (Zahlen als Base64-Float64), RNG über
+`a, b, c, d`, Gitter und Ereignisse leer neu, `world.bot` = `null`; modulweite Zähler (`core/pool.js`
+`getNextPoolId`/`ensureNextPoolId`, `extraction.js` `getPortalSeq`/`ensurePortalSeq`) reisen mit und werden
+nur angehoben. `snapshotWorld` wirft bei unbekannten Werte-Arten (neue Felder brauchen einen Codec – der Test
+meldet es), `restoreWorld` wirft nie (→ `null`). Nach dem Wiederherstellen setzt `syncView()` die aktuelle
+Bildschirmgröße. Grenze: nur eine Welt pro Sitzung darf laufen (gemeinsame Zähler); die Sicherung prüft Form,
+nicht Sinn.
+
+**Protokoll:** Ein Ring von 80 Einträgen `[Uhrzeit, Ereignis, Zustand, Detail]` (`life.log`): Start, jedes
+Lebenszyklus-Ereignis (auch doppelte als `same`), Halten/Ablauf, Berührungs-Heilung, `freeze`/`resume`
+(Page Lifecycle), `app-pause`/`app-resume`/`app-state`, `timers-stalled`/`timers-back`, `audio-heal`,
+`run-saved` (Größe, Zeit) / `run-restored` / `run-lost`,
+Fehler in Handlern. Gespeichert bei jedem Verlassen und bei Timer-Meldungen unter `voidrunners.lifelog`; der
+nächste Start zeigt es als „Sitzung davor“. Ansicht: Debug-Overlay (5× Versionsnummer) → **LOG** im Menü,
+mit KOPIEREN – auch in der Play-App, ohne Cheats, ohne Spielstand-Daten.
+
+**Tests:** `tests/lifecycle.test.mjs` (20, falsche Uhren): Halten/Freigeben/Ablauf, verborgen/sichtbar,
+Heilung, Ring, DOM-Verdrahtung; Timer gesund/angehalten/Reihenfolge/Intervall/Fehler/Sonde/verlorene Sonde/
+eigene Frame-Kette; `kick()` ohne Aufholschritte und ohne zweite Kette, auch gedrosselt. `tests/snapshot.test.mjs`
+(20): Sicherung → JSON → Wiederherstellen in einem frischen Prozess (`tests/snapshot-child.mjs`) → dieselben
+Aktionen (`tests/snapshot-drive.mjs`) ergibt denselben `worldDigest` wie ohne Unterbrechung – 12 Lagen (früh,
+Karten, Truhe, Portal offen/Entscheidung, JÄGER, Evolutionen mit Meta, spät und voll, Zonen-Boss, Tod mit
+Wiederbelebung, Daily, endlos; alle Figuren und Zonen); Werte-Arten-Wanderer über echte Welten, −0/NaN/±∞,
+Identität (Boss, Bossleiste, Geschoss → Waffe), ~400 zufällig verdorbene Daten ohne Ausnahme.

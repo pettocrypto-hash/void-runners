@@ -156,7 +156,9 @@ Meldet (Exit-Code 1), ob `sw.js` zur aktuellen Version und den Dateien passt.
 - `?bot=1` – der Bot spielt selbst (gut für Tests), `?seed=123` – fester Seed, `?sw=1` – Service Worker
   auch auf `localhost` (sonst bewusst aus, damit beim Entwickeln nie alte Dateien kommen).
 - Auf echten Webseiten (z. B. GitHub Pages) und in der nativen App (Capacitor) gibt es keine Cheats; dort
-  zeigt `?debug=1` bzw. 5× Tippen auf die Versionsnummer nur die Leistungsanzeige (`src/core/host.js`).
+  zeigt `?debug=1` bzw. 5× Tippen auf die Versionsnummer nur die Leistungsanzeige (`src/core/host.js`) – und im
+  Menü den Knopf **LOG**: das Protokoll von Hintergrund, Fokus und Timern dieser und der vorigen Sitzung zum
+  Kopieren (Fehlersuche bei Einfrieren nach Benachrichtigungen, ARCHITECTURE.md §17).
 - Test-Haken für Skripte: `window.__vr` (nur `localhost`), z. B. `__vr.report()`, `__vr.audio()`,
   `__vr.haptics()`, `__vr.idle()` – Liste in ARCHITECTURE.md §9.
 
@@ -296,7 +298,9 @@ Käufe sind dort weiter Demos. iOS ist nicht eingerichtet (braucht einen Mac mit
 ```bash
 npm run build:android
 ```
-erzeugt die Test-App `android/app/build/outputs/apk/debug/app-debug.apk` (mit Googles Test-Anzeigen).
+erzeugt die Test-App `android/app/build/outputs/apk/debug/app-debug.apk` (mit Googles Test-Anzeigen). Sie heißt
+„VOID RUNNERS DEV“ (App-ID mit `.dev`) und installiert sich **neben** der Play-Store-Version, mit eigenem
+Spielstand – der echte Spielstand bleibt unberührt.
 ```bash
 npm run build:android:release
 ```

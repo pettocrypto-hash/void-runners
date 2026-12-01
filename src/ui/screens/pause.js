@@ -12,11 +12,12 @@
 // becomes visible again the panel re-arms (REARM_MS), so the thumb that lands to steer right
 // after returning cannot hit WEITER or flip a setting (both sit in the thumb band).
 // Stage 4: opts.dailyBest (today's best daily score, > 0) adds "Bestwert heute 23.456" under the run
-// line, next to the run's current points from the HUD chip. Sounds: WEITER 'close', switches
+// line, next to the run's current points from the HUD chip. 2.0: opts.note (text) adds a short line under
+// the title – "Run wiederhergestellt" when the app continues a run the system had ended. Sounds: WEITER 'close', switches
 // 'toggle', NEUSTART armed 'tap' → confirmed 'start', RUN AUFGEBEN armed 'tap' → confirmed 'close'.
 
 import { icon } from '../icons.js';
-import { createArmer, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
+import { createArmer, esc, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
 import { retentionShare } from '../data.js';
 import { applySettingClick, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
@@ -84,6 +85,12 @@ export function createPause(layer, ctx) {
     );
   }
 
+  /** opts.note: why this pause is on screen (e.g. a run continued after the app was ended). */
+  function noteLine() {
+    if (typeof opts.note !== 'string' || !opts.note) return '';
+    return `<div class="vr-pause-note">${icon('restore', null, { glow: false })}<span>${esc(opts.note)}</span></div>`;
+  }
+
   function render(settings) {
     const restart = typeof opts.onRestart === 'function';
     const quit = typeof opts.onQuit === 'function';
@@ -95,6 +102,7 @@ export function createPause(layer, ctx) {
       '<header class="vr-pause-head"><h2 class="vr-pause-title">PAUSE</h2>' +
       runLine() +
       dailyLine() +
+      noteLine() +
       '</header>' +
       // the run-ending buttons sit up top, far from the thumb; the settings separate them from WEITER
       (restart || quit

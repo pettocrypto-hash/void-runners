@@ -335,6 +335,7 @@ let ended = null; // { world, revives, summary, reward, notes } of the ended run
 let paused = false;
 let pauseWanted = false; // auto-pause requested while a screen was open; applied on return to play
 let softHold = false; // the focus is elsewhere for a moment (lifecycle hold): the sim waits, no pause panel
+let restoredNote = null; // runId of a run continued from its snapshot: its first pause says so
 let coveredT = 0; // s a full-screen screen has covered the canvas (see COVER_FREEZE)
 let backGuard = false; // a same-document history entry absorbs the next Back (see armBackGuard)
 let hintActive = false;
@@ -2558,12 +2559,30 @@ function startRun(opts = {}) {
     wopts.meta = null;
   }
   const w = sim.createWorld(wopts);
+  enterRun(w);
+  if (!botEnabled && profile && profile.hints && !profile.hints.move) {
+    hintActive = true;
+    // fixed stick: point at the corner instead of the drag-anywhere ghost finger
+    if (input.mode === 'fixed') ui.showHint('move', HINT_STICK_TEXT, { kind: 'arrow', dir: 'left' });
+    else ui.showHint('move', HINT_MOVE_TEXT, { kind: 'drag' });
+  }
+  if (rotateBlocked()) openPause(); // started while held sideways: wait until it is upright
+  return w;
+}
+
+/**
+ * Puts world `w` on screen as the current run – a new one (startRun) or one continued from its
+ * snapshot (resumeSavedRun): every presentation layer starts fresh, the run's song from its start.
+ */
+function enterRun(w) {
+  clearRunSnapshot(); // a new run (or the continued one) replaces whatever was kept
   world = w;
   ended = null;
   runIsDaily = w.daily === true;
   reviveOffer = false;
   reviveToken++;
   adReviveUsed = false;
+  softHold = false;
   syncView();
   fx.reset();
   renderer.reset(w); // also builds this run's ship / trail sprites (skin)
@@ -2591,14 +2610,111 @@ function startRun(opts = {}) {
   dailyScoreAcc = 0;
   updateDailyScore();
   if (idle) wakeUp();
-  if (!botEnabled && profile && profile.hints && !profile.hints.move) {
-    hintActive = true;
-    // fixed stick: point at the corner instead of the drag-anywhere ghost finger
-    if (input.mode === 'fixed') ui.showHint('move', HINT_STICK_TEXT, { kind: 'arrow', dir: 'left' });
-    else ui.showHint('move', HINT_MOVE_TEXT, { kind: 'drag' });
+}
+
+// --- run snapshot (2.0 phase 1, ARCHITECTURE.md §17) ------------------------------------------
+// A running run is kept whenever the app is left (hidden / pagehide): Android may kill a hidden
+// app without another frame. Back in the app, the snapshot is dropped again (nothing was lost).
+// The next start after a kill continues the run in the pause screen – WEITER, NEUSTART or RUN
+// AUFGEBEN as usual. A snapshot that cannot be continued (another version, broken data) is booked
+// as a death from the summary kept next to it: a run is never lost.
+const RUN_KEY = 'voidrunners.run';
+const RUN_REC_VERSION = 1;
+
+function saveRunSnapshot() {
+  if (scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
+  const s = world.state;
+  if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return; // ended runs are credited (commitOnLeave)
+  const t0 = performance.now();
+  let rec;
+  try {
+    rec = {
+      v: RUN_REC_VERSION,
+      version: CONFIG.version,
+      at: Date.now(),
+      runId: world.runId,
+      adReviveUsed,
+      summary: sim.getRunSummary(world), // the fallback: booked as a death if the world cannot be restored
+      world: sim.snapshotWorld(world),
+    };
+  } catch (err) {
+    reportError(err, 'snapshotWorld');
+    return;
   }
-  if (rotateBlocked()) openPause(); // started while held sideways: wait until it is upright
-  return w;
+  let text = '';
+  try {
+    text = JSON.stringify(rec);
+    localStorage.setItem(RUN_KEY, text);
+    life.note('run-saved', Math.round(text.length / 1024) + ' KB ' + Math.round(performance.now() - t0) + ' ms');
+  } catch {
+    // quota (or storage blocked): keep at least the summary, so the run is booked as a death
+    try {
+      rec.world = null;
+      localStorage.setItem(RUN_KEY, JSON.stringify(rec));
+      life.note('run-saved', 'summary only');
+    } catch {
+      life.note('run-save-failed');
+    }
+  }
+}
+
+function readRunSnapshot() {
+  try {
+    const rec = JSON.parse(localStorage.getItem(RUN_KEY) || 'null');
+    return isObj(rec) && rec.v === RUN_REC_VERSION ? rec : null;
+  } catch {
+    return null; // unreadable: dropped below
+  }
+}
+
+function clearRunSnapshot() {
+  try {
+    localStorage.removeItem(RUN_KEY);
+  } catch {
+    // storage blocked: nothing kept anyway
+  }
+}
+
+/** The kept run cannot go on: it ends as a death (its summary), like a run given up. */
+function bookLostRun(rec) {
+  if (!profile || !isObj(rec.summary) || !metaFn('progression', 'applyRunResult')) return;
+  syncProfile();
+  const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
+  saveNow();
+  if (reward && !reward.duplicate) ui.toast('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet', 'warn');
+}
+
+/**
+ * Boot: a run the OS ended while the app was in the background continues – in the pause screen
+ * (a pending level-up or portal decision shows its screen). → true when a run is on screen now.
+ */
+function resumeSavedRun() {
+  let rec = readRunSnapshot();
+  if (rec === null) {
+    clearRunSnapshot(); // missing, or not ours to read
+    return false;
+  }
+  clearRunSnapshot(); // consumed once, whatever happens below
+  if (!profile) return false;
+  if (typeof rec.runId === 'string' && profile.lastRunId === rec.runId) return false; // already booked
+  let w = null;
+  if (rec.version === CONFIG.version && rec.world && typeof sim.restoreWorld === 'function') {
+    w = safe(() => sim.restoreWorld(rec.world), 'restoreWorld') || null;
+    if (w && w.runId !== rec.runId) w = null;
+  }
+  if (w === null) {
+    life.note('run-lost', rec.version === CONFIG.version ? 'restore failed' : 'version ' + rec.version);
+    bookLostRun(rec);
+    return false;
+  }
+  enterRun(w);
+  adReviveUsed = rec.adReviveUsed === true;
+  rec = null;
+  life.note('run-restored', Math.round(w.time) + ' s ' + w.state);
+  restoredNote = w.runId;
+  if (w.state === 'playing') openPause();
+  else ui.toast('Run wiederhergestellt', 'restore'); // the level-up cards / the portal decision come first
+  return true;
 }
 
 /** Daily challenge (UTC day): seed, character and zone of the day, heat 0, no shop bonuses. */
@@ -3229,6 +3345,7 @@ function commitRun() {
   // raised included – so the results screen says it itself (a 'warn' note under the title).
   if (!store || !store.available) notes.push({ text: 'Speichern nicht möglich – Fortschritt geht beim Schließen verloren', kind: 'warn' });
   ended = { world: w, revives, summary, reward, notes };
+  clearRunSnapshot(); // booked: a kept snapshot of this run must never continue it
   return ended;
 }
 
@@ -3366,6 +3483,7 @@ function menuFromResults() {
 function pauseOptions() {
   const o = { onResume: resume, onRestart: restartFromPause, onSetting, onDebug: toggleDebug };
   if (typeof sim.abandonRun === 'function') o.onQuit = quitFromPause;
+  if (restoredNote && world && world.runId === restoredNote) o.note = 'Run wiederhergestellt';
   if (world && world.daily) {
     // stage 4: „Bestwert heute 23.456" (null before the first finished attempt of the day) + the live score
     o.dailyBest = dailyBestNow();
@@ -3414,6 +3532,7 @@ function closePause() {
 
 function resume() {
   if (!paused) return;
+  restoredNote = null; // said once
   if (rotateBlocked()) {
     // Still sideways (Escape / P / Back): keep the run paused under the rotate hint. The pause
     // screen closed itself before calling back, so show it again.
@@ -3801,8 +3920,9 @@ function frame(realDt, alpha) {
   if (!world) return;
   // An ad / purchase overlay holds the game: no slow motion, no flow timers, no FX time.
   const held = overlayDepth > 0;
-  if (!held) updateSlowMo(realDt);
-  const pdt = held ? 0 : realDt * loop.timeScale; // presentation time follows slow motion
+  // a lifecycle hold (the focus is elsewhere for a moment) stands still as a whole: sim, FX, slow motion
+  if (!held && !softHold) updateSlowMo(realDt);
+  const pdt = held || softHold ? 0 : realDt * loop.timeScale; // presentation time follows slow motion
   const events = world.events;
   if (events) {
     // Every per-frame event consumer is guarded on its own and the queue is always cleared: one
@@ -3935,7 +4055,7 @@ function onLifeRelease(ms, late) {
   if (!softHold) return;
   softHold = false;
   if (!late && ms >= HOLD_EASE_MS && scene === 'run' && world && world.state === 'playing' && phase === 'play' && !paused) {
-    requestSlowMo(UNPAUSE_SLOWMO, UNPAUSE_RAMP); // a visible stop: ease time back in
+    requestSlowMo(RESUME_SLOWMO, RESUME_RAMP); // a visible stop: ease back in, short – the thumb is still steering
   }
 }
 
@@ -3952,6 +4072,7 @@ function leaveApp(pageGone) {
   softHold = false;
   autoPause();
   commitOnLeave(pageGone);
+  saveRunSnapshot(); // a run still going on (an ended one was just credited)
   flushSave();
   audioCall('suspend');
   persistLifeLog();
@@ -3960,6 +4081,7 @@ function leaveApp(pageGone) {
 /** Visible again: one frame on its way without a time debt, then the usual return bookkeeping. */
 function onLifeShow() {
   loop.kick();
+  clearRunSnapshot(); // the app was not killed: the run is still here
   onReturn();
 }
 
@@ -3989,7 +4111,9 @@ const life = createLifecycle({
   onHold: onLifeHold,
   onRelease: onLifeRelease,
   onExpire: onLifeExpire,
-  onHide: () => leaveApp(false),
+  onHide: (why) => {
+    if (why !== 'pagehide') leaveApp(false); // pagehide: onPageGone right after does it (once)
+  },
   onShow: onLifeShow,
   onPageGone: () => leaveApp(true),
 });
@@ -4306,6 +4430,20 @@ if (DEV_HOST) {
     fullscreen: () => fullscreenNow(),
     /** Battery saver: { idle, cap (frame callbacks/s, 0 = display rate), fps (measured), sinceInput (ms) }. */
     idle: () => ({ idle, cap: loop.throttled | 0, fps: loop.stats.fps, sinceInput: Math.round(performance.now() - lastInputAt) }),
+    // phase 1 (2.0): lifecycle
+    /** { state, holding, softHold, timers } – the lifecycle at a glance (browser checks). */
+    life: () => ({ state: life.state, holding: life.holding, softHold, visible: life.visible, focused: life.focused, timers: { ...timerStats } }),
+    /** The diagnosis text of the debug overlay's LOG view. */
+    lifeReport: () => lifeReport(),
+    /** Keeps the running run as if the app were left (browser checks of the restore); → stored bytes */
+    saveRun() {
+      saveRunSnapshot();
+      try {
+        return (localStorage.getItem(RUN_KEY) || '').length;
+      } catch {
+        return 0;
+      }
+    },
     /** Pretends the last input happened ms ago (idle tests without waiting 8 s). */
     idleShift(ms = IDLE_AFTER_MS) {
       lastInputAt -= Number.isFinite(ms) ? ms : IDLE_AFTER_MS;
@@ -4385,6 +4523,7 @@ async function boot() {
   // (activateWaitingWorker bounds its own waits: ≤ 0.6 s lookup + ≤ 3 s takeover – and it never
   // reloads after it gave up, so the run or menu started below is never interrupted)
   if ((await pwaTakeover) === true) return; // reloading into the new version
+  if (!botEnabled && resumeSavedRun()) return; // the OS ended the app during a run: it goes on
   if (botEnabled || !menuAvailable()) startRun();
   else if (firstLaunch) startRun({ characterId: 'vex', zoneIndex: 0 }); // first launch ever
   else {

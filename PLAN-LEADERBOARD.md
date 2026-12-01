@@ -201,7 +201,7 @@ Punkte. Deshalb gilt:
 
 ## 6. Entscheidungen für dich
 
-1. **Backend:** Supabase (empfohlen, siehe Haken: Pause nach 7 Tagen ohne Nutzung im Gratis-Tarif) oder Cloudflare Workers + D1 (pausiert nie, gratis).
+1. **Backend:** ✅ **entschieden (2026-12-01): Supabase**, Region EU (Frankfurt). Kostenloser Tarif: pausiert nach 7 Tagen ohne Aufrufe – vor dem Start prüfen wir, ob das reicht oder der bezahlte Tarif nötig ist (nur mit deiner Zustimmung).
 2. **Was zählt:**
    - **(A)** jeder Run mit der bekannten Punkteformel. Upgrades helfen; Zone und Heat könnten zusätzlich gewichten.
    - **(B)** nur Daily-Runs: fair für alle, gleicher Seed, ohne Upgrades, später voll nachspielbar.

@@ -81,6 +81,7 @@ const RIPPLE_CELL = 120; // world units: one puddle ripple per cell (about half 
 const RIPPLE_TIME = 1.3; // s per ripple
 const CLOUD_PAR = [0.18, 0.4]; // parallax of the two cloud layers
 const STORM_WARN = '#fff27a'; // strike warnings (yellow-white: never mistaken for the zone's blue)
+const MINE_WARN = '#ff8a2a'; // 2.0 PHALANX mines (orange: a different danger than lightning)
 const STORM_TRAIL = '#c9a7ff'; // fallback trail colour (the WEBER's)
 const STORM_BEAM = '#9fd0ff';
 const STORM_EYE = '#9fd0ff';
@@ -1528,6 +1529,32 @@ export function createRenderer(canvas, opts = {}) {
    * phase 2 flickers the crown, enraged adds a fast red pulse. Sprites are built at the configured
    * radius and scaled to e.r, so no size is ever built mid-fight.
    */
+  /**
+   * 2.0 shield of a shielded boss (PHALANX): a bright arc ±shield.arc around its heading (e.face) just
+   * outside the body, flaring when it blocks (e.blockT).
+   */
+  function drawShield(e, cfg, sx, sy, rp, a) {
+    const arc = cfg.shield.arc;
+    const f = e.face || 0;
+    const flare = e.blockT > 0 ? e.blockT / 0.12 : 0;
+    const R = rp * 1.42;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = cfg.accent || COL.white;
+    ctx.globalAlpha = (0.22 + 0.3 * flare) * a;
+    ctx.lineWidth = rp * 0.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, R, f - arc, f + arc);
+    ctx.stroke();
+    ctx.strokeStyle = COL.white;
+    ctx.globalAlpha = (0.7 + 0.3 * flare) * a;
+    ctx.lineWidth = Math.max(2, rp * 0.12);
+    ctx.beginPath();
+    ctx.arc(sx, sy, R, f - arc, f + arc);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
   function drawBoss(e, ext) {
     const S = view.S;
     const zoom = view.zoom;
@@ -1630,6 +1657,7 @@ export function createRenderer(canvas, opts = {}) {
       hpBar(sx, sy + rp * 1.55 + 5 * dpr, rp * 2.4, 4 * dpr, e.hp / e.maxHp, zoneBoss ? color : COL.danger);
     }
     ctx.globalAlpha = 1;
+    if (cfg && cfg.shield) drawShield(e, cfg, sx, sy, rp, a); // 2.0 PHALANX
   }
 
   function drawTelegraphs(pool, ext) {
@@ -1726,7 +1754,8 @@ export function createRenderer(canvas, opts = {}) {
 
   /** Strike: ground glow, a rim that flickers faster as it nears, a countdown ring closing in; after the hit a fading scorch. */
   function drawStrikeWarn(h, sx, sy, R) {
-    const g = sprites.glow(h.hit ? COL.white : STORM_WARN);
+    const warnCol = h.style === 1 ? MINE_WARN : STORM_WARN;
+    const g = sprites.glow(h.hit ? COL.white : warnCol);
     if (h.hit) {
       const f = h.life > 0 ? 1 - (h.t - h.warn) / h.life : 0;
       if (f <= 0) return;
@@ -1743,7 +1772,7 @@ export function createRenderer(canvas, opts = {}) {
     ctx.setTransform(gk, 0, 0, gk, sx, sy);
     blit(g);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.strokeStyle = STORM_WARN;
+    ctx.strokeStyle = warnCol;
     ctx.globalAlpha = (0.35 + 0.6 * k) * (0.7 + 0.3 * pulse);
     ctx.lineWidth = (1.4 + 2.2 * k) * dpr;
     ctx.beginPath();
@@ -1755,6 +1784,15 @@ export function createRenderer(canvas, opts = {}) {
     ctx.beginPath();
     ctx.arc(sx, sy, Math.max(1, R * (1 - k)), 0, TAU);
     ctx.stroke();
+    if (h.style === 1) {
+      // a mine: a blinking core instead of the cross (it blinks faster as the fuse burns down)
+      ctx.fillStyle = warnCol;
+      ctx.globalAlpha = 0.5 + 0.5 * (Math.sin(TAU * k * (3 + 6 * k)) > 0 ? 1 : 0.2);
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(2, R * 0.18), 0, TAU);
+      ctx.fill();
+      return;
+    }
     // a cross on the spot (readable at a glance, also for colour-blind players)
     const c = R * 0.28;
     ctx.globalAlpha = 0.25 + 0.45 * k;

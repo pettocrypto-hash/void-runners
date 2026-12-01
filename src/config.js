@@ -806,6 +806,8 @@ export const CONFIG = {
   bosses: {
     miniFirstAt: 120, // s: mini-boss at 2:00, 4:00, 6:00 …
     miniEvery: 120,
+    // 2.0: the mini-bosses take turns (2:00 JÄGER, 4:00 PHALANX, 6:00 JÄGER …) in every zone
+    miniTypes: ['hunter', 'phalanx'],
     zoneAt: 300, // s: the zone boss arrives instead of the 5:00 portal (must lie on the portal grid)
     spawnDist: 300, // from the player (outside the view, it walks in from the left or right)
     spawnSpread: 1.1, // rad around horizontal for the spawn side
@@ -940,6 +942,39 @@ export const CONFIG = {
         { kind: 'spiral', every: 7, first: 0.7, tele: 0.7, time: 3.5, arms: 3, armsPerPhase: 1, rate: 4, turn: 1.4, speed: 150, dmg: 12, r: 6, life: 4.5, move: 0.4 },
         { kind: 'summon', every: 11, first: 0.6, tele: 0.5, type: 'shooter', count: 3 },
         { kind: 'orbs', every: 4.5, first: 0.3, tele: 0.5, count: 3, spread: 0.9, speed: 90, homing: 1.2, life: 6, dmg: 16, r: 9 },
+      ],
+    },
+    // 2.0: the second mini-boss. shield: hits from the front (±arc rad around the way it faces) lose
+    // `block` of their damage; it turns towards the player at `turn` rad/s (slower than a player
+    // circling it) and keeps its heading while it charges – flank it, or hit its back after a charge.
+    //   mines  ring telegraph, then `count` mines (+countPerPhase) around the player, each with a fuse
+    //          of `warn` s (staggered); they only hurt the player
+    phalanx: {
+      name: 'PHALANX',
+      title: 'Mini-Boss',
+      desc: 'Frontschild, Sturmlauf, Schockwelle und Minen. Greif von der Seite an!',
+      color: '#8fa8ff',
+      accent: '#ffb02e',
+      shape: 'hex',
+      radius: 28,
+      hp: 820, // the shield makes it last longer than its HP says: target 15–28 s at 4:00 (mid meta)
+      hpRepeat: 3.2,
+      dmgRepeat: 0.35,
+      speed: 58,
+      damage: 22,
+      kbRes: 1,
+      xp: 70,
+      credits: 45,
+      chestCredits: 18,
+      chest: true,
+      heal: true,
+      spin: 0.4,
+      shield: { arc: 1.1, block: 0.9, turn: 0.75 },
+      phases: [0.5],
+      patterns: [
+        { kind: 'dash', every: 5.5, first: 0.5, tele: 0.9, lockAt: 0.6, speed: 470, time: 0.55, recover: 1.1, chain: 1, chainPerPhase: 1 },
+        { kind: 'ring', every: 6.5, first: 0.8, tele: 0.8, count: 16, speed: 130, dmg: 11, r: 7, life: 4 },
+        { kind: 'mines', every: 8, first: 0.4, tele: 0.6, count: 5, countPerPhase: 2, warn: 1.6, stagger: 0.08, r: 34, dmg: 18, spread: 140 },
       ],
     },
     // 2.0: zone boss of ION-STURM. Its own pattern kinds (bosses.js) work through the hazards:
@@ -1371,6 +1406,8 @@ export const CONFIG = {
     // 2.0 Phase 3: the achievement skins (stats: kills_<type> = collection kills of one enemy type,
     // zoneTime<i> = best time in zone i, zonesCleared = zones whose boss was beaten)
     { id: 'funke500', name: 'Kurzschluss', desc: 'Besiege 500 Funken.', stat: 'kills_funke', n: 500, reward: { credits: 1500, skin: 'glitch' } },
+    // 2.0 Phase 4
+    { id: 'phalanx1', name: 'Schildbrecher', desc: 'Besiege die PHALANX.', stat: 'kills_phalanx', n: 1, reward: { credits: 400 } },
     { id: 'storm8', name: 'Auge des Sturms', desc: 'Überlebe 8 Minuten im Ion-Sturm.', stat: 'zoneTime3', n: 480, reward: { credits: 2000, skin: 'stormrunner' } },
     { id: 'allBosses', name: 'Weltenbrecher', desc: 'Besiege alle vier Zonen-Bosse.', stat: 'zonesCleared', n: 4, reward: { credits: 3000, skin: 'worldbreaker' } },
     { id: 'heat3', name: 'Es wird warm', desc: 'Erreiche Heat 3.', stat: 'bestHeat', n: 3, reward: { credits: 300 } },
@@ -1540,6 +1577,8 @@ export const CONFIG = {
     bossThreat: 0.4, // extra threat of a boss body (on top of its contact damage)
     bossEngage: 1.4, // pull towards a boss outside bossEngageBox (keep it on screen, like a player)
     bossEngageBox: [150, 320],
+    flank: 1.6, // 2.0: pull towards the back of a shielded boss (PHALANX) …
+    flankDist: 130, // … to this far behind it
   },
 
 };

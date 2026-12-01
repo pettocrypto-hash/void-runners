@@ -19,6 +19,19 @@ export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
   const s = world.stats;
   const crit = world.rng.next() < s.crit;
   let dmg = crit ? amount * s.critMult : amount;
+  // 2.0: a shielded boss (PHALANX) blocks most of a hit that comes from its front – the source lies
+  // against the knockback direction (kx, ky); a hit without a direction counts as unshielded
+  const sh = e.boss > 0 && e.cfg ? e.cfg.shield : null;
+  if (sh && (kx !== 0 || ky !== 0)) {
+    const l = Math.sqrt(kx * kx + ky * ky);
+    if ((-kx * Math.cos(e.face) - ky * Math.sin(e.face)) / l > Math.cos(sh.arc)) {
+      dmg *= 1 - sh.block;
+      if (e.blockT <= 0) {
+        e.blockT = 0.12;
+        world.events.emit('block', e.x + Math.cos(e.face) * e.r, e.y + Math.sin(e.face) * e.r, 0, 0, 0, null);
+      }
+    }
+  }
   dmg = Math.round(dmg);
   if (dmg < 1) dmg = 1;
   const before = e.hp;

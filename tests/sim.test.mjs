@@ -751,7 +751,8 @@ async function mainTests() {
     assert.ok(l5 >= 24 && l5 <= 44, `avg level at 5:00 = ${fmt(l5)}`);
     // Boss fight durations (targets JÄGER 12–25 s, zone boss 40–75 s; tolerance for 24 seeds).
     assert.ok(median(j1) >= 10 && median(j1) <= 28, `JÄGER at 2:00 median ${fmt(median(j1))} s`);
-    assert.ok(median(j2) >= 10 && median(j2) <= 28, `JÄGER at 4:00 median ${fmt(median(j2))} s`);
+    // 2.0: the 4:00 mini-boss is PHALANX – its shield makes a tactical fight a little longer (target 15–30 s)
+    assert.ok(median(j2) >= 10 && median(j2) <= 33, `PHALANX at 4:00 median ${fmt(median(j2))} s`);
     assert.ok(median(zb) >= 38 && median(zb) <= 85, `OVERSEER median ${fmt(median(zb))} s`);
     assert.ok(zb.length >= zbN * 0.5, `OVERSEER beaten only ${zb.length}/${zbN} times`);
     // Credit curve (targets 40 / 120 / 250 at 1/2/3 min, ≈ 650 for a full run with the zone boss).
@@ -1140,9 +1141,10 @@ async function mainTests() {
     assert.equal(w.portalsOpened, 5);
     assert.deepEqual(
       spawns.map((s) => `${Math.round(s.t)}:${s.kind}:${s.name}`),
-      ['120:1:JÄGER', '240:1:JÄGER', '300:2:OVERSEER', '360:1:JÄGER'],
+      ['120:1:JÄGER', '240:1:PHALANX', '300:2:OVERSEER', '360:1:JÄGER'], // 2.0: the mini-bosses take turns
     );
-    assert.ok(spawns[1].hp > spawns[0].hp * 1.5, 'the second JÄGER is tougher');
+    assert.ok(spawns[1].hp > spawns[0].hp * 1.5, 'the second mini-boss is tougher');
+    assert.ok(spawns[3].hp > spawns[1].hp, 'and the third tougher still');
     assert.equal(w.nextPortalAt, 420);
     assert.equal(w.nextMiniBossAt, 480);
     assert.ok(w.bossBar && w.bossBar.kind === 2 && w.bossBar.name === 'OVERSEER', 'the zone boss owns the boss bar');

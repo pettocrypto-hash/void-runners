@@ -77,6 +77,8 @@ function enemyFactory() {
     summon: false, // spawned by a boss: not counted against the director's alive cap
     stunT: 0, // s left stunned (Ionen-Lanze): no own movement or attacks
     bossSlot: -1,
+    face: 0, // 2.0: heading of a shielded boss (its shield points there)
+    blockT: 0, // 2.0: s until the next 'block' event of that shield
   };
 }
 
@@ -102,6 +104,8 @@ function resetExtra(e) {
   e.summon = false;
   e.stunT = 0;
   e.bossSlot = -1;
+  e.face = 0;
+  e.blockT = 0;
 }
 
 /**

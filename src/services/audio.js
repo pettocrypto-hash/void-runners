@@ -644,6 +644,11 @@ export function createAudio(options = {}) {
       tone(t + 0.03, 'sine', 92, 34, 0.55, close ? 0.13 : 0.08);
       tone(t + 0.03, 'sawtooth', 184, 60, 0.35, 0.05, { filter: 'lowpass', ff0: 1600, ff1: 300 }); // phone body
     },
+    // 2.0 PHALANX: a hit glances off the shield – a short metallic ting
+    block(t) {
+      tone(t, 'triangle', 2100, 1650, 0.09, 0.035, { filter: 'bandpass', ff0: 2400, q: 3 });
+      tone(t, 'square', 3150, 2900, 0.05, 0.012, { filter: 'lowpass', ff0: 6000 });
+    },
     // the warning of a storm volley: a dry crackle that rises (the strikes follow ~1 s later)
     stormWarn(t) {
       noise(t, 0.32, 0.05, { type: 'bandpass', f0: 1800, f1: 5200, q: 2.5, attack: 0.08 });
@@ -873,6 +878,7 @@ export function createAudio(options = {}) {
     let blast = -1;
     let strike = -1; // 2.0: -1 none, 0 a strike, 1 one that hit the player
     let stormWarn = false;
+    let block = false; // 2.0 PHALANX shield
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
@@ -920,6 +926,12 @@ export function createAudio(options = {}) {
           break;
         case 'stormWarn':
           stormWarn = true;
+          break;
+        case 'bossMine':
+          blast = blast < 0 ? 0 : blast; // the mine's explosion sounds like a blast
+          break;
+        case 'block':
+          block = true;
           break;
         case 'mine':
           mine = true;
@@ -1061,6 +1073,7 @@ export function createAudio(options = {}) {
     if (blast >= 0 && canPlay(1) && gate('blast', 0.07, t)) fire('blast', t, blast === 1);
     if (strike >= 0 && canPlay(1) && gate('strike', 0.09, t)) fire('strike', t, strike === 1);
     if (stormWarn && gate('stormWarn', 0.4, t)) fire('stormWarn', t);
+    if (block && small('block', 0.1, t)) fire('block', t);
     if (mine && small('mine', 0.1, t)) fire('mine', t);
     if (enemyFire && small('enemyFire', 0.09 + dense * 0.06, t)) fire('enemyFire', t);
   }

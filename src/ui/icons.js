@@ -400,6 +400,11 @@ const S = {
     '<path d="M12 20.6s-8.2-4.8-8.2-10.8A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.2 2.9c0 6-8.2 10.8-8.2 10.8z"/>' +
     '<path d="M12 9.6l2.4 3-2.4 3-2.4-3z"/>' +
     `<circle cx="12" cy="12.6" r=".9"${F}/>`,
+  // 2.0 Phase 4: PHALANX – a hexagon behind its front shield
+  phalanx:
+    `<path d="${ngon(13.4, 12, 7.2, 6)}"/>` +
+    '<path d="M6.2 4.6a10.4 10.4 0 0 0 0 14.8" stroke-width="2.6"/>' +
+    `<circle cx="13.4" cy="12" r="1.8"${F}/>`,
   // 2.0: ION-STURM – the spark, the weaver with its trail, TEMPEST's storm eye with a bolt
   funke:
     '<path d="M13.4 3.2l1.4 6.2 6 1.6-6 1.6-1.4 6.2-1.4-6.2-6-1.6 6-1.6z"/>' +

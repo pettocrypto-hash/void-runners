@@ -33,7 +33,9 @@ const CATEGORY_INFO = {
   passives: { name: 'Passive', icon: 'cell' },
   enemies: { name: 'Gegner', icon: 'skull' },
 };
-const BOSS_IDS = ['hunter', 'boss1', 'boss2', 'boss3', 'boss4']; // positional: only ever append
+// 2.0: derived from CONFIG.bosses (every entry with hp), config order – a new boss joins on its own
+const BOSS_IDS = Object.keys(CONFIG.bosses).filter((k) => isObj(CONFIG.bosses[k]) && typeof CONFIG.bosses[k].hp === 'number');
+const MINI_IDS = Array.isArray(CONFIG.bosses.miniTypes) ? CONFIG.bosses.miniTypes : ['hunter'];
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -90,7 +92,7 @@ function hintFor(category, id) {
     return weaponName(evo.weapon) + ' Stufe ' + (CONFIG.weapons[evo.weapon].maxLevel || 5) + ' + ' + passiveName(evo.requires);
   }
   if (category === 'passives') return 'Wähle das Passiv in einem Run';
-  if (id === 'hunter') return 'Besiege den Mini-Boss';
+  if (MINI_IDS.includes(id)) return 'Besiege den Mini-Boss';
   if (isBoss(id)) {
     const zone = CONFIG.zones.find((z) => z.boss === id);
     return zone ? 'Zonen-Boss von ' + zone.name : 'Besiege den Zonen-Boss';
@@ -127,7 +129,7 @@ export function collectionEntries() {
     const def = boss ? CONFIG.bosses[id] : CONFIG.enemies[id];
     // enemies have no icon in CONFIG: the base types use their own id (ui/icons.js may draw the
     // shape), JÄGER 'hunter', the zone bosses 'boss'
-    const icon = boss ? (id === 'hunter' ? 'hunter' : 'boss') : id;
+    const icon = boss ? (MINI_IDS.includes(id) ? id : 'boss') : id; // mini-bosses: their own icon
     add('enemies', id, { name: def.name, desc: def.desc, color: def.color, icon }, { title: boss ? def.title || null : 'Gegner', shape: def.shape || null });
   }
   entryCache = Object.freeze(out);

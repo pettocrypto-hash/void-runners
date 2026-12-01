@@ -299,6 +299,7 @@ const ENEMY_FALLBACK = {
   funke: { name: 'Funke', color: '#f4ff6b' },
   weber: { name: 'Weber', color: '#c9a7ff' },
   boss4: { name: 'TEMPEST', color: '#6fb6ff' },
+  phalanx: { name: 'PHALANX', color: '#8fa8ff' },
 };
 
 /** { name, color } of an enemy type or boss key ('glitch', 'hunter', 'boss2' …), or null. */

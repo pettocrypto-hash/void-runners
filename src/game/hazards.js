@@ -56,6 +56,7 @@ function hazardFactory() {
     slot: -1, // beam: boss slot index …
     sid: 0, // … and that boss's id (isLive)
     boss: false, // spawned by a boss (render tint, bot)
+    style: 0, // strike look: 0 lightning, 1 mine (2.0 PHALANX: no bolt, an explosion; event 'bossMine')
   };
 }
 
@@ -84,6 +85,7 @@ function reset(h, kind) {
   h.slot = -1;
   h.sid = 0;
   h.boss = false;
+  h.style = 0;
 }
 
 /** Lightning strike at (x, y). dmg / edmg are final values. → hazard or null (pool full). */
@@ -208,7 +210,7 @@ function resolveStrike(world, h) {
       damageEnemy(world, e, h.edmg, dx || 1, dy, STRIKE_KB, null);
     }
   }
-  world.events.emit('strike', h.x, h.y, h.r, hitPlayer, h.boss ? 1 : 0, null);
+  world.events.emit(h.style === 1 ? 'bossMine' : 'strike', h.x, h.y, h.r, hitPlayer, h.boss ? 1 : 0, null);
 }
 
 /**

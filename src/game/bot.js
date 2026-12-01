@@ -250,6 +250,14 @@ export function botInput(world, out) {
       for (let k = 0; k < NDIR; k++) scores[k] += BC.bossEngage * ((DX[k] * bx + DY[k] * by) / bl);
     }
   }
+  // 2.0: a shielded boss is hit from the side or back – the bot works its way round it, like a player
+  if (bo !== null && bo.alive && !portalGo && bo.cfg && bo.cfg.shield) {
+    const fd = BC.flankDist || 130;
+    const gx = bo.x - Math.cos(bo.face) * fd - px;
+    const gy = bo.y - Math.sin(bo.face) * fd - py;
+    const gl = Math.sqrt(gx * gx + gy * gy);
+    if (gl > 20) for (let k = 0; k < NDIR; k++) scores[k] += (BC.flank || 1.6) * ((DX[k] * gx + DY[k] * gy) / gl);
+  }
   if (pt !== null && !portalGo && portalD < pt.r + speed * 0.6) {
     const ring0 = speed * 0.22;
     const keep = pt.r + 10;

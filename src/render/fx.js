@@ -106,6 +106,7 @@ export function createFx(opts = {}) {
     // 2.0 ION-STURM
     stormBolt: '#cfe2ff',
     stormWarn: '#fff27a',
+    mineWarn: '#ff8a2a', // 2.0 PHALANX
   };
   const shopCfg = config.shop && config.shop.upgrades;
   if (shopCfg && shopCfg.revive && shopCfg.revive.color) COL.phoenix = shopCfg.revive.color;
@@ -958,6 +959,17 @@ export function createFx(opts = {}) {
     }
   }
 
+  /** 2.0 PHALANX mine goes off: an orange blast (no bolt), shake when it hit the player. */
+  function onBossMine(e, world) {
+    const R = e.v > 0 ? e.v : 34;
+    addRing(e.x, e.y, R * 0.2, R * 1.2, 0.3, 6, COL.mineWarn, 0);
+    burst(e.x, e.y, 14, COL.mineWarn, 80, 320, 0.25, 0.55, 3, 7, 0.5);
+    flashAt(e.x, e.y, COL.mineWarn, R * 2.4, 0.22, 0.6, true);
+    flashAt(e.x, e.y, COL.white, R * 0.8, 0.08, 0.9, false);
+    if (e.a === 1) shake(0.22);
+    else if (world && world.player && Math.hypot(world.player.x - e.x, world.player.y - e.y) < 200) shake(0.06);
+  }
+
   function onPhoenix(e) {
     const c = COL.phoenix;
     addRing(e.x, e.y, 10, 240, 0.7, 9, c, 0);
@@ -1094,6 +1106,14 @@ export function createFx(opts = {}) {
           break;
         case 'strike':
           onStrike(e, world);
+          break;
+        case 'bossMine':
+          onBossMine(e, world);
+          break;
+        case 'block':
+          // 2.0 PHALANX shield: a spark burst where the hit glanced off
+          burst(e.x, e.y, 6, COL.white, 80, 240, 0.12, 0.28, 2, 4, 0.8);
+          flashAt(e.x, e.y, COL.white, 26, 0.08, 0.8, false);
           break;
         default:
           break;

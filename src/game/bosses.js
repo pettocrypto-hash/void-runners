@@ -1,4 +1,5 @@
-// Bosses (ARCHITECTURE §13.1 / §13.2): mini-boss JÄGER ('hunter') at 2:00, 4:00, 6:00 … and the zone
+// Bosses (ARCHITECTURE §13.1 / §13.2): mini-bosses at 2:00, 4:00, 6:00 … (2.0: JÄGER 'hunter' and
+// PHALANX 'phalanx' take turns, CONFIG.bosses.miniTypes) and the zone
 // boss (CONFIG.zones[i].boss: OVERSEER / SANDWURM / VOID-HERZ / 2.0 TEMPEST) at 5:00. Bosses live in the enemy pool
 // (boss 1 / 2, kind AI_BOSS: updateEnemies moves them with the intent set here, handles contact damage
 // and separation). This module schedules and spawns them, runs their telegraphed attack patterns,
@@ -23,6 +24,12 @@ const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
 const AIM_LEN = 90; // teleLen of an 'aim' telegraph (< 100: never mistaken for a dash lane)
 const spot = { x: 0, y: 0 };
+
+/** 2.0: the mini-boss of the n-th scheduled mini spawn (0-based): CONFIG.bosses.miniTypes in turn. */
+export function miniTypeAt(n) {
+  const list = Array.isArray(CONFIG.bosses.miniTypes) && CONFIG.bosses.miniTypes.length ? CONFIG.bosses.miniTypes : ['hunter'];
+  return list[((n % list.length) + list.length) % list.length];
+}
 
 /** Keys of CONFIG.bosses that define a boss (hunter, boss1 …). */
 export const BOSS_TYPES = [];
@@ -137,6 +144,7 @@ export function spawnBossAt(world, type, kind, x, y) {
     st.zoneAlive = true;
     st.zoneT = 0;
   }
+  e.face = Math.atan2(world.player.y - y, world.player.x - x); // 2.0: a shield faces the player at once
   world.events.emit('spawnBoss', e.x, e.y, e.maxHp, kind, 0, cfg.name);
   return e;
 }
@@ -144,7 +152,7 @@ export function spawnBossAt(world, type, kind, x, y) {
 /** Cheat/debug spawn beside the screen (draws from rngAI, never from rngEvents). */
 export function spawnBossNow(world, kind) {
   const zone = kind === 'zone' || kind === 2;
-  const type = zone ? world.zone.boss : 'hunter';
+  const type = zone ? world.zone.boss : miniTypeAt(world.bossState.miniCount); // the next one in turn
   const cfg = CONFIG.bosses[type];
   if (!cfg) return null;
   edgeSpot(world, world.rngAI.next(), cfg.radius, spot);
@@ -469,6 +477,44 @@ function actEye(world, e, s, pat) {
   return 0.5;
 }
 
+/**
+ * 2.0 Minefield (PHALANX): ring telegraph, then `count` mines around the player, each with its own
+ * fuse (`warn`, staggered); a mine only hurts the player and ends with its boss.
+ */
+function actMines(world, e, s, pat) {
+  setTele(e, 'ring', s.actT / pat.tele);
+  e.teleLen = e.r + 30;
+  if (s.actT >= pat.tele) {
+    const n = Math.min(12, pat.count + Math.floor((pat.countPerPhase || 0) * s.phase));
+    const p = world.player;
+    const rng = world.rngBoss;
+    const V = CONFIG.view;
+    const r = pat.r;
+    const hx = V.simWidth * 0.5 - r - 6;
+    const up = V.safeUp - r - 6;
+    const down = V.safeDown - r - 6;
+    const a0 = rng.angle();
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (i * TAU) / n + (rng.next() - 0.5) * 0.5;
+      const dist = 40 + rng.next() * pat.spread;
+      let ox = Math.cos(a) * dist;
+      let oy = Math.sin(a) * dist;
+      if (ox > hx) ox = hx;
+      else if (ox < -hx) ox = -hx;
+      if (oy > down) oy = down;
+      else if (oy < -up) oy = -up;
+      const h = spawnStrike(world, p.x + ox, p.y + oy, r, pat.warn + i * (pat.stagger || 0), pat.dmg * s.dmgMul, 0, true);
+      if (h === null) break;
+      h.style = 1;
+      h.slot = e.bossSlot;
+      h.sid = e.id;
+    }
+    world.events.emit('enemyFire', e.x, e.y, 0, 0, 0, null);
+    endAction(e, s);
+  }
+  return 0.3;
+}
+
 /** Homing orbs: aim telegraph, then slow orbs that turn towards the player. */
 function actOrbs(world, e, s, pat, nx, ny) {
   setTele(e, 'aim', s.actT / pat.tele);
@@ -510,6 +556,8 @@ function runAction(world, e, s, dt, nx, ny) {
       return actWheel(world, e, s, pat);
     case 'eye':
       return actEye(world, e, s, pat);
+    case 'mines':
+      return actMines(world, e, s, pat);
     default:
       endAction(e, s);
       return 1;
@@ -595,6 +643,21 @@ function updateBoss(world, s, dt) {
     e.vy = mvy * moveMul;
   }
   e.angle += dt * (cfg.spin || 1) * (e.enraged ? 1.6 : 1);
+  // 2.0 shield: turns towards the player at shield.turn rad/s; locked while charging (stage 1 of a
+  // dash) – right after a charge its back is open
+  if (cfg.shield) {
+    if (e.blockT > 0) e.blockT -= dt;
+    const charging = s.act >= 0 && pats[s.act].kind === 'dash' && s.stage === 1;
+    if (charging) e.face = Math.atan2(e.dashY, e.dashX);
+    else {
+      let da = Math.atan2(ny, nx) - e.face;
+      da -= TAU * Math.round(da / TAU);
+      const turn = cfg.shield.turn * (e.enraged ? B.enrageMul : 1) * dt;
+      e.face += da > turn ? turn : da < -turn ? -turn : da;
+      if (e.face > Math.PI) e.face -= TAU;
+      else if (e.face < -Math.PI) e.face += TAU;
+    }
+  }
 }
 
 /** Step: schedule (mini-boss every miniEvery s, zone boss at zoneAt), AI, phases, boss bar. */
@@ -603,8 +666,9 @@ export function updateBosses(world, dt) {
   const st = world.bossState;
   while (world.time >= world.nextMiniBossAt) {
     const u = world.rngEvents.next(); // exactly one draw per scheduled spawn
-    edgeSpot(world, u, B.hunter.radius, spot);
-    spawnBossAt(world, 'hunter', 1, spot.x, spot.y);
+    const type = miniTypeAt(st.miniCount); // 2.0: JÄGER and PHALANX take turns
+    edgeSpot(world, u, B[type].radius, spot);
+    spawnBossAt(world, type, 1, spot.x, spot.y);
     world.nextMiniBossAt += B.miniEvery;
   }
   if (!st.zoneSpawned && world.time >= B.zoneAt) {

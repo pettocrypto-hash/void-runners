@@ -49,17 +49,18 @@ const sumCredits = (list) => list.reduce((s, r) => s + (r && r.credits ? r.credi
 // ---------------------------------------------------------------------------------------------
 // collection
 
-test('collection: 32 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
+test('collection: 33 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
   assert.equal(CONFIG.pass.epoch, '2026-11-02');
   const all = collectionEntries();
-  assert.equal(all.length, 32); // 2.0: + FUNKE, WEBER, TEMPEST
+  assert.equal(all.length, 33); // 2.0: + FUNKE, WEBER, TEMPEST, PHALANX
   const by = (c) => all.filter((e) => e.category === c);
   assert.deepEqual(COLLECTION_CATEGORIES, ['weapons', 'evolutions', 'passives', 'enemies']);
   assert.deepEqual(by('weapons').map((e) => e.id), ['plasma', 'drones', 'chain', 'wave', 'railgun', 'mines']);
   assert.deepEqual(by('evolutions').map((e) => e.id), ['plasmaStorm', 'droneHalo', 'stormNet', 'novaBastion', 'ionLance', 'singularity']);
   assert.equal(by('passives').length, 8);
-  assert.deepEqual(by('enemies').map((e) => e.id), ['glitch', 'brute', 'dasher', 'shooter', 'splitter', 'funke', 'weber', 'hunter', 'boss1', 'boss2', 'boss3', 'boss4']);
-  assert.deepEqual(by('enemies').map((e) => e.name), ['Glitch', 'Koloss', 'Sprinter', 'Schütze', 'Teiler', 'Funke', 'Weber', 'JÄGER', 'OVERSEER', 'SANDWURM', 'VOID-HERZ', 'TEMPEST']);
+  assert.deepEqual(by('enemies').map((e) => e.id), ['glitch', 'brute', 'dasher', 'shooter', 'splitter', 'funke', 'weber', 'hunter', 'boss1', 'boss2', 'boss3', 'phalanx', 'boss4']);
+  assert.deepEqual(by('enemies').map((e) => e.name), ['Glitch', 'Koloss', 'Sprinter', 'Schütze', 'Teiler', 'Funke', 'Weber', 'JÄGER', 'OVERSEER', 'SANDWURM', 'VOID-HERZ', 'PHALANX', 'TEMPEST']);
+  assert.equal(all.find((e) => e.id === 'phalanx').icon, 'phalanx', '2.0: a mini-boss shows its own icon');
   for (const e of by('weapons')) {
     assert.equal(e.name, CONFIG.weapons[e.id].name);
     assert.equal(e.icon, CONFIG.weapons[e.id].icon);
@@ -146,15 +147,15 @@ test('collection: % per category and overall – whole numbers, 100 only when co
     weapons: Object.keys(CONFIG.weapons).map((id) => ({ id, level: 1 })),
     evolutions: Object.keys(CONFIG.evolutions),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
-    enemyKills: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1, funke: 1, weber: 1, hunter: 1, boss1: 1, boss2: 1, boss4: 1 }, // no boss3
+    enemyKills: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1, funke: 1, weber: 1, hunter: 1, phalanx: 1, boss1: 1, boss2: 1, boss4: 1 }, // no boss3
   };
   updateCollection(p, everything);
   const v = collectionView(p);
-  assert.equal(v.unlocked, 31);
-  assert.equal(v.total, 32);
-  assert.equal(v.pct, 96, '31 / 32 = 96,9 % → 96, never rounded up to 100');
+  assert.equal(v.unlocked, 32);
+  assert.equal(v.total, 33);
+  assert.equal(v.pct, 96, '32 / 33 = 96,97 % → 96, never rounded up to 100');
   assert.equal(collectionPct(p), 96);
-  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 91]);
+  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 92]);
   assert.deepEqual(v.categories.map((c) => c.name), ['Waffen', 'Evolutionen', 'Passive', 'Gegner']);
   assert.equal(collectionCount(p, 'evolutions'), 6);
   const locked = v.categories[3].entries.find((e) => e.id === 'boss3');
@@ -257,6 +258,7 @@ test('achievements: every stat maps to the profile value of ARCHITECTURE §14.4'
     zonesCleared: 1, // 2.0 Phase 3: zoneBest[1] is cleared
     zoneTime3: 0,
     kills_funke: 0,
+    kills_phalanx: 0, // 2.0 Phase 4
     bestHeat: 6,
     bestCombo: 150,
     bestLevel: 31,
@@ -334,9 +336,9 @@ test('achievements: skin rewards and rewards that unlock the next achievement', 
   updateCollection(r, {
     weapons: Object.keys(CONFIG.weapons).map((id) => ({ id, level: 1 })),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
-    enemyKills: { glitch: 1, brute: 1 },
+    enemyKills: { glitch: 1, brute: 1, dasher: 1 },
   });
-  assert.equal(collectionPct(r), 50); // 6 weapons + 8 passives + 2 enemies = 16 of 32 (2.0: 3 more entries)
+  assert.equal(collectionPct(r), 51); // 6 weapons + 8 passives + 3 enemies = 17 of 33 (2.0: 4 more entries)
   assert.ok(checkAchievements(r, NOW).some((a) => a.id === 'book50'));
 });
 

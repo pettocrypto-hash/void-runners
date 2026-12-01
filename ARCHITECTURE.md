@@ -818,8 +818,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
 
 ## 11. Tests
 
-- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 233 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
-  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18), skins 5 (§19); ~80 s,
+- `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 238 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
+  2.0: lifecycle 20, snapshot 22 (§17), zone4 9 (§18), skins 5 (§19), phalanx 5 (§20); ~80 s,
   unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
@@ -2249,3 +2249,34 @@ zeigen ihre Effekt-Zeile (gold) und die Andeutung im Farbfeld.
 **Tests:** `tests/skins.test.mjs` (5): sechs Skins mit gültigen, verschiedenen Effekten (alle Spur-Stile benutzt,
 alle 1.x-IDs vorhanden), Effekt-Modell und Bereinigung, Shop-Kauf und die drei Erfolge (Werte, Fortschritt, Symbol,
 Skin), Menü-Modell der Skin-Leiste, Effekt ändert die Simulation nicht.
+
+## 20. Zweiter Mini-Boss PHALANX und Boss-Liste aus der Konfiguration – 2.0, Phase 4
+
+Die neuen Bosse von 2.0 sind TEMPEST (Zonen-Boss ION-STURM, schon mit Phase 2 gebaut, §18) und **PHALANX**.
+
+**Wechsel:** `CONFIG.bosses.miniTypes` ['hunter', 'phalanx'] – die Mini-Bosse um 2:00, 4:00, 6:00 … wechseln sich in
+jeder Zone ab (`miniTypeAt(n)` in `bosses.js`, n = bisher gespawnte Mini-Bosse; auch der Debug-Spawn J nimmt den
+nächsten). Die Lebens-Steigerung je Wiederholung (`hpRepeat`) zählt alle Mini-Bosse. Weiterhin genau eine
+`rngEvents`-Ziehung je Spawn (Daily-Ströme unverändert).
+
+**PHALANX** (`bosses.phalanx`, Sechseck, 820 Leben vor Skalierung): `shield { arc 1,1 rad, block 0,9, turn 0,75 rad/s }` –
+`combat.damageEnemy` nimmt einem Treffer, dessen Quelle (gegen die Rückstoß-Richtung) im Bogen ±arc um `e.face`
+liegt, 90 % (Ereignis `'block'`, höchstens alle 0,12 s: Funken, metallisches „Ting“); Treffer ohne Richtung, von der
+Seite und von hinten zählen voll. Der Schild dreht sich langsamer zum Spieler, als ein umkreisender Spieler läuft, und
+hält beim Sturmlauf die Richtung – danach ist der Rücken offen. Muster: Sturmlauf (`dash`, 0,9 s Bahn-Vorwarnung,
+1,1 s Erholung), Schockwelle (`ring` aus 16 Geschossen, 0,8 s), **Minenfeld** (neu `mines`: 5 + 2 je Phase Minen um
+den Spieler, Zündschnur 1,6 s gestaffelt, nur gegen den Spieler, enden mit dem Boss; Gefahrenfeld `HZ_STRIKE` mit
+`style 1` → orange Warnung mit blinkendem Kern, Ereignis `'bossMine'` → Explosion statt Blitz). Phasen [0,5]
+(Lebensleiste mit Marke), Banner und Belohnung über den vorhandenen Weg (XP, Credit-Cache, Truhe, Heilung). Felder am
+Gegner: `face`, `blockT`. Der Renderer zeichnet den Schildbogen (hell, flammt beim Blocken auf). Der Test-Bot zieht
+bei einem Schild-Boss hinter dessen Rücken (`bot.flank` 1,6, `flankDist` 130).
+
+**Boss-Liste aus der Konfiguration:** `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` = alle
+`CONFIG.bosses`-Einträge mit `hp` (Config-Reihenfolge) – ein neuer Boss erscheint ohne Listenpflege im Sammelbuch
+(33 Einträge; Mini-Bosse mit eigenem Symbol und Hinweis „Besiege den Mini-Boss“). Erfolg „Schildbrecher“ (`kills_phalanx`).
+
+**Balance** (Bot, `tests/sim.test.mjs`): PHALANX um 4:00 Median ≤ 33 s ohne Meta (Ziel 15–30 s); mit mittlerem Meta
+gemessen 22–27 s je Zone (JÄGER 13–21 s).
+
+**Tests:** `tests/phalanx.test.mjs` (5): Wechsel, Schild vorn/Seite/hinten/ohne Richtung, Drehtempo und Sturmlauf-
+Sperre, Minenfeld, Boss-Liste und Spielstand.

@@ -2398,4 +2398,20 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 
 **Offen:**
 - Älter als Phase 7 und unabhängig von der Musik (gemessen ohne Musik): Die Kampfszene „Mitte“ (4:00, PHALANX) ist 3,9 LU lauter als das Scharmützel, die Grenze liegt bei 3 LU. Das gehört in den Mix-Feinschliff (Phase 8/10).
-- Sechs Akzent-Sounds (Level-up, Evolution, Sieg, Freischalten, Spezialattacke, Game Over) liegen als Suno-Kandidaten bereit. Sie warten auf die Auswahl und werden noch nicht genutzt.
+
+**Akzent-Samples** (`tracks.json` → `samples`: id → Hash; Dateien `assets/music/fx-<id>.mp3`, kodiert mit `tools/encode-sfx.mjs`):
+- `levelup`, `evolve`, `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf.
+- **Laden:** Die Samples (je ≤ 50 KB) laden, sobald `tracks.json` da ist und Effekte an sind. Entpackt werden sie, sobald der AudioContext existiert, und bleiben für die Sitzung (≈ 1 MB je Sample).
+- **Abspielen:** `sample(id, t, vol)` geht über den Trim-Bus des Effekts (`LEVEL_DB`). Pegel in `SAMPLE_VOL`. Es spielt je Sample eine Instanz; ein neuer Auslöser blendet die alte in ≈ 30 ms aus.
+- Fehlt die Datei, spielt das Rezept seine Synth-Stimmen.
+- `audio.samplesReady()` lädt Manifest und Samples (Labor, Tests); `state().samples` listet die entpackten.
+- Offline hält der Service Worker sie wie Songs (Cache `vr-music-v1`).
+- Auswahl und Begründung stehen in `assets/music/TRACKS.md`. „Freischalten“ und „Spezialattacke“ bleiben synthetisch (zu viel Tiefbass bzw. Spitze zu spät).
+
+**Lautstärkeregler** (Plan Phase 7 „Technik“):
+- Neue Einstellungen `musicVol` und `sfxVol` (0…1 in Schritten von 0,05, Standard 1): `profile.js` (`volumeOf`, `setSetting`), `main.js` (`volumeSetting`, `DEFAULT_SETTINGS`).
+- Auf dem Einstellungs- und dem Pause-Bildschirm sitzt je ein Regler unter „Musik“ und „Soundeffekte“ (`settings.js` `volumeRow` / `applyVolumeInput` / `patchVolumes`, CSS `.vr-row-vol` / `.vr-vol`).
+- Beim Ziehen wirkt der Regler sofort (`onSetting`). Beim Loslassen spielt `tap` als Hörprobe. Ist der Schalter aus, wird der Regler blass.
+- Audio: `setMusicVolume` / `setSfxVolume` oder `options.settings.musicVolume/sfxVolume`. Gain = v² (50 % ≈ −12 dB) auf dem Musik- bzw. Effekt-Bus.
+- Alte Spielstände bekommen 1. `PROFILE_VERSION` bleibt gleich, weil fehlende Werte beim Laden aufgefüllt werden.
+- Tests: `tests/meta.test.mjs` (Normalisierung, `setSetting`; 281 Tests insgesamt).

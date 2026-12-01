@@ -33,7 +33,36 @@ Alle zehn Songs sind eingebunden (Stand 01.12.2026).
 - **„Gekürzt“:** Die Datei endet ein paar Sekunden nach der Schleife. Was danach im Song kommt, spielt das Spiel nie, und eine kürzere Datei braucht entpackt weniger Speicher.
 - Die Kampf-Effekte bleiben synthetisch.
 
-**Akzent-Sounds** (Suno „Sounds“, One-Shots, 01.12.2026, noch nicht ausgewählt und nicht eingebunden): je zwei Varianten für Level-up, Evolution, Sieg, Freischalten, Spezialattacke und Game Over. Titel „Void Runners Level Up …“ usw. im Suno-Workspace.
+## Akzent-Sounds (2.0)
+
+Suno „Sounds“ (One-Shots), erzeugt am 01.12.2026, heruntergeladen am 02.12.2026 (je zwei Varianten, WAV in `Desktop/VOID RUNNERS Akzente/`).
+Die Auswahl ist nach Messwerten getroffen: Einsatz, Länge, Hörbarkeit am Handy (Anteil 500 Hz – 6 kHz), Tiefbass.
+
+| Datei | Ersetzt | Suno-Sound | Gekürzt | Warum diese Variante |
+|---|---|---|---|---|
+| `fx-levelup.mp3` | Level-up-Klang | https://suno.com/song/d6172ba4-59e4-447c-8729-8ff5351e5214 (A) | 1,6 s, Ausblendung 0,45 s | kurz, sofort da, 39 % im Handy-Band; B steht 4,7 s lang |
+| `fx-evolve.mp3` | Evolution | https://suno.com/song/6b6cdded-1fbd-43bb-8b9d-88e61e5bf0c1 (B) | 1,9 s, 0,6 s | Treffer nach 0,46 s; A baut 1,9 s auf |
+| `fx-victory.mp3` | erfolgreiche Extraktion | https://suno.com/song/3afe55fe-54bb-4842-9a71-93a21b729804 (B) | 3,0 s, 0,8 s | Fanfare ab 0,09 s, hellste Variante (49 % Handy-Band) |
+| `fx-gameover.mp3` | zusätzlich zur Explosion beim Tod | https://suno.com/song/dabeda30-7d77-42c0-98c0-a03e009be71c (B) | 2,6 s, 0,8 s | tonal, Höhepunkt nach 1,7 s; A schlägt erst nach 5,2 s zu |
+
+- **Nicht genommen:**
+  - *Freischalten*: beide Varianten zu 2/3 Tiefbass und 3–4 s lang, für Erfolge in Serie zu schwer.
+  - *Spezialattacke*: A zu 82 % Tiefbass, B erreicht seine Spitze erst nach 2,8 s; die Attacke löst sofort aus.
+  - Dort bleiben die Synth-Klänge.
+- Kodieren mit `tools/encode-sfx.mjs`: kürzen, ausblenden, Spitze auf −1 dBFS, Eintrag `tracks.json` → `samples`. Die Pegel stehen in `SAMPLE_VOL` (`src/services/audio.js`).
+  ```bash
+  node tools/encode-sfx.mjs "<Ordner>/levelup-A.wav" levelup --cut 1.6 --fade 0.45
+  ```
+  ```bash
+  node tools/encode-sfx.mjs "<Ordner>/evolve-B.wav" evolve --cut 1.9 --fade 0.6
+  ```
+  ```bash
+  node tools/encode-sfx.mjs "<Ordner>/victory-B.wav" victory --cut 3.0 --fade 0.8
+  ```
+  ```bash
+  node tools/encode-sfx.mjs "<Ordner>/gameover-B.wav" gameover --cut 2.6 --fade 0.8
+  ```
+- Fehlt eine Datei, spielt der Synth-Klang wie bisher.
 
 ## Einbinden oder austauschen
 

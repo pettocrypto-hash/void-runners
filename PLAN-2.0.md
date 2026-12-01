@@ -6,6 +6,23 @@ Verbindlicher Ablauf: Entwickeln → intern testen → Fehler beheben → GitHub
 Smartphone-Test durch dich → deine Freigabe → finaler Build → Google Play. Ohne dein ausdrückliches OK wird
 nichts veröffentlicht, nichts auf `main` gepusht und nichts in der Play Console ausgelöst.
 
+**Fortschritt (Stand 02.12.2026, alles lokal auf `feature/v2.0`, nichts gepusht):**
+
+| Phase | Stand | Doku |
+|---|---|---|
+| 0 Analyse | fertig | diese Datei |
+| 1 Freeze-Fehler | fertig (gehärtet; Ursache erst mit Handy-Log belegt) | ARCHITECTURE.md §17 |
+| 2 Zone 4 ION-STURM | fertig | §18 |
+| 3 Effekt-Skins | fertig | §19 |
+| 4 PHALANX, TEMPEST | fertig | §20 |
+| 5 Spezialattacken | fertig | §21 |
+| 6 Langzeitmotivation | fertig | §22 |
+| 7 Suno-Audio | fertig: 5 Songs, 4 Akzente, Lautstärkeregler | §23, `assets/music/TRACKS.md` |
+| Rangliste L1–L5 | als Nächstes (Cloudflare Workers + D1) | `PLAN-LEADERBOARD.md` |
+| 8–10 | offen | – |
+| 11 Push und Handy-Test | offen, nur mit deinem OK | – |
+| 12 Release | offen, nur nach deiner Freigabe | – |
+
 ---
 
 ## 1. Wo das Projekt heute steht

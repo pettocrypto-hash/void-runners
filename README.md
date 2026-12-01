@@ -75,7 +75,8 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
 - **Bosse:** JÄGER bei 2:00, 4:00 …, Zonen-Boss bei 5:00 – sein Tod öffnet ein goldenes Portal und die
   nächste Zone.
 - Der allererste Start beginnt sofort mit einem Run; Erklärungen kommen im Spiel, ohne Tutorial.
-- **Einstellungen** (Zahnrad im Menü, die wichtigsten auch in der Pause): Musik, Soundeffekte, Vibration,
+- **Einstellungen** (Zahnrad im Menü, die wichtigsten auch in der Pause): Musik und Soundeffekte (je mit
+  Lautstärkeregler), Vibration,
   Vollbild (nur im Browser-Tab; die installierte App ist ohnehin Vollbild), Steuerung, FPS anzeigen, Name
   für die Bestenliste, Käufe wiederherstellen und „Rechtliches“ mit der Datenschutzerklärung (ein Impressum
   erscheint dort, sobald es in `CONFIG.legal` eingetragen ist).
@@ -87,7 +88,8 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
   Boss, Mini-Boss oder dem End-Portal läuft der Zonen-Song dort weiter, wo er aufgehört hat. Unter
   Karten, Pause, Portal-Entscheidung, Werbung und Kaufdialog wird die Musik leiser. Fehlt eine Musikdatei
   (oder ist man offline und der Song wurde noch nie gespielt), spielt eine eingebaute Synth-Version.
-- **Soundeffekte** sind komplett synthetisch (WebAudio): Kampf, Beute, Bosse, Portale und jede
+- **Soundeffekte** sind synthetisch (WebAudio). Nur Level-up, Evolution, Extraktion und Game Over
+  nutzen kurze Suno-Akzente (ohne Datei der Synth-Klang). Synthetisch sind Kampf, Beute, Bosse, Portale und jede
   Bedienung – genau ein Klang pro Tipp, Feiern (Missionen, Erfolge, Pass-Stufen) nacheinander statt
   übereinander. Große Horden klingen dichter, aber kaum lauter als ein kleines Gefecht.
 - Browser erlauben Ton erst nach dem ersten Tippen – das Spiel startet die Musik dann von selbst.

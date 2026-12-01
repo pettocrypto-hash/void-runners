@@ -29,6 +29,12 @@
 //                                      // instant; kept until the next music() call, null drops it
 //   audio.setIntensity(0..1)           // combat intensity: music layers and brightness
 //   audio.setMusicEnabled(on); audio.setSfxEnabled(on)
+//   audio.setMusicVolume(0..1); audio.setSfxVolume(0..1)   // 2.0 Phase 7: the settings sliders
+//                                      // (perceptual: gain = v², 0.5 ≈ −12 dB); also options.settings
+//                                      // { musicVolume, sfxVolume }
+//   audio.samplesReady() → Promise     // 2.0 Phase 7: tracks.json "samples" (Suno accents for
+//                                      // levelup, evolve, extract and – on top – death) loaded and
+//                                      // decoded (tests, audio lab); without them the synth plays
 //   audio.duck(on)                     // overlays (level-up, pause, portal): music dips
 //   audio.suspend(); audio.resume()    // app hidden / visible (saves battery)
 //   audio.idle(on)                     // the screen idles (battery, main.js): after IDLE_SLEEP s of
@@ -101,6 +107,9 @@ const MUTE_SLEEP_MS = 1200; // music and effects both switched off: the context 
 
 const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+// 2.0 Phase 7: level of each accent sample (files are peak-normalised to −1 dBFS; the effect's
+// LEVEL_DB trim applies on top) – set with tools/audio-lab.html like the synth recipes
+const SAMPLE_VOL = { levelup: 0.36, evolve: 0.13, victory: 0.37, gameover: 0.28 };
 
 /** True when the run's weapon `id` (base id, as in the 'fire' event) has evolved. */
 function weaponEvolved(world, id) {
@@ -192,6 +201,8 @@ function arpNote(kind, step, bar, quality) {
 
 export function createAudio(options = {}) {
   const settings = options.settings || {};
+  // 2.0 Phase 7: slider position 0..1 → gain (perceptual square law)
+  const volGain = (v) => (typeof v === 'number' && Number.isFinite(v) ? clamp01(v) * clamp01(v) : 1);
   const base = typeof options.base === 'string' ? options.base : 'assets/music/';
   const AC =
     typeof globalThis !== 'undefined' ? globalThis.AudioContext || globalThis.webkitAudioContext || null : null;
@@ -200,6 +211,8 @@ export function createAudio(options = {}) {
   let external = !!options.context;
   let sfxEnabled = settings.sfx !== false;
   let musicEnabled = settings.music !== false;
+  let sfxVol = volGain(settings.sfxVolume);
+  let musicVol = volGain(settings.musicVolume);
   let unlocked = external; // an injected context needs no gesture
   let suspended = false; // app hidden (suspend/resume)
   let sleeping = false; // context suspended because nothing can be heard (idle screen, or all sound off)
@@ -267,6 +280,12 @@ export function createAudio(options = {}) {
   const decoding = new Map(); // track → Promise<AudioBuffer | null>
   const positions = new Map(); // track → s where it stopped (resume)
   const prefetchQueue = []; // songs to download in the background, one at a time (request order)
+  // 2.0 Phase 7 accent samples (tracks.json "samples": id → version; files fx-<id>.mp3)
+  let sampleVersions = {};
+  const sampleBytes = new Map(); // id → ArrayBuffer | null (failed)
+  const sampleBufs = new Map(); // id → AudioBuffer | null (undecodable)
+  const sampleLoads = new Map(); // id → Promise (download + decode)
+  const sampleVoices = new Map(); // id → { src, g } of the instance playing
   let pinned = null; // the song prepare() decoded ahead; kept until the next music() call
   let curVoice = null; // the audible song file { track, src, gain, buf, offset, at, ls, le }
   const fading = new Set(); // voices still fading out
@@ -308,11 +327,11 @@ export function createAudio(options = {}) {
     comp.connect(ctx.destination);
 
     sfxBus = ctx.createGain();
-    sfxBus.gain.value = sfxEnabled ? SFX_GAIN : 0;
+    sfxBus.gain.value = sfxEnabled ? SFX_GAIN * sfxVol : 0;
     sfxBus.connect(master);
 
     musicBus = ctx.createGain();
-    musicBus.gain.value = musicEnabled ? MUSIC_GAIN : 0;
+    musicBus.gain.value = musicEnabled ? MUSIC_GAIN * musicVol : 0;
     musicDuck = ctx.createGain();
     musicDuck.gain.value = ducked ? DUCK_GAIN : 1; // a duck asked for before the first gesture holds
     musicDip = ctx.createGain();
@@ -371,6 +390,7 @@ export function createAudio(options = {}) {
     fb.connect(delay);
     dlp.connect(musicFilter);
     delayIn.delay = delay;
+    pumpSamples(); // bytes fetched before the context existed decode now
     return true;
   }
 
@@ -592,12 +612,14 @@ export function createAudio(options = {}) {
       tone(t + 0.5, 'sine', 1760, 2637, 0.16, 0.025, { glide: 0.06, send: 0.3 });
     },
     levelup(t) {
+      if (sample('levelup', t, SAMPLE_VOL.levelup)) return; // 2.0 Phase 7: Suno accent
       const n = [60, 64, 67, 72, 76, 79, 84];
       for (let i = 0; i < n.length; i++) tone(t + i * 0.045, 'square', mtof(n[i]), mtof(n[i]), 0.22, 0.035, { filter: 'lowpass', ff0: 6000, send: 0.3 });
       tone(t, 'sine', 130, 60, 0.35, 0.18);
       noise(t + 0.1, 0.5, 0.03, { type: 'highpass', f0: 6000, f1: 9000, send: 0.4 });
     },
     evolve(t) {
+      if (sample('evolve', t, SAMPLE_VOL.evolve, { send: 0.2 })) return; // 2.0 Phase 7: Suno accent
       const chord = [48, 55, 60, 64, 67, 72];
       for (let i = 0; i < chord.length; i++) {
         tone(t, 'sawtooth', mtof(chord[i]), mtof(chord[i]), 1.4, 0.03, { attack: 0.25, detune: i % 2 ? 9 : -9, filter: 'lowpass', ff0: 900, ff1: 5000, send: 0.45 });
@@ -615,6 +637,7 @@ export function createAudio(options = {}) {
       tone(t, 'square', 320, 24, 1.1, 0.06, { detune: 30 });
       noise(t, 1.2, 0.16, { type: 'lowpass', f0: 4000, f1: 120, send: 0.5 });
       tone(t, 'sine', 90, 30, 0.9, 0.3);
+      sample('gameover', t + 0.05, SAMPLE_VOL.gameover); // 2.0 Phase 7: the Suno stinger on top of the blast
     },
     revive(t, auto) {
       tone(t, 'sawtooth', 120, 1400, 0.6, 0.06, { filter: 'lowpass', ff0: 600, ff1: 6000, send: 0.4 });
@@ -714,6 +737,7 @@ export function createAudio(options = {}) {
       tone(t, 'sine', reason === 1 ? 900 : 700, 120, 0.4, 0.04, { send: 0.3 });
     },
     extract(t) {
+      if (sample('victory', t, SAMPLE_VOL.victory, { send: 0.2 })) return; // 2.0 Phase 7: Suno fanfare
       tone(t, 'sawtooth', 110, 3000, 0.8, 0.07, { filter: 'lowpass', ff0: 500, ff1: 8000, send: 0.5 });
       const n = [60, 67, 72, 76, 79, 84];
       for (let i = 0; i < n.length; i++) tone(t + 0.5 + i * 0.05, 'square', mtof(n[i]), mtof(n[i]), 0.8, 0.03, { send: 0.55 });
@@ -1178,6 +1202,7 @@ export function createAudio(options = {}) {
         manifest = new Set(list.filter((x) => typeof x === 'string'));
         versions = j && j.versions && typeof j.versions === 'object' ? j.versions : {};
         mix = j && j.mix && typeof j.mix === 'object' ? j.mix : {};
+        sampleVersions = j && j.samples && typeof j.samples === 'object' ? j.samples : {};
       })
       .catch(() => {
         manifest = new Set();
@@ -1186,6 +1211,7 @@ export function createAudio(options = {}) {
         manifestLoading = null;
         applyMusic();
         pumpPrefetch();
+        pumpSamples();
       });
     return manifestLoading;
   }
@@ -1278,6 +1304,98 @@ export function createAudio(options = {}) {
         return;
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // 2.0 Phase 7: accent samples. Tiny files (≤ 50 KB, ≤ 3 s): downloaded as soon as tracks.json is
+  // known and effects are on, decoded once the context exists, kept for the session (≈ 1 MB each).
+  // A recipe asks sample(id, t, vol) and falls back to its synth voices when that returns false.
+
+  /** Downloads (and, with a context, decodes) every listed sample once; resolves when all settled. */
+  function pumpSamples(force) {
+    if (destroyed || manifest === null || typeof fetch !== 'function') return Promise.resolve();
+    if (!sfxEnabled && !force) return Promise.resolve();
+    const all = [];
+    for (const id of Object.keys(sampleVersions)) {
+      if (!/^[a-z0-9-]+$/.test(id)) continue;
+      if (sampleBufs.has(id)) continue;
+      if (sampleLoads.has(id)) {
+        all.push(sampleLoads.get(id));
+        continue;
+      }
+      const v = sampleVersions[id];
+      const have = sampleBytes.has(id)
+        ? Promise.resolve(sampleBytes.get(id))
+        : fetch(base + 'fx-' + id + '.mp3' + (typeof v === 'string' && v ? '?v=' + encodeURIComponent(v) : ''))
+            .then((r) => (r.ok ? r.arrayBuffer() : null))
+            .catch(() => null)
+            .then((ab) => {
+              sampleBytes.set(id, ab);
+              return ab;
+            });
+      const p = have
+        .then((ab) => {
+          if (!ab || !ctx || destroyed) return; // no context yet: build() pumps again
+          return new Promise((res, rej) => ctx.decodeAudioData(ab.slice(0), res, rej)).then(
+            (buf) => {
+              if (!destroyed) sampleBufs.set(id, buf);
+            },
+            () => sampleBufs.set(id, null),
+          );
+        })
+        .finally(() => sampleLoads.delete(id));
+      sampleLoads.set(id, p);
+      all.push(p);
+    }
+    return Promise.all(all).then(() => undefined);
+  }
+
+  /** Resolves once tracks.json and every listed sample are loaded (or failed) – tests, audio lab. */
+  function samplesReady() {
+    if (destroyed) return Promise.resolve(false);
+    const m = manifest !== null ? null : loadManifest();
+    return Promise.resolve(m).then(() => pumpSamples(true)).then(() => sampleBufs.size > 0);
+  }
+
+  /**
+   * Plays accent sample `id` at t through the recipe's trim bus (LEVEL_DB of the effect playing);
+   * false when it is not loaded (the recipe then plays its synth voices). One instance per sample:
+   * a retrigger fades the previous one out in ~30 ms instead of stacking.
+   */
+  function sample(id, t, vol, o) {
+    const buf = sampleBufs.get(id);
+    if (!buf || !ctx || !master) return false;
+    const prev = sampleVoices.get(id);
+    if (prev) {
+      try {
+        prev.g.gain.setTargetAtTime(0, t, 0.01);
+        prev.src.stop(t + 0.08);
+      } catch {
+        // already ended
+      }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = vol * curVar;
+    src.connect(g);
+    g.connect((o && o.dest) || curDest || sfxBus);
+    if (o && o.send) {
+      const sg = ctx.createGain();
+      sg.gain.value = o.send * curTrim;
+      g.connect(sg);
+      sg.connect(reverbIn);
+    }
+    src.start(t);
+    if (++voices > peakVoices) peakVoices = voices;
+    const v = { src, g };
+    sampleVoices.set(id, v);
+    src.onended = () => {
+      voices--;
+      g.disconnect();
+      if (sampleVoices.get(id) === v) sampleVoices.delete(id);
+    };
+    return true;
   }
 
   /** Decodes a downloaded track (a copy: decodeAudioData detaches its input); resolves to the buffer or null. */
@@ -1785,7 +1903,7 @@ export function createAudio(options = {}) {
       const t = ctx.currentTime;
       musicBus.gain.cancelScheduledValues(t);
       musicBus.gain.setValueAtTime(musicBus.gain.value, t);
-      musicBus.gain.linearRampToValueAtTime(musicEnabled ? MUSIC_GAIN : 0, t + 0.3);
+      musicBus.gain.linearRampToValueAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, t + 0.3);
       applyMusic();
       if (changed) soundSwitched();
     }
@@ -1795,9 +1913,24 @@ export function createAudio(options = {}) {
   function setSfxEnabled(on) {
     const changed = sfxEnabled !== !!on;
     sfxEnabled = !!on;
+    if (sfxEnabled) pumpSamples();
     if (!ctx || !master) return;
-    sfxBus.gain.setTargetAtTime(sfxEnabled ? SFX_GAIN : 0, ctx.currentTime, 0.05);
+    sfxBus.gain.setTargetAtTime(sfxEnabled ? SFX_GAIN * sfxVol : 0, ctx.currentTime, 0.05);
     if (changed) soundSwitched();
+  }
+
+  /** 2.0 Phase 7: the music slider (0..1), live with a short ramp. */
+  function setMusicVolume(v) {
+    musicVol = volGain(v);
+    if (!ctx || !master) return;
+    musicBus.gain.setTargetAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, ctx.currentTime, 0.05);
+  }
+
+  /** 2.0 Phase 7: the effects slider (0..1), live with a short ramp. */
+  function setSfxVolume(v) {
+    sfxVol = volGain(v);
+    if (!ctx || !master) return;
+    sfxBus.gain.setTargetAtTime(sfxEnabled ? SFX_GAIN * sfxVol : 0, ctx.currentTime, 0.05);
   }
 
   /** Music or effects switched: both off → the context sleeps soon (after the fades); one on → awake. */
@@ -1933,6 +2066,8 @@ export function createAudio(options = {}) {
     fading.clear();
     decoded.clear();
     bytes.clear();
+    sampleBufs.clear();
+    sampleBytes.clear();
     if (ctx && !external && typeof ctx.close === 'function') ctx.close().catch(() => {});
     ctx = null;
     master = null;
@@ -1952,6 +2087,9 @@ export function createAudio(options = {}) {
     setIntensity,
     setMusicEnabled,
     setSfxEnabled,
+    setMusicVolume,
+    setSfxVolume,
+    samplesReady,
     duck,
     suspend,
     resume,
@@ -1970,6 +2108,7 @@ export function createAudio(options = {}) {
       fading: Array.from(fading, (v) => v.track),
       decoded: Array.from(decoded.keys()), // memory: just the audible song(s), plus a prepared one
       downloaded: Array.from(bytes.keys()).filter((k) => bytes.get(k)),
+      samples: Array.from(sampleBufs.keys()).filter((k) => sampleBufs.get(k)), // 2.0: decoded accents
       prepared: pinned,
       sleeping,
       suspended,

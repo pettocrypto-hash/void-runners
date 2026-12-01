@@ -19,7 +19,7 @@
 import { icon } from '../icons.js';
 import { createArmer, esc, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
 import { retentionShare } from '../data.js';
-import { applySettingClick, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
+import { applySettingClick, applyVolumeInput, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 200;
@@ -213,6 +213,14 @@ export function createPause(layer, ctx) {
     if (change && typeof opts.onSetting === 'function') opts.onSetting(change.key, change.value);
   });
   root.addEventListener('contextmenu', (e) => e.preventDefault());
+  // 2.0 Phase 7: the volume sliders – live while dragging, an effects preview when let go
+  root.addEventListener('input', (e) => {
+    const change = open ? applyVolumeInput(root, e.target, state) : null;
+    if (change && typeof opts.onSetting === 'function') opts.onSetting(change.key, change.value);
+  });
+  root.addEventListener('change', (e) => {
+    if (open && e.target && e.target.classList && e.target.classList.contains('vr-vol')) ctx.sfx('tap');
+  });
 
   function onKey(e) {
     if (!open) return false;

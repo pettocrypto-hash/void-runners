@@ -38,7 +38,8 @@
 //   zoneBest: [{ time, credits, cleared, extractions, extractHeat }] (2.0 Phase 6: extractions = count
 //             of extractions in that zone, extractHeat = the highest heat an extraction there started
 //             at; both 0 in an older save – they count from this version on),
-//   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps },
+//   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
+//             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1) },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
 //   name: null | string (≤ NAME_MAX), lastSeenAt (ms, the largest time ever seen),
@@ -88,7 +89,12 @@ export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hin
 export const MAX_CREDITS = 999999999;
 export const NAME_MAX = 16;
 // 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
-export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
+export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1 });
+// 2.0 Phase 7: the volume sliders (0..1, steps of 0.05); anything else is full volume
+const VOL_KEYS = new Set(['musicVol', 'sfxVol']);
+export function volumeOf(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 20) / 20)) : 1;
+}
 /** Joystick kinds (src/core/input.js). The pre-1.0 default 'follow' – and anything unknown – loads
  *  as the fixed stick, the 1.0 default. */
 export const CONTROL_MODES = Object.freeze(['fixed', 'float', 'trail']);
@@ -664,6 +670,7 @@ export function normalizeProfile(p, opts) {
   const s = isObj(src.settings) ? src.settings : {};
   for (const k in DEFAULT_SETTINGS) {
     if (k === 'control') out.settings.control = controlMode(s.control);
+    else if (VOL_KEYS.has(k)) out.settings[k] = volumeOf(s[k]);
     else out.settings[k] = typeof s[k] === 'boolean' ? s[k] : DEFAULT_SETTINGS[k];
   }
   if (future) {
@@ -806,11 +813,11 @@ export function touchClock(profile, now) {
   return profile.lastSeenAt;
 }
 
-/** Writes one of DEFAULT_SETTINGS' keys (control: one of CONTROL_MODES, others boolean). */
+/** Writes one of DEFAULT_SETTINGS' keys (control: one of CONTROL_MODES, musicVol / sfxVol: 0..1, others boolean). */
 export function setSetting(profile, key, value) {
   if (!isObj(profile) || typeof key !== 'string' || !hasOwn(DEFAULT_SETTINGS, key)) return false;
   if (!isObj(profile.settings)) profile.settings = { ...DEFAULT_SETTINGS };
-  const v = key === 'control' ? controlMode(value) : !!value;
+  const v = key === 'control' ? controlMode(value) : VOL_KEYS.has(key) ? volumeOf(value) : !!value;
   if (profile.settings[key] === v) return false;
   profile.settings[key] = v;
   return true;

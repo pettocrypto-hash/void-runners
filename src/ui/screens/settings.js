@@ -22,6 +22,9 @@
 // opts.onPrivacyOptions() adds the button row „Datenschutz-Einstellungen (Werbung)“ (the ad SDK's
 // consent form). Nothing of it → no group. A re-sent showSettings patches the group.
 // Sounds: switches and the segment 'toggle', ZURÜCK / Escape 'close', other buttons and links 'tap'.
+// 2.0 Phase 7: a volume slider under Musik and under Soundeffekte (keys musicVol / sfxVol, 0..1 in
+// steps of 0.05) → onSetting(key, value) live while dragging; letting go plays 'tap' (an effects
+// preview at the new level). Shared with the pause screen (applyVolumeInput).
 
 import { icon } from '../icons.js';
 import { NAME_MAX, NAME_MIN, esc, h, isFailure, isThenable, now, sanitizeName } from '../dom.js';
@@ -48,6 +51,9 @@ const CONTROLS = [
 // anything else – also the pre-1.0 'follow' – is the fixed stick, like the profile does it
 const controlOf = (v) => (CONTROLS.some((c) => c.value === v) ? v : 'fixed');
 const controlNote = (v) => (CONTROLS.find((c) => c.value === v) || CONTROLS[0]).note;
+// 2.0 Phase 7 volume sliders (like profile.js volumeOf)
+const volOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 20) / 20)) : 1);
+const VOLUMES = { music: { key: 'musicVol', label: 'Musik-Lautstärke' }, sfx: { key: 'sfxVol', label: 'Effekt-Lautstärke' } };
 
 export function normalizeSettings(s) {
   const src = s && typeof s === 'object' ? s : {};
@@ -58,6 +64,8 @@ export function normalizeSettings(s) {
     control: controlOf(src.control),
     showFps: src.showFps === true,
     autoAbility: src.autoAbility === true, // 2.0 Phase 5: NOVA / STORM fire on their own
+    musicVol: volOf(src.musicVol), // 2.0 Phase 7
+    sfxVol: volOf(src.sfxVol),
   };
 }
 
@@ -67,6 +75,48 @@ function switchRow(t, on) {
     `${icon(t.icon, null, { glow: false })}<span class="vr-row-label">${t.label}</span>` +
     '<span class="vr-switch" aria-hidden="true"><i></i></span></button>'
   );
+}
+
+/** 2.0 Phase 7: a volume slider row (0–100 %) under its switch. */
+function volumeRow(v, value) {
+  const pct = Math.round(volOf(value) * 100);
+  return (
+    `<div class="vr-row vr-row-vol" data-vol="${v.key}">` +
+    `<input type="range" class="vr-vol" min="0" max="100" step="5" value="${pct}" data-vol-key="${v.key}" aria-label="${v.label}" style="--v:${pct}%">` +
+    `<output class="vr-vol-val">${pct} %</output></div>`
+  );
+}
+
+/**
+ * 2.0 Phase 7: a slider moved (input event on .vr-vol): updates `state`, the fill and the label and
+ * returns { key, value } – or null when `el` is no volume slider / nothing changed.
+ */
+export function applyVolumeInput(root, el, state) {
+  if (!el || !el.classList || !el.classList.contains('vr-vol')) return null;
+  const key = el.getAttribute('data-vol-key');
+  if (key !== 'musicVol' && key !== 'sfxVol') return null;
+  const value = volOf(Number(el.value) / 100);
+  const pct = Math.round(value * 100);
+  el.style.setProperty('--v', pct + '%');
+  const row = el.closest('.vr-row-vol');
+  const out = row ? row.querySelector('.vr-vol-val') : null;
+  if (out) out.textContent = pct + ' %';
+  if (state[key] === value) return null;
+  state[key] = value;
+  return { key, value };
+}
+
+/** Re-sent settings while a screen is open: the sliders follow (not the one being dragged). */
+export function patchVolumes(root, state) {
+  for (const key of ['musicVol', 'sfxVol']) {
+    const el = root.querySelector(`.vr-vol[data-vol-key="${key}"]`);
+    if (!el || el === document.activeElement) continue;
+    const pct = Math.round(volOf(state[key]) * 100);
+    el.value = String(pct);
+    el.style.setProperty('--v', pct + '%');
+    const out = el.closest('.vr-row-vol') && el.closest('.vr-row-vol').querySelector('.vr-vol-val');
+    if (out) out.textContent = pct + ' %';
+  }
 }
 
 const FULLSCREEN = { key: 'fullscreen', label: 'Vollbild', icon: 'fullscreen' };
@@ -84,7 +134,7 @@ export function settingsRowsHtml(state, extra) {
   const fs = extra && typeof extra === 'object' ? extra.fullscreen : undefined;
   return (
     '<div class="vr-set">' +
-    TOGGLES.map((t) => switchRow(t, state[t.key])).join('') +
+    TOGGLES.map((t) => switchRow(t, state[t.key]) + (VOLUMES[t.key] ? volumeRow(VOLUMES[t.key], state[VOLUMES[t.key].key]) : '')).join('') +
     fullscreenRowHtml(fs) +
     '<div class="vr-row vr-row-seg">' +
     `<div class="vr-row-head">${icon('joystick', null, { glow: false })}<span class="vr-row-label">Steuerung</span></div>` +
@@ -329,6 +379,7 @@ export function createSettings(layer, ctx) {
         if (row) row.setAttribute('aria-checked', String(state[t]));
       }
       root.querySelectorAll('[data-key="control"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.control)));
+      patchVolumes(root, state);
       // a re-send without the key (e.g. after a restore) keeps the row; null removes it
       if ('fullscreen' in opts) patchFullscreen(fullscreenOf(opts));
       patchLegal();
@@ -476,6 +527,7 @@ export function createSettings(layer, ctx) {
   });
   root.addEventListener('change', (e) => {
     if (e.target && e.target.classList && e.target.classList.contains('vr-name-in')) commitName();
+    else if (open && e.target && e.target.classList && e.target.classList.contains('vr-vol')) ctx.sfx('tap'); // preview at the new level
   });
   root.addEventListener('keydown', (e) => {
     const t = e.target;
@@ -493,6 +545,8 @@ export function createSettings(layer, ctx) {
   root.addEventListener('input', (e) => {
     const t = e.target;
     if (t && t.classList && t.classList.contains('vr-name-in')) nameHint(NAME_HINT, '');
+    const change = open ? applyVolumeInput(root, t, state) : null;
+    if (change && typeof opts.onSetting === 'function') opts.onSetting(change.key, change.value);
   });
 
   function onKey(e) {

@@ -293,7 +293,8 @@ async function renderEffect(name, args) {
   for (const seed of [11, 22, 33]) {
     const r = await withSeed(async () => {
       const off = new OfflineAudioContext(2, 44100 * (PRE + 3), 44100);
-      const a = createAudio({ context: off });
+      const a = createAudio({ context: off, base: '../assets/music/' });
+      await a.samplesReady(); // 2.0 Phase 7: the Suno accents (levelup, evolve, extract, death) as in the game
       off.suspend(PRE).then(() => {
         try {
           a.play(name, ...args);
@@ -699,6 +700,14 @@ async function selfTest() {
   check(z2.position >= z.position - 0.5 && z2.position < z.position + 3, `zone1 setzt nicht fort: ${z.position} → ${z2.position}`);
   await settled('zone1');
 
+  // 2.0 Phase 7: the accent samples listed in tracks.json are decoded; the volume sliders move the buses
+  await a.samplesReady();
+  const sampleIds = Object.keys(listed.samples || {});
+  check(sampleIds.every((id) => a.state().samples.includes(id)), 'Akzente nicht geladen: ' + sampleIds.filter((id) => !a.state().samples.includes(id)).join(' '));
+  a.setMusicVolume(0.5);
+  a.setSfxVolume(0.5);
+  a.setMusicVolume(1);
+  a.setSfxVolume(1);
   // 2.0 Phase 7: has() follows tracks.json (the file-only songs need their file); a mini-boss song
   // begins at its start offset and the zone song resumes where it stopped
   check(a.has('zone1') === true && a.has('nope') === false, 'has(): zone1 / unbekannter Song falsch');

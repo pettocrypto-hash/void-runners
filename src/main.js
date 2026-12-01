@@ -155,7 +155,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1 });
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
 const LEVELUP_DELAY = 0.18; // s highlight (ring burst) before the cards appear (~23 picks per 3-min run: keep it brisk)
@@ -304,7 +304,14 @@ function onMediaChange(mq, fn) {
 function sanitizeSetting(key, value) {
   // 'follow' (the pre-1.0 default) and anything unknown become the fixed stick
   if (key === 'control') return CONTROL_MODES.includes(value) ? value : 'fixed';
+  if (key === 'musicVol' || key === 'sfxVol') return volumeSetting(value); // 2.0 Phase 7 sliders
   return value === true;
+}
+
+/** A volume slider value: 0..1 in steps of 0.05, anything else full volume (like profile.js volumeOf). */
+function volumeSetting(v) {
+  const n = Number(v);
+  return typeof v === 'number' && Number.isFinite(n) ? Math.min(1, Math.max(0, Math.round(n * 20) / 20)) : 1;
 }
 
 function isObj(v) {
@@ -653,7 +660,7 @@ function initAudio(ns) {
   if (!create || audio !== null) return;
   const s = settingsNow();
   try {
-    audio = create({ settings: { music: s.music !== false, sfx: s.sfx !== false } }) || null;
+    audio = create({ settings: { music: s.music !== false, sfx: s.sfx !== false, musicVolume: volumeSetting(s.musicVol), sfxVolume: volumeSetting(s.sfxVol) } }) || null;
   } catch (err) {
     reportError(err, 'createAudio');
     audio = null;
@@ -739,6 +746,8 @@ function applyAudioSettings(s) {
   if (audio !== null) {
     audioCall('setMusicEnabled', s.music !== false);
     audioCall('setSfxEnabled', s.sfx !== false);
+    audioCall('setMusicVolume', volumeSetting(s.musicVol)); // 2.0 Phase 7 sliders
+    audioCall('setSfxVolume', volumeSetting(s.sfxVol));
     if (s.music !== false) {
       // music on (again, or a late audio module): what was not fetched while it was off; the boss
       // song is decoded ahead again if it is due (audio.prepare ignores a repeat and the playing song)

@@ -2113,6 +2113,84 @@
   box-shadow: 0 0 8px var(--vr-cyan);
 }
 
+/* 2.0 Phase 7: volume slider under the Musik / Soundeffekte switch */
+.vr-row-vol {
+  min-height: 44px;
+  padding: 0 2px 0 37px;
+  gap: 10px;
+}
+
+.vr-vol {
+  --v: 100%;
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+
+.vr-vol::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--vr-cyan) var(--v), rgba(255, 255, 255, 0.12) var(--v));
+}
+
+.vr-vol::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.vr-vol::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--vr-cyan);
+}
+
+.vr-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 0 10px var(--vr-cyan);
+}
+
+.vr-vol::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  background: #fff;
+  box-shadow: 0 0 10px var(--vr-cyan);
+}
+
+.vr-vol:focus-visible {
+  outline: 2px solid rgba(var(--vr-cyan-rgb), 0.8);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.vr-vol-val {
+  flex: none;
+  width: 46px;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.vr-row[data-key='music'][aria-checked='false'] + .vr-row-vol,
+.vr-row[data-key='sfx'][aria-checked='false'] + .vr-row-vol {
+  opacity: 0.45;
+}
+
 .vr-row-seg {
   flex-direction: column;
   align-items: stretch;

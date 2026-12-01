@@ -605,7 +605,7 @@ test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
   assert.deepEqual(Object.keys(p.best), ['time', 'kills', 'level', 'combo', 'credits']);
   assert.equal(p.zoneBest.length, ZONES);
   assert.ok(p.zoneBest.every((z) => JSON.stringify(z) === '{"time":0,"credits":0,"cleared":false,"extractions":0,"extractHeat":0}'));
-  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
+  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1 });
   assert.deepEqual(p.hints, { move: false, portal: false, boss: false, chest: false, death: false });
   assert.equal(p.name, null);
   assert.equal(p.lastSeenAt, NOW);
@@ -678,7 +678,7 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
   assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false, extractions: 4, extractHeat: HEAT_MAX });
   assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
   assert.equal(p.lastRunId, null);
-  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
+  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1 });
   assert.deepEqual(p.hints, { move: false, portal: true, boss: false, chest: false, death: false, shopVisited: true });
   assert.equal('junk' in p, false);
 });
@@ -810,7 +810,7 @@ test('profile: stage-1 keys are imported once as version 0', () => {
   assert.equal(r.migratedFrom, 0);
   assert.equal(r.data.version, PROFILE_VERSION, '0 → 1 → 2');
   assert.equal(r.data.createdAt, NOW);
-  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false });
+  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false, musicVol: 1, sfxVol: 1 });
   assert.equal(r.data.hints.move, true);
   assert.equal(r.data.stats.runs, 0);
   assert.equal(r.data.mining.lastAt, NOW);
@@ -849,9 +849,10 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   assert.equal(r.migratedFrom, 1);
   const p = r.data;
   assert.equal(p.version, 2);
-  for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId', 'settings']) {
+  for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId']) {
     assert.deepEqual(p[k], v1[k], k);
   }
+  assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1 }, 'settings kept, 2.0 volume sliders at full');
   assert.equal(p.upgrades.hp, 2);
   assert.equal(p.upgrades.mining, 0, 'the new upgrade starts at 0');
   assert.deepEqual(p.zoneBest[0], { ...v1.zoneBest[0], extractions: 0, extractHeat: 0 }, '2.0 Phase 6: the new zone counters start at 0');
@@ -2735,4 +2736,23 @@ test('release safety: cheats, debug clock and __vr only on development hosts (co
   assert.ok(main.includes('const DEV_HOST = isDevHost(location, window);'));
   assert.ok(/if \(DEV_HOST\) \{\n  window\.__vr = /.test(main), 'window.__vr only on development hosts');
   assert.ok(main.includes('allowCheats: DEV_HOST'), 'the cheat panel only on development hosts');
+});
+
+// 2.0 Phase 7: volume sliders (settings.musicVol / sfxVol)
+test('profile: volume sliders – 0..1 in steps of 0.05, anything else full volume; setSetting snaps and reports changes', () => {
+  const p = normalizeProfile({ settings: { musicVol: 0.33, sfxVol: -2 } }, NOW);
+  assert.equal(p.settings.musicVol, 0.35);
+  assert.equal(p.settings.sfxVol, 0);
+  for (const bad of ['0.5', null, NaN, Infinity, true, {}]) {
+    assert.equal(normalizeProfile({ settings: { musicVol: bad } }, NOW).settings.musicVol, 1, String(bad));
+  }
+  assert.equal(normalizeProfile({ settings: { sfxVol: 7 } }, NOW).settings.sfxVol, 1);
+  const q = defaultProfile(NOW);
+  assert.equal(setSetting(q, 'musicVol', 0.42), true);
+  assert.equal(q.settings.musicVol, 0.4);
+  assert.equal(setSetting(q, 'musicVol', 0.4), false, 'unchanged');
+  assert.equal(setSetting(q, 'sfxVol', 0), true);
+  assert.equal(q.settings.sfxVol, 0);
+  assert.equal(setSetting(q, 'music', 0), true, 'the switches stay booleans');
+  assert.equal(q.settings.music, false);
 });

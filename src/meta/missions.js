@@ -21,10 +21,12 @@
 //        higher tier than the mission it replaces), uses one free swap
 //   swapsLeft(profile, now) → n
 //   missionsDay(profile, now) → the local day whose missions apply at now (today, or a later stored day)
-//   missionStat(summary, stat) → number        a run's value of a mission stat: kills, extractions
+//   missionStat(summary, stat, zone?) → number  a run's value of a mission stat: kills, extractions
 //        (1 when extracted), level, time, miniBossKills, bossKills (1 for a zone boss), creditsKept,
 //        bestCombo, evolutions (count), runs (1), chestsOpened, dailyRuns (1 for a daily run),
-//        extractHeat (the run's heat when extracted, else 0)
+//        extractHeat (the run's heat when extracted, else 0); 2.0 Phase 6: kills_<type> (the run's
+//        kills of one enemy type or boss, summary.enemyKills), abilitiesUsed (special abilities used,
+//        all three together), zoneExtractions (1 when extracted in zone index `zone`, else 0)
 //   draftMissions(profile, day) → [{ id, tier, progress: 0, done: false }]   the draw of a day
 //
 // Eligibility (draw, top-up and swap alike) – a mission only comes when the player can finish it:
@@ -33,11 +35,16 @@
 //   the heat the next run starts at (a death lowers it below bestHeat – the target counts from here).
 // - minBossKills (the zone-boss mission): profile.stats.bossKills ≥ minBossKills – it waits for the
 //   first zone boss beaten. A pool entry may set it; without it a mission on 'bossKills' needs 1.
+// - 2.0 Phase 6: zone (a mission about one zone, e.g. ION-STURM): that zone is unlocked
+//   (profile.zonesUnlocked > zone); its zone stats count runs in that zone only.
+// - 2.0 Phase 6: minKills (a mission on kills_<type>): the collection holds ≥ minKills kills of that
+//   type already (profile.collection.enemies) – PHALANX and TEMPEST wait for the first one beaten.
 import { CONFIG } from '../config.js';
 import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { RNG, hashString } from '../core/rng.js';
 import { touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
+import { zonesUnlockedOf } from './shop.js';
 import { fmtInt, fmtTime } from './views.js';
 
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -55,7 +62,12 @@ const ICONS = {
   chestsOpened: 'chest',
   dailyRuns: 'daily',
   extractHeat: 'heat',
+  abilitiesUsed: 'nova', // 2.0 Phase 6
+  zoneExtractions: 'portal',
 };
+const KILLS_RE = /^kills_([a-z][a-z0-9]{0,31})$/i; // 2.0 Phase 6: kills of one enemy type or boss
+
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 const round2 = (v) => Math.round(v * 100) / 100;
 
@@ -138,6 +150,28 @@ function bossKillsOf(profile) {
   return isObj(profile) && isObj(profile.stats) ? Math.floor(num(profile.stats.bossKills)) : 0;
 }
 
+/** Kills of one enemy type the collection holds (profile.collection.enemies[type]). */
+function collectionKills(profile, type) {
+  const c = isObj(profile) && isObj(profile.collection) && isObj(profile.collection.enemies) ? profile.collection.enemies : null;
+  return c && hasOwn(c, type) ? Math.floor(num(c[type])) : 0;
+}
+
+/** The zone index a mission plays in (def.zone), or -1 for a mission of every zone. */
+function zoneOf(def) {
+  const z = Number(def.zone);
+  return Number.isInteger(z) && z >= 0 ? z : -1;
+}
+
+/** 2.0 Phase 6: zone unlocked (def.zone) and enough kills of the type in the collection (def.minKills). */
+function contentReady(profile, def) {
+  const z = zoneOf(def);
+  if (z >= 0 && (z >= CONFIG.zones.length || zonesUnlockedOf(profile) <= z)) return false;
+  const need = Number(def.minKills);
+  if (!(need > 0)) return true;
+  const k = KILLS_RE.exec(String(def.stat));
+  return k !== null && collectionKills(profile, k[1]) >= need;
+}
+
 /** Zone bosses a player must have beaten before the mission comes (the zone-boss mission: 1). */
 function minBossKills(def) {
   const n = Number(def.minBossKills);
@@ -161,7 +195,7 @@ function eligible(profile) {
   const known = knownHeat(profile);
   const heat = runHeat(profile);
   const bosses = bossKillsOf(profile);
-  return pool().filter((d) => !(Number(d.minHeat) > known) && tierCap(d, heat) >= 0 && !(minBossKills(d) > bosses));
+  return pool().filter((d) => !(Number(d.minHeat) > known) && tierCap(d, heat) >= 0 && !(minBossKills(d) > bosses) && contentReady(profile, d));
 }
 
 /** Deterministic pick of `count` missions for `day` from `defs`, excluding `skip` ids. */
@@ -243,7 +277,7 @@ function currentList(profile, now) {
   return storedList(m);
 }
 
-export function missionStat(summary, stat) {
+export function missionStat(summary, stat, zone) {
   const s = isObj(summary) ? summary : {};
   const extracted = s.outcome === 'extracted';
   switch (stat) {
@@ -276,9 +310,32 @@ export function missionStat(summary, stat) {
       return s.daily === true ? 1 : 0;
     case 'extractHeat':
       return extracted ? Math.floor(num(s.heat)) : 0;
-    default:
-      return 0;
+    // 2.0 Phase 6
+    case 'abilitiesUsed': {
+      const u = isObj(s.abilitiesUsed) ? s.abilitiesUsed : {};
+      const order = isObj(CONFIG.abilities) && Array.isArray(CONFIG.abilities.order) ? CONFIG.abilities.order : [];
+      let n = 0;
+      for (const id of order) if (hasOwn(u, id)) n += Math.floor(num(u[id]));
+      return Math.min(MAX_COUNT, n);
+    }
+    case 'zoneExtractions':
+      return extracted && Number.isInteger(zone) && zone >= 0 && s.zoneIndex === zone ? 1 : 0;
+    default: {
+      const k = KILLS_RE.exec(String(stat));
+      const kills = k !== null && isObj(s.enemyKills) ? s.enemyKills : null;
+      return kills && hasOwn(kills, k[1]) ? Math.floor(num(kills[k[1]])) : 0;
+    }
   }
+}
+
+/** Icon of a mission: def.icon, the stat's icon, for kills_<type> the type's own (ui/icons.js). */
+function iconOf(def) {
+  if (typeof def.icon === 'string') return def.icon;
+  if (hasOwn(ICONS, def.stat)) return ICONS[def.stat];
+  const k = KILLS_RE.exec(String(def.stat));
+  const boss = k && isObj(CONFIG.bosses) && hasOwn(CONFIG.bosses, k[1]) && isObj(CONFIG.bosses[k[1]]) && typeof CONFIG.bosses[k[1]].hp === 'number';
+  if (k && (hasOwn(CONFIG.enemies, k[1]) || boss)) return k[1];
+  return k ? 'skull' : 'star';
 }
 
 function viewOf(e) {
@@ -294,7 +351,7 @@ function viewOf(e) {
   return {
     id: e.id,
     text: missionText(def, e.tier),
-    icon: ICONS[def.stat] || 'star',
+    icon: iconOf(def),
     progress,
     target,
     done,
@@ -319,7 +376,7 @@ export function applyRunToMissions(profile, summary, now) {
     const def = defOf(e.id);
     if (!def) continue;
     const target = targetOf(def, e.tier);
-    const value = missionStat(summary, def.stat);
+    const value = missionStat(summary, def.stat, zoneOf(def));
     const prev = Math.min(target, num(e.progress));
     const next = def.mode === 'max' ? Math.max(prev, value) : prev + value;
     e.tier = tierOf(def, e.tier);

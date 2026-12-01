@@ -20,10 +20,12 @@
 // collectionPct = collection.js pct; dailyDays = profile.daily.days; loginClaims = profile.login.claims;
 // stage 4: overclock = the bought Kernboost level (shop.overclockLevel). 2.0: kills_<type> = the
 // collection's kill count of one enemy type, zoneTime<i> = zoneBest[i].time (s), zonesCleared =
-// zones whose boss was beaten.
+// zones whose boss was beaten. 2.0 Phase 6: novaUses / dashUses / stormUses = profile.stats.* (special
+// abilities used over all runs), zoneExtract<i> = zoneBest[i].extractions, zoneHeat<i> =
+// zoneBest[i].extractHeat, skinsOwned = owned skins without the standard one (cosmetics.ownedSkins).
 import { CONFIG } from '../config.js';
 import { collectionCount, collectionPct } from './collection.js';
-import { rewardText } from './cosmetics.js';
+import { ownedSkins, rewardText } from './cosmetics.js';
 import { grantReward } from './rewards.js';
 import { overclockLevel, ownsCharacter } from './shop.js';
 
@@ -45,10 +47,16 @@ const STAT_ICONS = {
   dailyDays: 'daily',
   loginClaims: 'gift',
   overclock: 'turbo',
+  novaUses: 'nova', // 2.0 Phase 6: the abilities' own icons (ui/icons.js)
+  dashUses: 'dash',
+  stormUses: 'storm',
+  skinsOwned: 'skins',
 };
 const ZONE_CLEAR_RE = /^zoneClear(\d{1,2})$/;
 const ZONE_TIME_RE = /^zoneTime(\d{1,2})$/; // 2.0
 const KILLS_RE = /^kills_([a-z][a-z0-9]{0,31})$/i; // 2.0
+const ZONE_EXTRACT_RE = /^zoneExtract(\d{1,2})$/; // 2.0 Phase 6
+const ZONE_HEAT_RE = /^zoneHeat(\d{1,2})$/;
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -95,7 +103,12 @@ export function achievementValue(profile, stat) {
     case 'miniBossKills':
     case 'evolutions':
     case 'creditsEarned':
+    case 'novaUses':
+    case 'dashUses':
+    case 'stormUses':
       return Math.floor(num(sub(profile, 'stats')[stat]));
+    case 'skinsOwned':
+      return Math.max(0, ownedSkins(profile).length - 1); // without the standard skin
     case 'bestHeat':
       return Math.floor(num(profile.bestHeat));
     case 'bestCombo':
@@ -131,6 +144,11 @@ export function achievementValue(profile, stat) {
         const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(t[1])] : null;
         return isObj(zb) ? num(zb.time) : 0;
       }
+      const x = ZONE_EXTRACT_RE.exec(stat) || ZONE_HEAT_RE.exec(stat);
+      if (x) {
+        const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(x[1])] : null;
+        return isObj(zb) ? Math.floor(num(x[0].startsWith('zoneHeat') ? zb.extractHeat : zb.extractions)) : 0;
+      }
       const k = KILLS_RE.exec(stat);
       if (k) {
         const en = sub(sub(profile, 'collection'), 'enemies');
@@ -153,8 +171,11 @@ function iconOf(a) {
   if (typeof a.icon === 'string') return a.icon;
   if (ZONE_CLEAR_RE.test(a.stat) || a.stat === 'zonesCleared') return 'boss';
   if (ZONE_TIME_RE.test(a.stat)) return 'clock';
+  if (ZONE_EXTRACT_RE.test(a.stat)) return 'portal';
+  if (ZONE_HEAT_RE.test(a.stat)) return 'heat';
   const k = KILLS_RE.exec(a.stat);
-  if (k) return CONFIG.enemies[k[1]] ? k[1] : 'skull'; // the enemy's own icon (ui/icons.js)
+  // the enemy's or boss's own icon (ui/icons.js: every type, hunter, phalanx, boss1 … boss4)
+  if (k) return hasOwn(CONFIG.enemies, k[1]) || (hasOwn(CONFIG.bosses, k[1]) && isObj(CONFIG.bosses[k[1]]) && typeof CONFIG.bosses[k[1]].hp === 'number') ? k[1] : 'skull';
   return hasOwn(STAT_ICONS, a.stat) ? STAT_ICONS[a.stat] : 'trophy';
 }
 

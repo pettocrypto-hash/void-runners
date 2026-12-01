@@ -32,8 +32,12 @@
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
 //   selected: { character, zone }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
-//            chestsOpened, evolutions, dailyRuns, loginClaims, missionsDone, adsWatched },
-//   best: { time (s), kills, level, combo, credits (kept) }, zoneBest: [{ time, credits, cleared }],
+//            chestsOpened, evolutions, dailyRuns, loginClaims, missionsDone, adsWatched,
+//            novaUses, dashUses, stormUses (2.0 Phase 6: special abilities used over all runs) },
+//   best: { time (s), kills, level, combo, credits (kept) },
+//   zoneBest: [{ time, credits, cleared, extractions, extractHeat }] (2.0 Phase 6: extractions = count
+//             of extractions in that zone, extractHeat = the highest heat an extraction there started
+//             at; both 0 in an older save – they count from this version on),
 //   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
@@ -42,7 +46,8 @@
 //   login: { lastDay: localDay | null, claims },
 //   missions: { day: localDay | null, list: [{ id, tier, progress, done }], swaps },
 //   mining: { lastAt (ms) },
-//   collection: { weapons: { id: true }, evolutions: { id: true }, passives: { id: true }, enemies: { type: kills } },
+//   collection: { weapons: { id: true }, evolutions: { id: true }, passives: { id: true }, enemies: { type: kills },
+//                 abilities: { id: true } (2.0 Phase 6) },
 //   achievements: { [id]: unlockedAtMs (≥ 1) },
 //   pass: { season, xp, premium, claimed: { free: [tier], premium: [tier] } },
 //   cosmetics: { owned: ['default', …], selected },
@@ -93,9 +98,10 @@ export const HINT_IDS = Object.freeze(['move', 'portal', 'boss', 'chest', 'death
 const STAT_KEYS = [
   'runs', 'deaths', 'extractions', 'kills', 'playTime', 'creditsEarned', 'bossKills', 'miniBossKills', 'chestsOpened', 'evolutions',
   'dailyRuns', 'loginClaims', 'missionsDone', 'adsWatched',
+  'novaUses', 'dashUses', 'stormUses', // 2.0 Phase 6
 ];
 const BEST_KEYS = ['time', 'kills', 'level', 'combo', 'credits'];
-const COLLECTION_KEYS = ['weapons', 'evolutions', 'passives', 'enemies'];
+const COLLECTION_KEYS = ['weapons', 'evolutions', 'passives', 'enemies', 'abilities']; // = collection.js COLLECTION_CATEGORIES
 // 2.0: derived from CONFIG.bosses (every entry with hp)
 const BOSS_IDS = Object.keys(CONFIG.bosses).filter((k) => CONFIG.bosses[k] !== null && typeof CONFIG.bosses[k] === 'object' && typeof CONFIG.bosses[k].hp === 'number');
 const DEFAULT_SKIN = 'default';
@@ -310,7 +316,7 @@ export function defaultProfile(now = 0) {
     zonesUnlocked: 1,
     stats,
     best,
-    zoneBest: CONFIG.zones.map(() => ({ time: 0, credits: 0, cleared: false })),
+    zoneBest: CONFIG.zones.map(() => ({ time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 })),
     lastRunId: null,
     settings: { ...DEFAULT_SETTINGS },
     hints,
@@ -320,7 +326,7 @@ export function defaultProfile(now = 0) {
     login: { lastDay: null, claims: 0 },
     missions: { day: null, list: [], swaps: 0 },
     mining: { lastAt: t },
-    collection: { weapons: {}, evolutions: {}, passives: {}, enemies: {} },
+    collection: { weapons: {}, evolutions: {}, passives: {}, enemies: {}, abilities: {} },
     achievements: {},
     pass: { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } },
     cosmetics: { owned: [DEFAULT_SKIN], selected: DEFAULT_SKIN },
@@ -474,6 +480,7 @@ function normCollection(src, future) {
     evolutions: (id) => hasOwn(CONFIG.evolutions, id),
     passives: (id) => hasOwn(CONFIG.passives, id),
     enemies: (id) => hasOwn(CONFIG.enemies, id) || isBossId(id),
+    abilities: (id) => abilityIds().indexOf(id) >= 0, // 2.0 Phase 6
   };
   const out = {};
   for (const k of COLLECTION_KEYS) out[k] = k === 'enemies' ? normCounts(c[k], known[k], future) : normFlags(c[k], known[k], future);
@@ -625,6 +632,8 @@ export function normalizeProfile(p, opts) {
     e.time = round2(clampNum(z.time, 0, MAX_RUN_TIME, 0));
     e.credits = clampInt(z.credits, 0, MAX_CREDITS, 0);
     e.cleared = z.cleared === true;
+    e.extractions = clampInt(z.extractions, 0, MAX_COUNT, 0); // 2.0 Phase 6
+    e.extractHeat = clampInt(z.extractHeat, 0, heatMax(), 0);
     // ascending, so a chain of cleared zones opens one after another; a locked zone never counts
     if (e.cleared && i < unlocked) unlocked = Math.max(unlocked, Math.min(zoneCount, i + 2));
   }

@@ -21,10 +21,14 @@ const BAL_CAP = 900; // s: every modelled player has to be dead by 15:00 (runs e
 const LAG_EVERY = 12; // 'lag' players re-decide only every 12 steps (0.2 s reaction)
 const NO_EXTRACT = { extractAt: 0, extractFinal: false };
 // A fully bought meta shop (CONFIG.shop.upgrades at max level, no Kernboost levels), see the
-// meta-profile balance gate.
+// meta-profile balance gate. 2.0 Phase 6: + Spezialkern, Blitzableiter, Bossbrecher (the bot fires no
+// abilities here, so abilityCooldown changes nothing; hazards and bosses do).
 const MAX_META = {
   add: { armor: 3, regen: 0.6, crit: 0.15 },
-  pct: { maxHp: 0.4, damage: 0.3, moveSpeed: 0.2, cooldown: -0.2, magnet: 0.6, area: 0.25, xpGain: 0.3, creditGain: 0.4, luck: 0.4 },
+  pct: {
+    maxHp: 0.4, damage: 0.3, moveSpeed: 0.2, cooldown: -0.2, magnet: 0.6, area: 0.25, xpGain: 0.3, creditGain: 0.4, luck: 0.4,
+    abilityCooldown: -0.2, hazardDamage: -0.3, bossDamage: 0.3,
+  },
   rerolls: 3,
   revives: 1,
   retention: 0.2,

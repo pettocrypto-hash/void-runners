@@ -10,7 +10,8 @@ import { bossKilled } from './bosses.js';
 export const lastHit = { crit: false, killed: false, dealt: 0 };
 
 /**
- * Damages enemy `e` by `amount` (already multiplied by stats.damage). (kx, ky) is the knockback
+ * Damages enemy `e` by `amount` (already multiplied by stats.damage; a boss or mini-boss takes it
+ * × stats.bossDamage on top – 2.0 Phase 6, the shop's Bossbrecher, 1 without it). (kx, ky) is the knockback
  * direction (any length, normalised here), `kb` the knockback speed, `src` the WeaponInstance
  * (its `damage` counter is credited). Returns the damage dealt.
  */
@@ -18,7 +19,8 @@ export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
   if (!e.alive) return 0;
   const s = world.stats;
   const crit = world.rng.next() < s.crit;
-  let dmg = crit ? amount * s.critMult : amount;
+  const base = e.boss > 0 ? amount * s.bossDamage : amount;
+  let dmg = crit ? base * s.critMult : base;
   // 2.0: a shielded boss (PHALANX) blocks most of a hit that comes from its front – the source lies
   // against the knockback direction (kx, ky); a hit without a direction counts as unshielded
   const sh = e.boss > 0 && e.cfg ? e.cfg.shield : null;

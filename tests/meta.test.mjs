@@ -594,16 +594,17 @@ test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
   assert.equal(p.version, PROFILE_VERSION);
   assert.equal(p.createdAt, NOW);
   assert.deepEqual(Object.keys(p.upgrades), Object.keys(CONFIG.shop.upgrades));
-  assert.equal(Object.keys(p.upgrades).length, 16, '15 stage-2 upgrades + Mining-Rig');
+  assert.equal(Object.keys(p.upgrades).length, 19, '15 stage-2 upgrades + Mining-Rig + 3 of 2.0 Phase 6');
   assert.ok(Object.values(p.upgrades).every((l) => l === 0));
   assert.deepEqual(p.characters, ['vex']);
   assert.deepEqual(p.selected, { character: 'vex', zone: 0 });
   assert.deepEqual(Object.keys(p.stats), [
     'runs', 'deaths', 'extractions', 'kills', 'playTime', 'creditsEarned', 'bossKills', 'miniBossKills', 'chestsOpened', 'evolutions',
-    'dailyRuns', 'loginClaims', 'missionsDone', 'adsWatched',
+    'dailyRuns', 'loginClaims', 'missionsDone', 'adsWatched', 'novaUses', 'dashUses', 'stormUses',
   ]);
   assert.deepEqual(Object.keys(p.best), ['time', 'kills', 'level', 'combo', 'credits']);
   assert.equal(p.zoneBest.length, ZONES);
+  assert.ok(p.zoneBest.every((z) => JSON.stringify(z) === '{"time":0,"credits":0,"cleared":false,"extractions":0,"extractHeat":0}'));
   assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
   assert.deepEqual(p.hints, { move: false, portal: false, boss: false, chest: false, death: false });
   assert.equal(p.name, null);
@@ -612,7 +613,7 @@ test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
   assert.deepEqual(p.login, { lastDay: null, claims: 0 });
   assert.deepEqual(p.missions, { day: null, list: [], swaps: 0 });
   assert.deepEqual(p.mining, { lastAt: NOW }, 'a new profile starts its mining bot right away');
-  assert.deepEqual(p.collection, { weapons: {}, evolutions: {}, passives: {}, enemies: {} });
+  assert.deepEqual(p.collection, { weapons: {}, evolutions: {}, passives: {}, enemies: {}, abilities: {} });
   assert.deepEqual(p.achievements, {});
   assert.deepEqual(p.pass, { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } });
   assert.deepEqual(p.cosmetics, { owned: ['default'], selected: 'default' });
@@ -644,7 +645,7 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
       zonesUnlocked: 2,
       stats: { runs: 1, deaths: 3, extractions: 'x', kills: -50, playTime: 12.345, creditsEarned: Infinity },
       best: { time: 'long', kills: 12.8, level: null, combo: [], credits: -1 },
-      zoneBest: [{ time: 61.234, credits: 40.9, cleared: 'yes' }, 'nope'],
+      zoneBest: [{ time: 61.234, credits: 40.9, cleared: 'yes', extractions: '4', extractHeat: 99 }, 'nope'],
       lastRunId: { id: 1 },
       settings: { music: 'off', sfx: false, control: 'wild', showFps: 1, extra: true },
       hints: { move: 1, portal: true, shopVisited: true, other: false, 'bad key!': true },
@@ -671,11 +672,11 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
   assert.equal(p.zonesUnlocked, 2);
   assert.deepEqual(p.stats, {
     runs: 3, deaths: 3, extractions: 0, kills: 0, playTime: 12.3, creditsEarned: 0, bossKills: 0, miniBossKills: 0, chestsOpened: 0, evolutions: 0,
-    dailyRuns: 0, loginClaims: 0, missionsDone: 0, adsWatched: 0,
+    dailyRuns: 0, loginClaims: 0, missionsDone: 0, adsWatched: 0, novaUses: 0, dashUses: 0, stormUses: 0,
   });
   assert.deepEqual(p.best, { time: 0, kills: 12, level: 0, combo: 0, credits: 0 });
-  assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false });
-  assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false });
+  assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false, extractions: 4, extractHeat: HEAT_MAX });
+  assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
   assert.equal(p.lastRunId, null);
   assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false });
   assert.deepEqual(p.hints, { move: false, portal: true, boss: false, chest: false, death: false, shopVisited: true });
@@ -853,7 +854,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   }
   assert.equal(p.upgrades.hp, 2);
   assert.equal(p.upgrades.mining, 0, 'the new upgrade starts at 0');
-  assert.deepEqual(p.zoneBest[0], v1.zoneBest[0]);
+  assert.deepEqual(p.zoneBest[0], { ...v1.zoneBest[0], extractions: 0, extractHeat: 0 }, '2.0 Phase 6: the new zone counters start at 0');
   for (const k in v1.stats) assert.equal(p.stats[k], v1.stats[k], 'stats.' + k);
   assert.deepEqual([p.stats.dailyRuns, p.stats.loginClaims, p.stats.missionsDone, p.stats.adsWatched], [0, 0, 0, 0]);
   assert.equal(p.hints.portal, true);
@@ -893,7 +894,7 @@ test('profile: corrupt and hostile stage-3 values are repaired, never thrown', (
       swaps: -1,
     },
     mining: { lastAt: -5 },
-    collection: { weapons: { plasma: true, nope: true, railgun: 2.7, chain: false, wave: 0 }, enemies: { glitch: -1, hunter: '12', boss9: 3 }, passives: 'x' },
+    collection: { weapons: { plasma: true, nope: true, railgun: 2.7, chain: false, wave: 0 }, enemies: { glitch: -1, hunter: '12', boss9: 3 }, passives: 'x', abilities: { nova: true, laser: true, dash: 0, storm: 'x' } },
     achievements: { extract1: 123, nope: 5, kills1k: true, mini1: -1, boss1: 'x', evolve1: 0 },
     pass: { season: -2, xp: 'lots', premium: 'yes', claimed: { free: [3, 3, 1, 0, 31, 2.5, '4'], premium: 'all' } },
     cosmetics: { owned: ['gold', 'nope', 'gold'], selected: 'inferno' },
@@ -934,7 +935,7 @@ test('profile: corrupt and hostile stage-3 values are repaired, never thrown', (
     swaps: 0,
   });
   assert.deepEqual(p.mining, { lastAt: NOW });
-  assert.deepEqual(p.collection, { weapons: { plasma: true, railgun: 2 }, evolutions: {}, passives: {}, enemies: { hunter: 12 } });
+  assert.deepEqual(p.collection, { weapons: { plasma: true, railgun: 2 }, evolutions: {}, passives: {}, enemies: { hunter: 12 }, abilities: { nova: true } });
   assert.deepEqual(p.achievements, { extract1: 123, kills1k: 1, evolve1: 1 });
   assert.deepEqual(p.pass, { season: 0, xp: 0, premium: false, claimed: { free: [1, 3], premium: [] } });
   assert.deepEqual(p.cosmetics, { owned: ['default', 'gold'], selected: 'default' });
@@ -1431,12 +1432,12 @@ test('progression: records, zone bests and statistics', () => {
   const r2 = applyRunResult(p, summary({ runId: 2, time: 250.456, kills: 100, level: 12, bestCombo: 10, creditsKept: 20, zoneIndex: 1 }), { now: NOW });
   assert.deepEqual(r2.records, [{ key: 'time', value: 250.46, prev: 200 }]);
   assert.deepEqual(p.best, { time: 250.46, kills: 300, level: 12, combo: 40, credits: 120 });
-  assert.deepEqual(p.zoneBest[0], { time: 200, credits: 120, cleared: false });
-  assert.deepEqual(p.zoneBest[1], { time: 250.46, credits: 20, cleared: false });
+  assert.deepEqual(p.zoneBest[0], { time: 200, credits: 120, cleared: false, extractions: 0, extractHeat: 0 });
+  assert.deepEqual(p.zoneBest[1], { time: 250.46, credits: 20, cleared: false, extractions: 0, extractHeat: 0 });
   assert.deepEqual(p.stats, {
     runs: 2, deaths: 2, extractions: 0, kills: 400, playTime: 450.5, creditsEarned: 140,
     bossKills: 0, miniBossKills: 2, chestsOpened: 2, evolutions: 2,
-    dailyRuns: 0, loginClaims: 0, missionsDone: 0, adsWatched: 0,
+    dailyRuns: 0, loginClaims: 0, missionsDone: 0, adsWatched: 0, novaUses: 0, dashUses: 0, stormUses: 0,
   });
   assert.deepEqual(normalizeProfile(clone(p), { now: 1 }), p, 'the result is a normalised profile');
 });
@@ -1861,10 +1862,13 @@ test('missions: deterministic draw per local day, no duplicates, valid tiers, he
     lists.add(a.map((m) => m.id + m.tier).join());
   }
   assert.ok(lists.size > 40, 'days vary');
-  const gated = (d) => d.minHeat > 0 || d.stat === 'bossKills';
+  // 2.0 Phase 6: zone (that zone unlocked) and minKills (that many kills in the collection) gate too
+  const gated = (d) => d.minHeat > 0 || d.stat === 'bossKills' || d.zone !== undefined || d.minKills > 0;
   for (const id in pool) if (!gated(pool[id])) assert.ok(seen.has(id), id + ' is drawn some day');
   assert.ok(!seen.has('heat'), 'heat missions only for players who know heat');
   assert.ok(!seen.has('boss'), 'the zone-boss mission only after the first zone boss');
+  for (const id of ['ionExtract', 'tempest', 'funke', 'phalanx']) assert.ok(!seen.has(id), id + ' waits for its content');
+  assert.ok(seen.has('abilities'), 'every player has the special abilities');
   const hot = defaultProfile(NOW);
   hot.heat = 1;
   hot.bestHeat = 2;
@@ -1988,7 +1992,7 @@ test('missions: a clock turned back never re-rolls a finished day', () => {
   const p = quiet(defaultProfile(NOW));
   const list = clone(p.missions.list);
   const credits = p.credits;
-  const big = summary({ runId: 'big', kills: 99999, level: 99, time: 9999, outcome: 'extracted', heat: 9, daily: true, miniBossKills: 9, bossKilled: true, creditsKept: 9999, bestCombo: 999, evolutions: ['a', 'b', 'c'], chestsOpened: 9 });
+  const big = summary({ runId: 'big', kills: 99999, level: 99, time: 9999, outcome: 'extracted', heat: 9, daily: true, miniBossKills: 9, bossKilled: true, creditsKept: 9999, bestCombo: 999, evolutions: ['a', 'b', 'c'], chestsOpened: 9, abilitiesUsed: { nova: 99, dash: 99, storm: 99 } });
   for (const t of [NOW - DAY_MS, NOW - 30 * DAY_MS, NOW]) {
     assert.deepEqual(ensureMissions(p, t), list, 'the finished list stays');
     assert.deepEqual(applyRunToMissions(p, big, t), []);
@@ -2424,7 +2428,7 @@ test('views: shopModel effects, prices, skins and premium', () => {
   const s = shopModel(p);
   assert.deepEqual(Object.keys(s), ['credits', 'creditsText', 'upgrades', 'characters', 'weapons', 'abilities', 'skins', 'premium', 'overclock']);
   assert.deepEqual(s.upgrades.map((u) => u.id), Object.keys(CONFIG.shop.upgrades), 'config order');
-  assert.equal(s.upgrades.length, 16);
+  assert.equal(s.upgrades.length, 19);
   const u = Object.fromEntries(s.upgrades.map((e) => [e.id, e]));
   assert.deepEqual(Object.keys(u.hp), ['id', 'name', 'desc', 'icon', 'color', 'level', 'maxLevel', 'cost', 'costText', 'affordable', 'missing', 'missingText', 'effectNow', 'effectNext']);
   assert.deepEqual([u.hp.effectNow, u.hp.effectNext, u.hp.cost, u.hp.affordable, u.hp.missing], ['+16 % max. HP', '+24 % max. HP', C.hp.cost[2], true, 0]);

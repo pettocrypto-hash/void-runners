@@ -129,6 +129,9 @@ export function createUI(root, options) {
   for (const key in layers) root.appendChild(layers[key]);
 
   let lastWorld = null;
+  // 2.0 Phase 6: the last MenuModel / ShopModel the UI got (never mutated) and the zones runs opened
+  // since that MenuModel – the results screen names the next goal from them (models.runGoal)
+  const seen = { menu: null, shop: null, zonesOpened: new Set() };
   let blocking = false;
   let held = false;
   let menuOpen = false;
@@ -141,6 +144,7 @@ export function createUI(root, options) {
     sfx: sfx.play, // stage 4: one UI sound per interaction (ui/sfx.js)
     tick: sfx.count, // count-up tick (throttled)
     dailyScore: () => hud.dailyScore(), // the pause screen repeats the daily score
+    models: () => seen,
   };
 
   const hud = createHud(layers.hud, {
@@ -253,6 +257,13 @@ export function createUI(root, options) {
   }
   window.addEventListener('keydown', onKeyDown, true);
 
+  /** A fresh MenuModel knows every zone opened so far. */
+  function rememberMenu(model) {
+    if (!model || typeof model !== 'object') return;
+    seen.menu = model;
+    seen.zonesOpened.clear();
+  }
+
   /** Wraps a run-ending callback so the run's held toasts are dropped before it fires. */
   function dropToastsFirst(fn) {
     return typeof fn === 'function'
@@ -284,6 +295,8 @@ export function createUI(root, options) {
     showResults(summary, o) {
       toasts.clear(); // the run is over: its toasts would only reappear in the next run
       banner.clear();
+      const z = o && o.reward && typeof o.reward === 'object' ? Number(o.reward.zoneUnlocked) : NaN;
+      if (o && o.reward && o.reward.zoneUnlocked != null && Number.isFinite(z)) seen.zonesOpened.add(z | 0);
       results.show(summary, o);
     },
     hideResults() {
@@ -299,18 +312,22 @@ export function createUI(root, options) {
     },
     showMenu(model, o) {
       banner.clear();
+      rememberMenu(model);
       menu.show(model, o);
     },
     updateMenu(model) {
+      rememberMenu(model);
       menu.update(model);
     },
     hideMenu() {
       menu.hide();
     },
     showShop(model, o) {
+      if (model && typeof model === 'object') seen.shop = model;
       shop.show(model, o);
     },
     updateShop(model) {
+      if (model && typeof model === 'object') seen.shop = model;
       shop.update(model);
     },
     hideShop() {

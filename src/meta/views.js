@@ -170,6 +170,10 @@ const STAT_LABELS = {
   duration: 'Reichweite',
   amount: 'Projektile',
   knockback: 'Rückstoß',
+  // 2.0 Phase 6 (Spezialkern, Blitzableiter, Bossbrecher): '-8 % Spezial-Abklingzeit'
+  abilityCooldown: 'Spezial-Abklingzeit',
+  hazardDamage: 'Blitz- und Minenschaden',
+  bossDamage: 'Bossschaden',
 };
 // `add` on these stats is a share (×1 multipliers, crit chance) → shown as percent.
 const ADD_AS_PCT = new Set(['damage', 'cooldown', 'area', 'projSpeed', 'duration', 'crit', 'critMult', 'xpGain', 'creditGain', 'luck', 'knockback']);

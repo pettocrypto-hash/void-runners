@@ -6,7 +6,8 @@
 //                                  for input.ab (0 none, 1 nova, 2 dash, 3 storm), once per step
 //
 // world.abilities (plain numbers, the run snapshot serialises it generically):
-//   { nova|dash|storm: { level, cd (s until ready, 0 = ready), max (full cooldown of that level) },
+//   { nova|dash|storm: { level, cd (s until ready, 0 = ready), max (full cooldown of that level; from
+//     the first use on × stats.abilityCooldown, the shop's Spezialkern – cd / max stays the HUD ring) },
 //     dashT (s of dash left), dashX, dashY (unit direction), dashSeq (dashes so far; enemy.dashHit),
 //     stormT (s of vortex left), stormX, stormY (its fixed centre), stormAcc (s since the last tick),
 //     used: { nova, dash, storm } }
@@ -89,6 +90,8 @@ export function useAbility(world, key) {
   const s = ab[key];
   const p = world.player;
   const id = ABILITY_IDS.indexOf(key) + 1;
+  // 2.0 Phase 6: the cooldown starts × stats.abilityCooldown (Spezialkern, 1 without it)
+  s.max = abilityCooldown(key, s.level) * world.stats.abilityCooldown;
   s.cd = s.max;
   ab.used[key]++;
   if (key === 'nova') {

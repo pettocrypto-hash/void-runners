@@ -457,3 +457,251 @@ export function applyTheme(root) {
     set('--vr-xp-b', colors.xp[colors.xp.length - 1]);
   }
 }
+
+// --- 2.0 Phase 6: level-up card numbers ("Schaden 15 → 20") -------------------------------------
+// Computed from CONFIG the way the simulation does it: a weapon's parameters at level L are
+// base + levels[1..L-1].add (+ evolution.add when evolved, game/weapons.refreshWeapon); a passive's
+// bonus at level L is the sum of levels[0..L-1].add / .pct (they stack additively, game/stats.js).
+// The weapon's own values, before the player's stats multiply them – like the level texts
+// ("Schaden +5."). Unknown parameters are left out; an id or level the config lacks yields [].
+
+/** German number: at most `dec` decimals, no trailing zeros, decimal comma, "1.234" grouping. */
+export function deNum(v, dec = 1) {
+  const f = 10 ** dec;
+  const r = Math.round((Number(v) || 0) * f) / f;
+  const [int, frac] = Math.abs(r).toFixed(dec).split('.');
+  let s = int;
+  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + '.' + s.slice(i);
+  const tail = frac ? frac.replace(/0+$/, '') : '';
+  return (r < 0 ? '-' : '') + s + (tail ? ',' + tail : '');
+}
+
+const signed = (s) => (s.charAt(0) === '-' ? s : '+' + s);
+const NB = ' ';
+
+/**
+ * Weapon parameters in display priority (the first changed ones make the card's lines). label: text
+ * or { kind: text, '': fallback }; format: 'num' (1 decimal) | 'int' | 's' (seconds, 2 decimals) |
+ * 'pct' (share → %) | 'rel' (relative to the level-1 value, %). A parameter without a label for the
+ * weapon's kind is skipped.
+ */
+const WEAPON_PARAMS = [
+  ['dmg', 'Schaden', 'num'],
+  ['count', { bolt: 'Bolzen', orbit: 'Drohnen', beam: 'Strahlen', mine: 'Minen je Wurf', '': 'Anzahl' }, 'int'],
+  ['strikes', 'Blitze', 'int'],
+  ['burst', 'Salve', 'int'],
+  ['pulses', 'Wellen', 'int'],
+  ['pierce', 'Durchschlag', 'int'],
+  ['jumps', 'Sprünge', 'int'],
+  ['fork', 'Verzweigung', 'int'],
+  ['cd', 'Abklingzeit', 's'],
+  ['radius', { orbit: 'Orbit-Radius', '': 'Radius' }, 'int'],
+  ['range', 'Reichweite', 'int'],
+  ['width', 'Strahlbreite', 'int'],
+  ['needleDmg', 'Nadel-Schaden', 'num'],
+  ['stun', 'Lähmung', 's'],
+  ['slow', 'Verlangsamung', 'pct'],
+  ['pull', 'Sog', 'int'],
+  ['max', { mine: 'Minen max.' }, 'int'],
+  ['jumpRange', 'Sprungweite', 'int'],
+  ['kb', 'Rückstoß', 'int'],
+  ['falloff', 'Durchschlagkraft', 'pct'],
+  ['speed', { orbit: 'Rotation' }, 'rel'],
+  ['critArcs', 'Krit-Bögen', 'int'],
+  ['shield', 'Schild', 's'],
+  ['size', 'Größe', 'int'],
+];
+const WEAPON_PARAM = new Map(WEAPON_PARAMS.map((p, i) => [p[0], { label: p[1], fmt: p[2], rank: i }]));
+
+/** The lines of a new weapon, per kind (what it does in two or three numbers). */
+const WEAPON_HEADLINE = {
+  bolt: ['dmg', 'cd', 'count'],
+  orbit: ['count', 'dmg'],
+  chain: ['dmg', 'cd', 'jumps'],
+  pulse: ['dmg', 'cd', 'radius'],
+  beam: ['dmg', 'cd'],
+  mine: ['dmg', 'cd', 'radius'],
+  '': ['dmg', 'cd', 'count'],
+};
+
+/** Passive bonuses 'group:stat' → [label, format] ('pct': signed share in %, 'int', 'hps': HP/s). */
+const PASSIVE_STAT = {
+  'pct:moveSpeed': ['Tempo', 'pct'],
+  'pct:cooldown': ['Abklingzeit', 'pct'],
+  'pct:area': ['Fläche', 'pct'],
+  'pct:duration': ['Reichweite', 'pct'],
+  'pct:magnet': ['Sammelradius', 'pct'],
+  'pct:maxHp': ['max. HP', 'pct'],
+  'pct:damage': ['Schaden', 'pct'],
+  'pct:xpGain': ['XP', 'pct'],
+  'pct:creditGain': ['Credits', 'pct'],
+  'pct:luck': ['Glück', 'pct'],
+  'pct:projSpeed': ['Geschosstempo', 'pct'],
+  'pct:knockback': ['Rückstoß', 'pct'],
+  'add:armor': ['Panzerung', 'int'],
+  'add:regen': ['Reparatur', 'hps'],
+  'add:crit': ['Krit-Chance', 'pct'],
+  'add:critMult': ['Krit-Schaden', 'pct'],
+  'add:amount': ['Geschosse', 'int'],
+  'add:maxHp': ['max. HP', 'int'],
+  'add:moveSpeed': ['Tempo', 'int'],
+};
+
+function weaponDef(id) {
+  const w = cfgGroup('weapons')?.[id];
+  return isObj(w) && isObj(w.base) && Array.isArray(w.levels) ? w : null;
+}
+
+/** A weapon's parameters at `level` (evolved: + evolution.add), or null. */
+export function weaponParams(id, level, evolved = false) {
+  const w = weaponDef(id);
+  if (!w) return null;
+  const p = {};
+  for (const k in w.base) if (Number.isFinite(Number(w.base[k]))) p[k] = Number(w.base[k]);
+  const lv = Math.max(1, level | 0);
+  const addAll = (add) => {
+    if (isObj(add)) for (const k in add) if (k in p && Number.isFinite(Number(add[k]))) p[k] += Number(add[k]);
+  };
+  for (let i = 1; i < lv && i < w.levels.length; i++) addAll(isObj(w.levels[i]) ? w.levels[i].add : null);
+  if (evolved && isObj(w.evolution)) addAll(w.evolution.add);
+  return p;
+}
+
+function weaponValue(fmt, v, base) {
+  if (fmt === 's') return deNum(v, 2) + NB + 's';
+  if (fmt === 'pct') return deNum(v * 100, 1) + NB + '%';
+  if (fmt === 'rel') return deNum(base > 0 ? (v / base) * 100 : 100, 0) + NB + '%';
+  if (fmt === 'int') return deNum(v, 0);
+  return deNum(v, 1);
+}
+
+function weaponLabel(key, kind) {
+  const meta = WEAPON_PARAM.get(key);
+  if (!meta) return '';
+  const l = meta.label;
+  return typeof l === 'string' ? l : l[kind] || l[''] || '';
+}
+
+/**
+ * Lines of a weapon card, at most `max`: the parameters that change from `fromP` to `toP` (priority
+ * order), or – fromP null, a new weapon – its headline values at `toP`. → [{ label, from, to }]
+ */
+function weaponLines(id, fromP, toP, max) {
+  const w = weaponDef(id);
+  if (!w || !toP) return [];
+  const kind = str(w.kind);
+  const base = weaponParams(id, 1);
+  const out = [];
+  if (!fromP) {
+    for (const key of WEAPON_HEADLINE[kind] || WEAPON_HEADLINE['']) {
+      const label = weaponLabel(key, kind);
+      if (!label || !(key in toP)) continue;
+      out.push({ label, from: null, to: weaponValue(WEAPON_PARAM.get(key).fmt, toP[key], base[key]) });
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+  const changed = [];
+  for (const key in toP) {
+    if (!(key in fromP) || Math.abs(toP[key] - fromP[key]) < 1e-9) continue;
+    const label = weaponLabel(key, kind);
+    if (label) changed.push({ key, label, rank: WEAPON_PARAM.get(key).rank });
+  }
+  changed.sort((a, b) => a.rank - b.rank);
+  for (const c of changed) {
+    const fmt = WEAPON_PARAM.get(c.key).fmt;
+    const a = weaponValue(fmt, fromP[c.key], base[c.key]);
+    const b = weaponValue(fmt, toP[c.key], base[c.key]);
+    if (a !== b) out.push({ label: c.label, from: a, to: b }); // rounding can hide a tiny change
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** A passive's summed bonus at `level`: Map 'pct:damage' → 0.2 (definition order kept). */
+function passiveBonus(id, level) {
+  const p = cfgGroup('passives')?.[id];
+  const out = new Map();
+  if (!isObj(p) || !Array.isArray(p.levels)) return out;
+  const lv = Math.min(level | 0, p.levels.length);
+  for (let i = 0; i < lv; i++) {
+    const l = p.levels[i];
+    if (!isObj(l)) continue;
+    for (const group of Object.keys(l)) {
+      if ((group !== 'pct' && group !== 'add') || !isObj(l[group])) continue;
+      for (const k in l[group]) {
+        const v = Number(l[group][k]);
+        if (!Number.isFinite(v)) continue;
+        const key = group + ':' + k;
+        out.set(key, (out.get(key) || 0) + v);
+      }
+    }
+  }
+  return out;
+}
+
+function passiveValue(fmt, v) {
+  if (fmt === 'pct') return signed(deNum(v * 100, 1)) + NB + '%';
+  if (fmt === 'hps') return signed(deNum(v, 1)) + NB + 'HP/s';
+  return signed(deNum(v, 1));
+}
+
+function passiveLines(id, fromLevel, toLevel, max) {
+  const before = passiveBonus(id, fromLevel);
+  const out = [];
+  for (const [key, v] of passiveBonus(id, toLevel)) {
+    const meta = PASSIVE_STAT[key];
+    if (!meta) continue;
+    const prev = before.has(key) ? passiveValue(meta[1], before.get(key)) : null;
+    out.push({ label: meta[0], from: prev, to: passiveValue(meta[1], v) });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** CONFIG.passives[id].desc (what the passive does in general) or ''. */
+export function passiveDesc(id) {
+  const p = cfgGroup('passives')?.[id];
+  return (isObj(p) && str(p.desc)) || '';
+}
+
+/**
+ * The number lines of a level-up / chest card (2.0 Phase 6); world = the running world (the heal and
+ * credits cards show the player's HP and the run's credits). Weapon / upgrade: what the next level(s)
+ * change (≤ 3), a new weapon its values at the card's level; passive: its bonus before → after (≤ 2);
+ * evolution: what it adds on top of the max level (≤ 2). → [{ label, from (null: no arrow), to }],
+ * [] when the config lacks the item.
+ */
+export function cardStats(card, world) {
+  if (!isObj(card)) return [];
+  const level = Math.max(0, card.level | 0);
+  const from = Math.max(0, level - Math.max(1, card.steps | 0));
+  switch (card.kind) {
+    case 'weapon':
+    case 'upgrade':
+      return weaponLines(card.id, from > 0 ? weaponParams(card.id, from) : null, weaponParams(card.id, level), 3);
+    case 'passive':
+      return passiveLines(card.id, from, level, 2);
+    case 'evolution': {
+      const base = str(card.weaponId) || evolutionBase(card.id);
+      const max = maxLevelOf(base);
+      return weaponLines(base, weaponParams(base, max), weaponParams(base, max, true), 2);
+    }
+    case 'heal': {
+      const p = world && isObj(world.player) ? world.player : null;
+      const share = Number(cfg?.run?.healCard);
+      if (!p || !(Number(p.maxHp) > 0) || !(share > 0)) return [];
+      const hp = Math.max(0, Number(p.hp) || 0);
+      const after = Math.min(p.maxHp, hp + p.maxHp * share);
+      return [{ label: 'HP', from: deNum(Math.ceil(hp), 0), to: deNum(Math.ceil(after), 0) }];
+    }
+    case 'credits': {
+      const v = Number(card.value);
+      const have = world ? Number(world.credits) : NaN;
+      if (!(v > 0) || !Number.isFinite(have)) return [];
+      return [{ label: 'Credits', from: deNum(have, 0), to: deNum(have + v, 0) }];
+    }
+    default:
+      return [];
+  }
+}

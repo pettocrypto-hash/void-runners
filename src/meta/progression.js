@@ -62,11 +62,13 @@
 //   has not unlocked (a daily run there) unlocks nothing and does not mark that zone cleared either –
 //   normalizeProfile derives unlocks from cleared zones on the next load.
 // - stats: runs, deaths | extractions, kills, playTime (+time), creditsEarned, bossKills,
-//   miniBossKills, chestsOpened, evolutions (+summary.evolutions.length), dailyRuns.
+//   miniBossKills, chestsOpened, evolutions (+summary.evolutions.length), dailyRuns; 2.0 Phase 6:
+//   novaUses / dashUses / stormUses (+summary.abilitiesUsed.nova / .dash / .storm).
 // - records (best over all zones): time, kills, level, combo (summary.bestCombo) and credits
 //   (credits kept); listed when value > prev – on the first run prev is 0 for every key, the UI may
 //   hide those. zoneBest[zoneIndex]: best time, best kept credits, cleared (boss killed while the
-//   zone was unlocked).
+//   zone was unlocked); 2.0 Phase 6: extractions (+1 when extracted there) and extractHeat (the
+//   highest summary.heat an extraction there started at) – daily runs count like every run.
 // - firstExtraction / firstBossKill / firstDeath: the first one ever (one-time explanations).
 // - stage 3, in this order: pass season sync → today's missions drawn (before heat moves, so the
 //   draw matches what the menu showed) → the stage-2 part → missions progress (applyRunToMissions) →
@@ -92,6 +94,8 @@ const MAX_COUNT = Number.MAX_SAFE_INTEGER;
 const MAX_RUN_TIME = 1e7; // s
 const MAX_TIME_MS = 8.64e15;
 const MAX_ADS_COUNTER = 1e6;
+// 2.0 Phase 6: summary.abilitiesUsed[id] → profile.stats key
+const ABILITY_STATS = Object.freeze({ nova: 'novaUses', dash: 'dashUses', storm: 'stormUses' });
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
@@ -285,6 +289,8 @@ export function applyRunResult(profile, summary, opts) {
   bump(stats, 'chestsOpened', count(summary.chestsOpened));
   bump(stats, 'evolutions', Array.isArray(summary.evolutions) ? summary.evolutions.length : 0);
   bump(stats, 'dailyRuns', daily ? 1 : 0);
+  const used = isObj(summary.abilitiesUsed) ? summary.abilitiesUsed : {};
+  for (const id in ABILITY_STATS) bump(stats, ABILITY_STATS[id], count(used[id]));
 
   // records
   const values = { time, kills: count(summary.kills), level: count(summary.level), combo: count(summary.bestCombo), credits: kept };
@@ -303,12 +309,15 @@ export function applyRunResult(profile, summary, opts) {
   // per-zone bests
   if (zoneIndex >= 0) {
     if (!Array.isArray(profile.zoneBest)) profile.zoneBest = [];
-    while (profile.zoneBest.length <= zoneIndex) profile.zoneBest.push({ time: 0, credits: 0, cleared: false });
-    if (!isObj(profile.zoneBest[zoneIndex])) profile.zoneBest[zoneIndex] = { time: 0, credits: 0, cleared: false };
+    const blank = () => ({ time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
+    while (profile.zoneBest.length <= zoneIndex) profile.zoneBest.push(blank());
+    if (!isObj(profile.zoneBest[zoneIndex])) profile.zoneBest[zoneIndex] = blank();
     const zb = profile.zoneBest[zoneIndex];
     zb.time = Math.max(seconds(zb.time), time);
     zb.credits = Math.max(count(zb.credits, MAX_CREDITS), kept);
     zb.cleared = zb.cleared === true || (bossKilled && zoneIndex < had);
+    zb.extractions = Math.min(MAX_COUNT, count(zb.extractions) + (extracted ? 1 : 0));
+    zb.extractHeat = Math.max(count(zb.extractHeat), extracted ? clampHeat(summary.heat) : 0);
   }
 
   // stage 3: missions, daily, collection, pass, achievements (after stats, records and collection)

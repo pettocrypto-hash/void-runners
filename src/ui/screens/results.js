@@ -25,6 +25,11 @@
 // updateResults(reward with the new balance) → doubled state with a count-up; notes that reward
 // no longer carries (recomputed with the doubled balance) leave the header, new ones join it.
 // Time tiles use "m:ss" (ARCHITECTURE §14.1).
+// 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
+// saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
+// the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
+// records name the old value ("bisher 4:12") and get a header note, an achievement's skin gets its
+// own line with "NEU" (not when the MenuModel listed it as owned).
 // Stage 4 (§15.4): every count-up frame that shows a new number ticks onSfx('count', progress)
 // (throttled to ≈ 15 per second in ui/sfx.js); the reward rows (pass XP, missions, achievements, new
 // collection entries) appear one after another ROW_GAP_MS apart and each plays its sound when it
@@ -54,7 +59,7 @@ import {
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normRunExtras } from '../models.js';
+import { normRunExtras, runGoal } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 520;
@@ -72,6 +77,7 @@ const LATE_ROW_MS = 350; // an achievement the doubled credits unlocked: after t
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const NOTE_RANK = { warn: 0, record: 1, near: 2, good: 3, info: 4, explain: 5 };
+const RECORD_LABEL = { time: 'Zeit', kills: 'Kills', level: 'Level', combo: 'Combo', credits: 'Credits' };
 
 function noteOf(n) {
   const note = typeof n === 'string' ? { text: n } : n && typeof n === 'object' ? n : null;
@@ -200,15 +206,73 @@ function rewardBits(r) {
   return s;
 }
 
+/**
+ * 2.0 Phase 6: a skin an achievement brought, on its own line under the name – "NEU" unless the
+ * MenuModel from before the run lists it as owned (then meta paid the duplicate credits instead).
+ */
+function skinLine(id, owned) {
+  const sk = skinInfo(id);
+  const c = (sk && sk.color) || '#ffd23f';
+  return (
+    `<span class="vr-pg-newskin" style="--s:${c};--s-rgb:${hexToRgb(c)}">${icon('ship', c, { glow: false })}` +
+    `<span>Skin <b>${esc(sk ? sk.name : id)}</b></span>${owned ? '' : '<em>NEU</em>'}</span>`
+  );
+}
+
+/** The skins owned before the run (cached MenuModel.skins), or null when unknown. */
+function ownedSkins(seen) {
+  const list = seen && seen.menu && Array.isArray(seen.menu.skins) ? seen.menu.skins : null;
+  return list ? new Set(list.map((k) => k && k.id).filter(Boolean)) : null;
+}
+
+/** Record values as their tiles show them ("bisher 4:12", "bisher ×48"). */
+function recordText(key, v) {
+  if (key === 'time') return fmtDur(v);
+  if (key === 'combo') return '×' + fmtInt(v);
+  return fmtInt(v);
+}
+
+/**
+ * 2.0 Phase 6 "NÄCHSTES ZIEL" (models.runGoal): a purchase (affordable now, or the credits still
+ * missing) with a bar – dim up to the balance before this result, bright for what it added; the
+ * bright part fills from `from` (the share shown before: the balance before the run, or the last
+ * value after a double) – or the boss that opens the next zone.
+ */
+function goalHtml(g, from) {
+  if (!g) return '';
+  if (g.kind === 'zone') {
+    return (
+      `<div class="vr-goal is-zone" style="--g:${g.color};--g-rgb:${hexToRgb(g.color)}">${icon('boss', null, { glow: false })}` +
+      `<span class="vr-goal-t"><small>Nächstes Ziel</small><span>Besiege <b>${esc(g.boss)}</b>, um <b>${esc(g.zone)}</b> freizuschalten</span></span></div>`
+    );
+  }
+  const ic = hasIcon(g.icon) ? g.icon : 'shop';
+  const p = (v) => String(Math.round(clamp01(v) * 1000) / 1000);
+  const text =
+    g.missing > 0
+      ? `Noch <b>${fmtInt(g.missing)}</b>&nbsp;${g.missing === 1 ? 'Credit' : 'Credits'} bis <b>${esc(g.name)}</b>`
+      : `Im Shop bezahlbar: <b>${esc(g.name)}</b>${g.more > 0 ? ` und <b>${fmtInt(g.more)}</b>&nbsp;weitere` : ''}`;
+  return (
+    `<div class="vr-goal is-buy${g.missing > 0 ? '' : ' is-ready'}" style="--g:${g.color};--g-rgb:${hexToRgb(g.color)};--p0:${p(g.before)};--pf:${p(from == null ? g.before : from)};--p:${p(g.have)}">` +
+    `${icon(ic, g.color, { glow: false })}` +
+    `<span class="vr-goal-t"><small>Nächstes Ziel</small><span>${text}</span>` +
+    '<span class="vr-goal-bar" aria-hidden="true"><i class="is-gain"></i><i class="is-before"></i></span></span></div>'
+  );
+}
+
 /** Row attributes: its sound (data-sfx) and its entrance delay (--d), see ROW_START_MS / ROW_GAP_MS. */
 function rowAttrs(k, sound) {
   return `${sound ? ` data-sfx="${sound}"` : ''} style="--d:${ROW_START_MS + k * ROW_GAP_MS}ms"`;
 }
 
-function achievementRow(a, attrs = '') {
+function achievementRow(a, attrs = '', owned = null) {
+  // 2.0 Phase 6: a skin reward gets its own line with "NEU"; credits / XP stay on the right
+  const r = a.reward;
+  const skin = r && r.skin ? skinLine(r.skin, !!(owned && owned.has(r.skin))) : '';
+  const right = skin ? rewardBits({ credits: r.credits, passXp: r.passXp }) : a.rewardText ? `<b>${esc(a.rewardText)}</b>` : rewardBits(r);
   return (
-    `<li class="vr-pg is-ach" data-ach="${esc(a.id)}"${attrs}>${icon('trophy', null, { glow: false })}<span class="vr-pg-t"><small>Erfolg</small>${esc(a.name)}</span>` +
-    `<span class="vr-pg-rw">${a.rewardText ? `<b>${esc(a.rewardText)}</b>` : rewardBits(a.reward)}</span></li>`
+    `<li class="vr-pg is-ach${skin ? ' has-skin' : ''}" data-ach="${esc(a.id)}"${attrs}>${icon('trophy', null, { glow: false })}<span class="vr-pg-t"><small>Erfolg</small>${esc(a.name)}${skin}</span>` +
+    `<span class="vr-pg-rw">${right}</span></li>`
   );
 }
 
@@ -216,7 +280,7 @@ function achievementRow(a, attrs = '') {
  * Pass XP, completed missions, unlocked achievements and new collection entries (compact). Each row
  * enters ROW_GAP_MS after the previous one; rows with a sound carry it in data-sfx.
  */
-function progressHtml(x) {
+function progressHtml(x, owned) {
   let rows = '';
   let k = 0;
   if (x.passXp > 0 || x.passTierUps > 0) {
@@ -228,7 +292,7 @@ function progressHtml(x) {
       `<li class="vr-pg is-mission"${rowAttrs(k++, 'mission')}>${icon('check', null, { glow: false })}<span class="vr-pg-t"><small>Mission erfüllt</small>${esc(m.text)}</span>` +
       `<span class="vr-pg-rw">${rewardBits({ credits: m.reward, passXp: m.passXp })}</span></li>`;
   }
-  for (const a of x.achievements) rows += achievementRow(a, rowAttrs(k++, 'achievement'));
+  for (const a of x.achievements) rows += achievementRow(a, rowAttrs(k++, 'achievement'), owned);
   if (x.collectionNew.length) {
     const list = x.collectionNew.slice(0, MAX_CHIPS);
     let chips = '';
@@ -279,6 +343,10 @@ export function createResults(layer, ctx) {
   let staleNotes = new Set(); // reward notes a newer reward dropped (opts.notes keeps a copy)
   let notesShown = '';
   let rowTimers = []; // pending row sounds (cancelled when the screen goes)
+  let summaryNow = {}; // the shown run summary (the goal is recomputed after a double)
+  let headerTexts = []; // the header notes' texts (the goal never repeats one)
+  let goalShown = null; // the goal on screen (models.runGoal result)
+  let ownedBefore = null; // skins owned before the run (MenuModel), null = unknown
 
   function stopCount() {
     if (raf) cancelAnimationFrame(raf);
@@ -435,7 +503,9 @@ export function createResults(layer, ctx) {
     }
     if (!changed) return;
     rewardNotes = texts;
-    const html = notesMarkup(headerNotes(reward.notes));
+    const list = headerNotes(reward.notes);
+    headerTexts = list.map((n) => String(n.text));
+    const html = notesMarkup(list);
     if (html === notesShown) return;
     notesShown = html;
     const head = root.querySelector('.vr-res-head');
@@ -491,6 +561,9 @@ export function createResults(layer, ctx) {
 
     const extra = [];
     if (reward) {
+      // 2.0 Phase 6: beaten records at the top too (the tiles with "bisher …" may need a scroll)
+      const beat = (Array.isArray(reward.records) ? reward.records : []).filter((r) => r && RECORD_LABEL[r.key] && num(r.prev) > 0);
+      if (beat.length) extra.push({ text: `${beat.length > 1 ? 'Neue Rekorde' : 'Neuer Rekord'}: ${beat.map((r) => RECORD_LABEL[r.key]).join(' · ')}`, kind: 'record', icon: 'trophy' });
       if (reward.firstBossKill) extra.push({ text: 'Zonen-Boss besiegt!', kind: 'record', icon: 'boss' });
       if (reward.firstExtraction) extra.push({ text: 'Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits', kind: 'good', icon: 'portal' });
       if (reward.duplicate) extra.push({ text: 'Bereits gutgeschrieben', kind: 'info', icon: 'check' });
@@ -499,6 +572,11 @@ export function createResults(layer, ctx) {
     rewardNotes = noteTexts(x.notes);
     staleNotes = new Set();
     const notesList = headerNotes(x.notes);
+    headerTexts = notesList.map((n) => String(n.text));
+    summaryNow = s;
+    const seen = typeof ctx.models === 'function' ? ctx.models() : null;
+    ownedBefore = ownedSkins(seen);
+    goalShown = runGoal(seen, reward, s, headerTexts);
     const explain =
       !extracted &&
       (opts.explainDeath === true || (reward && reward.firstDeath === true) || notesList.some((n) => n && n.kind === 'explain'));
@@ -507,9 +585,13 @@ export function createResults(layer, ctx) {
 
     // Badges only for beaten records: on the very first run every value is a "record" (prev 0).
     const records = reward && Array.isArray(reward.records) ? reward.records : [];
-    const recordKeys = new Set(records.filter((r) => r && r.key && num(r.prev) > 0).map((r) => r.key));
+    const beaten = new Map(records.filter((r) => r && r.key && num(r.prev) > 0).map((r) => [r.key, num(r.prev)]));
+    const recordKeys = new Set(beaten.keys());
+    // 2.0 Phase 6: a beaten record also says what it was ("bisher 4:12")
     const tile = (i, label, value, key) =>
-      `<div class="vr-stat${recordKeys.has(key) ? ' is-record' : ''}" style="--i:${i}"><span>${label}</span><b>${value}</b></div>`;
+      `<div class="vr-stat${beaten.has(key) ? ' is-record' : ''}" style="--i:${i}"><span>${label}</span><b>${value}</b>` +
+      (beaten.has(key) ? `<small class="vr-stat-prev">bisher ${recordText(key, beaten.get(key))}</small>` : '') +
+      '</div>';
 
     const weapons = weaponsHtml(s);
     const passives = passivesHtml(s);
@@ -545,8 +627,9 @@ export function createResults(layer, ctx) {
       // stage-3 rows below (balance, daily, pass, missions, achievements, book) can scroll
       (explain ? explainHtml(s, retention) : '') +
       rewardHtml(reward, s) +
+      goalHtml(goalShown) +
       dailyHtml(x.daily) +
-      progressHtml(x) +
+      progressHtml(x, ownedBefore) +
       '<div class="vr-stats">' +
       tile(0, 'Zeit', fmtDur(s.time), 'time') +
       tile(1, 'Kills', fmtInt(s.kills), 'kills') +
@@ -654,6 +737,29 @@ export function createResults(layer, ctx) {
     renderDouble();
     appendAchievements(reward);
     refreshNotes(reward); // near misses recomputed with the doubled balance (if main.js sends them)
+    if (hasBal) refreshGoal(reward);
+  }
+
+  /** After a double: the goal with the new balance (the bar fills on from where it stood). */
+  function refreshGoal(reward) {
+    const base = opts.reward && typeof opts.reward === 'object' ? opts.reward : {};
+    const r = reward && typeof reward === 'object' ? reward : {};
+    const merged = { ...base, ...r, balance: balTo, balanceBefore: base.balanceBefore ?? r.balanceBefore, duplicate: false };
+    const g = runGoal(typeof ctx.models === 'function' ? ctx.models() : null, merged, summaryNow, headerTexts);
+    const prev = goalShown;
+    const same = !!(g && prev && g.kind === prev.kind && g.name === prev.name && g.boss === prev.boss);
+    if (same && g.missing === prev.missing && g.more === prev.more) return;
+    goalShown = g;
+    const html = goalHtml(g, same ? prev.have : null);
+    const old = root.querySelector('.vr-goal');
+    if (old && !html) old.remove();
+    else if (old) old.outerHTML = html;
+    else if (html) {
+      const at = root.querySelector('.vr-reward');
+      if (at) at.insertAdjacentHTML('afterend', html);
+    }
+    const shown = root.querySelector('.vr-goal');
+    if (shown) shown.classList.add('is-again'); // the screen stands already: no entrance delay
   }
 
   /** Achievements that arrived with an updated reward (the doubled credits can unlock one). */
@@ -662,7 +768,7 @@ export function createResults(layer, ctx) {
     let rows = '';
     for (const a of list) {
       if (root.querySelector(`.vr-pg.is-ach[data-ach="${CSS.escape(a.id)}"]`)) continue;
-      rows += achievementRow(a);
+      rows += achievementRow(a, '', ownedBefore);
     }
     if (!rows) return;
     let prog = root.querySelector('.vr-prog');

@@ -688,3 +688,100 @@ export function normRunExtras(reward) {
     adDouble: ad ? { available: ad.available === true, done: ad.done === true || ad.doubled === true } : null,
   };
 }
+
+// --- 2.0 Phase 6: the next goal on the results screen ------------------------------------------
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+/**
+ * Every purchase still open in a ShopModel (+ the MenuModel's runners, fresher after a carousel buy):
+ * [{ name, cost, icon, color }], named like meta/nearmiss ('Verstärkter Rumpf II', 'Kernboost Stufe 4').
+ * Skins are cosmetic and never a goal. [] without a ShopModel: its upgrades are the cheap goals, a
+ * list without them would name the wrong "next" one.
+ */
+export function openPurchases(shop, menu) {
+  const sm = obj(shop);
+  if (!sm) return [];
+  const out = [];
+  const add = (name, cost, icon, color) => {
+    if (name && cost > 0) out.push({ name, cost, icon, color });
+  };
+  for (const u of arr(sm.upgrades).map(normUpgrade)) {
+    if (u.cost === null) continue;
+    const next = u.level + 1;
+    add(u.maxLevel > 1 && next >= 2 ? `${u.name} ${ROMAN[next] || next}` : u.name, u.cost, u.icon, u.color);
+  }
+  const mm = obj(menu);
+  const chars = mm && Array.isArray(mm.characters) && mm.characters.length ? mm.characters : arr(sm.characters);
+  for (const c of chars.map(normChar)) if (!c.owned && c.cost !== null) add(c.name, c.cost, 'ship', c.color);
+  for (const w of arr(sm.weapons).map(normWeapon)) if (!w.owned && w.cost !== null) add(w.name, w.cost, w.icon, w.color);
+  for (const a of arr(sm.abilities).map(normAbility)) if (a.cost !== null) add(`${a.name} Stufe ${a.level + 1}`, a.cost, a.icon, a.color);
+  const oc = normOverclock(sm.overclock, null);
+  if (oc && oc.unlocked && oc.cost !== null) add(`${oc.name || 'Kernboost'} Stufe ${oc.level + 1}`, oc.cost, oc.icon || 'turbo', oc.color || '#ff3df2');
+  return out;
+}
+
+/**
+ * The results screen's "NÄCHSTES ZIEL" (2.0 Phase 6) from the models the UI already has:
+ *   seen = { menu: MenuModel | null, shop: ShopModel | null, zonesOpened: Set } (ui.js; the models are
+ *   from before the run, zonesOpened the zones runs opened since), reward = RunReward (balance,
+ *   balanceBefore, zoneUnlocked), summary = the run summary, taken = texts already on the screen.
+ * In this order:
+ * 1. buy, missing 0: the balance pays for something – the cheapest of it and how many more
+ *    ('Im Shop bezahlbar: Traktorstrahl und 14 weitere'); not when it is the only one and a header
+ *    note names it already (meta/nearmiss 'Jetzt bezahlbar: …')
+ * 2. zone: the first locked zone ('Besiege VOID-HERZ, um ION-STURM freizuschalten') when the run was
+ *    played at the frontier (this zone's boss is the key; never for the daily)
+ * 3. buy: the cheapest purchase out of reach ('Noch 1.240 Credits bis …') – unless a header note
+ *    names it ('Noch 37 Credits bis …')
+ * 4. zone, also away from the frontier
+ * buy carries the share of the price reached (have) and reached before this result (before).
+ * → null | { kind: 'zone', boss, zone, color, index }
+ *        | { kind: 'buy', name, missing, more (further affordable ones), icon, color, have, before }
+ */
+export function runGoal(seen, reward, summary, taken) {
+  const r = obj(reward);
+  const s = obj(seen) || {};
+  if (!r || r.duplicate === true || !Number.isFinite(Number(r.balance))) return null;
+  const balance = int0(r.balance);
+  const opened = new Set(s.zonesOpened instanceof Set ? s.zonesOpened : []);
+  if (r.zoneUnlocked != null && Number.isFinite(Number(r.zoneUnlocked))) opened.add(Number(r.zoneUnlocked) | 0);
+  const known = (text) => {
+    for (const t of taken || []) if (typeof t === 'string' && text && t.includes(text)) return true;
+    return false;
+  };
+
+  let zone = null;
+  const mm = obj(s.menu);
+  if (mm && Array.isArray(mm.zones)) {
+    const z = mm.zones.map(normZone).find((x) => !x.unlocked && !opened.has(x.index));
+    if (z && /^Besiege\s+\S/.test(z.lockText)) zone = { kind: 'zone', boss: z.lockText.replace(/^Besiege\s+/, ''), zone: z.name, color: z.pal.accent, index: z.index };
+  }
+
+  let ready = null; // the cheapest affordable purchase
+  let count = 0;
+  let next = null; // the cheapest one out of reach
+  for (const p of openPurchases(s.shop, s.menu)) {
+    if (p.cost <= balance) {
+      count++;
+      if (!ready || p.cost < ready.cost) ready = p;
+    } else if (!next || p.cost < next.cost) next = p;
+  }
+  const before = r.balanceBefore != null && Number.isFinite(Number(r.balanceBefore)) ? Math.min(balance, int0(r.balanceBefore)) : balance;
+  const buyGoal = (p, more) => ({
+    kind: 'buy',
+    name: p.name,
+    missing: Math.max(0, p.cost - balance),
+    more,
+    icon: p.icon,
+    color: safeColor(p.color) || '#ffd23f',
+    have: clamp01(balance / p.cost),
+    before: clamp01(before / p.cost),
+  });
+  if (ready && !(count === 1 && known(ready.name))) return buyGoal(ready, count - 1);
+  const sum = obj(summary) || {};
+  const frontier = zone && sum.daily !== true && Number.isFinite(Number(sum.zoneIndex)) && Number(sum.zoneIndex) >= zone.index - 1;
+  if (zone && frontier) return zone;
+  if (next && !known(next.name)) return buyGoal(next, 0);
+  return zone;
+}

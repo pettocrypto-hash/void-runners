@@ -1,14 +1,16 @@
-// Collection book "Sammelbuch" (ARCHITECTURE §14.1, §14.5): 29 entries in four categories –
-// weapons (6, incl. the arsenal), evolutions (6), passives (8) and enemies (5 types + JÄGER +
-// 3 zone bosses). Pure: mutates only the profile passed in, no DOM, no clock.
+// Collection book "Sammelbuch" (ARCHITECTURE §14.1, §14.5): 36 entries in five categories –
+// weapons (6, incl. the arsenal), evolutions (6), passives (8), enemies (7 types + JÄGER, PHALANX +
+// 4 zone bosses) and – 2.0 Phase 6 – abilities (NEON NOVA, PHANTOM DASH, VOID STORM).
+// Pure: mutates only the profile passed in, no DOM, no clock.
 //
-//   COLLECTION_CATEGORIES = ['weapons', 'evolutions', 'passives', 'enemies']
+//   COLLECTION_CATEGORIES = ['weapons', 'evolutions', 'passives', 'enemies', 'abilities']   append-only
 //   STAR_KILLS = [1, 100, 1000]               kills for ★ / ★★ / ★★★ (enemies, cumulative)
-//   collectionEntries() → [{ category, id, name, desc, icon, color, title, shape }]   static, 29
+//   collectionEntries() → [{ category, id, name, desc, icon, color, title, shape }]   static, 36
 //   updateCollection(profile, summary) → [{ category, id, name, icon, color }]        newly unlocked
 //        weapon / passive: owned once in a run (summary.weapons / summary.passives);
 //        evolution: reached (summary.evolutions, or an evolved weapon); enemy: killed once
-//        (summary.enemyKills, incl. hunter and boss1..3 – kills add up for the stars).
+//        (summary.enemyKills, incl. the mini-bosses and zone bosses – kills add up for the stars);
+//        ability: used once in a run (summary.abilitiesUsed[id] > 0, CONFIG.abilities.order).
 //        Not idempotent for kills: call it once per run (applyRunResult is idempotent per runId).
 //   collectionView(profile) → { pct, unlocked, total,
 //        categories: [{ id, name, icon, pct, unlocked, total,
@@ -21,10 +23,11 @@
 //   starsFor(kills) → 0..3
 //
 // profile.collection = { weapons: { id: true }, evolutions: { id: true }, passives: { id: true },
-//   enemies: { type: kills } } – readers also accept a positive number as "unlocked".
+//   enemies: { type: kills }, abilities: { id: true } } – readers also accept a positive number as
+//   "unlocked".
 import { CONFIG } from '../config.js';
 
-export const COLLECTION_CATEGORIES = Object.freeze(['weapons', 'evolutions', 'passives', 'enemies']);
+export const COLLECTION_CATEGORIES = Object.freeze(['weapons', 'evolutions', 'passives', 'enemies', 'abilities']);
 export const STAR_KILLS = Object.freeze([1, 100, 1000]);
 
 const CATEGORY_INFO = {
@@ -32,6 +35,7 @@ const CATEGORY_INFO = {
   evolutions: { name: 'Evolutionen', icon: 'evolve' },
   passives: { name: 'Passive', icon: 'cell' },
   enemies: { name: 'Gegner', icon: 'skull' },
+  abilities: { name: 'Spezial', icon: 'nova' }, // 2.0 Phase 6 (the shop's SPEZIAL tab)
 };
 // 2.0: derived from CONFIG.bosses (every entry with hp), config order – a new boss joins on its own
 const BOSS_IDS = Object.keys(CONFIG.bosses).filter((k) => isObj(CONFIG.bosses[k]) && typeof CONFIG.bosses[k].hp === 'number');
@@ -81,6 +85,13 @@ function passiveName(id) {
   return hasOwn(CONFIG.passives, id) ? CONFIG.passives[id].name : id;
 }
 
+/** 2.0 Phase 6: ability ids in config order (CONFIG.abilities.order, only ids with a definition). */
+function abilityIds() {
+  const A = isObj(CONFIG.abilities) ? CONFIG.abilities : null;
+  if (!A || !Array.isArray(A.order)) return [];
+  return A.order.filter((id, i) => typeof id === 'string' && hasOwn(A, id) && isObj(A[id]) && A.order.indexOf(id) === i);
+}
+
 /** How a locked entry is unlocked (German, without naming the entry itself). */
 function hintFor(category, id) {
   if (category === 'weapons') {
@@ -92,6 +103,7 @@ function hintFor(category, id) {
     return weaponName(evo.weapon) + ' Stufe ' + (CONFIG.weapons[evo.weapon].maxLevel || 5) + ' + ' + passiveName(evo.requires);
   }
   if (category === 'passives') return 'Wähle das Passiv in einem Run';
+  if (category === 'abilities') return 'Setze die Spezialattacke in einem Run ein';
   if (MINI_IDS.includes(id)) return 'Besiege den Mini-Boss';
   if (isBoss(id)) {
     const zone = CONFIG.zones.find((z) => z.boss === id);
@@ -105,7 +117,7 @@ function hintFor(category, id) {
 
 let entryCache = null;
 
-/** The 32 entries in display order (built on first use – no work at module level). */
+/** The 36 entries in display order (built on first use – no work at module level). */
 export function collectionEntries() {
   if (entryCache) return entryCache;
   const out = [];
@@ -132,6 +144,7 @@ export function collectionEntries() {
     const icon = boss ? (MINI_IDS.includes(id) ? id : 'boss') : id; // mini-bosses: their own icon
     add('enemies', id, { name: def.name, desc: def.desc, color: def.color, icon }, { title: boss ? def.title || null : 'Gegner', shape: def.shape || null });
   }
+  for (const id of abilityIds()) add('abilities', id, CONFIG.abilities[id], { title: 'Spezialattacke' });
   entryCache = Object.freeze(out);
   return entryCache;
 }
@@ -184,7 +197,7 @@ export function collectionPct(profile) {
 export function updateCollection(profile, summary) {
   if (!isObj(profile) || !isObj(summary)) return [];
   const c = collectionOf(profile);
-  const seen = { weapons: new Set(), evolutions: new Set(), passives: new Set() };
+  const seen = { weapons: new Set(), evolutions: new Set(), passives: new Set(), abilities: new Set() };
 
   if (Array.isArray(summary.weapons)) {
     for (const w of summary.weapons) {
@@ -206,11 +219,14 @@ export function updateCollection(profile, summary) {
   if (isObj(summary.passives)) {
     for (const id in summary.passives) if (hasOwn(CONFIG.passives, id) && count(summary.passives[id]) > 0) seen.passives.add(id);
   }
+  if (isObj(summary.abilitiesUsed)) {
+    for (const id of abilityIds()) if (hasOwn(summary.abilitiesUsed, id) && count(summary.abilitiesUsed[id]) > 0) seen.abilities.add(id);
+  }
 
   const before = {};
   for (const e of collectionEntries()) before[e.category + ':' + e.id] = isUnlocked(c[e.category], e.category, e.id);
 
-  for (const k of ['weapons', 'evolutions', 'passives']) for (const id of seen[k]) if (!isUnlocked(c[k], k, id)) c[k][id] = true;
+  for (const k of ['weapons', 'evolutions', 'passives', 'abilities']) for (const id of seen[k]) if (!isUnlocked(c[k], k, id)) c[k][id] = true;
   if (isObj(summary.enemyKills)) {
     for (const id in summary.enemyKills) {
       if (!isBaseEnemy(id) && !isBoss(id)) continue;

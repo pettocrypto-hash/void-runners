@@ -49,12 +49,17 @@ const sumCredits = (list) => list.reduce((s, r) => s + (r && r.credits ? r.credi
 // ---------------------------------------------------------------------------------------------
 // collection
 
-test('collection: 33 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
+test('collection: 36 entries from CONFIG – names, icons, colours, enemy and boss names as in the game', () => {
   assert.equal(CONFIG.pass.epoch, '2026-11-02');
   const all = collectionEntries();
-  assert.equal(all.length, 33); // 2.0: + FUNKE, WEBER, TEMPEST, PHALANX
+  assert.equal(all.length, 36); // 2.0: + FUNKE, WEBER, TEMPEST, PHALANX; Phase 6: + the 3 special abilities
   const by = (c) => all.filter((e) => e.category === c);
-  assert.deepEqual(COLLECTION_CATEGORIES, ['weapons', 'evolutions', 'passives', 'enemies']);
+  assert.deepEqual(COLLECTION_CATEGORIES, ['weapons', 'evolutions', 'passives', 'enemies', 'abilities'], 'append-only');
+  assert.deepEqual(by('abilities').map((e) => e.id), CONFIG.abilities.order);
+  for (const e of by('abilities')) {
+    const A = CONFIG.abilities[e.id];
+    assert.deepEqual([e.name, e.desc, e.icon, e.color, e.title], [A.name, A.desc, A.icon, A.color, 'Spezialattacke']);
+  }
   assert.deepEqual(by('weapons').map((e) => e.id), ['plasma', 'drones', 'chain', 'wave', 'railgun', 'mines']);
   assert.deepEqual(by('evolutions').map((e) => e.id), ['plasmaStorm', 'droneHalo', 'stormNet', 'novaBastion', 'ionLance', 'singularity']);
   assert.equal(by('passives').length, 8);
@@ -148,15 +153,18 @@ test('collection: % per category and overall – whole numbers, 100 only when co
     evolutions: Object.keys(CONFIG.evolutions),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
     enemyKills: { glitch: 1, brute: 1, dasher: 1, shooter: 1, splitter: 1, funke: 1, weber: 1, hunter: 1, phalanx: 1, boss1: 1, boss2: 1, boss4: 1 }, // no boss3
+    abilitiesUsed: { nova: 2, dash: 1, storm: 1 },
   };
   updateCollection(p, everything);
   const v = collectionView(p);
-  assert.equal(v.unlocked, 32);
-  assert.equal(v.total, 33);
-  assert.equal(v.pct, 96, '32 / 33 = 96,97 % → 96, never rounded up to 100');
-  assert.equal(collectionPct(p), 96);
-  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 92]);
-  assert.deepEqual(v.categories.map((c) => c.name), ['Waffen', 'Evolutionen', 'Passive', 'Gegner']);
+  assert.equal(v.unlocked, 35);
+  assert.equal(v.total, 36);
+  assert.equal(v.pct, 97, '35 / 36 = 97,2 % → 97, never rounded up to 100');
+  assert.equal(collectionPct(p), 97);
+  assert.deepEqual(v.categories.map((c) => c.pct), [100, 100, 100, 92, 100]);
+  assert.deepEqual(v.categories.map((c) => c.name), ['Waffen', 'Evolutionen', 'Passive', 'Gegner', 'Spezial']);
+  assert.equal(v.categories[4].icon, 'nova');
+  assert.equal(collectionCount(p, 'abilities'), 3);
   assert.equal(collectionCount(p, 'evolutions'), 6);
   const locked = v.categories[3].entries.find((e) => e.id === 'boss3');
   assert.equal(locked.unlocked, false);
@@ -175,6 +183,24 @@ test('collection: % per category and overall – whole numbers, 100 only when co
   assert.equal(enemies.find((e) => e.id === 'weber').hint, 'Besiege ihn im ION-STURM');
   assert.equal(enemies.find((e) => e.id === 'boss4').hint, 'Zonen-Boss von ION-STURM');
   assert.equal(enemies.find((e) => e.id === 'glitch').hint, 'Besiege ihn einmal');
+  // 2.0 Phase 6
+  assert.ok(collectionView(fresh()).categories[4].entries.every((e) => !e.unlocked && e.hint === 'Setze die Spezialattacke in einem Run ein' && e.maxStars === 0));
+});
+
+test('collection: 2.0 Phase 6 – a special ability is unlocked by its first use in a run', () => {
+  const p = fresh();
+  assert.deepEqual(updateCollection(p, { abilitiesUsed: { nova: 0, dash: 0, storm: 0 } }), [], 'not used, not unlocked');
+  const got = updateCollection(p, { abilitiesUsed: { nova: 3, dash: 0, storm: 1, laser: 9 } });
+  assert.deepEqual(got.map((e) => e.category + ':' + e.id), ['abilities:nova', 'abilities:storm']);
+  assert.deepEqual([got[0].name, got[0].icon, got[0].color], [CONFIG.abilities.nova.name, 'nova', CONFIG.abilities.nova.color]);
+  assert.deepEqual(p.collection.abilities, { nova: true, storm: true }, 'flags like weapons, unknown ids ignored');
+  assert.deepEqual(updateCollection(p, { abilitiesUsed: { nova: 5, storm: 5 } }), [], 'reported once');
+  assert.deepEqual(updateCollection(p, { abilitiesUsed: 'x' }), []);
+  assert.deepEqual(updateCollection(p, { abilitiesUsed: { dash: 1 } }).map((e) => e.id), ['dash']);
+  assert.equal(collectionCount(p, 'abilities'), 3);
+  const loaded = normalizeProfile(JSON.parse(JSON.stringify(p)), { now: NOW });
+  assert.deepEqual(loaded.collection.abilities, { nova: true, dash: true, storm: true }, 'survives save → load');
+  assert.deepEqual(collectionView(loaded), collectionView(p));
 });
 
 test('collection + pass XP read a real run summary of the simulation', () => {
@@ -240,6 +266,14 @@ function statProfile() {
   p.daily.days = 7;
   p.login.claims = 8;
   p.overclock = 3; // stage 4: Kernboost level
+  // 2.0 Phase 6
+  p.stats.novaUses = 12;
+  p.stats.dashUses = 40;
+  p.stats.stormUses = 5;
+  p.collection.enemies.weber = 77;
+  p.zoneBest[3].extractions = 4;
+  p.zoneBest[3].extractHeat = 3;
+  p.cosmetics.owned = ['default', 'gold', 'veteran'];
   return p;
 }
 
@@ -259,6 +293,14 @@ test('achievements: every stat maps to the profile value of ARCHITECTURE §14.4'
     zoneTime3: 0,
     kills_funke: 0,
     kills_phalanx: 0, // 2.0 Phase 4
+    // 2.0 Phase 6
+    novaUses: 12,
+    dashUses: 40,
+    stormUses: 5,
+    kills_weber: 77,
+    zoneExtract3: 4,
+    zoneHeat3: 3,
+    skinsOwned: 2, // without the standard skin
     bestHeat: 6,
     bestCombo: 150,
     bestLevel: 31,
@@ -337,8 +379,9 @@ test('achievements: skin rewards and rewards that unlock the next achievement', 
     weapons: Object.keys(CONFIG.weapons).map((id) => ({ id, level: 1 })),
     passives: Object.fromEntries(Object.keys(CONFIG.passives).map((id) => [id, 1])),
     enemyKills: { glitch: 1, brute: 1, dasher: 1 },
+    abilitiesUsed: { nova: 1 },
   });
-  assert.equal(collectionPct(r), 51); // 6 weapons + 8 passives + 3 enemies = 17 of 33 (2.0: 4 more entries)
+  assert.equal(collectionPct(r), 50); // 6 weapons + 8 passives + 3 enemies + NOVA = 18 of 36 (2.0: 7 more entries)
   assert.ok(checkAchievements(r, NOW).some((a) => a.id === 'book50'));
 });
 

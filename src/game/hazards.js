@@ -13,6 +13,8 @@
 //   HZ_EYE     storm eye centred on (x, y): after `warn` s its radius shrinks from r to r2 within
 //              `life` s; the player outside it takes `dmg` (i-frames pace it).
 //
+// Player damage of every kind × stats.hazardDamage (2.0 Phase 6, the shop's Blitzableiter; 1 without
+// it), applied on the hit (before armor, like any damagePlayer). Enemy damage (edmg) is not scaled.
 // Fairness: everything that hurts shows itself first (warn ≥ 0.6 s for strikes, beams and the eye,
 // a fade-in for trails), and only starts inside the attack frame (CONFIG.view: never under the HUD).
 // Randomness: the zone's storm draws from world.rngStorm with a fixed number of draws per volley, so
@@ -195,7 +197,7 @@ function resolveStrike(world, h) {
     const dx = p.x - h.x;
     const dy = p.y - h.y;
     const rr = h.r + p.r * 0.6;
-    if (dx * dx + dy * dy < rr * rr && damagePlayer(world, h.dmg) > 0) hitPlayer = 1;
+    if (dx * dx + dy * dy < rr * rr && damagePlayer(world, h.dmg * world.stats.hazardDamage) > 0) hitPlayer = 1;
   }
   if (h.edmg > 0) {
     const pool = world.enemies;
@@ -267,10 +269,10 @@ export function updateHazards(world, dt) {
       const dx = p.x - h.x;
       const dy = p.y - h.y;
       const R = h.r - pr;
-      if (dx * dx + dy * dy > R * R) damagePlayer(world, h.dmg);
+      if (dx * dx + dy * dy > R * R) damagePlayer(world, h.dmg * world.stats.hazardDamage);
     } else {
       const rr = h.r + pr;
-      if (segDist2(p.x, p.y, h.x, h.y, h.x2, h.y2) < rr * rr) damagePlayer(world, h.dmg);
+      if (segDist2(p.x, p.y, h.x, h.y, h.x2, h.y2) < rr * rr) damagePlayer(world, h.dmg * world.stats.hazardDamage);
     }
   }
 }

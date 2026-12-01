@@ -11700,3 +11700,236 @@ a.vr-row-link:focus {
 .vr-srow-eff.vr-ab-eff.is-max {
   color: var(--vr-gold);
 }
+
+/* --- 2.0 Phase 6: level-up card numbers (src/ui/screens/levelup.js statsHtml) ------------------------- */
+
+/* "Schaden 15 → 20" chips under the level row: they wrap (two to a row at 320 px), never inside */
+.vr-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 5px;
+  margin: 1px 0;
+}
+
+.vr-st {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 7px 3px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #c6cfe9;
+  background: rgba(var(--c-rgb), 0.1);
+  border: 1px solid rgba(var(--c-rgb), 0.32);
+}
+
+.vr-st small {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--vr-dim);
+}
+
+.vr-st-a {
+  color: #aab3d4;
+}
+
+.vr-st i {
+  font-style: normal;
+  font-weight: 800;
+  color: var(--c);
+}
+
+.vr-st b {
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 0 8px rgba(var(--c-rgb), 0.55);
+}
+
+/* 320 px: two chips still share a row ("Schaden 18 → 26" + "Reichweite 250 → 310") */
+@container vrui (max-width: 359px) {
+  .vr-card-stats {
+    gap: 3px;
+  }
+
+  .vr-st {
+    gap: 2px;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+
+  .vr-st small {
+    margin-right: 1px;
+    font-size: 9.5px;
+    letter-spacing: 0;
+  }
+}
+
+/* short phones: the two most important numbers (the level text names the rest) */
+@container vrui (max-height: 600px) {
+  .vr-st:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* --- 2.0 Phase 6: results – next goal, beaten records, new skins (src/ui/screens/results.js) ----------- */
+
+/* "NÄCHSTES ZIEL": one line under the balance; the bar is dim up to the balance before the run and
+   bright for what this result added (transform only) */
+.vr-goal {
+  --g: var(--vr-gold);
+  --g-rgb: var(--vr-gold-rgb);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(var(--g-rgb), 0.12), rgba(0, 0, 0, 0) 70%), var(--vr-panel);
+  border: 1px solid rgba(var(--g-rgb), 0.42);
+  animation: vrRise 0.35s 0.56s ease-out both;
+}
+
+.vr-goal.is-again {
+  animation: vrFadeIn 0.25s ease-out both;
+}
+
+.vr-goal > .vr-icon {
+  flex: none;
+  font-size: 22px;
+  color: var(--g);
+}
+
+.vr-goal-t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #d8def4;
+}
+
+.vr-goal-t small {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--g);
+}
+
+.vr-goal-t b {
+  font-weight: 800;
+  color: #fff;
+}
+
+.vr-goal-bar {
+  position: relative;
+  height: 5px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vr-goal-bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: 0 50%;
+}
+
+.vr-goal-bar .is-gain {
+  background: var(--g);
+  box-shadow: 0 0 8px rgba(var(--g-rgb), 0.7);
+  transform: scaleX(var(--p, 0));
+  animation: vrGoalFill 0.8s 0.9s cubic-bezier(0.25, 0.9, 0.3, 1) both;
+}
+
+.vr-goal.is-again .vr-goal-bar .is-gain {
+  animation-delay: 0.1s;
+}
+
+/* opaque (it lies on the bright part): the share the balance had before this result */
+.vr-goal-bar .is-before {
+  background: linear-gradient(rgba(var(--g-rgb), 0.38), rgba(var(--g-rgb), 0.38)), #16132e;
+  transform: scaleX(var(--p0, 0));
+}
+
+@keyframes vrGoalFill {
+  from {
+    transform: scaleX(var(--pf, 0));
+  }
+  to {
+    transform: scaleX(var(--p, 0));
+  }
+}
+
+/* a beaten record: what it was before */
+.vr-stat-prev {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #e9cf7f;
+}
+
+/* an achievement's skin: its own line under the name, "NEU" when it was not owned */
+.vr-pg-newskin {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8def4;
+}
+
+.vr-pg-newskin .vr-icon {
+  flex: none;
+  font-size: 15px;
+}
+
+.vr-pg-newskin b {
+  color: #fff;
+}
+
+.vr-pg-newskin em {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #1a1000;
+  background: var(--s, var(--vr-gold));
+  box-shadow: 0 0 8px rgba(var(--s-rgb, var(--vr-gold-rgb)), 0.6);
+}
+
+.vr-pg.is-ach.has-skin {
+  align-items: flex-start;
+}
+
+.vr-pg.is-ach.has-skin > .vr-icon,
+.vr-pg.is-ach.has-skin > .vr-pg-rw {
+  margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-goal,
+  .vr-goal.is-again {
+    animation: vrFadeIn 0.25s ease-out both;
+  }
+
+  .vr-goal-bar .is-gain {
+    animation: none;
+  }
+}

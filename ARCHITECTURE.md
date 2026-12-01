@@ -2331,3 +2331,26 @@ Läufe dort am Gegner-Limit stehen. Der Test verlangt je Zone ×0,97…×1,6.
 
 **Hinweis:** Run-Sicherungen von vor dieser Phase passen nicht mehr. Sie werden wie vorgesehen als Tod gebucht. Für Spieler gibt
 es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
+
+## 22. Langzeitmotivation – 2.0, Phase 6
+
+- **Tagesmissionen** 13 → 18 (angehängt): `ionExtract`, `phalanx`, `tempest`, `abilities`, `funke`. Neue Sperren in `missions.js`:
+  `zone` (erst wenn die Zone offen ist) und `minKills` (erst nach dem ersten Sieg über den Typ). Neue Werte in
+  `missionStat`: `kills_<typ>`, `abilitiesUsed`, `zoneExtractions`.
+- **Erfolge** 32 → 40 (angehängt, nur Credits): `nova100`, `dash200`, `voidStorm50`, `phalanx10`, `weber250`,
+  `ionExtract10`, `ionHeat5`, `skins10`.
+  - Neue Profilwerte: `stats.novaUses` / `dashUses` / `stormUses`, `zoneBest[i].extractions` / `extractHeat`.
+  - Neue Werte in `achievementValue`: `zoneExtract<i>`, `zoneHeat<i>`, `skinsOwned`.
+  - Erfolge mit `kills_<boss>` zeigen das Boss-Symbol.
+- **Sammelbuch:** fünfte Kategorie `abilities` („Spezial“, 3 Einträge, freigeschaltet bei der ersten Nutzung), 36 Einträge.
+- **Dauer-Upgrades** 16 → 19 (Stat-Basiswerte in `CONFIG.stats.base`, neutral 1):
+  - `abilityCore` Spezialkern: −4 % Abklingzeit je Stufe, in `useAbility`.
+  - `lightningRod` Blitzableiter: −6 % Schaden durch Gefahrenfelder je Stufe, in `hazards.js`.
+  - `bossBreaker` Bossbrecher: +6 % Schaden an Bossen je Stufe, in `damageEnemy`.
+  - Kernboost sperrt sich wieder, bis auch diese voll sind; gekaufte Kernboost-Stufen wirken weiter (Test).
+- **Oberfläche:**
+  - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ aus CONFIG (Waffe bis 3, Passiv bis 2, Evolution 2, Heilung/Credits).
+  - Ergebnis-Bildschirm mit Zeile **NÄCHSTES ZIEL**: Bezahlbares im Shop, dann die nächste Zone, dann der nächste Kauf mit Balken.
+  - Rekord-Kacheln mit „bisher …“, Hinweis „Neue Rekorde“, Erfolgs-Skin mit „NEU“.
+  - Bekannte Lücke: Das Kaufziel kennt Preise nur aus der zuletzt gesehenen Shop-Ansicht. Ein `reward.nextGoal` aus `progression.js` würde das schließen.
+- **Tests:** `tests/progression2.test.mjs` (15); `MAX_META` in `tests/sim.test.mjs` enthält die drei neuen Upgrades. 280 Tests insgesamt.

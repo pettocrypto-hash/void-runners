@@ -16,10 +16,15 @@
 // (rewarded ad; opts.noAds drops the play icon). onAdReroll() may return a Promise: the button
 // and the cards wait until it settles or main.js deals new cards (showLevelUp after
 // grantRerolls + rerollChoices). Pass onAdReroll only when the offer can change.
+// 2.0 Phase 6: every card shows its numbers from CONFIG (data.cardStats) as chips under the level row –
+// a weapon what its next level(s) change ("Schaden 15 → 20", ≤ 3), a new weapon its values, a passive
+// its bonus before → after (≤ 2, the card text then says what the passive does), an evolution what it
+// adds (≤ 2), heal / credits the HP / run credits before → after.
 
 import { icon } from '../icons.js';
 import { esc, h, hexToRgb, isPrimaryPress, isThenable, nbsp, now, pointInside, safeColor } from '../dom.js';
 import {
+  cardStats,
   evolutionBase,
   evolutionOf,
   itemColor,
@@ -27,6 +32,7 @@ import {
   itemName,
   kindColor,
   maxLevelOf,
+  passiveDesc,
   passiveSlots,
 } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
@@ -152,6 +158,28 @@ function evoHintHtml(hint) {
   return `<span class="vr-card-evo${hint.cls}">${icon('evolve', null, { glow: false })}<span>${esc(hint.text)}</span></span>`;
 }
 
+/**
+ * 2.0 Phase 6: the card's numbers, one chip each ("Schaden 15 → 20", a new item "Schaden 10"); the
+ * chips wrap two to a row on narrow phones and never break inside.
+ */
+function statsHtml(lines) {
+  if (!lines.length) return '';
+  let s = '<span class="vr-card-stats" aria-hidden="true">';
+  for (const l of lines) {
+    s +=
+      `<span class="vr-st"><small>${esc(l.label)}</small>` +
+      (l.from !== null ? `<span class="vr-st-a">${esc(l.from)}</span><i>→</i>` : '') +
+      `<b>${esc(l.to)}</b></span>`;
+  }
+  return s + '</span>';
+}
+
+/** The numbers for assistive tech: "Schaden 15 auf 20, Durchschlag 0 auf 1." */
+function statsLabel(lines) {
+  if (!lines.length) return '';
+  return ' ' + lines.map((l) => (l.from !== null ? `${l.label} ${l.from} auf ${l.to}` : `${l.label} ${l.to}`)).join(', ') + '.';
+}
+
 function cardHtml(c, i, world, n) {
   const card = c && typeof c === 'object' ? c : {};
   const kind = TYPE_LABEL[card.kind] ? card.kind : 'upgrade';
@@ -160,12 +188,16 @@ function cardHtml(c, i, world, n) {
   const color = safeColor(card.color) || itemColor(card.id) || kindColor(kind);
   const accent = evo ? GOLD : color;
   const name = card.name || itemName(card.id) || 'Unbekannt';
-  const desc = nbsp(card.desc || ''); // "+10 %" never wraps away from its unit
+  const stats = cardStats(card, world);
+  // A passive's level text only repeats its numbers ("+10 % Schaden."): with the chips the card says
+  // what the passive does instead (CONFIG.passives[id].desc). Every other card keeps its text.
+  const text = kind === 'passive' && stats.length ? passiveDesc(card.id) || card.desc : card.desc;
+  const desc = nbsp(text || ''); // "+10 %" never wraps away from its unit
   const shine = evo || rarity === 'epic' || rarity === 'legendary';
   const rar = RARITY_LABEL[rarity] ? `<span class="vr-rar">${RARITY_LABEL[rarity]}</span>` : '';
   const hint = evoHint(card, kind, world);
   const hintLabel = hint ? ` ${hint.text}${/[.!?]$/.test(hint.text) ? '' : '.'}` : '';
-  const label = `${TYPE_LABEL[kind]}: ${name}. ${desc}${hintLabel}`;
+  const label = `${TYPE_LABEL[kind]}: ${name}. ${desc}${statsLabel(stats)}${hintLabel}`;
   return (
     `<span class="vr-card-slot" style="--i:${i};--d:${cardDelay(i, n)}ms" role="listitem">` +
     `<button type="button" class="vr-card k-${kind} r-${rarity}${evo ? ' is-evo' : ''}" data-pick="${i}"` +
@@ -177,6 +209,7 @@ function cardHtml(c, i, world, n) {
     `<span class="vr-card-top"><span class="vr-tag">${TYPE_LABEL[kind]}</span>${rar}</span>` +
     `<span class="vr-card-name">${esc(name)}</span>` +
     levelHtml(card, kind) +
+    statsHtml(stats) +
     (desc ? `<span class="vr-card-desc">${esc(desc)}</span>` : '') +
     evoHintHtml(hint) +
     '</span>' +

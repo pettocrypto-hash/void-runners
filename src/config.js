@@ -100,6 +100,13 @@ export const CONFIG = {
       creditGain: 1,
       luck: 1,
       knockback: 1,
+      // 2.0 Phase 6: multipliers only the permanent upgrades move (CONFIG.shop.upgrades abilityCore /
+      // lightningRod / bossBreaker): special-ability cooldowns (abilities.js, when a cooldown starts),
+      // hazard damage to the player (hazards.js: strikes, mines, trails, beams, storm eye) and damage
+      // to bosses and mini-bosses (combat.js damageEnemy, e.boss > 0)
+      abilityCooldown: 1,
+      hazardDamage: 1,
+      bossDamage: 1,
     },
     min: { cooldown: 0.35, moveSpeed: 60, maxHp: 10, area: 0.4 },
     max: { crit: 1, moveSpeed: 330, amount: 6 },
@@ -1109,8 +1116,9 @@ export const CONFIG = {
   // the vault), the top levels jump (5-level upgrades: level 4 ≈ ×4.4, level 5 ≈ ×4.1; the last level
   // of armor / regen / reroll / vault ≈ ×6; Phönix-Protokoll 30,000), because a late run keeps
   // 10–30× an early one: heat (credits up to ×3.5), zone (creditMul up to 2.2), Schmuggler-Chip.
-  // All levels together: 362,440 credits. Careers (stage 3: real src/game + src/meta, 0.2-s-reaction
-  // bot in the highest unlocked zone, 55 % portal-3 extractions / 25 % full runs / 20 % deaths,
+  // All levels together: 362,440 credits (2.0 Phase 6: + Spezialkern, Blitzableiter, Bossbrecher =
+  // 470,460, every level below Phönix; the careers below were measured before them). Careers (stage 3: real src/game +
+  // src/meta, 0.2-s-reaction bot in the highest unlocked zone, 55 % portal-3 extractions / 25 % full runs / 20 % deaths,
   // cheapest purchase first, with login, missions, daily, mining and pass): 4 runs + the daily a day
   // complete the shop after ≈ 18–20 days (≈ 6.5–8 h of play, then ≈ 25–30k credits a day), weak
   // builds (random cards) ≈ 33 days, one run a day ≈ 66 days; the first upgrade comes after run 1.
@@ -1137,6 +1145,15 @@ export const CONFIG = {
       revive: { name: 'Phönix-Protokoll', desc: '1× automatische Wiederbelebung pro Run', icon: 'revive', color: '#ff7a3c', maxLevel: 1, cost: [30000], effect: { revives: 1 } },
       // stage 3: offline mining bot level (CONFIG.mining.rate[level]); no effect inside a run
       mining: { name: 'Mining-Rig', desc: 'Mining-Bot sammelt mehr Credits pro Stunde', icon: 'mining', color: '#3ef6ff', maxLevel: 5, cost: [200, 550, 1500, 6700, 27600], effect: { mining: 1 } },
+      // 2.0 Phase 6: upgrades for the 2.0 content (stats.base abilityCooldown / hazardDamage /
+      // bossDamage). Appended (display order); a profile that bought Kernboost before them waits for
+      // these three at max to buy the next level – the bought levels keep working (meta/shop.js).
+      // Blitzableiter: everything on the ground that hurts – ION-STURM and TEMPEST lightning, WEBER
+      // trails, TEMPEST's wheel and storm eye, PHALANX mines (never bullets or contact damage).
+      // Bossbrecher: JÄGER, PHALANX and the zone bosses (every enemy with boss > 0).
+      abilityCore: { name: 'Spezialkern', desc: '-4 % Abklingzeit der Spezialattacken', icon: 'sparkle', color: '#ff3df2', maxLevel: 5, cost: [200, 550, 1500, 6700, 27600], mods: { pct: { abilityCooldown: -0.04 } } },
+      lightningRod: { name: 'Blitzableiter', desc: '-6 % Schaden durch Blitze, Stromspuren und Minen', icon: 'chain', color: '#4d8dff', maxLevel: 5, cost: [210, 580, 1600, 7000, 28900], mods: { pct: { hazardDamage: -0.06 } } },
+      bossBreaker: { name: 'Bossbrecher', desc: '+6 % Schaden gegen Bosse und Mini-Bosse', icon: 'boss', color: '#ff3b4d', maxLevel: 5, cost: [180, 500, 1400, 5900, 25200], mods: { pct: { bossDamage: 0.06 } } },
     },
     // Stage 4 "Kernboost" (id 'overclock', profile.overclock; meta/shop.js): the endless credit sink.
     // Named "Übertakten" until the 1.0.0 polish: one letter away from the passive Übertakter
@@ -1243,6 +1260,16 @@ export const CONFIG = {
       { id: 'chests', text: 'Öffne eine Truhe', textPlural: 'Öffne {n} Truhen', stat: 'chestsOpened', mode: 'sum', n: [1, 2], reward: [150, 250] },
       { id: 'daily', text: 'Spiele die Daily Challenge', stat: 'dailyRuns', mode: 'sum', n: [1], reward: [150] },
       { id: 'heat', text: 'Extrahiere bei Heat {n} oder höher', stat: 'extractHeat', mode: 'max', n: [2, 4], reward: [180, 300], minHeat: 1 },
+      // 2.0 Phase 6 (appended; ids never change). Gates like minHeat / minBossKills: zone = the zone
+      // index the mission plays in – only drawn once that zone is unlocked (zone stats count runs
+      // there only); minKills = the collection must hold that many kills of the mission's
+      // kills_<type> already (PHALANX at 4:00, TEMPEST: the player has beaten it once).
+      // Measured (bot, ION-STURM, mid meta): ≈ 600 FUNKEN in a 3:00 extraction, ≈ 1,500 in a full run.
+      { id: 'ionExtract', text: 'Extrahiere im Ion-Sturm', textPlural: 'Extrahiere {n}× im Ion-Sturm', stat: 'zoneExtractions', zone: 3, mode: 'sum', n: [1, 2], reward: [250, 400] },
+      { id: 'phalanx', text: 'Besiege die PHALANX', textPlural: 'Besiege die PHALANX {n}×', stat: 'kills_phalanx', mode: 'sum', n: [1, 2], reward: [250, 400], minKills: 1 },
+      { id: 'tempest', text: 'Besiege TEMPEST', stat: 'kills_boss4', zone: 3, mode: 'sum', n: [1], reward: [600], minKills: 1 },
+      { id: 'abilities', text: 'Setze eine Spezialattacke ein', textPlural: 'Setze {n} Spezialattacken ein', stat: 'abilitiesUsed', mode: 'sum', n: [8, 20, 40], reward: [100, 160, 240] },
+      { id: 'funke', text: 'Besiege {n} Funken', stat: 'kills_funke', zone: 3, mode: 'sum', n: [500, 1200, 2500], reward: [150, 240, 350] },
     ],
   },
 
@@ -1430,6 +1457,18 @@ export const CONFIG = {
     // stage 4: the late-game goal of the endless shop (≈ 406k credits spent on Kernboost; was
     // "Übertaktet" with the old name – read as the passive Übertakter)
     { id: 'overclock10', name: 'Volle Kraft', desc: 'Bring Kernboost auf Stufe 10.', stat: 'overclock', n: 10, reward: { credits: 5000 } },
+    // 2.0 Phase 6 (stats: novaUses / dashUses / stormUses = uses over all runs, zoneExtract<i> =
+    // extractions in zone i, zoneHeat<i> = the highest heat an extraction in zone i started at,
+    // skinsOwned = owned skins without the standard one). NOVA / STORM can fire on their own
+    // (setting „Spezial automatisch"): ≈ 12 / 5 uses in a 3-minute run; DASH is always a tap.
+    { id: 'nova100', name: 'Supernova', desc: 'Setze NEON NOVA 100-mal ein.', stat: 'novaUses', n: 100, reward: { credits: 800 } },
+    { id: 'dash200', name: 'Schattensprung', desc: 'Setze PHANTOM DASH 200-mal ein.', stat: 'dashUses', n: 200, reward: { credits: 800 } },
+    { id: 'voidStorm50', name: 'Wirbelwind', desc: 'Setze VOID STORM 50-mal ein.', stat: 'stormUses', n: 50, reward: { credits: 800 } },
+    { id: 'phalanx10', name: 'Festungsbrecher', desc: 'Besiege die PHALANX 10-mal.', stat: 'kills_phalanx', n: 10, reward: { credits: 1200 } },
+    { id: 'weber250', name: 'Netzreißer', desc: 'Besiege 250 Weber.', stat: 'kills_weber', n: 250, reward: { credits: 1500 } },
+    { id: 'ionExtract10', name: 'Sturmflucht', desc: 'Extrahiere 10-mal im Ion-Sturm.', stat: 'zoneExtract3', n: 10, reward: { credits: 2000 } },
+    { id: 'ionHeat5', name: 'Hitzegewitter', desc: 'Extrahiere im Ion-Sturm bei Heat 5 oder höher.', stat: 'zoneHeat3', n: 5, reward: { credits: 3000 } },
+    { id: 'skins10', name: 'Garderobe', desc: 'Besitze 10 Skins.', stat: 'skinsOwned', n: 10, reward: { credits: 1500 } },
   ],
 
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).

@@ -44,6 +44,7 @@
 //       a tab; never inside Capacitor.
 
 import { isDevHost } from './host.js';
+import { clearTimer, setTimer } from './timers.js';
 
 const RELOAD_KEY = 'voidrunners.swReload'; // sessionStorage: ms of the last update reload
 const RELOAD_GUARD_MS = 60000; // a second update reload within this window is a loop: skip it
@@ -108,14 +109,14 @@ function writeReloadMark() {
 
 function withTimeout(promise, ms) {
   return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(null), ms);
+    const t = setTimer(() => resolve(null), ms);
     Promise.resolve(promise).then(
       (v) => {
-        clearTimeout(t);
+        clearTimer(t);
         resolve(v);
       },
       () => {
-        clearTimeout(t);
+        clearTimer(t);
         resolve(null);
       },
     );
@@ -138,7 +139,7 @@ export function activateWaitingWorker({ timeoutMs = 3000 } = {}) {
       const finish = (reload) => {
         if (done) return;
         done = true;
-        clearTimeout(timer);
+        clearTimer(timer);
         sw.removeEventListener('controllerchange', onChange);
         if (reload && writeReloadMark()) {
           try {
@@ -154,7 +155,7 @@ export function activateWaitingWorker({ timeoutMs = 3000 } = {}) {
       };
       const onChange = () => finish(true);
       sw.addEventListener('controllerchange', onChange);
-      timer = setTimeout(() => finish(false), timeoutMs);
+      timer = setTimer(() => finish(false), timeoutMs);
       try {
         waiting.postMessage({ type: 'SKIP_WAITING' });
       } catch {
@@ -224,8 +225,8 @@ function dropDevWorkers() {
  */
 function whenIdle(fn, delayMs) {
   const w = globalThis.window;
-  if (w && typeof w.requestIdleCallback === 'function') setTimeout(() => w.requestIdleCallback(fn, { timeout: 3000 }), Math.min(1000, delayMs));
-  else setTimeout(fn, delayMs);
+  if (w && typeof w.requestIdleCallback === 'function') setTimer(() => w.requestIdleCallback(fn, { timeout: 3000 }), Math.min(1000, delayMs));
+  else setTimer(fn, delayMs);
 }
 
 /** Registers sw.js once the page is idle (see header). Resolves with the registration or null. */

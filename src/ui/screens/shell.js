@@ -12,6 +12,7 @@
 
 import { icon } from '../icons.js';
 import { esc, h, now } from '../dom.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 /**
  * @param {HTMLElement} layer
@@ -44,7 +45,7 @@ export function createShell(layer, ctx, o) {
     },
     /** Shows the root after the caller rendered into it. */
     enter(ms = armMs) {
-      clearTimeout(leaveTimer);
+      clearTimer(leaveTimer);
       root.classList.remove('is-leaving');
       root.hidden = false;
       open = true;
@@ -55,8 +56,8 @@ export function createShell(layer, ctx, o) {
       if (!open) return false;
       open = false;
       root.classList.add('is-leaving');
-      clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(() => {
+      clearTimer(leaveTimer);
+      leaveTimer = setTimer(() => {
         if (open) return;
         root.hidden = true;
         root.textContent = '';
@@ -120,11 +121,11 @@ export function createSnack(getEl, ms = 1900) {
   return (text, kind = 'good', ic = 'check') => {
     const el = getEl();
     if (!el) return;
-    clearTimeout(timer);
+    clearTimer(timer);
     el.className = 'vr-snack is-on k-' + kind + (flip ? ' re-a' : ' re-b');
     flip = !flip;
     el.innerHTML = `${icon(ic, null, { glow: false })}<span>${esc(text)}</span>`;
-    timer = setTimeout(() => {
+    timer = setTimer(() => {
       const e = getEl();
       if (e) e.classList.remove('is-on');
     }, ms);

@@ -117,6 +117,7 @@ export function createInput(canvas, opts = {}) {
     setMode,
     setLayout,
     reset,
+    dropKeys,
     destroy,
   };
 
@@ -332,8 +333,19 @@ export function createInput(canvas, opts = {}) {
     updateMask();
   }
 
+  // Focus lost while the page stays visible (notification shade, a banner, a system dialog):
+  // keyup events go elsewhere from now on, so held keys are dropped – but fingers on the glass
+  // keep steering. If the system takes a touch away it says so itself (pointercancel), and
+  // main.js resets everything once the interruption turns into a real pause (openPause).
   function onBlur() {
-    reset();
+    dropKeys();
+  }
+
+  function dropKeys() {
+    if (keyMask === 0) return;
+    for (let i = 0; i < KEY_CODES.length; i++) held[KEY_CODES[i]] = false;
+    keyMask = 0;
+    recompute();
   }
 
   function onVisibility() {

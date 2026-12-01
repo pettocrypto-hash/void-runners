@@ -55,6 +55,7 @@ import {
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
 import { normRunExtras } from '../models.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 520;
 const LEAVE_MS = 220;
@@ -285,7 +286,7 @@ export function createResults(layer, ctx) {
   }
 
   function clearRows() {
-    for (const t of rowTimers) clearTimeout(t);
+    for (const t of rowTimers) clearTimer(t);
     rowTimers = [];
   }
 
@@ -293,7 +294,7 @@ export function createResults(layer, ctx) {
   function later(name, ms) {
     const myGen = gen;
     rowTimers.push(
-      setTimeout(() => {
+      setTimer(() => {
         if (myGen === gen && open) ctx.sfx(name);
       }, ms),
     );
@@ -450,7 +451,7 @@ export function createResults(layer, ctx) {
   function show(summary, o) {
     const s = summary && typeof summary === 'object' ? summary : {};
     opts = o && typeof o === 'object' ? o : {};
-    clearTimeout(leaveTimer);
+    clearTimer(leaveTimer);
     stopCount();
     clearRows();
     if (keptCount) keptCount.stop();
@@ -686,8 +687,8 @@ export function createResults(layer, ctx) {
     if (keptCount) keptCount.stop();
     if (balCount) balCount.stop();
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';

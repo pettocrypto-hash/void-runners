@@ -19,6 +19,7 @@ import { icon } from '../icons.js';
 import { createArmer, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
 import { retentionShare } from '../data.js';
 import { applySettingClick, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 200;
 const REARM_MS = 600;
@@ -121,7 +122,7 @@ export function createPause(layer, ctx) {
   function show(settings, o) {
     opts = o && typeof o === 'object' ? o : {};
     state = normalizeSettings(settings);
-    clearTimeout(leaveTimer);
+    clearTimer(leaveTimer);
     confirm.disarm();
     render(settings);
     root.hidden = false;
@@ -146,8 +147,8 @@ export function createPause(layer, ctx) {
       }
     }
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';

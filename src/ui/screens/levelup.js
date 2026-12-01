@@ -29,6 +29,7 @@ import {
   maxLevelOf,
   passiveSlots,
 } from '../data.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 450;
 const KEY_ARM_MS = 220;
@@ -356,8 +357,8 @@ export function createLevelUp(layer, ctx) {
     }
     const refresh = open || leaving; // reroll / next queued level-up: only the cards re-animate
     leaving = false;
-    clearTimeout(pickTimer);
-    clearTimeout(leaveTimer);
+    clearTimer(pickTimer);
+    clearTimer(leaveTimer);
     gen++;
     choices = arr;
     opts = nextOpts;
@@ -381,10 +382,10 @@ export function createLevelUp(layer, ctx) {
     locked = true;
     down = null;
     gen++;
-    clearTimeout(pickTimer);
+    clearTimer(pickTimer);
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       leaving = false;
       root.hidden = true;
@@ -402,8 +403,8 @@ export function createLevelUp(layer, ctx) {
     cardEls[index].classList.add('is-picked');
     ctx.sfx('pick');
     const myGen = gen;
-    clearTimeout(pickTimer);
-    pickTimer = setTimeout(() => {
+    clearTimer(pickTimer);
+    pickTimer = setTimer(() => {
       if (myGen !== gen || !open) return;
       // A showLevelUp() from inside onPick always takes effect: the next queued level-up,
       // or the same cards again when main.js rejects the pick. Otherwise the screen closes.

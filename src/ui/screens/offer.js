@@ -14,6 +14,7 @@ import { esc, fmtInt, isFailure, isThenable } from '../dom.js';
 import { normReward } from '../models.js';
 import { productInfo, skinInfo } from '../data.js';
 import { createShell } from './shell.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const DONE_MS = 1100;
 
@@ -74,7 +75,7 @@ export function createOffer(layer, ctx) {
       price: (typeof src.price === 'string' && src.price) || info.price || '',
       grants: src.grants || info.grants || null,
     };
-    clearTimeout(doneTimer);
+    clearTimer(doneTimer);
     busy = false;
     render(p);
     if (shell.isOpen()) {
@@ -96,8 +97,8 @@ export function createOffer(layer, ctx) {
     if (t) t.textContent = 'GEKAUFT';
     const ic = root.querySelector('.vr-of-buy .vr-icon');
     if (ic) ic.outerHTML = icon('check');
-    clearTimeout(doneTimer);
-    doneTimer = setTimeout(() => shell.closeWith(opts.onClose), DONE_MS);
+    clearTimer(doneTimer);
+    doneTimer = setTimer(() => shell.closeWith(opts.onClose), DONE_MS);
   }
 
   function buy() {
@@ -125,7 +126,7 @@ export function createOffer(layer, ctx) {
 
   function close() {
     if (!shell.isOpen()) return;
-    clearTimeout(doneTimer);
+    clearTimer(doneTimer);
     ctx.sfx('close');
     shell.closeWith(opts.onClose);
   }
@@ -151,7 +152,7 @@ export function createOffer(layer, ctx) {
   return {
     show,
     hide: () => {
-      clearTimeout(doneTimer);
+      clearTimer(doneTimer);
       shell.hide();
     },
     back: () => (shell.isOpen() ? (busy || close(), true) : false),

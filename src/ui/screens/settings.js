@@ -26,6 +26,7 @@
 import { icon } from '../icons.js';
 import { NAME_MAX, NAME_MIN, esc, h, isFailure, isThenable, now, sanitizeName } from '../dom.js';
 import { productInfo, versionString, whenConfig } from '../data.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 200;
 const LEAVE_MS = 200;
@@ -337,7 +338,7 @@ export function createSettings(layer, ctx) {
     legalShown = legalHtml(opts);
     name = typeof opts.profileName === 'string' ? opts.profileName : '';
     restoring = false;
-    clearTimeout(leaveTimer);
+    clearTimer(leaveTimer);
     render();
     root.hidden = false;
     open = true;
@@ -353,8 +354,8 @@ export function createSettings(layer, ctx) {
     const input = root.querySelector('.vr-name-in');
     if (input && document.activeElement === input) input.blur();
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';

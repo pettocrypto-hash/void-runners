@@ -31,6 +31,7 @@
 // a client can always be modified. Activate later in main.js: createOnlineLeaderboard({ endpoint })
 // next to the local board (local stays the offline truth for the player's own attempts).
 import { CONFIG } from '../config.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 const BOARD_RE = /^[A-Za-z0-9_.:-]{1,40}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -192,7 +193,7 @@ export function createOnlineLeaderboard(opts) {
     const ctrl = typeof Ctrl === 'function' ? new Ctrl() : null;
     let timer = null;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => {
+      timer = setTimer(() => {
         if (ctrl) ctrl.abort();
         reject(Object.assign(new Error('timeout'), { code: 'timeout' }));
       }, timeoutMs);
@@ -219,7 +220,7 @@ export function createOnlineLeaderboard(opts) {
         throw Object.assign(new Error('format'), { code: 'format' });
       }
     } finally {
-      clearTimeout(timer);
+      clearTimer(timer);
     }
   }
 

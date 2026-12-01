@@ -1,6 +1,8 @@
 // Small DOM and formatting helpers for the UI layer (no framework, no dependencies).
 // The string builders here are meant for show()/change paths, never for per-frame code.
 
+import { clearTimer, setTimer } from '../core/timers.js';
+
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 /** HTML-escapes any value for safe use in innerHTML templates. */
@@ -286,15 +288,15 @@ export function createArmer(ms, onChange) {
     if (key === null) return;
     const k = key;
     key = null;
-    clearTimeout(timer);
+    clearTimer(timer);
     if (onChange) onChange(k, false);
   }
   function arm(k) {
     disarm();
     key = k;
     armedAt = now();
-    clearTimeout(timer);
-    timer = setTimeout(disarm, ms);
+    clearTimer(timer);
+    timer = setTimer(disarm, ms);
     if (onChange) onChange(k, true);
   }
   return {

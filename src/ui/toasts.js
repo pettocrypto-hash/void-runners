@@ -9,6 +9,7 @@
 
 import { icon } from './icons.js';
 import { esc, h, now } from './dom.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 const DURATION = { info: 2200, good: 2400, warn: 2800, epic: 3600 };
 const HEIGHT = { info: 40, good: 40, warn: 40, epic: 52 }; // must match css/ui.css
@@ -37,19 +38,19 @@ export function createToasts(layer) {
   function dismiss(t, fast) {
     if (t.out) return;
     t.out = true;
-    clearTimeout(t.timer);
+    clearTimer(t.timer);
     const i = list.indexOf(t);
     if (i >= 0) list.splice(i, 1);
     t.el.classList.add('is-out');
-    setTimeout(() => t.el.remove(), fast ? 160 : LEAVE_MS);
+    setTimer(() => t.el.remove(), fast ? 160 : LEAVE_MS);
     layout();
   }
 
   /** Starts (or restarts) the auto-dismiss timer with the time the toast has left. */
   function arm(t) {
-    clearTimeout(t.timer);
+    clearTimer(t.timer);
     t.at = now();
-    t.timer = setTimeout(() => dismiss(t), t.left);
+    t.timer = setTimer(() => dismiss(t), t.left);
   }
 
   /**
@@ -84,7 +85,7 @@ export function createToasts(layer) {
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       if (held) {
-        clearTimeout(t.timer);
+        clearTimer(t.timer);
         t.timer = 0;
         t.left = Math.max(0, t.left - (t0 - t.at));
       } else {
@@ -103,7 +104,7 @@ export function createToasts(layer) {
     for (let i = 0; i < list.length; i++) {
       const t = list[i];
       t.out = true;
-      clearTimeout(t.timer);
+      clearTimer(t.timer);
       t.el.remove();
     }
     list.length = 0;

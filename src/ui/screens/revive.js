@@ -16,6 +16,7 @@ import { icon } from '../icons.js';
 import { isPrimaryPress, now, pointInside } from '../dom.js';
 import { reviveSeconds } from '../data.js';
 import { createShell } from './shell.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 550;
 const KEY_ARM_MS = 300;
@@ -79,7 +80,7 @@ export function createRevive(layer, ctx) {
       choose('decline', true); // ran out: no button sound (the results follow)
       return;
     }
-    timer = setTimeout(tick, Math.min(250, Math.max(16, left)));
+    timer = setTimer(tick, Math.min(250, Math.max(16, left)));
   }
 
   function show(state, o) {
@@ -87,17 +88,17 @@ export function createRevive(layer, ctx) {
     opts = o && typeof o === 'object' ? o : {};
     const sec = Number(s.seconds);
     total = Number.isFinite(sec) && sec > 0 ? Math.min(30, sec) : reviveSeconds();
-    clearTimeout(timer);
+    clearTimer(timer);
     down = null;
     render(Math.ceil(total), s.noAds === true, Number(s.hpPct));
     shell.enter(ARM_MS);
     shownAt = now();
     endAt = shownAt + total * 1000;
-    timer = setTimeout(tick, 120);
+    timer = setTimer(tick, 120);
   }
 
   function hide() {
-    clearTimeout(timer);
+    clearTimer(timer);
     down = null;
     secNode = null;
     shell.hide();
@@ -106,7 +107,7 @@ export function createRevive(layer, ctx) {
   /** WIEDERBELEBEN 'pick' / NEIN, DANKE 'close'; the countdown running out declines silently. */
   function choose(which, silent) {
     if (!shell.isOpen()) return;
-    clearTimeout(timer);
+    clearTimer(timer);
     const btn = root.querySelector(`[data-pick="${which}"]`);
     if (btn) btn.classList.add('is-picked');
     if (silent !== true) ctx.sfx(which === 'accept' ? 'pick' : 'close');

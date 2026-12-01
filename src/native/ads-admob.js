@@ -31,6 +31,7 @@
 import { CONFIG } from '../config.js';
 import { AD_PLACEMENTS, isInterstitialDue } from '../services/ads.js';
 import { loadPlugins } from './native.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 export { AD_PLACEMENTS, isInterstitialDue };
 
@@ -91,7 +92,7 @@ export function createAdService(opts) {
     const s = slots[kind];
     if (s.loaded || s.loading || !units[kind] || !canRequest() || noAds()) return;
     s.loading = true;
-    clearTimeout(s.timer);
+    clearTimer(s.timer);
     const opt = { adId: units[kind], immersiveMode: true };
     let p;
     try {
@@ -111,7 +112,7 @@ export function createAdService(opts) {
         warn(kind + ' not loaded', err);
         const wait = RETRY_MS[Math.min(s.tries, RETRY_MS.length - 1)];
         s.tries++;
-        if (!destroyed) s.timer = setTimeout(() => load(kind), wait);
+        if (!destroyed) s.timer = setTimer(() => load(kind), wait);
       },
     );
   }
@@ -124,7 +125,7 @@ export function createAdService(opts) {
   function finish(c, result) {
     if (!c || c.done) return;
     c.done = true;
-    clearTimeout(c.timer);
+    clearTimer(c.timer);
     if (current === c) current = null;
     const value = c.kind === 'rewarded' ? result === true : undefined;
     if (onClose) {
@@ -141,8 +142,8 @@ export function createAdService(opts) {
   function dismissed(kind) {
     const c = current;
     if (!c || c.kind !== kind || c.done) return;
-    clearTimeout(c.timer);
-    if (kind === 'rewarded') c.timer = setTimeout(() => finish(c, c.rewarded), REWARD_GRACE_MS);
+    clearTimer(c.timer);
+    if (kind === 'rewarded') c.timer = setTimer(() => finish(c, c.rewarded), REWARD_GRACE_MS);
     else finish(c);
   }
 
@@ -185,8 +186,8 @@ export function createAdService(opts) {
   function onVisibility() {
     const c = current;
     if (!c || c.done || document.visibilityState !== 'visible') return;
-    clearTimeout(c.timer);
-    c.timer = setTimeout(() => finish(c, c.rewarded), VISIBLE_END_MS);
+    clearTimer(c.timer);
+    c.timer = setTimer(() => finish(c, c.rewarded), VISIBLE_END_MS);
   }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
@@ -283,7 +284,7 @@ export function createAdService(opts) {
       if (destroyed) return;
       destroyed = true;
       if (current) finish(current, false);
-      for (const s of Object.values(slots)) clearTimeout(s.timer);
+      for (const s of Object.values(slots)) clearTimer(s.timer);
       for (const h of handles.splice(0)) {
         try {
           h.remove();

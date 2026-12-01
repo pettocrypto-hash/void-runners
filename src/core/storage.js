@@ -40,6 +40,8 @@
 // for this session: a later load() still returns the newest data. A main-key write that hits the
 // quota drops the '.corrupt' copy (diagnostics only) and retries once before it counts as failed.
 
+import { clearTimer, setTimer } from './timers.js';
+
 /** globalThis.localStorage if usable, else null (accessing it throws when site data is blocked). */
 export function getDefaultBackend() {
   try {
@@ -288,7 +290,7 @@ export function createStorage(opts) {
 
   function cancelPending() {
     if (timer !== null) {
-      clearTimeout(timer);
+      clearTimer(timer);
       timer = null;
     }
     hasPending = false;
@@ -341,8 +343,8 @@ export function createStorage(opts) {
       flush();
       return;
     }
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(onTimer, debounceMs);
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(onTimer, debounceMs);
   }
 
   function clear() {

@@ -20,6 +20,7 @@
 import { hasIcon, icon } from './icons.js';
 import { esc, h, hexToRgb, now, safeColor } from './dom.js';
 import { bossColors, evolutionBase, evolutionOf, itemColor, itemIcon, itemKind, itemName } from './data.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 export const BANNER_MS = 2200;
 export const EVOLUTION_MS = 2200;
@@ -132,7 +133,7 @@ export function createBanner(layer) {
   }
 
   function drop() {
-    clearTimeout(timer);
+    clearTimer(timer);
     timer = 0;
     if (el) el.remove();
     el = null;
@@ -147,17 +148,17 @@ export function createBanner(layer) {
 
   /** The banner on screen ends in `ms`; fade: with the quick exit (its css timeline runs longer). */
   function endIn(ms, fade) {
-    clearTimeout(timer);
+    clearTimer(timer);
     endsAt = now() + ms;
     if (!fade) {
-      timer = setTimeout(finish, ms);
+      timer = setTimer(finish, ms);
       return;
     }
     const mine = el;
-    timer = setTimeout(() => {
+    timer = setTimer(() => {
       if (el !== mine) return;
       mine.classList.add('is-cut');
-      timer = setTimeout(finish, CUT_MS);
+      timer = setTimer(finish, CUT_MS);
     }, Math.max(0, ms - CUT_MS));
   }
 
@@ -192,7 +193,7 @@ export function createBanner(layer) {
   function pause() {
     if (!el || paused) return;
     paused = true;
-    clearTimeout(timer);
+    clearTimer(timer);
     timer = 0;
     leftMs = Math.max(0, endsAt - now());
     shownAcc += now() - segStart;
@@ -211,7 +212,7 @@ export function createBanner(layer) {
   const shownMs = () => shownAcc + (paused ? 0 : now() - segStart);
 
   function clearCut() {
-    clearTimeout(cutTimer);
+    clearTimer(cutTimer);
     cutTimer = 0;
     if (cutting) cutting.remove();
     cutting = null;
@@ -232,13 +233,13 @@ export function createBanner(layer) {
       clearCut();
       cutting = el;
       cutting.classList.add('is-cut');
-      clearTimeout(timer);
+      clearTimer(timer);
       timer = 0;
       el = null;
       cur = null;
       paused = false;
       queue.unshift(item);
-      cutTimer = setTimeout(() => {
+      cutTimer = setTimer(() => {
         clearCut();
         next();
       }, CUT_MS);

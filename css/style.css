@@ -256,6 +256,60 @@ select {
   transform: translate(-50%, 0);
 }
 
+/* Lifecycle diagnosis (debug.js: LOG – outside a run only, never over an open screen) */
+.dbg-log-btn {
+  position: absolute;
+  right: calc(var(--safe-right) + 6px);
+  bottom: calc(var(--safe-bottom) + 6px);
+  min-height: 34px;
+  text-align: center;
+  pointer-events: auto;
+}
+
+#debug.blocked .dbg-log-btn {
+  display: none;
+}
+
+.dbg-log {
+  position: absolute;
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--safe-right) + 8px);
+  bottom: calc(var(--safe-bottom) + 8px);
+  left: calc(var(--safe-left) + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(4, 2, 14, 0.96);
+  box-shadow: 0 0 0 1px rgba(0, 240, 255, 0.35);
+  pointer-events: auto;
+}
+
+.dbg-log-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.dbg-log-bar .dbg-btn {
+  flex: 1;
+  min-height: 40px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.dbg-log-text {
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  font: 500 10px/1.4 var(--mono-font);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Phone held sideways: the portrait column would be narrower than the 320 px UI minimum, so  */
 /* this notice covers the game (main.js pauses the run). Keep the query in sync with           */

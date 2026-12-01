@@ -23,6 +23,11 @@
 //                  frame again – applied at once (a pending timer is cancelled), so input that
 //                  wakes an idle menu is answered on the very next display frame.
 // loop.throttled   the current cap (0 = none)
+// loop.kick()      back from an interruption (hidden page, lost focus, a stalled timer): makes sure
+//                  exactly one frame is on its way and forgets the time that passed – the next
+//                  frame starts from now with an empty accumulator, so no burst of catch-up steps
+//                  follows and a frame that waited on a dead timer comes at once. Safe to call at
+//                  any time; it never starts a second chain of frames.
 
 export const DT = 1 / 60;
 export const MAX_FRAME_DT = 0.25;
@@ -60,6 +65,7 @@ export function createLoop({ step, frame, onError = null } = {}) {
     stop,
     hitStop,
     throttle,
+    kick,
     get running() {
       return running;
     },
@@ -191,6 +197,19 @@ export function createLoop({ step, frame, onError = null } = {}) {
       timerId = 0;
       if (running && rafId === 0) rafId = requestAnimationFrame(tick);
     }
+    return loop;
+  }
+
+  /** See the header: one frame on its way, no time debt. */
+  function kick() {
+    if (!running) return loop;
+    last = performance.now();
+    acc = 0;
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = 0;
+    }
+    if (rafId === 0) rafId = requestAnimationFrame(tick);
     return loop;
   }
 

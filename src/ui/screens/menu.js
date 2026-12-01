@@ -46,6 +46,7 @@ import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb,
 import { heatLabel, normChar, normMenuExtras, normZone, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
 import { miningCapHours } from '../data.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 250;
 const FLY_MS = 900;
@@ -458,8 +459,8 @@ export function createMenu(layer, ctx) {
     fly.style.setProperty('--dx', Math.round(to.left + to.width / 2 - 40 - base.left - x0) + 'px');
     fly.style.setProperty('--dy', Math.round(to.top + to.height / 2 - 12 - base.top - y0) + 'px');
     root.appendChild(fly);
-    clearTimeout(flyTimer);
-    flyTimer = setTimeout(() => {
+    clearTimer(flyTimer);
+    flyTimer = setTimer(() => {
       for (const f of root.querySelectorAll('.vr-mine-fly')) f.remove();
     }, FLY_MS);
   }
@@ -644,7 +645,7 @@ export function createMenu(layer, ctx) {
     chars = n.chars;
     zones = n.zones;
     extras = normMenuExtras(model);
-    clearTimeout(leaveTimer);
+    clearTimer(leaveTimer);
     buy.reset();
     viewIdx = selectedIndex(model);
     requested = null;
@@ -755,11 +756,11 @@ export function createMenu(layer, ctx) {
     drag = null;
     buy.reset();
     if (walletCount) walletCount.stop();
-    clearTimeout(flyTimer);
+    clearTimer(flyTimer);
     if (launch === true) root.classList.add('is-launch');
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';
@@ -858,7 +859,7 @@ export function createMenu(layer, ctx) {
     if (act === 'mining') {
       if (extras.mining && extras.mining.amount > 0 && typeof opts.onMining === 'function') {
         b.classList.add('is-busy'); // until updateMenu brings the claimed state (or a moment passed)
-        setTimeout(() => b.classList.remove('is-busy'), 1500);
+        setTimer(() => b.classList.remove('is-busy'), 1500);
         ctx.sfx('claim');
         opts.onMining();
       } else {
@@ -906,7 +907,7 @@ export function createMenu(layer, ctx) {
     drag = null;
     if (!d.active) return;
     suppressClick = true; // the click after a swipe must not tap a button
-    setTimeout(() => (suppressClick = false), 0);
+    setTimer(() => (suppressClick = false), 0);
     if (el.card) {
       el.card.classList.remove('is-dragging');
       el.card.style.transform = '';

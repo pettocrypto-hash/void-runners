@@ -32,6 +32,7 @@ import { createCountUp, esc, fmtInt, h, hexToRgb, isFailure, isThenable, now } f
 import { normChar, normOverclock, normProduct, normSkin, normUpgrade, normWeapon, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
 import { overclockInfo } from '../data.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 200;
 const LEAVE_MS = 220;
@@ -414,11 +415,11 @@ export function createShop(layer, ctx) {
 
   function snack(text, kind, ic) {
     if (!el.snack) return;
-    clearTimeout(snackTimer);
+    clearTimer(snackTimer);
     el.snack.className = 'vr-snack is-on k-' + (kind || 'good') + (flip ? ' re-a' : ' re-b');
     flip = !flip;
     el.snack.innerHTML = `${icon(ic || 'check', null, { glow: false })}<span>${esc(text)}</span>`;
-    snackTimer = setTimeout(() => {
+    snackTimer = setTimer(() => {
       if (el.snack) el.snack.classList.remove('is-on');
     }, SNACK_MS);
   }
@@ -541,8 +542,8 @@ export function createShop(layer, ctx) {
     tabs = tabsOf(data);
     const want = opts.tab && KIND_OF_TAB[opts.tab] ? opts.tab : lastTab;
     tab = tabs.some((t) => t.id === want) ? want : 'upgrades';
-    clearTimeout(leaveTimer);
-    clearTimeout(snackTimer);
+    clearTimer(leaveTimer);
+    clearTimer(snackTimer);
     buy.reset();
     flashedAt.clear();
     busyProducts.clear();
@@ -616,11 +617,11 @@ export function createShop(layer, ctx) {
     if (!open) return;
     open = false;
     buy.reset();
-    clearTimeout(snackTimer);
+    clearTimer(snackTimer);
     if (walletCount) walletCount.stop();
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';

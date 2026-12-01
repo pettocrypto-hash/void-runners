@@ -44,6 +44,11 @@ android {
         }
     }
     buildTypes {
+        // Debug builds are their own app (".dev", name: src/debug/res/values/strings.xml): they install
+        // next to the Play Store version and never share its save, so test builds cannot damage it.
+        debug {
+            applicationIdSuffix ".dev"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

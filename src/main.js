@@ -104,6 +104,8 @@ import { createRenderer } from './render/renderer.js';
 import { createFx } from './render/fx.js';
 import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
+import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
+import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
 
@@ -332,6 +334,7 @@ let phaseT = 0;
 let ended = null; // { world, revives, summary, reward, notes } of the ended run: credited + saved once (commitRun)
 let paused = false;
 let pauseWanted = false; // auto-pause requested while a screen was open; applied on return to play
+let softHold = false; // the focus is elsewhere for a moment (lifecycle hold): the sim waits, no pause panel
 let coveredT = 0; // s a full-screen screen has covered the canvas (see COVER_FREEZE)
 let backGuard = false; // a same-document history entry absorbs the next Back (see armBackGuard)
 let hintActive = false;
@@ -387,6 +390,7 @@ let musicPrimed = false; // menu + selected zone song prefetched (only once musi
 let bossSongReady = false; // this run already asked audio to decode the boss song ahead (prepare)
 let dailySongDay = null; // UTC day whose daily challenge song was prefetched
 let dailyScoreAcc = 0;
+let audioHealAcc = 0;
 let lastDailyScore; // last value sent to ui.hud.setDailyScore (undefined = nothing sent this run)
 let lastInputAt = typeof performance !== 'undefined' ? performance.now() : 0;
 let idle = false; // loop throttled to IDLE_FPS (nothing moves, nobody touches)
@@ -440,7 +444,8 @@ function safe(fn, where) {
 // an idle screen. Passive: it never changes what the gesture does.
 const PASSIVE_CAPTURE = { capture: true, passive: true };
 for (const type of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(type, onGesture, PASSIVE_CAPTURE);
-for (const type of ['pointermove', 'wheel']) window.addEventListener(type, noteInput, PASSIVE_CAPTURE);
+window.addEventListener('pointermove', onPointerActivity, PASSIVE_CAPTURE);
+window.addEventListener('wheel', noteInput, PASSIVE_CAPTURE);
 
 // While an ad or purchase overlay is open, keys must not reach the game or the screens below it
 // (Enter would press NOCHMAL under the „Credits verdoppeln" ad). The services bring their own key
@@ -604,6 +609,8 @@ debug = createDebug(debugRoot, {
   // stage 4
   onCombo: (n) => debugCombo(n),
   onMaxUpgrades: () => debugMaxUpgrades(),
+  // phase 1 (2.0): the lifecycle diagnosis (read-only, also in the store app)
+  getLog: () => lifeReport(),
 });
 debug.setEnabled(debugEnabled);
 
@@ -681,10 +688,28 @@ import('./services/audio.js').then(initAudio, (err) => warnModule('./services/au
 import('./services/haptics.js').then(initHaptics, (err) => warnModule('./services/haptics.js', err)).catch((err) => reportError(err, 'haptics'));
 // The app vibrates through @capacitor/haptics: navigator.vibrate is replaced once the plugins are
 // loaded (haptics.js looks the function up on every pulse, so the order does not matter).
+// The same plugins carry the activity's pause / resume into the lifecycle and the app's own
+// VrSystem plugin (nativeCall).
+let nativePlugins = null;
 if (NATIVE_APP) {
   import('./native/native.js')
-    .then((m) => m.loadPlugins().then((p) => m.installNativeVibrate(p)))
+    .then((m) =>
+      m.loadPlugins().then((p) => {
+        nativePlugins = p;
+        m.installNativeVibrate(p);
+        m.bindNativeLifecycle(p, life);
+      }),
+    )
     .catch((err) => warnModule('./native/plugins.js', err));
+}
+
+/** Calls the app's own native plugin (android: VrSystemPlugin); nothing happens on the web. */
+function nativeCall(name) {
+  const sys = nativePlugins && nativePlugins.VrSystem;
+  if (!sys || typeof sys[name] !== 'function') return;
+  Promise.resolve()
+    .then(() => sys[name]())
+    .catch((err) => console.warn('[VOID RUNNERS] native ' + name + ':', err && err.message ? err.message : err));
 }
 const pwaPromise = import('./core/pwa.js').then(
   (ns) => {
@@ -861,6 +886,13 @@ function syncAudio(dt) {
     bossSongReady = true;
     audioCall('prepare', 'boss'); // once per run (a rest argument allocates – fine at this rate)
   }
+  // about once a second: a context the system stopped behind our back (a call, another app's
+  // sound, a WebView hiccup) is started again – audio.heal() does nothing while all is well
+  audioHealAcc += dt;
+  if (audioHealAcc >= AUDIO_HEAL_EVERY) {
+    audioHealAcc = 0;
+    if (audio !== null && typeof audio.heal === 'function' && safe(() => audio.heal(), 'audio.heal') === true) life.note('audio-heal');
+  }
   const d = duckWanted();
   if (d !== duckOn) {
     duckOn = d;
@@ -932,6 +964,7 @@ function updateIdle() {
 // browser logs a warning; the same tap's touchend unlocks.
 function onGesture() {
   noteInput();
+  life.touch(); // a tap or a key reached the page: the player is here (heals a missing focus event)
   const ua = navigator.userActivation;
   if (audio !== null && typeof audio.unlock === 'function' && (!ua || ua.isActive)) {
     try {
@@ -940,6 +973,12 @@ function onGesture() {
       reportError(err, 'audio.unlock');
     }
   }
+}
+/** A finger (or pen) moving on the glass: activity – and proof that the player is here. */
+function onPointerActivity(e) {
+  noteInput();
+  // not the mouse: a pointer hovering over an unfocused window says nothing
+  if (e.pointerType !== 'mouse') life.touch();
 }
 // (registered at the top of this file, before every other key / pointer listener: the screens and
 // the overlay key guard stop the keys they handle, which must still unlock audio and wake an idle screen)
@@ -1080,7 +1119,7 @@ function layout(rebuild) {
 if (typeof ResizeObserver === 'function') new ResizeObserver(layout).observe(app);
 window.addEventListener('resize', layout);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
-window.addEventListener('orientationchange', () => setTimeout(layout, 150));
+window.addEventListener('orientationchange', () => setTimer(layout, 150));
 // GPU context lost and restored: canvas and sprite atlases come back empty – rebuild everything
 // and draw again, also behind a screen whose scene was frozen.
 canvas.addEventListener('contextrestored', () => {
@@ -1485,6 +1524,7 @@ function initServices() {
       ads =
         A.createAdService({
           isNoAds,
+          timers: robustTimers, // the demo ads' countdowns survive a stalled timer queue (core/timers.js)
           onClose: (kind, result) => {
             adClosed = { kind, result };
           },
@@ -1495,7 +1535,7 @@ function initServices() {
   }
   if (!purchases && P && typeof P.createPurchaseService === 'function') {
     try {
-      purchases = P.createPurchaseService({ onGrant: (id, info) => applyPurchase(id, info), getSeason: currentSeason }) || null;
+      purchases = P.createPurchaseService({ onGrant: (id, info) => applyPurchase(id, info), getSeason: currentSeason, timers: robustTimers }) || null;
     } catch (err) {
       reportError(err, 'createPurchaseService');
     }
@@ -3609,7 +3649,7 @@ function updateFlow(dt) {
 
 function step(dt) {
   const w = world;
-  if (scene !== 'run' || !w || w.state !== 'playing') return;
+  if (scene !== 'run' || !w || w.state !== 'playing' || softHold) return;
   const inp = botEnabled ? botModule.botInput(w, botOut) || botOut : input;
   sim.stepWorld(w, dt, inp);
   if (hintActive && inp === input && input.mx * input.mx + input.my * input.my > 0.04) hintMoveT += dt;
@@ -3752,6 +3792,8 @@ function frameMenu(dt) {
 }
 
 function frame(realDt, alpha) {
+  pumpTimers(); // timers the browser failed to fire (a stalled WebView timer queue) fire here
+  life.update(); // a hold's grace runs on display frames
   if (scene === 'menu') {
     frameMenu(realDt);
     return;
@@ -3810,7 +3852,7 @@ function frame(realDt, alpha) {
     fx.update(pdt);
     // Extrapolate only while the sim really advances; otherwise alpha keeps cycling (the loop still
     // accumulates while stepWorld no-ops) and moving entities would jitter behind the overlays.
-    const live = world.state === 'playing' && !loop.paused;
+    const live = world.state === 'playing' && !loop.paused && !softHold;
     renderer.draw(world, fx, phase === 'play' && !paused ? input.joystick : null, live ? alpha : 0, pdt);
   }
   ui.hud.update(world);
@@ -3842,12 +3884,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Auto-pause when hidden, or when the window loses focus while still visible (other window or
-// monitor, host page of an iframe embed, system overlays) – input.js drops all steering on blur,
-// so the run must not go on with a frozen ship. A request that arrives while the level-up cards
-// (incl. the 150 ms pick confirm) or the portal decision are open is kept and applied on return
-// to play, unless focus / visibility came back first. Event-driven on purpose: never poll
-// document.hasFocus() (headless pages have no focus until input arrives → bot runs would stall).
+// Auto-pause (the pause panel) when the page is hidden, or when the window has been without focus
+// for longer than the lifecycle's grace (core/lifecycle.js: other window or monitor, host page of
+// an iframe embed, the notification shade, system dialogs). A request that arrives while the
+// level-up cards (incl. the 150 ms pick confirm) or the portal decision are open is kept and
+// applied on return to play, unless focus / visibility came back first.
 function autoPause() {
   if (scene !== 'run') return;
   if (openPause() || paused || !world || world.state === 'dead' || world.state === 'extracted') return;
@@ -3869,36 +3910,135 @@ function onReturn() {
   if (!menuNewDay(AUTO_POPUP_DELAY)) refreshMenus(); // a new day refreshes everything itself
 }
 
+// --- lifecycle (core/lifecycle.js, ARCHITECTURE.md §17) -------------------------------------------
+// ACTIVE → the game runs. INACTIVE (visible, but the focus is elsewhere: a notification banner on
+// some phones, the notification shade, a system dialog, another window) → the run is held where it
+// is, without a pause panel and without dropping the thumb; back within the grace it simply goes
+// on, after the grace it becomes a normal pause. HIDDEN → pause, credit, save. The bot ignores the
+// focus (clicking into DevTools must not stop ?bot=1).
+
+const AUDIO_HEAL_EVERY = 1; // s between two looks at the audio context (syncAudio)
+const HOLD_EASE_MS = 250; // a hold at least this long eases time back in (shorter ones are not noticed)
+const LIFE_LOG_KEY = 'voidrunners.lifelog';
+
+/** Focus lost while visible: the simulation waits (step() and the render extrapolation check softHold). */
+function onLifeHold() {
+  if (scene !== 'run' || !world || botEnabled) return;
+  softHold = true;
+  input.dropKeys(); // keyup goes elsewhere now; fingers on the glass stay
+}
+
+/** Focus is back. late = the grace was over: the pause (or a kept request) already took over. */
+function onLifeRelease(ms, late) {
+  clearAutoPause();
+  loop.kick();
+  if (!softHold) return;
+  softHold = false;
+  if (!late && ms >= HOLD_EASE_MS && scene === 'run' && world && world.state === 'playing' && phase === 'play' && !paused) {
+    requestSlowMo(UNPAUSE_SLOWMO, UNPAUSE_RAMP); // a visible stop: ease time back in
+  }
+}
+
+/** The focus stayed away: a real interruption – the pause panel (or a kept request) takes over. */
+function onLifeExpire() {
+  softHold = false;
+  if (!botEnabled) autoPause();
+}
+
 // Hidden / pagehide: rAF stops, and the OS may kill the page without another frame – a run that
 // has just ended is credited right here (commitRun is a no-op otherwise and runs once per run; a
 // pending revive offer ends as a death, see commitOnLeave). Audio sleeps meanwhile (battery).
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    autoPause();
-    commitOnLeave(false);
-    flushSave();
-    audioCall('suspend');
-  } else {
-    onReturn();
-  }
-});
-window.addEventListener('pagehide', () => {
+function leaveApp(pageGone) {
+  softHold = false;
   autoPause();
-  commitOnLeave(true);
+  commitOnLeave(pageGone);
   flushSave();
   audioCall('suspend');
+  persistLifeLog();
+}
+
+/** Visible again: one frame on its way without a time debt, then the usual return bookkeeping. */
+function onLifeShow() {
+  loop.kick();
+  onReturn();
+}
+
+/** The diagnosis ring survives a killed app: the next start shows what happened before. */
+function persistLifeLog() {
+  try {
+    localStorage.setItem(LIFE_LOG_KEY, JSON.stringify(life.log));
+  } catch {
+    // storage blocked or full: the log is a diagnosis aid only
+  }
+}
+
+function readLifeLog() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LIFE_LOG_KEY) || 'null');
+    return Array.isArray(v) ? v.filter((e) => Array.isArray(e) && e.length >= 3).slice(-80) : [];
+  } catch {
+    return [];
+  }
+}
+
+const prevLifeLog = readLifeLog(); // the session before this one
+
+const life = createLifecycle({
+  visible: !document.hidden,
+  isHidden: () => document.hidden,
+  onHold: onLifeHold,
+  onRelease: onLifeRelease,
+  onExpire: onLifeExpire,
+  onHide: () => leaveApp(false),
+  onShow: onLifeShow,
+  onPageGone: () => leaveApp(true),
 });
-window.addEventListener('pageshow', (e) => {
-  if (e.persisted) onReturn(); // restored from the back/forward cache
+bindLifecycle(life, window, document);
+life.note('start', CONFIG.version + (NATIVE_APP ? ' app' : ' web'));
+
+// The page's timers stopped although frames keep coming (Android: WebView.pauseTimers() is global
+// for the process). core/timers.js already fires the game's own timers from the frame loop; the
+// native shell is asked to switch the queue back on for everything else (plugins, the ad SDK's JS).
+onTimerStall((stalled) => {
+  life.note(stalled ? 'timers-stalled' : 'timers-back', timerStats.stalls);
+  if (stalled) nativeCall('resumeTimers');
+  persistLifeLog();
 });
+
+/** The diagnosis text of the debug overlay's log view (also copied to the clipboard from there). */
+function lifeReport() {
+  const line = (e) => {
+    const d = new Date(e[0]);
+    const p = (n, l = 2) => String(n).padStart(l, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)} ${e[1]} [${e[2]}]${e[3] !== '' && e[3] !== undefined ? ' ' + e[3] : ''}`;
+  };
+  const head =
+    `VOID RUNNERS ${CONFIG.version}${NATIVE_APP ? ' (App)' : ' (Web)'} · ${new Date().toISOString()}\n` +
+    `state ${life.state} · visible ${life.visible} · focus ${life.focused} · native ${life.nativeActive}\n` +
+    `scene ${scene}/${phase} · paused ${paused} · hold ${softHold} · overlay ${overlayDepth} · loop ${loop.running ? 'on' : 'OFF'}${loop.paused ? ' (sim paused)' : ''} cap ${loop.throttled | 0}\n` +
+    `timers: stalled ${timerStats.stalled} · stalls ${timerStats.stalls} · rescued ${timerStats.rescued}\n` +
+    `audio: ${JSON.stringify(audioBrief())}\n` +
+    `ua: ${navigator.userAgent}`;
+  const now = life.log.map(line).join('\n');
+  const before = prevLifeLog.length ? '\n--- Sitzung davor ---\n' + prevLifeLog.map(line).join('\n') : '';
+  return head + '\n--- diese Sitzung ---\n' + now + before;
+}
+
+/** The few audio facts that matter for the diagnosis (context state, song, suspended). */
+function audioBrief() {
+  if (audio === null || typeof audio.state !== 'function') return null;
+  const s = safe(() => audio.state(), 'audio.state');
+  if (!isObj(s)) return null;
+  const out = {};
+  for (const k of ['context', 'unlocked', 'suspended', 'sleeping', 'track', 'mode', 'playing', 'musicEnabled', 'sfxEnabled']) {
+    if (k in s) out[k] = s[k];
+  }
+  return out;
+}
 // another window of the game saved (or the debug reset cleared the save there)
 window.addEventListener('storage', (e) => {
   if (store && (e.key === null || e.key === store.key)) syncProfile();
 });
-window.addEventListener('blur', () => {
-  if (!botEnabled) autoPause(); // the bot needs no focus: clicking into DevTools must not stop ?bot=1
-});
-window.addEventListener('focus', clearAutoPause);
 window.addEventListener('popstate', onPopState);
 // Turned sideways: pause (the CSS hint covers the game); turned upright again: the pause stays
 // until WEITER, and a pause still pending from the level-up cards is dropped.

@@ -15,6 +15,7 @@
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtHeat, fmtInt, fmtPct, h, isPrimaryPress, nbsp, now, pointInside } from '../dom.js';
 import { dailyExtractPoints, deathRetention } from '../data.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
 
 const ARM_MS = 450;
 const KEY_ARM_MS = 220;
@@ -178,7 +179,7 @@ export function createPortal(layer, ctx) {
     const refresh = open;
     opts = o && typeof o === 'object' ? o : {};
     sig = nextSig;
-    clearTimeout(leaveTimer);
+    clearTimer(leaveTimer);
     render(m);
     if (refresh) {
       // changed while open (e.g. the threat countdown): keep the arming, skip the entrance
@@ -203,8 +204,8 @@ export function createPortal(layer, ctx) {
     for (const c of counters) c.stop();
     counters = [];
     root.classList.add('is-leaving');
-    clearTimeout(leaveTimer);
-    leaveTimer = setTimeout(() => {
+    clearTimer(leaveTimer);
+    leaveTimer = setTimer(() => {
       if (open) return;
       root.hidden = true;
       root.textContent = '';

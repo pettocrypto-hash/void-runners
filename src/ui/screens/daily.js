@@ -15,6 +15,7 @@ import { esc, fmtCountdown, fmtDay, fmtDur, fmtInt, hexToRgb, now } from '../dom
 import { normDaily } from '../models.js';
 import { characterColor, characterName, characterTitle, dailyReward, dailyScoring } from '../data.js';
 import { accentStyle, backSquareHtml, createShell, sheetHtml } from './shell.js';
+import { clearTimer, setEvery } from '../../core/timers.js';
 
 const LOOKUPS = { characterName, characterTitle, characterColor, dailyReward };
 const RULES = 'Gleiche Welt für alle · Heat 0 · ohne Shop-Boni';
@@ -161,8 +162,8 @@ export function createDaily(layer, ctx) {
   }
 
   function startTick() {
-    clearInterval(tick);
-    tick = model.endsInMs != null ? setInterval(writeTime, 1000) : 0;
+    clearTimer(tick);
+    tick = model.endsInMs != null ? setEvery(writeTime, 1000) : 0;
   }
 
   function show(m, o) {
@@ -198,7 +199,7 @@ export function createDaily(layer, ctx) {
   }
 
   function hide() {
-    clearInterval(tick);
+    clearTimer(tick);
     tick = 0;
     timeNode = null;
     shell.hide();
@@ -207,14 +208,14 @@ export function createDaily(layer, ctx) {
   function play() {
     if (!shell.armed()) return;
     const cb = opts.onPlay;
-    clearInterval(tick);
+    clearTimer(tick);
     ctx.sfx('start');
     shell.closeWith(cb);
   }
 
   function close() {
     if (!shell.isOpen()) return;
-    clearInterval(tick);
+    clearTimer(tick);
     ctx.sfx('close');
     shell.closeWith(opts.onClose);
   }

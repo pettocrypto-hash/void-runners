@@ -7,6 +7,7 @@
 
 import { icon } from './icons.js';
 import { esc, h } from './dom.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 const LEAVE_MS = 260;
 const DIR_ICON = { up: 'arrowUp', down: 'arrowDown', left: 'arrowLeft', right: 'arrowRight' };
@@ -45,13 +46,13 @@ export function createHints(layer) {
   }
 
   function arm(entry, duration) {
-    clearTimeout(entry.timer);
+    clearTimer(entry.timer);
     entry.timer = 0;
-    if (Number.isFinite(duration) && duration > 0) entry.timer = setTimeout(() => hide(entry.id), duration);
+    if (Number.isFinite(duration) && duration > 0) entry.timer = setTimer(() => hide(entry.id), duration);
   }
 
   function removeNow(entry) {
-    clearTimeout(entry.timer);
+    clearTimer(entry.timer);
     entry.el.remove();
     if (map.get(entry.id) === entry) map.delete(entry.id);
   }
@@ -84,9 +85,9 @@ export function createHints(layer) {
     const entry = map.get(String(id));
     if (!entry || entry.leaving) return;
     entry.leaving = true;
-    clearTimeout(entry.timer);
+    clearTimer(entry.timer);
     entry.el.classList.add('is-out');
-    entry.timer = setTimeout(() => removeNow(entry), LEAVE_MS);
+    entry.timer = setTimer(() => removeNow(entry), LEAVE_MS);
   }
 
   return {

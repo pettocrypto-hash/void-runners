@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Debug builds install next to the Play Store app (applicationIdSuffix ".dev", app/build.gradle)
+     and carry their own name, so a test build never touches the real app or its save. -->
+<resources>
+    <string name="app_name">VOID RUNNERS DEV</string>
+    <string name="title_activity_main">VOID RUNNERS DEV</string>
+</resources>

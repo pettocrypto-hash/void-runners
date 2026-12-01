@@ -22,9 +22,13 @@
 //                                       // right, P = pause); their buttons work everywhere
 //     onCombo: (n?) => string|false,    // Q: live combo to the next milestone; returns the toast text
 //     onMaxUpgrades: () => string|false,// V: every shop upgrade on max (profile); returns the toast text
+//     getLog: () => string,             // LOG button (outside a run, also on release hosts): the
+//                                       // lifecycle diagnosis as text, with KOPIEREN (clipboard)
 //   });
 //   debug.setEnabled(true); debug.update(world, dt, ui.isBlocking()) once per frame;
 //   debug.showError(msg)
+
+import { clearTimer, setTimer } from '../core/timers.js';
 
 const STATS_INTERVAL = 0.25; // s between text refreshes (DOM writes are not free)
 const MAX_ERRORS = 6;
@@ -54,6 +58,7 @@ export function createDebug(root, opts = {}) {
   const inRun = opts.inRun || (() => false);
   const onCombo = opts.onCombo || (() => false);
   const onMaxUpgrades = opts.onMaxUpgrades || (() => false);
+  const getLog = typeof opts.getLog === 'function' ? opts.getLog : null;
 
   let enabled = false;
   let showFps = false;
@@ -70,6 +75,65 @@ export function createDebug(root, opts = {}) {
   const errors = el('div', 'dbg-errors');
   const toast = el('div', 'dbg-toast');
   root.append(stats, fpsOnly, panel, errors, toast);
+
+  // Lifecycle diagnosis (phase 1 of 2.0): a LOG button while no run is on screen – it never sits in
+  // the thumb's way – opens the text of opts.getLog(); KOPIEREN puts it on the clipboard.
+  const logBtn = el('button', 'dbg-btn dbg-log-btn', 'LOG');
+  logBtn.type = 'button';
+  const logBox = el('div', 'dbg-log');
+  const logText = el('pre', 'dbg-log-text');
+  const logCopy = el('button', 'dbg-btn', 'KOPIEREN');
+  const logClose = el('button', 'dbg-btn', 'SCHLIESSEN');
+  logCopy.type = 'button';
+  logClose.type = 'button';
+  const logBar = el('div', 'dbg-log-bar');
+  logBar.append(logCopy, logClose);
+  logBox.append(logBar, logText);
+  logBox.hidden = true;
+  logBtn.hidden = true;
+  if (getLog) root.append(logBtn, logBox);
+
+  function readLog() {
+    try {
+      return String(getLog());
+    } catch (err) {
+      return 'Protokoll nicht lesbar: ' + (err && err.message ? err.message : err);
+    }
+  }
+
+  function copyLog() {
+    const text = logText.textContent;
+    const fallback = () => {
+      // no clipboard API (old WebView, no permission): select the text so it can be copied by hand
+      try {
+        const r = document.createRange();
+        r.selectNodeContents(logText);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        say(document.execCommand('copy') ? 'Kopiert' : 'Markiert – bitte kopieren');
+      } catch {
+        say('Bitte Text markieren und kopieren');
+      }
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(() => say('Kopiert'), fallback);
+    } else fallback();
+  }
+
+  logBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    logText.textContent = readLog();
+    logBox.hidden = false;
+  });
+  logCopy.addEventListener('click', (e) => {
+    e.preventDefault();
+    copyLog();
+  });
+  logClose.addEventListener('click', (e) => {
+    e.preventDefault();
+    logBox.hidden = true;
+  });
 
   function call(name, ...args) {
     const world = getWorld();
@@ -94,8 +158,8 @@ export function createDebug(root, opts = {}) {
   function say(text) {
     toast.textContent = text;
     toast.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('show'), 1100);
+    clearTimer(toastTimer);
+    toastTimer = setTimer(() => toast.classList.remove('show'), 1100);
   }
 
   /** Toast for a cheat result: undefined = already reported by call(), false / null = refused. */
@@ -171,6 +235,8 @@ export function createDebug(root, opts = {}) {
     panel.hidden = !enabled || !allowCheats;
     errors.hidden = !enabled || errors.childElementCount === 0;
     fpsOnly.hidden = enabled || !showFps;
+    if (!enabled) logBox.hidden = true;
+    logBtn.hidden = !enabled || !getLog || inRun();
     lastText = '';
     acc = STATS_INTERVAL;
   }
@@ -204,6 +270,11 @@ export function createDebug(root, opts = {}) {
   function update(world, dt, uiBlocking) {
     setBlocked(uiBlocking);
     if (!enabled && !showFps) return;
+    if (enabled && getLog) {
+      const hide = inRun(); // never in the thumb's way during a run
+      if (logBtn.hidden !== hide) logBtn.hidden = hide;
+      if (hide && !logBox.hidden) logBox.hidden = true;
+    }
     acc += dt > 0 ? dt : 0.016;
     if (acc < STATS_INTERVAL) return;
     acc = 0;
@@ -239,7 +310,7 @@ export function createDebug(root, opts = {}) {
 
   function destroy() {
     if (allowCheats) window.removeEventListener('keydown', onKey);
-    clearTimeout(toastTimer);
+    clearTimer(toastTimer);
     root.textContent = '';
   }
 

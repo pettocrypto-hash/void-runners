@@ -10,6 +10,7 @@
 
 import { icon } from './icons.js';
 import { createArmer, esc, fmtInt, nudge } from './dom.js';
+import { clearTimer, setTimer } from '../core/timers.js';
 
 export const BUY_ARM_MS = 2500;
 const MISS_MS = 1400;
@@ -89,10 +90,10 @@ export function createBuyControl(root, o) {
     btn.classList.remove('shake-a', 'shake-b');
     btn.classList.add('is-miss', flip ? 'shake-b' : 'shake-a');
     const prev = missTimers.get(key);
-    if (prev) clearTimeout(prev.timer);
+    if (prev) clearTimer(prev.timer);
     missTimers.set(key, {
       text,
-      timer: setTimeout(() => {
+      timer: setTimer(() => {
         missTimers.delete(key);
         const b = find(key);
         if (b) b.classList.remove('is-miss');
@@ -149,7 +150,7 @@ export function createBuyControl(root, o) {
 
   function reset() {
     armer.disarm();
-    for (const m of missTimers.values()) clearTimeout(m.timer);
+    for (const m of missTimers.values()) clearTimer(m.timer);
     missTimers.clear();
   }
 

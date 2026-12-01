@@ -46,6 +46,8 @@
 // so they cut through without being louder. tools/audio-lab.html run() checks all of it against
 // real bot runs, full range and through a phone speaker model.
 
+import { clearTimer, setEvery, setTimer } from '../core/timers.js';
+
 const MAX_VOICES = 40; // one-shot SFX voices alive at once (low-priority sounds are dropped above)
 const SFX_GAIN = 0.85;
 const MUSIC_GAIN = 0.36;
@@ -1385,12 +1387,12 @@ export function createAudio(options = {}) {
 
   /** The sequencer's timer: 40/s, 10/s with a longer lookahead while the screen idles; none while hidden. */
   function startTimer() {
-    if (!seqTimer && song !== null && !suspended) seqTimer = setInterval(tick, idleOn ? IDLE_TICK_MS : TICK_MS);
+    if (!seqTimer && song !== null && !suspended) seqTimer = setEvery(tick, idleOn ? IDLE_TICK_MS : TICK_MS);
   }
 
   function stopTimer() {
     if (!seqTimer) return;
-    clearInterval(seqTimer);
+    clearTimer(seqTimer);
     seqTimer = 0;
   }
 
@@ -1635,6 +1637,9 @@ export function createAudio(options = {}) {
     if (destroyed) return;
     if (!build()) return;
     unlocked = true;
+    // A gesture on a visible page while the hidden-app suspend still holds: its "visible again"
+    // never arrived (a WebView can lose that event). The player is here – resume first.
+    if (suspended && typeof document !== 'undefined' && document.visibilityState === 'visible') resume();
     if (!musicEnabled && !sfxEnabled) {
       // nothing can be heard: the context sleeps until music or effects are switched on
       if (curVoice === null && fading.size === 0) sleep();
@@ -1709,7 +1714,7 @@ export function createAudio(options = {}) {
    */
   function muteSleepSoon() {
     if (muteTimer || external || sleeping || destroyed) return;
-    muteTimer = setTimeout(() => {
+    muteTimer = setTimer(() => {
       muteTimer = 0;
       if (musicEnabled || sfxEnabled || suspended) return; // hidden: resume() looks again
       if (curVoice !== null || fading.size > 0) muteSleepSoon();
@@ -1744,6 +1749,23 @@ export function createAudio(options = {}) {
     }
     applyMusic();
     if (!musicEnabled && !sfxEnabled && unlocked) muteSleepSoon(); // all sound off: back to sleep
+  }
+
+  /**
+   * The context should be running but is not (the system stopped it: a call, another app taking
+   * the audio output, a WebView coming back from an interruption without telling the page). Tries
+   * to start it again; main.js calls this about once a second. → true when it had to act
+   */
+  function heal() {
+    if (!ctx || !master || external || destroyed || !unlocked || suspended || sleeping) return false;
+    if (!musicEnabled && !sfxEnabled) return false;
+    if (ctx.state === 'running' || ctx.state === 'closed' || typeof ctx.resume !== 'function') return false;
+    ctx.resume().catch(() => {});
+    if (song) {
+      nextStepTime = ctx.currentTime + 0.05; // the synth song goes on from now
+      startTimer();
+    }
+    return true;
   }
 
   /**
@@ -1797,7 +1819,7 @@ export function createAudio(options = {}) {
   function destroy() {
     destroyed = true;
     stopTimer();
-    if (muteTimer) clearTimeout(muteTimer);
+    if (muteTimer) clearTimer(muteTimer);
     muteTimer = 0;
     prefetchQueue.length = 0;
     pinned = null;
@@ -1834,6 +1856,7 @@ export function createAudio(options = {}) {
     duck,
     suspend,
     resume,
+    heal,
     idle,
     destroy,
     state: () => ({

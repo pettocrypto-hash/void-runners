@@ -42,6 +42,40 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
    ```
    Die Worker-Adresse (`https://void-runners-lb.<konto>.workers.dev`) kommt dann als `CONFIG.online.endpoint` ins Spiel. Erst damit ist die Rangliste im Spiel aktiv.
 
+## Stand: eingerichtet am 02.12.2026 (L6)
+
+- **Adresse:** https://void-runners-lb.void-runners.workers.dev (`CONFIG.online.endpoint`). Die Subdomain `void-runners` ist bewusst neutral. Cloudflare hatte zuerst eine aus der E-Mail-Adresse vergeben; sie ist umbenannt.
+- **Datenbank:** `void-runners-lb` in Westeuropa (WEUR), ID in `wrangler.toml`. Gratis-Tarif.
+- **Geheimnis:** `RATE_SALT` ist gesetzt (zufällig, nur bei Cloudflare).
+- **Wrangler-Anmeldung:** nur mit den nötigen Rechten, nicht mit den breiten Standardrechten (die enthalten auch `billing:write`):
+  ```bash
+  wrangler login --scopes account:read user:read workers:write workers_scripts:write workers_tail:read d1:write
+  ```
+  Widerrufen lässt sich das bei Cloudflare unter „My Profile → Access Management → Connected Applications“.
+- **Wrangler unter Windows:** Mit npm 11 fehlte bei `npx wrangler` das Windows-Programm von workerd (`@cloudflare/workerd-windows-64`, ein optionales Paket). Abhilfe: Wrangler in einen eigenen Ordner installieren und das Paket ausdrücklich dazunehmen:
+  ```bash
+  npm install wrangler @cloudflare/workerd-windows-64
+  ```
+- **Entwicklung:** `localhost` nutzt den echten Server nie von selbst, nur mit `?lb=<Adresse>`. Zudem lassen die CORS-Regeln nur die App (`https://localhost`) und die GitHub-Pages-Seite zu.
+- **Prüfen gegen den echten Server** (legen Wegwerf-Spieler `QA_…` an und löschen sie am Ende mit allen Ergebnissen):
+  ```bash
+  node tools/lb-live-check.mjs
+  ```
+  ```bash
+  node tools/lb-live-scenarios.mjs
+  ```
+  Ergebnis am 02.12.2026: alle Szenarien aus dem Auftrag grün, nur Nr. 8 (außerhalb der Top 100) lokal, denn live bräuchte es über 100 Konten. Die Registrierung erlaubt 5 pro Stunde und IP; zwei Läufe hintereinander brauchen danach `DELETE FROM rate_limits`.
+
+## Vor dem Release (Phase 12, L7)
+
+1. **Mindestversion:** `MIN_VERSION = "2.0.0"` in `wrangler.toml`. Die Testversionen tragen noch 1.1.2, darum steht dort gerade `"1.1.2"`. Danach neu veröffentlichen.
+2. **Testeinträge löschen:**
+   ```sql
+   DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits;
+   ```
+3. **Datenschutz:** den Abschnitt aus `docs/rangliste/datenschutz-rangliste.md` in `datenschutz.html` übernehmen und `docs/rangliste/konto-loeschen.html` als öffentliche Seite. Vorher durchsehen.
+4. **Play Console:** Datensicherheit und Kontolöschung nach `docs/rangliste/play-datensicherheit.md`.
+
 ## Pflege
 
 - **Auffällige Ergebnisse** (`scores.flags > 0`) prüfen. Im D1-Dashboard: `SELECT * FROM scores WHERE flags <> 0`.

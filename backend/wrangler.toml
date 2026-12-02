@@ -10,11 +10,13 @@ workers_dev = true
 
 [vars]
 # where the game runs: the GitHub Pages site and the Android app (Capacitor serves https://localhost)
-ALLOWED_ORIGINS = "https://localhost"
-MIN_VERSION = "2.0.0"
+ALLOWED_ORIGINS = "https://pettocrypto-hash.github.io,https://localhost"
+# test phase (02.12.2026): the 2.0 test builds still carry version 1.1.2 – Phase 12 (release) sets
+# "2.0.0" here, deploys again and clears the test entries (backend/README.md, "Vor dem Release")
+MIN_VERSION = "1.1.2"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "void-runners-lb"
-database_id = "SET-IN-L6"
+database_id = "04473085-cf92-4262-9113-38f97c6acd49"
 # location hint for the database: Western Europe (set when creating it: --location=weur)

@@ -7,8 +7,11 @@ Stand 2026-12-01, Branch `feature/v2.0`. Dieses Dokument ist der Plan.
 - **Im Spiel aus:** Die Rangliste bleibt ausgeschaltet, bis `CONFIG.online.endpoint` gesetzt ist.
 - **Offen:**
   - 6.2 und 6.5 sind nach den Empfehlungen umgesetzt: Allzeit plus Daily; Spieler-Code nur zur Anzeige. Du kannst das noch ändern.
-  - ~~6.3 (mit 2.0 oder als 2.1)~~ – **entschieden am 02.12.2026: erst mit 2.1.** VOID RUNNERS 2.0 erscheint ohne Rangliste: `CONFIG.online.endpoint` bleibt leer, Menü und Einstellungen zeigen nichts davon, und das Spiel stellt keine Anfrage an einen fremden Server (im Browser geprüft). Die App enthält weder `backend/` noch `docs/`.
-  - L6 braucht dein kostenloses Cloudflare-Konto (`backend/README.md`).
+  - ~~6.3 (mit 2.0 oder als 2.1)~~ – **geändert am 02.12.2026: mit 2.0.** Du hast das Cloudflare-Konto angelegt („wenn ja, dann bring es mit ein“). Davor war entschieden: erst mit 2.1. VOID RUNNERS 2.0 erscheint ohne Rangliste: `CONFIG.online.endpoint` bleibt leer, Menü und Einstellungen zeigen nichts davon, und das Spiel stellt keine Anfrage an einen fremden Server (im Browser geprüft). Die App enthält weder `backend/` noch `docs/`.
+  - ~~L6 braucht dein kostenloses Cloudflare-Konto~~ – **L6 erledigt am 02.12.2026:**
+    - Server: https://void-runners-lb.void-runners.workers.dev, Datenbank in Westeuropa, Gratis-Tarif.
+    - Tests gegen den echten Server: alle Szenarien grün (`tools/lb-live-scenarios.mjs`, Nr. 8 nur lokal).
+    - Offen bis zum Release (L7): Mindestversion 2.0.0, Testeinträge löschen, Datenschutz und Play-Angaben (`backend/README.md`, „Vor dem Release“).
 
 ## 0. Einordnung: nichts aus dem 2.0-Auftrag fällt weg
 
@@ -33,7 +36,7 @@ Das Leaderboard ist ein **zusätzliches** Paket. Der 2.0-Auftrag läuft vollstä
 Empfohlener Platz für das Leaderboard:
 - **L1–L5** (Code, Tests, Datenschutz-Entwürfe) direkt nach Phase 6, vor Phase 8–10. So laufen Performance, Spielstand-Prüfung und QA auch über das Leaderboard.
 - **L6** startet erst, wenn du das Backend-Konto angelegt hast.
-- Veröffentlicht wird es mit 2.1 (Entscheidung 6.3 vom 02.12.2026).
+- Veröffentlicht wird es mit 2.0 (Entscheidung 6.3, geändert am 02.12.2026).
 - Phase 7 (Musik) zieht vor, falls die Zeit bis zum 15.12. knapp wird.
 
 ## 1. Was es heute gibt
@@ -208,7 +211,7 @@ Punkte. Deshalb gilt:
    - **(A)** jeder Run mit der bekannten Punkteformel. Upgrades helfen; Zone und Heat könnten zusätzlich gewichten.
    - **(B)** nur Daily-Runs: fair für alle, gleicher Seed, ohne Upgrades, später voll nachspielbar.
    - Empfehlung: (A) als „Allzeit“, (B) als zweite Liste „Daily weltweit“ im selben System.
-3. **Zeitpunkt:** ~~mit 2.0 veröffentlichen oder als 2.1 danach~~ – **entschieden am 02.12.2026: als 2.1.** 2.0 ist schon groß, und das Leaderboard braucht ein Backend, eine neue Datenschutzerklärung und neue Play-Angaben.
+3. **Zeitpunkt:** ~~mit 2.0 veröffentlichen oder als 2.1 danach~~ – **entschieden am 02.12.2026: mit 2.0** (erst 2.1, nach dem Anlegen des Kontos geändert). 2.0 ist schon groß, und das Leaderboard braucht ein Backend, eine neue Datenschutzerklärung und neue Play-Angaben.
 4. **Konto anlegen:**
    - Das Cloudflare-Konto legst **du** an (kostenlos); ich lege keine Konten für dich an.
    - Danach richte ich mit deinem OK Worker und D1 ein: mit dem Werkzeug `wrangler`, nach deiner Anmeldung im Browser, oder im Dashboard.

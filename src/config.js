@@ -1217,9 +1217,10 @@ export const CONFIG = {
     historyDays: 14, // days of daily boards kept in the profile
   },
 
-  // 2.0 global online leaderboard (PLAN-LEADERBOARD.md, backend/README.md): the worker's address.
-  // Empty = off: no menu tile, nothing leaves the device. Set it only with the release decision (L6/L7).
-  online: { endpoint: '' },
+  // 2.0 global online leaderboard (PLAN-LEADERBOARD.md, backend/README.md): the worker's address
+  // (L6, 02.12.2026: Cloudflare Workers + D1 in Western Europe, free plan). Empty = off: no menu tile,
+  // nothing leaves the device. Development hosts (localhost) never use it unless asked with ?lb=<url>.
+  online: { endpoint: 'https://void-runners-lb.void-runners.workers.dev' },
 
   // Daily login: 7-day cycle, cumulative – a missed day never resets it (fair, no streak anxiety).
   login: {

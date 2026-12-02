@@ -2468,6 +2468,13 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
 **L5-Entwürfe** (`docs/rangliste/`): Datenschutz-Abschnitt, Google-Play-Angaben (Datensicherheit, Kontolöschung, IARC),
 Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverzeichnis bzw. in die Play Console.
 
+**L6 (02.12.2026):**
+- **Server:** live unter https://void-runners-lb.void-runners.workers.dev (`CONFIG.online.endpoint`), D1 in Westeuropa.
+- **Entwicklungs-Hosts:** `main.js onlineEndpoint` gibt dort nur `?lb=<Adresse>` zurück, niemals den Live-Server von selbst. QA-Läufe und der Bot berühren ihn also nie.
+- **Listen-Cache:** Die Listen liegen 30 s im Cloudflare-Cache (`max-age=30`).
+- **Mindestversion:** `MIN_VERSION` steht in der Testphase auf 1.1.2 (Release: 2.0.0).
+- **Prüfwerkzeuge:** `tools/lb-live-check.mjs` und `tools/lb-live-scenarios.mjs` arbeiten mit Wegwerf-Spielern, die am Ende samt Ergebnissen gelöscht werden.
+
 **Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
 aufzeichnen fehlt noch), Admin-Freigabe markierter Runs (SQL im Dashboard, `backend/README.md`), Aufräumen inaktiver
 Konten (Entscheidung), Gerätewechsel per Spieler-Code.

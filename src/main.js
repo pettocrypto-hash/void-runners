@@ -2104,8 +2104,9 @@ function settingsOptions() {
 // start, back in the app, online again, after registering and after each finished run (async).
 
 function onlineEndpoint() {
-  const dev = DEV_HOST ? params.get('lb') : null;
-  if (dev) return dev;
+  // development hosts (localhost, the QA runs, the bot) never reach the live server by accident: only
+  // with ?lb=<url> (the local tools/lb-dev-server.mjs, or the live address on purpose)
+  if (DEV_HOST) return params.get('lb') || '';
   return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
 }
 

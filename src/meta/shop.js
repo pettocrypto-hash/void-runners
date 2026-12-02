@@ -266,8 +266,13 @@ export function upgradesMaxed(profile) {
   return { done, total };
 }
 
+/**
+ * Kernboost can be bought: every upgrade at max – or it was unlocked before (profile.overclockOpen:
+ * a 1.1.2 player who had it, or anyone who once had every upgrade at max; user decision 02.12.2026).
+ */
 export function overclockUnlocked(profile) {
   if (overclockMaxLevel() <= 0) return false;
+  if (isObj(profile) && profile.overclockOpen === true) return true;
   const m = upgradesMaxed(profile);
   return m.total > 0 && m.done === m.total;
 }

@@ -17,7 +17,7 @@ import { spawnBeam, spawnEye, spawnStrike, spawnTrail, updateHazards } from '../
 import { achievementValue, achievementsView, checkAchievements } from '../src/meta/achievements.js';
 import { collectionView } from '../src/meta/collection.js';
 import { applyRunToMissions, draftMissions, ensureMissions, missionStat, missionView, swapMission } from '../src/meta/missions.js';
-import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
+import { UPGRADES_112, defaultProfile, migrateProfile, normalizeProfile } from '../src/meta/profile.js';
 import { applyRunResult } from '../src/meta/progression.js';
 import { buy, buyOverclock, canBuyOverclock, computeMetaBonuses, overclockCost, overclockUnlocked, upgradesMaxed } from '../src/meta/shop.js';
 import { shopModel, upgradeEffectText } from '../src/meta/views.js';
@@ -344,15 +344,43 @@ test('upgrades: Spezialkern, Blitzableiter and Bossbrecher appended, each with i
   assert.deepEqual([row.level, row.maxLevel, row.effectNow, row.effectNext, row.icon], [3, 5, '-12 % Spezial-Abklingzeit', '-16 % Spezial-Abklingzeit', 'sparkle']);
 });
 
-test('Kernboost: bought before 2.0 Phase 6, it waits for the three new upgrades – the bought levels keep working', () => {
+test('Kernboost: a 1.1.2 player who had it keeps it open (user decision 02.12.2026) – the three new upgrades never lock it', () => {
   const OLD = Object.keys(CONFIG.shop.upgrades).filter((id) => !(id in NEW_UPGRADES));
-  // a Phase-5 save: the 16 older upgrades maxed, Kernboost 5, no entries for the new ids
+  assert.deepEqual(OLD, [...UPGRADES_112], 'the 16 upgrades of 1.1.2');
+  // a 1.1.2 save (version 2): the 16 upgrades maxed, no entries for the new ids
+  const old = (overclock, maxed = OLD) => {
+    const raw = defaultProfile(NOW);
+    raw.version = 2;
+    delete raw.overclockOpen;
+    for (const id of OLD) raw.upgrades[id] = maxed.includes(id) ? CONFIG.shop.upgrades[id].maxLevel : 1;
+    for (const id in NEW_UPGRADES) delete raw.upgrades[id];
+    raw.overclock = overclock;
+    raw.credits = 1e6;
+    return migrateProfile(JSON.parse(JSON.stringify(raw)), 2, { now: NOW });
+  };
+  const had = old(5);
+  assert.equal(had.overclockOpen, true);
+  assert.equal(overclockUnlocked(had), true);
+  assert.equal(had.overclock, 5, 'bought levels are kept');
+  assert.deepEqual(buyOverclock(had), { ok: true, reason: null, cost: overclockCost(5), level: 6 }, 'buying goes on');
+  assert.equal(old(0).overclockOpen, true, 'unlocked but never bought: open as well');
+  assert.equal(old(0, OLD.slice(1)).overclockOpen, false, 'one 1.1.2 upgrade short of max: it was never open');
+  // it stays open through every later load
+  const again = normalizeProfile(JSON.parse(JSON.stringify(had)), { now: NOW });
+  assert.equal(again.overclockOpen, true);
+  assert.equal(normalizeProfile({ ...JSON.parse(JSON.stringify(had)), overclockOpen: 'yes' }, { now: NOW }).overclockOpen, false, 'only true counts');
+});
+
+test('Kernboost: a profile that never had it waits for every upgrade at max, then stays open for good – bought levels keep working', () => {
+  const OLD = Object.keys(CONFIG.shop.upgrades).filter((id) => !(id in NEW_UPGRADES));
+  // a 2.0 profile (never unlocked): the 16 older upgrades maxed, the three new ones at 0
   const raw = defaultProfile(NOW);
   for (const id of OLD) raw.upgrades[id] = CONFIG.shop.upgrades[id].maxLevel;
   for (const id in NEW_UPGRADES) delete raw.upgrades[id];
   raw.overclock = 5;
   raw.credits = 1e6;
   const p = normalizeProfile(JSON.parse(JSON.stringify(raw)), { now: NOW });
+  assert.equal(p.overclockOpen, false);
   for (const id in NEW_UPGRADES) assert.equal(p.upgrades[id], 0, id + ' starts at 0');
   assert.equal(p.overclock, 5, 'bought levels are kept');
   assert.deepEqual(upgradesMaxed(p), { done: OLD.length, total: OLD.length + 3 });
@@ -371,6 +399,7 @@ test('Kernboost: bought before 2.0 Phase 6, it waits for the three new upgrades 
   }
   assert.equal(overclockUnlocked(p), true);
   assert.deepEqual(buyOverclock(p), { ok: true, reason: null, cost: overclockCost(5), level: 6 });
+  assert.equal(normalizeProfile(JSON.parse(JSON.stringify(p)), { now: NOW }).overclockOpen, true, 'every upgrade at max: open for good');
 });
 
 // ---------------------------------------------------------------------------------------------

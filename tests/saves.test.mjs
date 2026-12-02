@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
 import * as P from '../src/meta/profile.js';
 import { applyRunResult } from '../src/meta/progression.js';
-import { computeMetaBonuses } from '../src/meta/shop.js';
+import { canBuyOverclock, computeMetaBonuses, overclockUnlocked } from '../src/meta/shop.js';
 import { dailyModel, loginModel, menuModel, missionsModel, shopModel } from '../src/meta/views.js';
 import { achievementsView } from '../src/meta/achievements.js';
 import { collectionView } from '../src/meta/collection.js';
@@ -159,6 +159,12 @@ for (const name of CAREERS) {
     assert.equal(p.heat, e.heat);
     assert.equal(p.bestHeat, e.bestHeat);
     assert.equal(p.overclock, e.overclock);
+    // Kernboost stays open for a 1.1.2 player who had it (user decision 02.12.2026): the 16 upgrades of
+    // 1.1.2 at max – the three new upgrades of 2.0 do not lock it again
+    const had = P.UPGRADES_112.every((id) => e.upgrades[id] >= CONFIG.shop.upgrades[id].maxLevel);
+    assert.equal(p.overclockOpen, had, 'Kernboost open exactly when it was open in 1.1.2');
+    assert.equal(overclockUnlocked(p), had);
+    if (had) assert.notEqual(canBuyOverclock(p).reason, 'locked');
     for (const id of Object.keys(e.upgrades)) assert.equal(p.upgrades[id], e.upgrades[id], 'upgrade ' + id);
     for (const id of Object.keys(p.upgrades)) if (!(id in e.upgrades)) assert.equal(p.upgrades[id], 0, 'new upgrade ' + id);
     assert.deepEqual(p.characters, e.characters);
@@ -306,6 +312,8 @@ test('saves: the way back – 2.0 → 1.1.2 → 2.0 keeps the 2.0 progress', () 
   assert.equal(p.credits, e.creditsAfterRollbackRun, 'credits of both versions');
   assert.equal(p.stats.runs, e.runsAfter);
   assert.deepEqual(p.abilities, e.abilities);
+  assert.equal(p.overclockOpen, true, 'the Kernboost unlock 2.0 recorded survives 1.1.2');
+  assert.equal(overclockUnlocked(p), true);
   for (const [k, v] of Object.entries(e.settings)) assert.equal(p.settings[k], v, 'setting ' + k);
   assert.equal(p.settings.quality, 'medium');
   for (const [k, v] of Object.entries(e.upgrades)) assert.equal(p.upgrades[k], Math.min(v, CONFIG.shop.upgrades[k].maxLevel), 'upgrade ' + k);

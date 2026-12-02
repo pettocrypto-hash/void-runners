@@ -6,7 +6,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus
 
 ## Wie getestet wurde
 
-- **Automatische Tests:** `npm test`, 315 Tests in 18 Dateien, alle grün. Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
+- **Automatische Tests:** `npm test`, 316 Tests in 18 Dateien, alle grün. Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
 - **Browser im Handy-Format** (Headless-Chrome, 390 × 844 bei DPR 3, Touch-Emulation): echte Runs mit Renderer, Ton und Oberfläche. Die Szenarien liegen in `tools/qa-flows.js`, damit man sie wiederholen kann.
 - **Gegenproben:**
   - zwei unabhängige Prüfungen aller Pflichtpunkte deines Auftrags gegen den Code
@@ -76,6 +76,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 9. **Tastatur für Spezialattacken fehlte** (im Plan versprochen): jetzt 1, 2, 3.
 10. **Lizenzseite veraltet:** Sie nannte nur den Pro-Plan und alle Sounds „eigene Arbeit“. Jetzt stehen dort Pro- und Premier-Plan und die vier Suno-Akzente.
 11. **Kleinigkeiten:** `.gitignore` ohne `.env`-Muster, falsche Testzahl in der Doku.
+12. **Kernboost wurde für 1.1.2-Spieler wieder gesperrt** (stand so im Plan, widersprach aber deiner Regel „keine bestehenden Freischaltungen sperren“). Nach deiner Entscheidung bleibt er offen für alle, die ihn in 1.1.2 frei hatten. Einmal frei, bleibt er frei, auch wenn der Shop später wächst. Neue Spieler brauchen weiter alle Upgrades auf Max. Geprüft mit dem echten späten 1.1.2-Spielstand: Er kauft nach dem Update weiter, und der Rückweg auf 1.1.2 behält die Freischaltung.
 
 ## Bekannte Einschränkungen
 
@@ -104,9 +105,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 
 ## Offen – deine Entscheidung
 
-1. **Kernboost für Max-Spieler:** Wer in 1.1.2 alle Upgrades auf Max hatte, kann Kernboost erst wieder kaufen, wenn die drei neuen Upgrades voll sind (≈ 108.000 Credits). Gekaufte Stufen wirken weiter.
-   - Das stand so im Plan, widerspricht aber deiner Regel „keine bestehenden Freischaltungen sperren“.
-   - Mein Vorschlag: Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten. Das ist eine kleine Änderung mit Test.
+1. ~~**Kernboost für Max-Spieler**~~ – **entschieden am 02.12.2026:** Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten (umgesetzt, siehe Fehler 12).
 2. **Neue Suno-Songs für Menü und Zonen 1–3?** Dein Auftrag nennt neue Musik für Hauptmenü und Gameplay. Dort laufen die Suno-Songs vom November. Neu für 2.0 sind Zone 4, TEMPEST, Mini-Boss, Extraktion, Ergebnis und vier Akzente. Es sind noch 40 Downloads übrig, das Abo endet am 15.12.
 3. **Rangliste:** mit 2.0 oder als 2.1 veröffentlichen (Entscheidung 6.3)? Schritt L6 braucht dein kostenloses Cloudflare-Konto.
 4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.

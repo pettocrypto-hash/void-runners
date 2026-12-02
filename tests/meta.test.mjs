@@ -585,7 +585,7 @@ test('time: local days follow the zone offset of each instant (DST, half hours, 
 test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
-    'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'characters', 'weapons',
+    'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'overclockOpen', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'ads', 'seen',
   ]);

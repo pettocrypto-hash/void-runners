@@ -29,6 +29,9 @@
 //   abilities: { [id]: level } (2.0 Phase 5: every CONFIG.abilities.order id, 1..CONFIG.abilities.maxLevel;
 //              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; an older save gets
 //              level 1 each),
+//   overclockOpen: boolean (2.0: Kernboost unlocked for good – set once every upgrade is at max, and by
+//              the step 2 → 3 for a 1.1.2 save whose 16 upgrades were at max; new upgrades never lock
+//              it again, shop.js overclockUnlocked),
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
 //   selected: { character, zone }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
@@ -89,6 +92,8 @@ import { dayIndex, isDayKey } from '../core/time.js';
 // a rollback: 1.1.2 (version 2) treats a version-3 save as "future" and keeps every field it does
 // not know instead of normalising it away (tests/saves.test.mjs with real 1.1.2 saves).
 export const PROFILE_VERSION = 3;
+// The upgrades of 1.1.2 (its Kernboost unlocked once these were at max; 2.0 added three more).
+export const UPGRADES_112 = Object.freeze(['hp', 'damage', 'speed', 'cooldown', 'magnet', 'armor', 'regen', 'crit', 'area', 'xp', 'credits', 'luck', 'retention', 'reroll', 'revive', 'mining']);
 export const SAVE_KEY = 'voidrunners.save';
 export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hints: 'voidrunners.hints' });
 export const MAX_CREDITS = 999999999;
@@ -161,6 +166,11 @@ const MIGRATIONS = [
     const out = { ...d };
     for (const k of ['settings', 'stats', 'upgrades', 'abilities', 'best', 'hints', 'selected']) if (isObj(d[k])) out[k] = { ...d[k] };
     if (Array.isArray(d.zoneBest)) out.zoneBest = d.zoneBest.map((z) => (isObj(z) ? { ...z } : z));
+    // Kernboost stays open for a 1.1.2 player who had it (user decision 02.12.2026): its 16 upgrades at
+    // max, or Kernboost levels bought – the three new upgrades of 2.0 never lock it again
+    const up = isObj(d.upgrades) ? d.upgrades : {};
+    const had = UPGRADES_112.every((id) => !CONFIG.shop.upgrades[id] || clampInt(up[id], 0, KEEP_LEVEL_MAX, 0) >= upgradeMax(id));
+    if (had || clampInt(d.overclock, 0, KEEP_OVERCLOCK_MAX, 0) > 0) out.overclockOpen = true;
     return out;
   },
 ];
@@ -335,6 +345,7 @@ export function defaultProfile(now = 0) {
     upgrades,
     overclock: 0,
     abilities,
+    overclockOpen: false,
     characters: freeCharacterIds(),
     weapons: [],
     selected: { character: defaultCharacterId(), zone: 0 },
@@ -644,6 +655,9 @@ export function normalizeProfile(p, opts) {
       if (lvl > 0) out.abilities[id] = lvl;
     }
   }
+  // 2.0: Kernboost unlocked for good – once true it stays (an update that adds upgrades never locks it
+  // again); every upgrade at max sets it
+  out.overclockOpen = src.overclockOpen === true || Object.keys(out.upgrades).every((id) => !CONFIG.shop.upgrades[id] || out.upgrades[id] >= upgradeMax(id));
 
   out.characters = idList(src.characters, Object.keys(CONFIG.characters), isCharacter, freeCharacterIds(), future);
   out.weapons = idList(src.weapons, Object.keys(CONFIG.weapons), isArsenalWeapon, [], future);

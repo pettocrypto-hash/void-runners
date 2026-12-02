@@ -205,8 +205,8 @@ Fast alles existiert. Ergänzt wird gezielt:
 
 - Tagesmissionen: 5 neue Typen (Zone 4, neue Bosse, Spezialattacken).
 - Erfolge: von 27 auf etwa 40. Sammelbuch: neue Gegner, Bosse, Fähigkeiten.
-- Dauer-Upgrades: 3 bis 4 neue. Hinweis: Kernboost-Käufe sperren sich dadurch wieder, bis die neuen Upgrades voll
-  sind – gekaufte Kernboost-Stufen wirken weiter.
+- Dauer-Upgrades: 3 bis 4 neue. ~~Hinweis: Kernboost-Käufe sperren sich dadurch wieder~~ – deine Entscheidung vom
+  02.12.2026: Wer Kernboost einmal frei hatte (auch in 1.1.2), behält ihn; neue Spieler brauchen alle Upgrades auf Max.
 - Level-up-Karten zeigen Zahlen „vorher → nachher“ (bisher nur Text).
 - Trefferfeedback für neue Inhalte, klarere Belohnungsanzeige, Fortschrittsanzeige zur nächsten Freischaltung.
 - Mining-Bot, Login-Bonus, Daily und Bestenliste bleiben wie sie sind (erfüllen die Vorgaben schon).

@@ -2348,7 +2348,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - `abilityCore` Spezialkern: −4 % Abklingzeit je Stufe, in `useAbility`.
   - `lightningRod` Blitzableiter: −6 % Schaden durch Gefahrenfelder je Stufe, in `hazards.js`.
   - `bossBreaker` Bossbrecher: +6 % Schaden an Bossen je Stufe, in `damageEnemy`.
-  - Kernboost sperrt sich wieder, bis auch diese voll sind; gekaufte Kernboost-Stufen wirken weiter (Test).
+  - ~~Kernboost sperrt sich wieder, bis auch diese voll sind~~ – geändert am 02.12.2026 (deine Entscheidung, §26): Wer Kernboost einmal frei hatte, behält ihn (`profile.overclockOpen`). Neue Spieler brauchen weiter alle Upgrades auf Max. Gekaufte Kernboost-Stufen wirken immer.
 - **Oberfläche:**
   - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ aus CONFIG (Waffe bis 3, Passiv bis 2, Evolution 2, Heilung/Credits).
   - Ergebnis-Bildschirm mit Zeile **NÄCHSTES ZIEL**: Bezahlbares im Shop, dann die nächste Zone, dann der nächste Kauf mit Balken.
@@ -2536,6 +2536,12 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 **Profil Version 3** (`meta/profile.js`, `PROFILE_VERSION = 3`):
 - **Schritt 2 → 3** (`MIGRATIONS[2]`): Er benennt nichts um und kürzt keine Liste. Credits, Upgrades, Runner, Waffen, Skins, Zonen, Rekorde, Daily, Pass und Käufe bleiben, wie sie sind.
 - **Neu und aus den Standardwerten:** Spezialfähigkeiten (Stufe 1), `autoAbility`, `musicVol`, `sfxVol`, `quality`, die Zähler `novaUses`, `dashUses` und `stormUses`, die Extraktions-Rekorde je Zone (0) und die Sammlungskategorie `abilities`.
+- **Kernboost bleibt offen** (deine Entscheidung vom 02.12.2026): Der Schritt 2 → 3 setzt `overclockOpen` für einen 1.1.2-Spielstand, in dem die 16 Upgrades von 1.1.2 (`UPGRADES_112`) auf Max stehen oder schon Kernboost-Stufen gekauft sind.
+  - Die drei neuen Upgrades sperren ihn damit nicht wieder.
+  - Sonst setzt jede Normalisierung das Feld, sobald alle Upgrades auf Max sind, und ein einmal gesetztes `true` bleibt. Eine spätere Erweiterung des Shops sperrt Kernboost also nie wieder.
+  - `shop.js overclockUnlocked` ist wahr bei `overclockOpen` oder wenn alle Upgrades auf Max stehen.
+  - 1.1.2 behält das Feld bei einem Rückweg (unbekanntes Feld eines „zukünftigen“ Spielstands).
+  - Tests: `progression2` (2 Tests), `saves` (der späte 1.1.2-Spielstand kauft weiter, der Rückweg behält das Feld).
 - **Zone 4:** Eine in 1.1.2 geschaffte Zone 3 öffnet den ION-STURM (Kette wie bisher).
 - **Warum die Nummer zählt:** 1.1.2 kennt Version 2. Einen Spielstand mit Version 3 behandelt es als „zukünftig“ und behält jedes Feld, das es nicht kennt, statt es wegzunormalisieren. So übersteht ein Rückweg auf 1.1.2 den 2.0-Fortschritt.
 - **Unverändert:** App-ID `io.github.pettocrypto_hash.voidrunners` und WebView-Herkunft (Capacitor-Standard `https://localhost`, kein `server`-Block). Damit bleibt derselbe localStorage. Debug-Builds heißen `.dev` und teilen ihn nie.

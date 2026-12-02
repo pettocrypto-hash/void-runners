@@ -1,9 +1,9 @@
-// Player profile v2 (ARCHITECTURE §13.3, §14.4): defaults, stepwise migrations, normalisation and the
+// Player profile v3 (ARCHITECTURE §13.3, §14.4, §26): defaults, stepwise migrations, normalisation and the
 // one-time import of the stage-1 localStorage keys. Pure: no DOM, no window, no Date or
 // Math.random – callers pass `now` (ms). Persistence itself is core/storage.js;
 // createProfileStorage() wires the two together for main.js.
 //
-//   PROFILE_VERSION = 2 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
+//   PROFILE_VERSION = 3 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
 //   LEGACY_KEYS = { settings: 'voidrunners.settings', hints: 'voidrunners.hints' }
 //   DEFAULT_SETTINGS · HINT_IDS
 //   defaultProfile(now = 0) → Profile
@@ -22,13 +22,13 @@
 //   compareEntries(a, b) → board order of daily entries (score ↓, then the earlier attempt)
 //   isFreeCharacter(id) → boolean · freeCharacterIds() → [id] · defaultCharacterId() → id
 //
-// Profile v2 = { version: 2, createdAt, updatedAt (ms), credits, heat, bestHeat,
+// Profile v3 = { version: 3, createdAt, updatedAt (ms), credits, heat, bestHeat,
 //   upgrades: { [id]: level } (every CONFIG.shop.upgrades id, 0 = not bought),
 //   overclock: n (stage 4, bought Kernboost levels 0..CONFIG.shop.overclock.maxLevel; added by the
-//              normalisation like every new field – the version stays 2),
+//              normalisation like every new field),
 //   abilities: { [id]: level } (2.0 Phase 5: every CONFIG.abilities.order id, 1..CONFIG.abilities.maxLevel;
-//              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; added by the
-//              normalisation – an old save gets level 1 each, the version stays 2),
+//              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; an older save gets
+//              level 1 each),
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
 //   selected: { character, zone }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
@@ -84,7 +84,11 @@ import { CONFIG } from '../config.js';
 import { createStorage, getDefaultBackend } from '../core/storage.js';
 import { dayIndex, isDayKey } from '../core/time.js';
 
-export const PROFILE_VERSION = 2;
+// 3 = 2.0 (Phase 9). The step 2 → 3 renames nothing: 2.0's fields (abilities, the new settings and
+// stats, zone 4, the extraction records) come from the normalisation. The number itself matters for
+// a rollback: 1.1.2 (version 2) treats a version-3 save as "future" and keeps every field it does
+// not know instead of normalising it away (tests/saves.test.mjs with real 1.1.2 saves).
+export const PROFILE_VERSION = 3;
 export const SAVE_KEY = 'voidrunners.save';
 export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hints: 'voidrunners.hints' });
 export const MAX_CREDITS = 999999999;
@@ -146,6 +150,17 @@ const MIGRATIONS = [
   (d) => {
     const out = { ...d };
     if (isObj(d.stats)) out.stats = { ...d.stats };
+    return out;
+  },
+  // 2 → 3 (2.0): no id renamed, no list shortened; credits, upgrades, runners, weapons, skins, zones,
+  // records, daily, pass and purchases stay as they are. New: abilities (level 1 each), settings
+  // autoAbility / musicVol / sfxVol / quality, stats novaUses / dashUses / stormUses, zone 4
+  // (unlocked by the zone-3 clear, along the chain), zoneBest extractions / extractHeat (0), the
+  // collection's abilities – all from the defaults in normalizeProfile.
+  (d) => {
+    const out = { ...d };
+    for (const k of ['settings', 'stats', 'upgrades', 'abilities', 'best', 'hints', 'selected']) if (isObj(d[k])) out[k] = { ...d[k] };
+    if (Array.isArray(d.zoneBest)) out.zoneBest = d.zoneBest.map((z) => (isObj(z) ? { ...z } : z));
     return out;
   },
 ];

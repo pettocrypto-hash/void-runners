@@ -1291,7 +1291,7 @@ function initProfile() {
   if (P && (typeof P.createProfileStorage === 'function' || (S && typeof S.createStorage === 'function' && typeof P.defaultProfile === 'function'))) {
     try {
       if (typeof P.createProfileStorage === 'function') {
-        // meta/profile.js wires core/storage.js itself (key, version, migrations v1 → v2, defaults, legacy)
+        // meta/profile.js wires core/storage.js itself (key, version, migrations up to v3, defaults, legacy)
         store = P.createProfileStorage({ now, onError: onSaveError });
       } else {
         store = S.createStorage({

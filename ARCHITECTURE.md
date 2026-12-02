@@ -1336,7 +1336,7 @@ isDevHost(loc = location, win = window) → boolean  // Release-Sicherheit (§14
   nach 150 s). Gegnertypen und Spawn-Zeiten, Portal- und Boss-Zeitplan kommen auf jedem Gerät aus dem Seed.
   Eine Online-Bestenliste, die Runs per Replay prüft, bräuchte deterministische Trigonometrie.
 
-### 14.4 Profil v2 (Migration 1 → 2 in `meta/profile.js`)
+### 14.4 Profil v2 (Migration 1 → 2 in `meta/profile.js`; Version 3 seit 2.0: §26)
 
 ```js
 { …v1, version: 2,
@@ -2413,7 +2413,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - Auf dem Einstellungs- und dem Pause-Bildschirm sitzt je ein Regler unter „Musik“ und „Soundeffekte“ (`settings.js` `volumeRow` / `applyVolumeInput` / `patchVolumes`, CSS `.vr-row-vol` / `.vr-vol`).
 - Beim Ziehen wirkt der Regler sofort (`onSetting`). Beim Loslassen spielt `tap` als Hörprobe. Ist der Schalter aus, wird der Regler blass.
 - Audio: `setMusicVolume` / `setSfxVolume` oder `options.settings.musicVolume/sfxVolume`. Gain = v² (50 % ≈ −12 dB) auf dem Musik- bzw. Effekt-Bus.
-- Alte Spielstände bekommen 1. `PROFILE_VERSION` bleibt gleich, weil fehlende Werte beim Laden aufgefüllt werden.
+- Alte Spielstände bekommen 1. Fehlende Werte werden beim Laden aufgefüllt; die Versionsnummer hebt erst Phase 9 auf 3 (§26).
 - Tests: `tests/meta.test.mjs` (Normalisierung, `setSetting`; 281 Tests insgesamt).
 
 ## 24. Globale Online-Rangliste – L1–L5 (PLAN-LEADERBOARD.md)
@@ -2530,3 +2530,40 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 - **Ergebnis:** früh −29,7, Mitte −26,8, spät −31,5 LUFS. Die Mitte liegt damit 2,9 LU über dem Scharmützel; `problems: []`.
 
 **Tests:** `tests/quality.test.mjs` (6). Die Profil-Tests enthalten `quality: 'auto'`.
+
+## 26. Spielstände – 2.0, Phase 9
+
+**Profil Version 3** (`meta/profile.js`, `PROFILE_VERSION = 3`):
+- **Schritt 2 → 3** (`MIGRATIONS[2]`): Er benennt nichts um und kürzt keine Liste. Credits, Upgrades, Runner, Waffen, Skins, Zonen, Rekorde, Daily, Pass und Käufe bleiben, wie sie sind.
+- **Neu und aus den Standardwerten:** Spezialfähigkeiten (Stufe 1), `autoAbility`, `musicVol`, `sfxVol`, `quality`, die Zähler `novaUses`, `dashUses` und `stormUses`, die Extraktions-Rekorde je Zone (0) und die Sammlungskategorie `abilities`.
+- **Zone 4:** Eine in 1.1.2 geschaffte Zone 3 öffnet den ION-STURM (Kette wie bisher).
+- **Warum die Nummer zählt:** 1.1.2 kennt Version 2. Einen Spielstand mit Version 3 behandelt es als „zukünftig“ und behält jedes Feld, das es nicht kennt, statt es wegzunormalisieren. So übersteht ein Rückweg auf 1.1.2 den 2.0-Fortschritt.
+- **Unverändert:** App-ID `io.github.pettocrypto_hash.voidrunners` und WebView-Herkunft (Capacitor-Standard `https://localhost`, kein `server`-Block). Damit bleibt derselbe localStorage. Debug-Builds heißen `.dev` und teilen ihn nie.
+- **Speicher-Schlüssel:** Alle 7 Schlüssel von 1.1.2 liest 2.0 weiter (`voidrunners.save` und `.bak`, `pendingDeath`, `settings`, `hints`, `playstore`, `mockstore`, `swReload`). 2.0 fügt nur neue hinzu (`run`, `quality`, `lifelog`, `lbId`, `lbOutbox`).
+
+**Echte 1.1.2-Spielstände** (`tools/make-save-fixtures.mjs` → `tests/fixtures/saves/`):
+- **Herkunft:** Der Generator holt 1.1.2 selbst aus Git (Commit `14f670b`). Er spielt Karrieren mit dessen Simulation, Bot, Shop, Pass, Login, Mining und Daily und speichert über dessen Storage mit Haupt- und Backup-Schlüssel. Das Ergebnis ist reproduzierbar: zwei Läufe ergeben dieselben Dateien.
+- `fresh`: erster Start, ein Run (der erste Tod).
+- `mid`: etwa drei Wochen, Zone 2, ein gekaufter Runner, eine Arsenal-Waffe, Dailys, Login-Tage, 16 Erfolge.
+- `late`: Monate. Zone 3 geschafft, alle Upgrades auf Max, Kernboost 3, Premium-Pass mit abgeholten Stufen, 8 Skins, Heat 10. Dazu ein wartender Tod (`voidrunners.pendingDeath`: Run gestorben, während das Wiederbelebungs-Video offen war).
+- `corrupt`: `mid` mit abgeschnittenem Hauptschlüssel (unterbrochener Schreibvorgang), das 1.1.2-Backup ist heil.
+- `rollback`: `late`, von 2.0 geöffnet und mit 2.0-Werten gespeichert, dann von 1.1.2 geöffnet. Ein 1.1.2-Run folgt, 1.1.2 speichert.
+- `ids-1.1.2.json`: die IDs, Schlüssel und App-Identität von 1.1.2.
+
+**Tests** (`tests/saves.test.mjs`):
+- **Update:** Alles bleibt erhalten, neue Felder bekommen Standardwerte. Das Backup ist danach der unberührte 1.1.2-Spielstand. Alle 2.0-Bildschirme zeigen ihn ohne Fehler.
+- **Erneutes Speichern:** byte-gleich.
+- **Weiterspielen:** Ein später 1.1.2-Spielstand spielt einen echten 2.0-Run im ION-STURM, bucht ihn und speichert.
+- **Wartender Tod:** wird einmal gutgeschrieben, ein zweiter Start bucht nichts doppelt.
+- **IDs:** Keine 1.1.2-ID ist umbenannt, keine Liste gekürzt, keine Maximalstufe gesenkt. Zonen, Runner, Waffen und Skins behalten ihre Reihenfolge. Die Play-Produkte haben dieselben IDs und Arten.
+- **App-Identität:** gleiche App-ID und WebView-Herkunft, `versionCode` steigt nur, `.dev` nur im Debug-Build.
+- **Beschädigte Daten:** abgeschnitten an jeder 61. Stelle, gültiges JSON ohne Profil, falsche Typen, beides kaputt. Es greift erst das Backup, dann die Standardwerte, und es wird nie geworfen.
+
+**Rückweg 2.0 → 1.1.2 → 2.0** (für einen Notfall-Rollback, etwa wenn 1.1.2-Code unter höherem `versionCode` erneut ausgeliefert wird):
+- **Was 1.1.2 behält:** Es stürzt nicht ab, behält die Version 3 und bucht seinen Run.
+- **Was 2.0 danach wieder hat:** Credits beider Versionen, Spezialfähigkeiten, Lautstärken, Grafik, Auto-Spezial, die drei neuen Upgrades, 2.0-Skins (im Besitz), 2.0-Erfolge, Sammlung, Nutzungszähler, den ION-STURM-Rekord und die freigeschaltete Zone 4.
+- **Was 1.1.2 bewusst zurücksetzt** (die Tests halten es fest):
+  - Der getragene 2.0-Skin wird zum Standard-Skin. Er bleibt im Besitz.
+  - Die gewählte Zone 4 wird zu Zone 3.
+  - Die Extraktionszähler der Zonen 1–3 fallen auf 0.
+- **Warum das vertretbar ist:** Keiner dieser drei Werte zahlt oder schaltet etwas frei. Die Erfolge `ionExtract10` und `ionHeat5` lesen nur Zone 4, und die bleibt.

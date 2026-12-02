@@ -91,14 +91,14 @@ test('config: three abilities in order, level 1 free, a price for every further 
 // ---------------------------------------------------------------------------------------------
 // profile
 
-test('profile: abilities default to level 1 each, right after the Kernboost field; the version stays 2', () => {
+test('profile: abilities default to level 1 each, right after the Kernboost field', () => {
   const p = fresh();
   assert.deepEqual(p.abilities, BASE);
   assert.deepEqual(Object.keys(p.abilities), IDS, 'config order');
   const keys = Object.keys(p);
   assert.equal(keys.indexOf('abilities'), keys.indexOf('overclock') + 1);
-  assert.equal(PROFILE_VERSION, 2, 'a new field, no migration step (Phase 9 bumps the version)');
-  assert.equal(p.version, 2);
+  assert.equal(PROFILE_VERSION, 3, 'Phase 9 bumped the version (step 2 → 3, ARCHITECTURE §26)');
+  assert.equal(p.version, 3);
   assert.notEqual(fresh().abilities, p.abilities, 'every profile gets its own object');
   assert.deepEqual(load(p), p, 'a default profile survives the normalisation unchanged');
 });

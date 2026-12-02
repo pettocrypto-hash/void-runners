@@ -582,15 +582,15 @@ test('time: local days follow the zone offset of each instant (DST, half hours, 
 // ---------------------------------------------------------------------------------------------
 // meta/profile.js
 
-test('profile: defaults have the v2 shape of §13.3 / §14.4', () => {
+test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
     'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'ads', 'seen',
   ]);
-  assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0 – a new field, the version stays 2');
-  assert.equal(PROFILE_VERSION, 2);
+  assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
+  assert.equal(PROFILE_VERSION, 3, '2.0 (Phase 9)');
   assert.equal(p.version, PROFILE_VERSION);
   assert.equal(p.createdAt, NOW);
   assert.deepEqual(Object.keys(p.upgrades), Object.keys(CONFIG.shop.upgrades));
@@ -848,7 +848,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   assert.equal(r.source, 'main');
   assert.equal(r.migratedFrom, 1);
   const p = r.data;
-  assert.equal(p.version, 2);
+  assert.equal(p.version, PROFILE_VERSION, "stepwise up to today");
   for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId']) {
     assert.deepEqual(p[k], v1[k], k);
   }
@@ -1259,7 +1259,7 @@ test('overclock: profile normalisation – integer 0..maxLevel, default 0, never
   assert.deepEqual([n(12), n('7'), n(4.9), n(-3), n(NaN), n(null), n({}), n(1e12)], [12, 7, 4, 0, 0, 0, 0, O.maxLevel]);
   assert.equal(normalizeProfile({ version: 2, credits: 50 }, { now: NOW }).overclock, 0, 'a stage-3 save gets the new field');
   assert.equal(migrateProfile({ version: 1, credits: 5 }, 1, { now: NOW }).overclock, 0);
-  assert.equal(normalizeProfile({ version: 3, overclock: O.maxLevel + 50 }, { now: NOW }).overclock, O.maxLevel + 50, "a newer build's save keeps its level");
+  assert.equal(normalizeProfile({ version: PROFILE_VERSION + 1, overclock: O.maxLevel + 50 }, { now: NOW }).overclock, O.maxLevel + 50, "a newer build's save keeps its level");
   const p = defaultProfile(NOW);
   p.overclock = 3; // without the unlock (an update added an upgrade): still kept
   const loaded = normalizeProfile(clone(p), { now: NOW });

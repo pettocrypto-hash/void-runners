@@ -18,7 +18,7 @@ nichts veröffentlicht, nichts auf `main` gepusht und nichts in der Play Console
 | 5 Spezialattacken | fertig | §21 |
 | 6 Langzeitmotivation | fertig | §22 |
 | 7 Suno-Audio | fertig: 5 Songs, 4 Akzente, Lautstärkeregler | §23, `assets/music/TRACKS.md` |
-| Rangliste L1–L5 | fertig, im Spiel noch aus (L6 braucht dein Cloudflare-Konto) | ARCHITECTURE.md §24, `PLAN-LEADERBOARD.md` |
+| Rangliste L1–L5 | fertig, in 2.0 aus – erscheint mit 2.1 (Entscheidung 02.12.2026); L6 braucht dein Cloudflare-Konto | ARCHITECTURE.md §24, `PLAN-LEADERBOARD.md` |
 | 8 Balancing und Performance | fertig | ARCHITECTURE.md §25 |
 | 9 Spielstände | fertig | ARCHITECTURE.md §26 |
 | 10 Qualitätssicherung | fertig | QA-BERICHT-2.0.md, ARCHITECTURE.md §27 |

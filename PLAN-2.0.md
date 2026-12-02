@@ -19,7 +19,8 @@ nichts veröffentlicht, nichts auf `main` gepusht und nichts in der Play Console
 | 6 Langzeitmotivation | fertig | §22 |
 | 7 Suno-Audio | fertig: 5 Songs, 4 Akzente, Lautstärkeregler | §23, `assets/music/TRACKS.md` |
 | Rangliste L1–L5 | fertig, im Spiel noch aus (L6 braucht dein Cloudflare-Konto) | ARCHITECTURE.md §24, `PLAN-LEADERBOARD.md` |
-| 8–10 | offen | – |
+| 8 Balancing und Performance | fertig | ARCHITECTURE.md §25 |
+| 9–10 | offen | – |
 | 11 Push und Handy-Test | offen, nur mit deinem OK | – |
 | 12 Release | offen, nur nach deiner Freigabe | – |
 

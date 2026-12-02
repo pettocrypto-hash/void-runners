@@ -163,6 +163,7 @@ export function createRenderer(canvas, opts = {}) {
   let gridColor = FALLBACK_PALETTE.grid;
   const moteColors = [FALLBACK_PALETTE.accent, FALLBACK_PALETTE.accent2, '#ffffff'];
 
+  let motesDrawn = MOTES; // 2.0 Phase 8: fewer on a lower quality level
   const moteX = new Float32Array(MOTES);
   const moteY = new Float32Array(MOTES);
   const moteZ = new Float32Array(MOTES);
@@ -1087,7 +1088,7 @@ export function createRenderer(canvas, opts = {}) {
     const m0 = sprites.dot(moteColors[0]);
     const m1 = sprites.dot(moteColors[1]);
     const m2 = sprites.dot(moteColors[2]);
-    for (let i = 0; i < MOTES; i++) {
+    for (let i = 0; i < motesDrawn; i++) {
       let mx = moteX[i] + moteVX[i] * dt;
       let my = moteY[i] + moteVY[i] * dt;
       if (mx < 0) mx += W;
@@ -2663,11 +2664,17 @@ export function createRenderer(canvas, opts = {}) {
     menuHull = hull !== false;
   }
 
+  /** 2.0 Phase 8: quality parameters (render/quality.js LEVELS) – the share of background motes drawn. */
+  function setQuality(q) {
+    motesDrawn = Math.max(8, Math.round(MOTES * (q && q.motes > 0 ? Math.min(1, q.motes) : 1)));
+  }
+
   return {
     camera,
     sprites,
     view,
     resize,
+    setQuality,
     setSafeArea,
     reset,
     draw,

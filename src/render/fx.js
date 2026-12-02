@@ -226,6 +226,12 @@ export function createFx(opts = {}) {
   let sparkBudget = 0;
   let traumaMul = 1;
   let flashMul = 1;
+  // 2.0 Phase 8: quality level (render/quality.js) and the caps that were hit (diagnostics)
+  let budget = 1; // share of the particles a burst spawns
+  let softCap = SOFT_PARTICLES;
+  let hardCap = MAX_PARTICLES;
+  let glowMul = 1; // size of the big additive flashes
+  const caps = { particlesThinned: 0, particlesDropped: 0, ringsReplaced: 0 };
 
   const fx = {
     /** Additive full-screen flash (0..1) and its colour; read by the renderer. */
@@ -237,6 +243,22 @@ export function createFx(opts = {}) {
     warnA: 0,
     get particleCount() {
       return pn;
+    },
+    /** 2.0 Phase 8: caps hit since the last resetCaps() – thinned bursts, dropped particles, rings that replaced a live one. */
+    get caps() {
+      return caps;
+    },
+    resetCaps() {
+      caps.particlesThinned = 0;
+      caps.particlesDropped = 0;
+      caps.ringsReplaced = 0;
+    },
+    /** 2.0 Phase 8: quality parameters (render/quality.js LEVELS): particle budget and flash size. */
+    setQuality(q) {
+      budget = q && q.particles > 0 ? Math.min(1, q.particles) : 1;
+      glowMul = q && q.glow > 0 ? Math.min(1, q.glow) : 1;
+      softCap = Math.max(200, Math.round(SOFT_PARTICLES * budget));
+      hardCap = Math.max(300, Math.round(MAX_PARTICLES * budget));
     },
     consume,
     update,
@@ -325,7 +347,10 @@ export function createFx(opts = {}) {
   // spawning
 
   function particle(x, y, vx, vy, life, size, drag, kind, spr, alpha) {
-    if (pn >= MAX_PARTICLES) return;
+    if (pn >= hardCap) {
+      caps.particlesDropped++;
+      return;
+    }
     const i = pn++;
     px[i] = x;
     py[i] = y;
@@ -341,8 +366,11 @@ export function createFx(opts = {}) {
   }
 
   function burst(x, y, count, color, spMin, spMax, lifeMin, lifeMax, sizeMin, sizeMax, sparkRatio) {
-    let n = count;
-    if (pn > SOFT_PARTICLES) n = Math.ceil(n * 0.35);
+    let n = budget < 1 ? Math.max(1, Math.round(count * budget)) : count;
+    if (pn > softCap) {
+      n = Math.ceil(n * 0.35);
+      caps.particlesThinned++;
+    }
     const spr = sprites.dot(color);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU;
@@ -373,8 +401,11 @@ export function createFx(opts = {}) {
    * ~`time` s, turning at `spin` rad/s (sign = direction). Drawn as streaks.
    */
   function swirl(x, y, count, R, time, color, size, spin) {
-    let n = count;
-    if (pn > SOFT_PARTICLES) n = Math.ceil(n * 0.35);
+    let n = budget < 1 ? Math.max(1, Math.round(count * budget)) : count;
+    if (pn > softCap) {
+      n = Math.ceil(n * 0.35);
+      caps.particlesThinned++;
+    }
     const spr = sprites.dot(color);
     for (let i = 0; i < n; i++) {
       if (pn >= MAX_PARTICLES) return;
@@ -392,8 +423,11 @@ export function createFx(opts = {}) {
 
   /** Coins thrown up from (x, y) that fall back down (gold rain). */
   function coinRain(x, y, count, color) {
-    let n = count;
-    if (pn > SOFT_PARTICLES) n = Math.ceil(n * 0.35);
+    let n = budget < 1 ? Math.max(1, Math.round(count * budget)) : count;
+    if (pn > softCap) {
+      n = Math.ceil(n * 0.35);
+      caps.particlesThinned++;
+    }
     const spr = sprites.dot(color);
     for (let i = 0; i < n; i++) {
       particle(
@@ -412,7 +446,7 @@ export function createFx(opts = {}) {
   }
 
   function flashAt(x, y, color, size, life, alpha, soft) {
-    particle(x, y, 0, 0, life, size, 0, P_FLASH, soft ? sprites.glow(color) : sprites.dot(color), alpha);
+    particle(x, y, 0, 0, life, size * glowMul, 0, P_FLASH, soft ? sprites.glow(color) : sprites.dot(color), alpha);
   }
 
   function addNumber(x, y, value, style, plus) {
@@ -453,8 +487,10 @@ export function createFx(opts = {}) {
         break;
       }
     }
-    if (i === -1) i = rCursor;
-    else rAlive++;
+    if (i === -1) {
+      i = rCursor;
+      caps.ringsReplaced++;
+    } else rAlive++;
     rCursor = (i + 1) % MAX_RINGS;
     rx[i] = x;
     ry[i] = y;

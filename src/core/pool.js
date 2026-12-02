@@ -26,11 +26,15 @@ export class Pool {
       this.items[i] = o;
     }
     this.count = 0;
+    this.refused = 0; // 2.0 Phase 8: spawn() calls that found the pool full (diagnostics, never state)
   }
 
   /** Recycles a free object (alive = true, fresh id) or returns null when the pool is full. The caller initialises every other field. */
   spawn() {
-    if (this.count >= this.capacity) return null;
+    if (this.count >= this.capacity) {
+      this.refused++;
+      return null;
+    }
     const o = this.items[this.count++];
     o.alive = true;
     o.id = nextId++;

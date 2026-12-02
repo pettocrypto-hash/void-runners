@@ -2397,7 +2397,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - `abStorm` und `voidTick` bekommen einen Mittenanteil, damit ein Handy-Lautsprecher ohne Tiefbass sie hört.
 
 **Offen:**
-- Älter als Phase 7 und unabhängig von der Musik (gemessen ohne Musik): Die Kampfszene „Mitte“ (4:00, PHALANX) ist 3,9 LU lauter als das Scharmützel, die Grenze liegt bei 3 LU. Das gehört in den Mix-Feinschliff (Phase 8/10).
+- ~~Kampfszene „Mitte“ 3,9 LU über dem Scharmützel~~ – in Phase 8 behoben (§25).
 
 **Akzent-Samples** (`tracks.json` → `samples`: id → Hash; Dateien `assets/music/fx-<id>.mp3`, kodiert mit `tools/encode-sfx.mjs`):
 - `levelup`, `evolve`, `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf.
@@ -2471,3 +2471,62 @@ Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverze
 **Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
 aufzeichnen fehlt noch), Admin-Freigabe markierter Runs (SQL im Dashboard, `backend/README.md`), Aufräumen inaktiver
 Konten (Entscheidung), Gerätewechsel per Spieler-Code.
+
+## 25. Balancing und Performance – 2.0, Phase 8
+
+**Automatische Qualitätsstufen** (`src/render/quality.js`, rein, ohne DOM und Uhr):
+
+| Stufe | DPR-Obergrenze | Partikel | Leuchtblitze | Hintergrund-Staub |
+|---|---|---|---|---|
+| Hoch | 2 | 100 % (weich 1.400 / hart 2.000) | 100 % | 44 |
+| Mittel | 1,5 | 60 % | 80 % | 60 % |
+| Sparsam | 1 | 35 % | 60 % | 30 % |
+
+- **Messung:** `main.js sampleQuality()` misst jedes Display-Frame (`performance.now()`), aber nur in aktivem Spiel. Ausgenommen sind Menü, Pause, Halten, Overlay, gedrosselter Leerlauf und Aussetzer über 250 ms (Rückkehr aus dem Hintergrund).
+- **Runter:** wenn 3 Sekunden in Folge im Schnitt unter 48 FPS lagen oder mehr als ein Viertel der Frames über 25 ms. Danach 8 s Sperre.
+- **Hoch:** nie während eines Runs (ein Resize baut alle Sprites neu). Erst nach 3 Runs in Folge mit mindestens 10 s Spiel, ≥ 57 FPS und < 3 % langsamen Frames startet der nächste Run eine Stufe höher. Ein Run mit Herunterschalten setzt die Zählung zurück.
+- **Speicher:** Stufe und Zählung liegen je Gerät in `voidrunners.quality` (nicht im Profil).
+- **Einstellung „Grafik“** (`settings.quality`: `auto` | `high` | `medium` | `low`, Segment im Einstellungs- und Pause-Bildschirm): Bei Auto zeigt die Notiz „gerade: Mittel“; eine feste Wahl hält die Stufe.
+- **Anwendung:** `fx.setQuality` (Budget, Blitzgröße), `renderer.setQuality` (Staub) und die DPR-Grenze in `layout()` (`?dpr=` auf Dev-Hosts geht vor).
+
+**Grenzen melden statt still verwerfen:**
+- **Pools:** `core/pool.js` zählt `refused` (spawn bei vollem Pool). Das ist Diagnose und kein Run-Zustand: Der Snapshot speichert es nicht und startet bei 0.
+- **Bosse:** `bossState.refusedSlots` (alle 4 Plätze belegt) und `refusedBullets` (Boss-Geschoss-Budget).
+- **Effekte:** `fx.caps` mit `particlesThinned`, `particlesDropped` und `ringsReplaced`, je Run zurückgesetzt.
+- **Report:** `__vr.report()` enthält `caps` (dazu Gegner, Geschosse, Beute, Hazards und verworfene Events), `quality` (Stufe, Auto, Zählung, DPR) und `spriteMB`.
+- **Gefundener Fehler:** Credit-Drops gingen bei vollem Beute-Pool verloren. Jetzt holen sie sich wie Truhen einen Platz, indem der fernste XP-Kristall verschmilzt (`spawnPickup` → `reservePickup`). Heilung und Magnet werden bei vollem Pool übersprungen und gezählt.
+- **Sprite-Speicher:** `sprites.bytes` (Atlas-Seiten à 4 MB plus große Einzel-Sprites). Über 96 MB wird der Cache am Run-Ende neu aufgebaut (`layout(true)`), nie mitten im Kampf. Gemessen: 32 MB unter Volllast.
+
+**Messung im Browser-Test** (`tools/perf-stress.js` für `tools/browser-check.mjs --setup/--eval`):
+- **Szene:** Zone 4, Heat 10, 7:00, alle Waffen entwickelt, Bot mit Spezialattacken, Gott-Modus. Alle 4 Boss-Plätze werden ständig nachgefüllt; mit `saturate` wird zusätzlich alle 0,4 s die Horde vernichtet.
+- **Ergebnis am 02.12.2026** (Headless-Chrome, Handy 390 × 844 bei DPR 3):
+
+| Lauf | FPS (p5 / Median) | Frame-Zeit (Median / p95 / max) | Sim | Last |
+|---|---|---|---|---|
+| `--cpu 4` | 58 / 60 | 5,4 / 11,5 / 14,0 ms | 1,1 ms | bis 336 Gegner, 4 Bosse, 774 Partikel |
+| Sättigung `--cpu 6` | 45 / 58 | 8,3 / 11,2 / 12,2 ms | – | bis 1.236 Partikel |
+
+- Keine Grenze wurde erreicht, außer dem Beute-Pool bei Massen-Kills. Seither gehen dabei keine Credits mehr verloren.
+- Headless-Chrome misst die CPU-Seite. Die Füllrate einer Handy-GPU fängt die automatische Stufe auf dem Gerät ab.
+
+**Balance** (Sim-Tests, Bot, mittlerer Shop, Heat 0, 12 Seeds je Zone):
+
+| Zone | Mini-Boss 2:00 | Zonen-Boss (besiegt, Median) | Credits/min (beste Taktik) |
+|---|---|---|---|
+| NEON-DISTRIKT | 18,3 s | 11/12, 52 s | 97 |
+| SYNTH-WÜSTE | 17,1 s | 10/12, 56 s | 151 |
+| VOID-KERN | 23,8 s | 6/11, 82 s | 117 |
+| ION-STURM | 13,7 s | 6/8, 63 s | 173 |
+
+- **Spezialattacken:** Überleben ×1,05 in Zone 1 und ×1,20 in Zone 4.
+- **Wirtschaft:** Shop gesamt 235 späte Runs.
+- Alles liegt in den Zielbereichen der Tests; es gab keine Zahlenänderung.
+
+**Kampf-Mix** (Audio-Labor, Szene 4:00 mit starkem Build und PHALANX war 3,9 LU über dem Scharmützel):
+- **Ursache:** Die Ursache ist kein einzelner Klang, wie Einzel-Stummschaltungen zeigten. Es ist die Dichte vieler Waffen.
+- **Pegel:** `LEVEL_DB` crit −2, chain −3, beam −3 dB.
+- **Waffen-Bus:** Neu ist ein eigener Bus für die Waffenklänge (`WEAPON_SOUNDS`). Seine Lautstärke folgt der Rate: bis 3 Klänge pro Sekunde unverändert, bei 8 pro Sekunde −4 dB.
+- **Kein Kompressor:** Web Audios Kompressor hebt den Pegel automatisch wieder an und wurde deshalb verworfen.
+- **Ergebnis:** früh −29,7, Mitte −26,8, spät −31,5 LUFS. Die Mitte liegt damit 2,9 LU über dem Scharmützel; `problems: []`.
+
+**Tests:** `tests/quality.test.mjs` (6). Die Profil-Tests enthalten `quality: 'auto'`.

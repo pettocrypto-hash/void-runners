@@ -110,6 +110,7 @@ import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
 import { dayOf, suggestName, toRun } from './meta/ranking.js';
+import { LEVELS as QUALITY_LEVELS, createQuality, levelOf } from './render/quality.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
 
@@ -157,7 +158,8 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1 });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto' });
+const QUALITY_SETTINGS = ['auto', 'high', 'medium', 'low'];
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
 const LEVELUP_DELAY = 0.18; // s highlight (ring burst) before the cards appear (~23 picks per 3-min run: keep it brisk)
@@ -307,6 +309,7 @@ function sanitizeSetting(key, value) {
   // 'follow' (the pre-1.0 default) and anything unknown become the fixed stick
   if (key === 'control') return CONTROL_MODES.includes(value) ? value : 'fixed';
   if (key === 'musicVol' || key === 'sfxVol') return volumeSetting(value); // 2.0 Phase 7 sliders
+  if (key === 'quality') return QUALITY_SETTINGS.includes(value) ? value : 'auto'; // 2.0 Phase 8
   return value === true;
 }
 
@@ -569,6 +572,35 @@ function adaptUI(raw) {
 // layers
 
 const renderer = createRenderer(canvas, { config: CONFIG });
+
+// --- 2.0 Phase 8: quality levels (render/quality.js) -----------------------------------------------
+// Auto steps down when a run cannot hold 48 fps and up again after three smooth runs; the level and
+// the count stay per device (localStorage, not the profile – it is the device, not the player).
+// Settings → „Grafik" fixes a level instead. The level caps the DPR (layout), the particle budget
+// and flash size (fx) and the background motes (renderer). A dev host's ?dpr= wins over the cap.
+const QUALITY_KEY = 'voidrunners.quality';
+const SPRITE_BUDGET = 96 * 1048576; // bytes of sprite cache before a run end rebuilds it (high DPR, every skin and boss seen)
+function loadQuality() {
+  try {
+    const v = JSON.parse(localStorage.getItem(QUALITY_KEY) || 'null');
+    const lv = v && typeof v.level === 'string' ? levelOf(v.level) : -1;
+    return { level: lv < 0 ? 0 : lv, smoothRuns: v && Number.isInteger(v.smoothRuns) ? v.smoothRuns : 0 };
+  } catch {
+    return { level: 0, smoothRuns: 0 };
+  }
+}
+const quality = createQuality(loadQuality());
+let qualityFrameAt = 0;
+let qualityApplied = false;
+function persistQuality() {
+  if (!quality.auto) return; // a fixed „Grafik" choice never overwrites what Auto found for this device
+  try {
+    const st = quality.state();
+    localStorage.setItem(QUALITY_KEY, JSON.stringify({ level: st.level, smoothRuns: st.smoothRuns }));
+  } catch {
+    // storage blocked: the device starts on high next time
+  }
+}
 const input = createInput(canvas, { mode: DEFAULT_SETTINGS.control });
 
 const loop = createLoop({ step, frame, onError: reportError });
@@ -1152,7 +1184,8 @@ function layout(rebuild) {
   const rect = app.getBoundingClientRect();
   const w = rect.width > 0 ? rect.width : window.innerWidth || 360;
   const h = rect.height > 0 ? rect.height : window.innerHeight || 640;
-  const d = Math.min(window.devicePixelRatio || 1, DPR_CAP);
+  // 2.0 Phase 8: the quality level caps the resolution (a dev host's ?dpr= sets it directly)
+  const d = Math.min(window.devicePixelRatio || 1, DPR_CAP, Number.isFinite(dprParam) ? Infinity : quality.params.dprCap);
   const force = rebuild === true; // event listeners pass an Event / ResizeObserver entries
   if (!force && Math.abs(w - lastW) < 0.01 && Math.abs(h - lastH) < 0.01 && d === lastDpr) return;
   lastW = w;
@@ -2060,6 +2093,8 @@ function settingsOptions() {
     // 2.0 global leaderboard: „Online-Profil löschen" while this device has an account (PLAN §5)
     online: onlineBoard && onlineBoard.identity().registered ? { name: onlineBoard.identity().name, code: onlineBoard.identity().code } : null,
     onDeleteOnline: onlineBoard && onlineBoard.identity().registered ? deleteOnlineProfile : undefined,
+    // 2.0 Phase 8: the level Auto runs on right now („Grafik" note)
+    qualityNow: quality.params.label,
   };
 }
 
@@ -2867,6 +2902,7 @@ function enterRun(w) {
   // song), the boss song downloads meanwhile (music on) and is decoded BOSS_SONG_LEAD s before the
   // zone boss (syncAudio); the HUD's daily chip follows the run kind
   fadeInRun();
+  if (typeof fx.resetCaps === 'function') fx.resetCaps(); // 2.0 Phase 8: caps count per run
   setMusic(zoneSong(w), true);
   prefetchRunSongs(w);
   bossSongReady = false;
@@ -3612,6 +3648,7 @@ function commitRun() {
   if (!store || !store.available) notes.push({ text: 'Speichern nicht möglich – Fortschritt geht beim Schließen verloren', kind: 'warn' });
   ended = { world: w, revives, summary, reward, notes };
   clearRunSnapshot(); // booked: a kept snapshot of this run must never continue it
+  qualityRunEnd(); // 2.0 Phase 8
   return ended;
 }
 
@@ -3849,6 +3886,17 @@ function onSetting(key, value) {
 function applySettings() {
   const s = settingsNow();
   input.setMode(s.control);
+  // 2.0 Phase 8: „Grafik" – Auto keeps the device's level, a fixed choice sets it
+  const qs = QUALITY_SETTINGS.includes(s.quality) ? s.quality : 'auto';
+  const before = quality.level;
+  const wasAuto = quality.auto;
+  quality.setAuto(qs === 'auto');
+  if (qs !== 'auto') quality.setLevel(levelOf(qs));
+  else if (!wasAuto) quality.setLevel(loadQuality().level); // back to Auto: the level this device found
+  if (quality.level !== before || !qualityApplied) {
+    qualityApplied = true;
+    applyQuality();
+  }
   debug.setShowFps(s.showFps);
   applyAudioSettings(s);
 }
@@ -4241,8 +4289,64 @@ function frameMenu(dt) {
   updateIdle(); // ~10 fps after 8 s without input
 }
 
+/** 2.0 Phase 8: caps the run hit – pools that were full, boss slots / bullets refused, FX thinned or dropped. */
+function capsReport(w) {
+  const r = (p) => (p && typeof p.refused === 'number' ? p.refused : 0);
+  const bs = w && w.bossState;
+  const fc = fx && fx.caps ? fx.caps : {};
+  return {
+    enemies: r(w && w.enemies),
+    enemyBullets: r(w && w.enemyBullets),
+    bullets: r(w && w.bullets),
+    pickups: r(w && w.pickups),
+    hazards: r(w && w.hazards),
+    events: w && w.events && typeof w.events.dropped === 'number' ? w.events.dropped : 0,
+    bossSlots: bs ? bs.refusedSlots | 0 : 0,
+    bossBullets: bs ? bs.refusedBullets | 0 : 0,
+    particlesThinned: fc.particlesThinned | 0,
+    particlesDropped: fc.particlesDropped | 0,
+    ringsReplaced: fc.ringsReplaced | 0,
+  };
+}
+
+/** 2.0 Phase 8: applies the quality level (fx budget, renderer motes, DPR via layout). */
+function applyQuality() {
+  const p = quality.params;
+  try {
+    if (typeof fx.setQuality === 'function') fx.setQuality(p);
+    if (typeof renderer.setQuality === 'function') renderer.setQuality(p);
+  } catch (err) {
+    reportError(err, 'quality');
+  }
+  layout(); // a changed DPR cap resizes the canvas (and rebuilds the sprites)
+}
+
+/** One display frame of active play → the quality governor (never in the menu, a pause, a hold or idle). */
+function sampleQuality() {
+  const t = performance.now();
+  const dtMs = qualityFrameAt > 0 ? t - qualityFrameAt : 0;
+  qualityFrameAt = t;
+  if (scene !== 'run' || !world || world.state !== 'playing' || paused || softHold || overlayDepth > 0 || loop.throttled > 0) {
+    qualityFrameAt = 0;
+    return;
+  }
+  if (dtMs > 0 && quality.frame(dtMs)) {
+    applyQuality();
+    persistQuality();
+    life.note('quality-' + quality.params.id);
+  }
+}
+
+/** Run over: an upgrade after three smooth runs; a sprite cache grown past its budget is rebuilt now (no fight on screen). */
+function qualityRunEnd() {
+  if (quality.runEnd()) applyQuality();
+  persistQuality();
+  if (renderer.sprites && renderer.sprites.bytes > SPRITE_BUDGET) layout(true);
+}
+
 function frame(realDt, alpha) {
   pumpTimers(); // timers the browser failed to fire (a stalled WebView timer queue) fire here
+  sampleQuality();
   life.update(); // a hold's grace runs on display frames
   input.update(); // 2.0: a thumb hop's direction hold ends
   if (scene === 'menu') {
@@ -4621,6 +4725,10 @@ function report() {
     enemyBullets: poolCount(w && w.enemyBullets),
     pickups: poolCount(w && w.pickups),
     particles: fx.particleCount,
+    // 2.0 Phase 8: the quality level and every cap that was hit this run (work that was refused)
+    quality: { ...quality.state(), dpr: round2(renderer.dpr) },
+    caps: capsReport(w),
+    spriteMB: renderer.sprites ? Math.round(renderer.sprites.bytes / 104857.6) / 10 : null,
     fps: s.fps,
     frameMs: round2(s.frameMs),
     simMs: round2(s.simMs),

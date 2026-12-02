@@ -2239,6 +2239,16 @@
   grid-template-columns: 1fr 1fr 1fr;
 }
 
+.vr-seg.is-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.vr-seg.is-4 > button {
+  padding-left: 2px;
+  padding-right: 2px;
+  font-size: 13px;
+}
+
 .vr-seg-note {
   padding: 0 6px;
   font-size: 12px;

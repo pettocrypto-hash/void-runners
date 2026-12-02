@@ -177,6 +177,7 @@ export function createSprites() {
   let cellY = 0;
   let shelfH = 0;
   let pageCount = 0;
+  let standaloneBytes = 0; // 2.0 Phase 8: sprites too big for a page (bytes of their canvases)
 
   function newPage() {
     page = newCanvas(PAGE_SIZE, PAGE_SIZE);
@@ -202,7 +203,10 @@ export function createSprites() {
 
   /** Copies a freshly built standalone sprite into the current atlas page (build time only). */
   function pack(s) {
-    if (!reserve(s.w, s.h)) return s; // large sprites (bosses at high DPR) stay standalone
+    if (!reserve(s.w, s.h)) {
+      standaloneBytes += s.w * s.h * 4;
+      return s; // large sprites (bosses at high DPR) stay standalone
+    }
     pageCtx.drawImage(s.img, s.sx, s.sy, s.w, s.h, cellX, cellY, s.w, s.h);
     s.img = page;
     s.sx = cellX;
@@ -1177,6 +1181,10 @@ export function createSprites() {
     get pages() {
       return pageCount;
     },
+    /** 2.0 Phase 8: memory of the cache (atlas pages + standalone sprites), in bytes. */
+    get bytes() {
+      return pageCount * PAGE_SIZE * PAGE_SIZE * 4 + standaloneBytes;
+    },
     /** Flushes all caches and atlas pages (resize / DPR change). Sprites still referenced by
      *  live particles keep their old page alive until they expire. */
     reset(newDpr) {
@@ -1186,6 +1194,7 @@ export function createSprites() {
       page = null;
       pageCtx = null;
       pageCount = 0;
+      standaloneBytes = 0;
     },
     enemy: (shape, color, size) => get3(enemyMap, shape, color, size, buildEnemy),
     flash: (shape, size) => get3(flashMap, shape, '', size, buildFlash),

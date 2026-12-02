@@ -55,6 +55,18 @@ const CONTROLS = [
 // anything else – also the pre-1.0 'follow' – is the fixed stick, like the profile does it
 const controlOf = (v) => (CONTROLS.some((c) => c.value === v) ? v : 'fixed');
 const controlNote = (v) => (CONTROLS.find((c) => c.value === v) || CONTROLS[0]).note;
+// 2.0 Phase 8: „Grafik" – Auto follows the device's frame rate (render/quality.js)
+const QUALITIES = [
+  { value: 'auto', label: 'Auto', note: 'Passt sich deinem Gerät an' },
+  { value: 'high', label: 'Hoch', note: 'Volle Auflösung und alle Effekte' },
+  { value: 'medium', label: 'Mittel', note: 'Etwas weniger Auflösung und Partikel' },
+  { value: 'low', label: 'Sparsam', note: 'Für ältere Geräte: flüssig vor schön' },
+];
+const qualityOf = (v) => (QUALITIES.some((c) => c.value === v) ? v : 'auto');
+const qualityNote = (v, now) => {
+  const q = QUALITIES.find((c) => c.value === v) || QUALITIES[0];
+  return q.value === 'auto' && now ? `${q.note} · gerade: ${now}` : q.note;
+};
 // 2.0 Phase 7 volume sliders (like profile.js volumeOf)
 const volOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 20) / 20)) : 1);
 const VOLUMES = { music: { key: 'musicVol', label: 'Musik-Lautstärke' }, sfx: { key: 'sfxVol', label: 'Effekt-Lautstärke' } };
@@ -68,6 +80,7 @@ export function normalizeSettings(s) {
     control: controlOf(src.control),
     showFps: src.showFps === true,
     autoAbility: src.autoAbility === true, // 2.0 Phase 5: NOVA / STORM fire on their own
+    quality: qualityOf(src.quality), // 2.0 Phase 8
     musicVol: volOf(src.musicVol), // 2.0 Phase 7
     sfxVol: volOf(src.sfxVol),
   };
@@ -150,6 +163,15 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     `<div class="vr-seg-note">${controlNote(state.control)}</div>` +
     '</div>' +
+    '<div class="vr-row vr-row-seg">' +
+    `<div class="vr-row-head">${icon('fps', null, { glow: false })}<span class="vr-row-label">Grafik</span></div>` +
+    '<div class="vr-seg is-4" role="radiogroup" aria-label="Grafik">' +
+    QUALITIES.map(
+      (c) => `<button type="button" role="radio" aria-checked="${state.quality === c.value}" data-key="quality" data-value="${c.value}">${c.label}</button>`,
+    ).join('') +
+    '</div>' +
+    `<div class="vr-seg-note" data-note="quality">${esc(qualityNote(state.quality, extra && extra.qualityNow))}</div>` +
+    '</div>' +
     switchRow({ key: 'autoAbility', label: 'Spezial automatisch', icon: 'sparkle' }, state.autoAbility) +
     switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
     '</div>'
@@ -163,15 +185,16 @@ export function settingsRowsHtml(state, extra) {
 export function applySettingClick(root, btn, state) {
   const key = btn.getAttribute('data-key');
   if (!key || !(key in state)) return null;
-  const value = key === 'control' ? controlOf(btn.getAttribute('data-value')) : !state[key];
+  const value =
+    key === 'control' ? controlOf(btn.getAttribute('data-value')) : key === 'quality' ? qualityOf(btn.getAttribute('data-value')) : !state[key];
   if (state[key] === value) return null;
   state[key] = value;
-  if (key === 'control') {
-    root.querySelectorAll('[data-key="control"]').forEach((b) => {
+  if (key === 'control' || key === 'quality') {
+    root.querySelectorAll(`[data-key="${key}"]`).forEach((b) => {
       b.setAttribute('aria-checked', String(b.getAttribute('data-value') === value));
     });
-    const note = root.querySelector('.vr-seg-note');
-    if (note) note.textContent = controlNote(value);
+    const note = root.querySelector(key === 'quality' ? '.vr-seg-note[data-note="quality"]' : '.vr-seg-note:not([data-note])');
+    if (note) note.textContent = key === 'quality' ? qualityNote(value, null) : controlNote(value);
   } else {
     const row = root.querySelector(`.vr-row[data-key="${key}"]`);
     if (row) row.setAttribute('aria-checked', String(value));
@@ -421,7 +444,7 @@ export function createSettings(layer, ctx) {
       '<div class="vr-scroll"><div class="vr-panel vr-settings-panel">' +
       `<header class="vr-settings-head">${icon('gear')}<h2 class="vr-settings-title">EINSTELLUNGEN</h2></header>` +
       nameHtml() +
-      settingsRowsHtml(state, { fullscreen }) +
+      settingsRowsHtml(state, { fullscreen, qualityNow: opts.qualityNow }) +
       purchasesHtml() +
       onlineHtml() +
       legalShown +
@@ -451,6 +474,9 @@ export function createSettings(layer, ctx) {
         if (row) row.setAttribute('aria-checked', String(state[t]));
       }
       root.querySelectorAll('[data-key="control"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.control)));
+      root.querySelectorAll('[data-key="quality"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.quality)));
+      const qn = root.querySelector('.vr-seg-note[data-note="quality"]');
+      if (qn) qn.textContent = qualityNote(state.quality, opts.qualityNow);
       patchVolumes(root, state);
       // a re-send without the key (e.g. after a restore) keeps the row; null removes it
       if ('fullscreen' in opts) patchFullscreen(fullscreenOf(opts));

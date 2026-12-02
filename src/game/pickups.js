@@ -28,7 +28,9 @@ function setXpValue(pk, value) {
 }
 
 export function spawnPickup(world, kind, x, y, value) {
-  const pk = world.pickups.spawn();
+  // 2.0 Phase 8: credits are never lost to a full pool (the farthest XP crystal merges and makes room);
+  // a heal or magnet that finds it full is skipped and counted (world.pickups.refused)
+  const pk = kind === 'credit' ? reservePickup(world) : world.pickups.spawn();
   if (pk === null) return null;
   const pc = CONFIG.pickups;
   const rng = world.rngLoot;

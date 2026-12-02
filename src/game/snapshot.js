@@ -182,7 +182,8 @@ class Encoder {
       this.objs.push(null);
       this.ids.set(v, id);
       const own = Object.keys(v);
-      if (!sameKeys(own, ['capacity', 'items', 'count'])) this.fail(`Pool field (${own.join(',')})`);
+      // 2.0 Phase 8: 'refused' is a diagnostics counter (core/pool.js), not run state – it is not saved
+      if (!sameKeys(own, ['capacity', 'items', 'count', 'refused']) && !sameKeys(own, ['capacity', 'items', 'count'])) this.fail(`Pool field (${own.join(',')})`);
       const keys = Object.keys(v.items[0]);
       // slots behind the highest ever-spawned one are untouched factory objects (sweep only swaps
       // inside the live range, spawn always sets an id ≥ 1)
@@ -414,6 +415,7 @@ class Decoder {
             p.capacity = tp.capacity;
             p.items = tp.items;
             p.count = e[4];
+            p.refused = 0; // diagnostics start anew in a continued run
             return p;
           }
           case 'SpatialGrid':

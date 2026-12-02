@@ -73,6 +73,10 @@ export function createBossState() {
     zoneSpawned: false,
     miniCount: 0, // mini-bosses spawned so far (repeat scaling)
     interrupt: false, // revive / WEITERKÄMPFEN: every boss drops its current attack
+    // 2.0 Phase 8 diagnostics (never gameplay): spawns that found every boss slot taken, boss bullets
+    // the budget refused
+    refusedSlots: 0,
+    refusedBullets: 0,
     bar: { name: '', title: '', kind: 0, hp: 0, maxHp: 0, phase: 0, color: '', accent: '' },
   };
 }
@@ -110,7 +114,10 @@ export function spawnBossAt(world, type, kind, x, y) {
       break;
     }
   }
-  if (si < 0) return null;
+  if (si < 0) {
+    st.refusedSlots++;
+    return null;
+  }
   const s = st.slots[si];
   const rep = kind === 1 ? st.miniCount : 0;
   const m = world.mods;
@@ -176,7 +183,10 @@ function scaled(n, s) {
 
 function bossBullet(world, e, s, a, speed, r, dmg, life, homing) {
   const st = world.bossState;
-  if (st.bulletN >= CONFIG.bosses.bulletBudget) return false;
+  if (st.bulletN >= CONFIG.bosses.bulletBudget) {
+    st.refusedBullets++;
+    return false;
+  }
   const c = Math.cos(a);
   const sn = Math.sin(a);
   const sp = speed * s.spdMul;

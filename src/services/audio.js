@@ -74,8 +74,10 @@ const SMALL_BURST = 6;
 // lower): every effect but count stays ≥ music − 12 LU there too, a big moment ≥ the music. So no
 // sound may get its weight from a sub-bass sine alone – each drop has a saw body an octave above.
 const LEVEL_DB = {
-  plasma: 6, plasmaStorm: 9, needle: 10, hit: 15, crit: 2, kill: 1, xp: 5, credit: 11, cache: 17,
-  chain: 8, enemyFire: 8, mine: 9, magnet: 11, heal: 10, hurt: 4, wave: -1, beam: -1, blast: -3,
+  // 2.0 Phase 8: crit −2, chain −3, beam −3 dB – the sustained bed of a strong mid-run build (audio lab: the 4:00
+  // scene was 3.9 LU over the skirmish)
+  plasma: 6, plasmaStorm: 9, needle: 10, hit: 15, crit: 0, kill: 1, xp: 5, credit: 11, cache: 17,
+  chain: 5, enemyFire: 8, mine: 9, magnet: 11, heal: 10, hurt: 4, wave: -1, beam: -4, blast: -3,
   levelup: 4, evolve: 13, eliteKill: -5, bossKill: -1, death: 2, revive: 14, portalOpen: 12, portalWarn: 14,
   portalEnter: 12, portalClose: 11, extract: 4.5, spawnBoss: 5, bossPhase: 1, chest: 15,
   tap: 4, pick: 10, reroll: 13, buy: 9, error: 9, open: 17, close: 10, toggle: 6.5, start: 0,
@@ -85,6 +87,8 @@ const LEVEL_DB = {
 // (never louder than measured) – so thousands of them over a session never turn into one repeated
 // sample. The kill pop's combo climb (≤ 5 semitones) stays clearly audible over the spread.
 const VARY = { kill: true, plasma: true, plasmaStorm: true, hit: true, crit: true, needle: true, enemyFire: true };
+// 2.0 Phase 8: the sounds of the player's weapons (they share the weapons bus)
+const WEAPON_SOUNDS = new Set(['plasma', 'plasmaStorm', 'needle', 'chain', 'wave', 'beam', 'blast', 'mine']);
 const VARY_CENTS = 35;
 const VARY_DB = 1.5;
 // UI sounds: minimum gap per name (s, default 0.04); celebrations queue up instead of stacking.
@@ -226,6 +230,9 @@ export function createAudio(options = {}) {
   // graph
   let master = null;
   let sfxBus = null;
+  let weaponBus = null; // 2.0 Phase 8: the weapons' own sounds (WEAPON_SOUNDS); its gain follows their rate
+  let weaponEnv = 0; // weapon sounds, decaying like killEnv (≈ rate × 0.5 s)
+  let weaponGain = 1;
   let musicBus = null;
   let musicDuck = null;
   let musicDip = null; // short dips under big stingers (death, evolution, extraction …)
@@ -329,6 +336,9 @@ export function createAudio(options = {}) {
     sfxBus = ctx.createGain();
     sfxBus.gain.value = sfxEnabled ? SFX_GAIN * sfxVol : 0;
     sfxBus.connect(master);
+    weaponBus = ctx.createGain();
+    weaponBus.gain.value = 1;
+    weaponBus.connect(sfxBus);
 
     musicBus = ctx.createGain();
     musicBus.gain.value = musicEnabled ? MUSIC_GAIN * musicVol : 0;
@@ -408,11 +418,12 @@ export function createAudio(options = {}) {
     if (bus === undefined) {
       bus = ctx.createGain();
       bus.gain.value = Math.pow(10, (LEVEL_DB[name] || 0) / 20);
-      bus.connect(sfxBus);
+      bus.connect(WEAPON_SOUNDS.has(name) && weaponBus ? weaponBus : sfxBus);
       trims.set(name, bus);
     }
     curDest = bus;
     curTrim = bus.gain.value;
+    if (WEAPON_SOUNDS.has(name)) weaponEnv += 1; // 2.0 Phase 8: the weapon-sound rate
     if (VARY[name] === true) {
       curDetune = (Math.random() * 2 - 1) * VARY_CENTS;
       curRatio = Math.pow(2, curDetune / 1200);
@@ -907,10 +918,21 @@ export function createAudio(options = {}) {
     const dt = lastConsume < 0 ? 0 : Math.min(0.25, Math.max(0, t - lastConsume));
     lastConsume = t;
     budget = Math.min(SMALL_BURST, budget + dt * SMALL_RATE);
-    if (killEnv > 0 || hitEnv > 0) {
+    if (killEnv > 0 || hitEnv > 0 || weaponEnv > 0) {
       const decay = Math.exp(-dt / 0.5);
       killEnv *= decay;
       hitEnv *= decay;
+      weaponEnv *= decay;
+    }
+    // 2.0 Phase 8: many weapons firing at once (four evolved weapons at 4:00) stack less than their sum:
+    // up to 3 weapon sounds per s nothing changes, at 8 per s the weapons bus is at 0.63 (-4.0 dB)
+    if (weaponBus) {
+      const rate = weaponEnv * 2;
+      const g = rate <= 3 ? 1 : Math.max(0.63, 1 - 0.37 * Math.min(1, (rate - 3) / 5));
+      if (Math.abs(g - weaponGain) > 0.02) {
+        weaponGain = g;
+        weaponBus.gain.setTargetAtTime(g, t, 0.25);
+      }
     }
     const n = events.count | 0;
     if (n === 0) return;

@@ -106,7 +106,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 ## Offen – deine Entscheidung
 
 1. ~~**Kernboost für Max-Spieler**~~ – **entschieden am 02.12.2026:** Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten (umgesetzt, siehe Fehler 12).
-2. **Neue Suno-Songs für Menü und Zonen 1–3?** Dein Auftrag nennt neue Musik für Hauptmenü und Gameplay. Dort laufen die Suno-Songs vom November. Neu für 2.0 sind Zone 4, TEMPEST, Mini-Boss, Extraktion, Ergebnis und vier Akzente. Es sind noch 40 Downloads übrig, das Abo endet am 15.12.
+2. ~~**Neue Suno-Songs für Menü und Zonen 1–3?**~~ – **entschieden am 02.12.2026:** Die Suno-Songs vom November bleiben für Hauptmenü, Zonen 1–3 und den Boss der Zonen 1–3. Neu für 2.0 sind Zone 4, TEMPEST, Mini-Boss, Extraktion, Ergebnis und vier Akzente.
 3. **Rangliste:** mit 2.0 oder als 2.1 veröffentlichen (Entscheidung 6.3)? Schritt L6 braucht dein kostenloses Cloudflare-Konto.
 4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.
 5. **Name in Tests:** Der Name „Neo Runner“ steht in zwei Ranglisten-Tests als Beispiel. Soll ich ihn vor dem Push neutralisieren?

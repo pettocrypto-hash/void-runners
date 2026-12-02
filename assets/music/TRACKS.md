@@ -13,7 +13,7 @@ Instrumentale Tracks, erzeugt mit **Suno (v6)** im Konto des Rechteinhabers.
   - Wasserzeichen und Metadaten nicht entfernen.
 - Den Nachweis aufbewahren: Abo-Rechnungen November und Dezember 2026 sowie die WAV-Downloads.
 
-Alle zehn Songs sind eingebunden (Stand 01.12.2026).
+Alle zehn Songs sind eingebunden (Stand 01.12.2026). Hauptmenü, Zonen 1–3 und der Boss der Zonen 1–3 behalten für 2.0 ihre Songs vom November (Entscheidung vom 02.12.2026); neu sind die fünf Songs für 2.0 und vier Akzente.
 
 | Datei (Spiel) | Einsatz | Suno-Titel | Suno-Song | Quelle | Länge im Spiel | Mix | Schleife |
 |---|---|---|---|---|---|---|---|

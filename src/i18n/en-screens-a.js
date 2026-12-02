@@ -150,7 +150,7 @@ export default {
   'FPS anzeigen': 'Show FPS',
   // the legal pages exist in German only
   'Datenschutz &amp; Impressum': 'Privacy policy &amp; legal notice (German)',
-  'Datenschutz': 'Privacy policy (German)',
+  'Datenschutz': 'Privacy policy',
   'Impressum': 'Legal notice (German)',
   'Datenschutz-Einstellungen (Werbung)': 'Privacy settings (ads)',
   'Rechtliches': 'Legal',

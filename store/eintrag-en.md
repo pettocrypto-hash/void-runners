@@ -63,6 +63,12 @@ VOID RUNNERS 2.0 is here!
 • More stable with notifications and app switching
 Your progress is kept.
 
+## Privacy policy
+
+The Play Console takes one privacy policy URL for all languages: keep the German one
+(https://pettocrypto-hash.github.io/void-runners/datenschutz.html, legally binding). It links to the English
+translation (privacy.html), and the game in English opens the English page directly.
+
 ## In-app products (names and descriptions in English)
 
 The product ids and prices are those of `eintrag.md`. In the Play Console every product can carry an English

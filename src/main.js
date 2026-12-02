@@ -241,8 +241,10 @@ const STARTER_CFG = PRODUCTS_CFG.starter || {};
 // „Rechtliches" in the settings (§15.5): full https addresses of the privacy policy and the imprint;
 // settings.js shows a row only for a valid https: address (empty in 1.0.0 = no group)
 const LEGAL_CFG = CONFIG.legal && typeof CONFIG.legal === 'object' ? CONFIG.legal : {};
+// 2.0: in English the privacy policy's English translation (privacy.html; the German one is binding)
+const LEGAL_PRIVACY = LANG === 'en' && typeof LEGAL_CFG.privacyUrlEn === 'string' && LEGAL_CFG.privacyUrlEn.trim() ? LEGAL_CFG.privacyUrlEn : LEGAL_CFG.privacyUrl;
 const LEGAL = Object.freeze({
-  privacyUrl: typeof LEGAL_CFG.privacyUrl === 'string' ? LEGAL_CFG.privacyUrl.trim() : '',
+  privacyUrl: typeof LEGAL_PRIVACY === 'string' ? LEGAL_PRIVACY.trim() : '',
   imprintUrl: typeof LEGAL_CFG.imprintUrl === 'string' ? LEGAL_CFG.imprintUrl.trim() : '',
 });
 

@@ -1,0 +1,477 @@
+<!doctype html>
+<!--
+  Privacy policy of VOID RUNNERS in English (GitHub Pages): a translation of datenschutz.html for players who
+  play in English – the German version is legally binding. Linked from the settings in English
+  (CONFIG.legal.privacyUrlEn). When datenschutz.html changes, this page has to change with it.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07040f" />
+    <meta name="color-scheme" content="dark" />
+    <title>Privacy policy – VOID RUNNERS</title>
+    <link rel="icon" href="assets/icons/favicon-32.png" type="image/png" />
+    <link rel="alternate" hreflang="de" href="datenschutz.html" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #07040f;
+        --text: #e8f6ff;
+        --dim: #929ec6;
+        --cyan: #3ef6ff;
+        --pink: #ff3df2;
+        --gold: #ffd23f;
+        --panel: rgba(10, 9, 28, 0.88);
+        --line: rgba(62, 246, 255, 0.18);
+        --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        --head: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', Bahnschrift, 'Roboto Condensed',
+          sans-serif-condensed, 'Arial Narrow', system-ui, sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+        background: var(--bg);
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(120% 60% at 50% 0%, #140b34 0%, var(--bg) 62%) no-repeat, var(--bg);
+        color: var(--text);
+        font: 16px/1.6 var(--font);
+        overflow-wrap: anywhere;
+      }
+
+      main {
+        max-width: 42rem;
+        margin: 0 auto;
+        padding: calc(env(safe-area-inset-top, 0px) + 16px) calc(env(safe-area-inset-right, 0px) + 16px)
+          calc(env(safe-area-inset-bottom, 0px) + 32px) calc(env(safe-area-inset-left, 0px) + 16px);
+      }
+
+      .back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5em;
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        color: var(--cyan);
+        font: 700 15px/1 var(--head);
+        letter-spacing: 0.1em;
+        text-decoration: none;
+        text-transform: uppercase;
+      }
+
+      .back:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--cyan);
+        outline-offset: 3px;
+      }
+
+      .brand {
+        margin: 28px 0 0;
+        color: var(--pink);
+        font: 800 13px/1 var(--head);
+        letter-spacing: 0.32em;
+        text-shadow: 0 0 12px rgba(255, 61, 242, 0.55);
+      }
+
+      h1 {
+        margin: 8px 0 6px;
+        color: #fff;
+        font: 800 clamp(34px, 10vw, 48px) / 1.05 var(--head);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-shadow: 0 0 18px rgba(62, 246, 255, 0.55);
+      }
+
+      .lead {
+        margin: 0 0 16px;
+        color: var(--dim);
+      }
+
+      .binding {
+        margin: 0 0 24px;
+        padding: 12px 14px;
+        border: 1px solid rgba(255, 210, 63, 0.4);
+        border-radius: 12px;
+        background: rgba(255, 210, 63, 0.06);
+        color: #ffe9a8;
+        font-size: 14px;
+      }
+
+      section {
+        margin: 0 0 16px;
+        padding: 18px 18px 6px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--panel);
+      }
+
+      .summary {
+        border-color: rgba(255, 61, 242, 0.38);
+        box-shadow: inset 0 0 28px rgba(255, 61, 242, 0.08);
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        color: var(--cyan);
+        font: 800 18px/1.25 var(--head);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      h3 {
+        margin: 18px 0 6px;
+        color: var(--text);
+        font: 700 15px/1.3 var(--head);
+        letter-spacing: 0.04em;
+      }
+
+      .summary h2 {
+        color: var(--pink);
+      }
+
+      p,
+      ul,
+      address {
+        margin: 0 0 12px;
+      }
+
+      ul {
+        padding-left: 1.2em;
+      }
+
+      li {
+        margin: 0 0 6px;
+      }
+
+      address {
+        font-style: normal;
+      }
+
+      a {
+        color: var(--cyan);
+        text-underline-offset: 3px;
+      }
+
+      .small {
+        color: var(--dim);
+        font-size: 14px;
+      }
+
+      footer {
+        margin-top: 24px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a class="back" href="./"><span aria-hidden="true">←</span> Back to the game</a>
+
+      <p class="brand">VOID RUNNERS</p>
+      <h1>Privacy policy</h1>
+      <p class="lead">
+        Privacy policy for VOID RUNNERS: the website with the web game (also as an installed web app) and the Android
+        app from Google Play.
+      </p>
+      <p class="binding">
+        This is an English translation for your convenience. Only the German version is legally binding:
+        <a href="datenschutz.html" hreflang="de" lang="de">Datenschutzerklärung (Deutsch)</a>.
+      </p>
+
+      <section class="summary" aria-labelledby="short">
+        <h2 id="short">In short</h2>
+        <ul>
+          <li>You can play without an account, there are no analytics services, and the game itself sets no cookies.</li>
+          <li>Your progress and settings stay on your device. They are not sent to me or to anyone else.</li>
+          <li>
+            <strong>Leaderboard (optional):</strong> Only if you join the global leaderboard are your player name and
+            your results stored on a server (section 8). You can delete them at any time.
+          </li>
+          <li>
+            <strong>Website:</strong> It is hosted on GitHub Pages, and GitHub stores your IP address for security
+            purposes. Ads and purchases there are only demos: nothing is loaded and nothing is charged.
+          </li>
+          <li>
+            <strong>Android app:</strong> It shows ads from Google AdMob, personalized only with your consent, which
+            you can change at any time. Purchases go through Google Play; only Google sees your payment details.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="controller">
+        <h2 id="controller">1. Controller</h2>
+        <p>The controller for the website and the Android app within the meaning of the General Data Protection Regulation (GDPR) is:</p>
+        <address>
+          Patryk Olejnik<br />
+          Am Schlagbaum 21<br />
+          38678 Clausthal-Zellerfeld<br />
+          Germany<br />
+          Email: patrykolejnik512&#64;gmail.com
+        </address>
+      </section>
+
+      <section aria-labelledby="hosting">
+        <h2 id="hosting">2. Hosting on GitHub Pages</h2>
+        <p>
+          This website is provided through GitHub Pages, a service of GitHub, Inc., 88 Colin P. Kelly Jr. Street,
+          San Francisco, CA 94107, USA. In Europe, GitHub is represented by GitHub B.V., Prins Bernhardplein 200,
+          1097 JB Amsterdam, the Netherlands.
+        </p>
+        <p>
+          When you open the website, GitHub processes the connection data that is technically required to deliver it,
+          in particular your IP address. According to GitHub, it stores the IP addresses of all visitors for security
+          purposes, even if you do not have a GitHub account. I have no access to these logs myself.
+        </p>
+        <p>
+          The legal basis is Art. 6(1)(f) GDPR. My legitimate interest is to provide the game securely, reliably and
+          free of charge.
+        </p>
+        <p>
+          GitHub, Inc. is based in the USA. According to GitHub, it is certified under the EU-U.S. Data Privacy
+          Framework. Transfers to the USA are therefore covered by the European Commission's adequacy decision
+          (Art. 45 GDPR).
+        </p>
+        <p>
+          How long GitHub stores the data and how it processes it is described in
+          <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener"
+            >GitHub's privacy statement</a
+          >.
+        </p>
+      </section>
+
+      <section aria-labelledby="device">
+        <h2 id="device">3. Data on your device</h2>
+        <p>
+          So that you can keep playing, the game stores on your device – on the website in your browser's storage, in
+          the Android app in the app's storage:
+        </p>
+        <ul>
+          <li>
+            your progress: credits, unlocks, missions, pass progress, achievements and best scores,
+          </li>
+          <li>your settings, for example music, sound effects, vibration, controls and language,</li>
+          <li>the name for the leaderboard, if you enter one,</li>
+          <li>
+            if you join the online leaderboard: a random device key, your player ID and results that have not been
+            sent yet (section 8),
+          </li>
+          <li>
+            on the website the demo's test purchases, in the app your purchases from Google Play – each in its own
+            entry.
+          </li>
+        </ul>
+        <p>
+          To let you play without an internet connection, the website also stores copies of its files and its music
+          in your browser's cache and asks the browser not to delete this data on its own. The Android app already
+          contains everything.
+        </p>
+        <p>
+          This data is not sent to me or to third parties, except the leaderboard data if you take part (section 8).
+          Storing it is strictly necessary for the game you explicitly want to use (§ 25(2) no. 2 of the German
+          Telecommunications Digital Services Data Protection Act, TDDDG), so no consent is required. If you have
+          turned on backups on your Android device, Android may back up the app's data to your Google account and
+          restore it on a new device; you control this in your device settings.
+        </p>
+        <p>
+          <strong>Deleting:</strong> You can remove everything at any time by deleting this site's data in your
+          browser or by uninstalling the app. Your progress is then gone for good.
+        </p>
+      </section>
+
+      <section aria-labelledby="services">
+        <h2 id="services">4. No cookies, no tracking</h2>
+        <p>
+          The game sets no cookies and uses no analytics or tracking services. Graphics and music come only from this
+          website or from the app itself. No fonts or other content are loaded from third-party servers. You do not
+          need an account. The exceptions are ads and purchases in the Android app (sections 6 and 7) and the
+          optional online leaderboard (section 8).
+        </p>
+      </section>
+
+      <section aria-labelledby="demo">
+        <h2 id="demo">5. Website: ads and purchases only as a demo</h2>
+        <p>
+          On the website, ads and purchases are only demos. The “ad” is an overlay drawn by the game itself, and a
+          “purchase” is a clearly labelled test purchase for which nothing is charged. No ad networks or payment
+          services are included, and no data is sent to such services.
+        </p>
+      </section>
+
+      <section aria-labelledby="admob">
+        <h2 id="admob">6. Android app: ads with Google AdMob</h2>
+        <p>
+          The Android app shows ads through Google AdMob. For users in the European Economic Area, the provider is
+          Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Ireland. You only watch videos for rewards
+          (for example a revive or double credits) if you want to; after some runs a short ad may appear.
+        </p>
+        <p>
+          For the ads, Google processes data from your device, in particular your Android device's advertising ID, the
+          IP address, information about the device and the app, and your interactions with the ads; for this, Google
+          may also store and read cookies or similar identifiers on your device. The purposes are delivering and
+          measuring ads, limiting repetitions, preventing fraud and – only with your consent – personalized ads.
+        </p>
+        <p>
+          <strong>Consent:</strong> Before any ad is loaded, the app asks you with Google's consent form which purposes
+          you agree to (Art. 6(1)(a) GDPR, § 25(1) TDDDG). You can change or withdraw your choice at any time in the
+          game's settings under “Privacy settings (ads)”. You can reset or delete the advertising ID in your Android
+          settings.
+        </p>
+        <p>
+          Google may also transfer data to Google LLC in the USA. According to Google, it is certified under the EU-U.S.
+          Data Privacy Framework; the European Commission's adequacy decision applies to this (Art. 45 GDPR). More
+          about this in
+          <a href="https://policies.google.com/privacy" rel="noopener">Google's privacy policy</a> and in
+          <a href="https://policies.google.com/technologies/partner-sites" rel="noopener"
+            >How Google uses information from sites or apps that use its services</a
+          >.
+        </p>
+        <p>
+          With the “No Ads” purchase, the app shows no more ads and no longer starts the ad service from the next game
+          start on.
+        </p>
+      </section>
+
+      <section aria-labelledby="play">
+        <h2 id="play">7. Android app: purchases and distribution through Google Play</h2>
+        <p>
+          Google handles purchases in the app through Google Play; Google's terms and privacy policy apply. I receive
+          no payment details, only the confirmation of the purchase (product, order number, purchase token). The app
+          stores it on your device and confirms the purchase with Google. The legal basis is the performance of the
+          purchase (Art. 6(1)(b) GDPR).
+        </p>
+        <p>
+          When you download the app from Google Play, Google processes data under its own terms, for example about your
+          account, your device and – if you have allowed it – crash reports. In the Google Play Console I only see
+          aggregated statistics, such as installs and crashes, without any reference to you as a person
+          (Art. 6(1)(f) GDPR: a stable, error-free app).
+        </p>
+      </section>
+
+      <section aria-labelledby="leaderboard">
+        <h2 id="leaderboard">8. Global leaderboard (optional)</h2>
+        <p>
+          The global leaderboard is optional. Data only goes to the server once you open “LEADERBOARD” in the menu and
+          confirm a player name. Without taking part, everything stays as in section 3: your progress and settings
+          stay on your device.
+        </p>
+        <h3>What is stored</h3>
+        <ul>
+          <li><strong>Your player name</strong> (3–16 characters). It is visible to everyone on the leaderboard.</li>
+          <li>
+            <strong>A random player ID.</strong> The server assigns it. It is not displayed; in the settings you only
+            see a short “player code”.
+          </li>
+          <li>
+            <strong>A check value of your device key.</strong> The game creates a random key on your device that it uses
+            to identify itself with every request. The key itself stays on the device. The server only stores a hash
+            calculated from it (SHA-256), from which the key cannot be worked out.
+          </li>
+          <li>
+            <strong>Your results per run:</strong> score, playing time, defeated enemies, level, bosses, extraction,
+            zone, runner, Heat level, game version and the time.
+          </li>
+          <li>
+            <strong>Technical access data:</strong> With every request, Cloudflare processes your IP address to
+            establish the connection and to fend off attacks. The leaderboard service itself does not store any IP
+            address. It only counts requests against abuse under a shortened hash combined with a secret value; such a
+            counter is valid for one hour at most and is deleted afterwards.
+          </li>
+        </ul>
+        <p>
+          There is no password, no email address and no profile picture. The data is not used for advertising,
+          analytics or profiles and is not passed on to third parties.
+        </p>
+        <h3>Purpose and legal basis</h3>
+        <ul>
+          <li>
+            <strong>Leaderboard:</strong> I need the name, player ID and results to provide the leaderboard at your
+            request (Art. 6(1)(b) GDPR).
+          </li>
+          <li>
+            <strong>Preventing abuse:</strong> The hashed access counters and the check whether a result is plausible
+            protect the leaderboard against abuse and cheating (Art. 6(1)(f) GDPR; legitimate interest in a fair list).
+          </li>
+          <li>
+            <strong>Unusual results:</strong> A result that is hardly possible under the game's rules is stored, but
+            only shown after a review.
+          </li>
+        </ul>
+        <h3>Who processes the data</h3>
+        <p>
+          The leaderboard runs on Cloudflare Workers with the database Cloudflare D1. The provider is Cloudflare, Inc.,
+          101 Townsend St., San Francisco, CA 94107, USA. The database is located in Western Europe. Cloudflare
+          processes the data as a processor under Art. 28 GDPR, on the basis of the
+          <a href="https://www.cloudflare.com/dpa/" rel="noopener">Data Processing Addendum</a>, which applies to all
+          Cloudflare accounts. For transfers to the USA, Cloudflare is certified under the EU-U.S. Data Privacy
+          Framework (<a href="https://www.cloudflare.com/trust-hub/gdpr/" rel="noopener">information from Cloudflare</a>).
+        </p>
+        <h3>How long</h3>
+        <p>
+          The name, player ID and results remain stored until you delete them. The hashed access counters are valid
+          for one hour at most.
+        </p>
+        <h3>Deleting</h3>
+        <ul>
+          <li>
+            <strong>In the app:</strong> Settings → “Online leaderboard” → “Delete online profile” (tap twice). Your
+            name, your player ID and all results are deleted from the server right away, and the device forgets its key.
+            Your progress on the device stays.
+          </li>
+          <li>
+            <strong>Without the app:</strong> Send an email to the address in section 1 with your player code or your
+            player name. I delete the account within 30 days. Instructions (German):
+            <a href="konto-loeschen.html" hreflang="de">Online-Profil löschen</a>.
+          </li>
+        </ul>
+        <h3>Names and reports</h3>
+        <p>
+          Names that insult, imitate others or infringe rights are not allowed. A block list catches known cases when a
+          name is created. You can report other names by email; I can rename them or block the account.
+        </p>
+      </section>
+
+      <section aria-labelledby="rights">
+        <h2 id="rights">9. Your rights</h2>
+        <p>
+          Under the GDPR you have the right of access (Art. 15), rectification (Art. 16), erasure (Art. 17),
+          restriction of processing (Art. 18) and data portability (Art. 20). You can also object to processing based on
+          legitimate interests (Art. 21). To do so, contact the address given above.
+        </p>
+        <p>
+          Apart from the leaderboard data, if you take part (section 8), I store no data about you. I have no access to
+          GitHub's logs or to Google's ad and purchase data. For the server logs you can therefore also contact GitHub
+          directly, and for ads and purchases in the app, Google.
+        </p>
+        <p>
+          You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77 GDPR), for
+          example the authority where you live.
+        </p>
+      </section>
+
+      <section aria-labelledby="changes">
+        <h2 id="changes">10. Changes</h2>
+        <p>
+          As of: December 2026 (version 2.0: online leaderboard, English). If the game or the included services change,
+          I will update this policy.
+        </p>
+      </section>
+
+      <footer>
+        <a class="back" href="./"><span aria-hidden="true">←</span> Back to the game</a>
+        <p class="small">VOID RUNNERS · <a href="datenschutz.html" hreflang="de" lang="de">Deutsche Fassung</a></p>
+      </footer>
+    </main>
+  </body>
+</html>

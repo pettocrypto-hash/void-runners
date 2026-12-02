@@ -1548,6 +1548,7 @@ export const CONFIG = {
   // The pages are datenschutz.html and impressum.html in the project root, served by GitHub Pages.
   legal: {
     privacyUrl: 'https://pettocrypto-hash.github.io/void-runners/datenschutz.html',
+    privacyUrlEn: 'https://pettocrypto-hash.github.io/void-runners/privacy.html', // 2.0: the English translation
     imprintUrl: 'https://pettocrypto-hash.github.io/void-runners/impressum.html',
   },
 

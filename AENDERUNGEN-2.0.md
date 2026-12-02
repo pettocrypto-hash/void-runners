@@ -48,7 +48,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - Pakete: 5.000 für 1,99 €, 15.000 für 4,99 € und 35.000 für 9,99 €.
   - Die Preise sind Endpreise inklusive MwSt.
   - Jeder Kauf wird genau einmal gutgeschrieben, auch wenn die App mitten im Kauf beendet wird.
-- **Englisch:** Das ganze Spiel gibt es jetzt auch auf Englisch. Die Sprache richtet sich nach dem Gerät und lässt sich in den Einstellungen umstellen („Sprache · Language“). Zahlen erscheinen im englischen Format.
+- **Englisch:** Das ganze Spiel gibt es jetzt auch auf Englisch, dazu eine englische Datenschutzerklärung (die deutsche bleibt maßgeblich). Die Sprache richtet sich nach dem Gerät und lässt sich in den Einstellungen umstellen („Sprache · Language“). Zahlen erscheinen im englischen Format.
 - **Credit-Booster** (4,99 €): +100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert ihn. Er beschleunigt den Fortschritt beim Spielen, statt ihn auf einmal zu verkaufen.
 - **Bündel „Werbefrei + Starterpaket“** (5,99 €), solange man keins von beiden hat.
 - **Exklusive Skins** „Neon-Geist“ (0,99 €) und „Sonnensturm“ (1,99 €): rein optisch, auch direkt im Skin-Reiter kaufbar.

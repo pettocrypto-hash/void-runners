@@ -123,7 +123,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
   - Im echten Spiel öffnet `tools/i18n-sweep.js` 24 Bildschirme (alle Shop- und Sammelbuch-Reiter, Run, Level-up, Pause, Boss, Ergebnis): kein deutsches Wort.
 - **Sprachwechsel im Browser geprüft:** Deutsch → English → Deutsch über die Einstellungen; die Seite lädt neu und steht in der neuen Sprache, die Wahl bleibt gespeichert.
 - **Bilder:** Menü im Hoch- und Querformat, Level-up und Einstellungen auf Englisch – alles passt, auch „ACHIEVEMENTS“ in seiner Kachel.
-- **Nicht übersetzt:** Datenschutz und Impressum (nur Deutsch; die englischen Einstellungen sagen „(German)“).
+- **Datenschutz auf Englisch:** `privacy.html` übersetzt die deutsche Erklärung Abschnitt für Abschnitt; die deutsche Fassung bleibt maßgeblich und verlinkt die englische. Im Spiel auf Englisch öffnet „Privacy policy“ die englische Seite (im Browser geprüft). Das Impressum bleibt deutsch.
 
 ## Offen – deine Entscheidung
 

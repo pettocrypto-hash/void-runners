@@ -2692,7 +2692,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - die Meta-Ebene in Englisch ohne deutsches Wort,
     - die Zahlen in Englisch.
   - **Store:** `store/eintrag-en.md` enthält Kurzbeschreibung, Beschreibung, Neuigkeiten und die Produkttexte auf Englisch. Englische Bilder erzeugt `node tools/store-shots.mjs --lang en`; die deutschen Bilder sind fest auf Deutsch.
-  - **Rechtliches:** Datenschutz und Impressum gibt es nur auf Deutsch. Die englischen Einstellungen sagen das dazu.
+  - **Rechtliches:** Die Datenschutzerklärung gibt es zusätzlich auf Englisch (`privacy.html`, Übersetzung von `datenschutz.html`; die deutsche Fassung ist maßgeblich und verlinkt die englische). Die englischen Einstellungen öffnen sie über `CONFIG.legal.privacyUrlEn`. Das Impressum bleibt deutsch („Legal notice (German)“). Ändert sich `datenschutz.html`, muss `privacy.html` mitziehen.
 - **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“.
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):

@@ -34,6 +34,7 @@ import { icon } from '../icons.js';
 import { NAME_MAX, NAME_MIN, esc, h, isFailure, isThenable, now, sanitizeName } from '../dom.js';
 import { productInfo, versionString, whenConfig } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { LANG } from '../../core/i18n.js';
 
 const ARM_MS = 200;
 const LEAVE_MS = 200;
@@ -69,6 +70,12 @@ const ORIENTATIONS = [
   { value: 'landscape', label: 'Querformat', note: 'Das Handy quer halten – Menüs und Anzeigen ordnen sich neu' },
 ];
 const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
+// 2.0: "Sprache" – each language named in itself; the page's language (core/i18n.js LANG) is marked
+const LANGUAGES = [
+  { value: 'de', label: 'Deutsch' },
+  { value: 'en', label: 'English' },
+];
+const langOf = (v) => (v === 'de' || v === 'en' ? v : 'auto');
 const orientationNote = (v) => (ORIENTATIONS.find((c) => c.value === v) || ORIENTATIONS[0]).note;
 const qualityNote = (v, now) => {
   const q = QUALITIES.find((c) => c.value === v) || QUALITIES[0];
@@ -90,6 +97,7 @@ export function normalizeSettings(s) {
     stickRight: src.stickRight === true, // 2.0: the stick bottom right, the ability buttons bottom left
     quality: qualityOf(src.quality), // 2.0 Phase 8
     orientation: orientationOf(src.orientation), // 2.0: Hochformat | Querformat
+    lang: langOf(src.lang), // 2.0: 'auto' | 'de' | 'en'
     musicVol: volOf(src.musicVol), // 2.0 Phase 7
     sfxVol: volOf(src.sfxVol),
   };
@@ -182,6 +190,18 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     `<div class="vr-seg-note" data-note="quality">${esc(qualityNote(state.quality, extra && extra.qualityNow))}</div>` +
     '</div>' +
+    // 2.0: "Sprache" (menu only, like "Ausrichtung") – a choice saves and reloads the game (main.js)
+    (extra && extra.orientation === true
+      ? '<div class="vr-row vr-row-seg">' +
+        `<div class="vr-row-head">${icon('globe', null, { glow: false })}<span class="vr-row-label">Sprache · Language</span></div>` +
+        '<div class="vr-seg is-2" role="radiogroup" aria-label="Sprache · Language">' +
+        LANGUAGES.map(
+          (c) =>
+            `<button type="button" role="radio" aria-checked="${LANG === c.value}" data-key="lang" data-value="${c.value}" lang="${c.value}">${c.label}</button>`,
+        ).join('') +
+        '</div>' +
+        '</div>'
+      : '') +
     (extra && extra.orientation === true
       ? '<div class="vr-row vr-row-seg">' +
         `<div class="vr-row-head">${icon('phone', null, { glow: false })}<span class="vr-row-label">Ausrichtung</span></div>` +
@@ -209,6 +229,14 @@ export function applySettingClick(root, btn, state) {
   const key = btn.getAttribute('data-key');
   if (!key || !(key in state)) return null;
   const dv = btn.getAttribute('data-value');
+  // 2.0: "Sprache" – reported as chosen (main.js saves and reloads when it changes the page's language)
+  if (key === 'lang') {
+    const v = langOf(dv);
+    if (v === 'auto' || v === LANG) return null;
+    state.lang = v;
+    root.querySelectorAll('[data-key="lang"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === v)));
+    return { key, value: v };
+  }
   const value = key === 'control' ? controlOf(dv) : key === 'quality' ? qualityOf(dv) : key === 'orientation' ? orientationOf(dv) : !state[key];
   if (state[key] === value) return null;
   state[key] = value;

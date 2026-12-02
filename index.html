@@ -68,19 +68,28 @@
       <span class="rotate-hint-landscape">Bitte ins Querformat drehen</span>
       <button type="button" class="rotate-hint-back">Hochformat verwenden</button>
     </div>
-    <noscript><p class="boot-error">VOID RUNNERS braucht JavaScript.</p></noscript>
+    <noscript><p class="boot-error">VOID RUNNERS braucht JavaScript. · VOID RUNNERS needs JavaScript.</p></noscript>
     <script>
       // Boot watchdog: if the module graph fails to load (or throws) before the game booted,
       // show a short notice instead of a black screen. Details only with ?debug=1.
       (function () {
         var shown = false;
+        // 2.0: German or English like core/i18n.js (the saved choice, else the device's language)
+        var en = (function () {
+          try {
+            var p = JSON.parse(localStorage.getItem('voidrunners.save') || 'null');
+            var l = p && p.settings ? p.settings.lang : null;
+            if (l === 'de' || l === 'en') return l === 'en';
+          } catch (e) {}
+          return !/^de/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '');
+        })();
         function show(detail) {
           if (shown || window.__vrBooted) return;
           shown = true;
           var box = document.createElement('div');
           box.className = 'boot-error';
           box.setAttribute('role', 'alert');
-          box.textContent = 'VOID RUNNERS konnte nicht starten. Tippen zum Neuladen.';
+          box.textContent = en ? 'VOID RUNNERS could not start. Tap to reload.' : 'VOID RUNNERS konnte nicht starten. Tippen zum Neuladen.';
           if (/[?&]debug=1/.test(location.search) && detail) {
             var pre = document.createElement('pre');
             pre.textContent = detail;

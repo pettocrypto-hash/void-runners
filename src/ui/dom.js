@@ -2,6 +2,7 @@
 // The string builders here are meant for show()/change paths, never for per-frame code.
 
 import { clearTimer, setTimer } from '../core/timers.js';
+import { NUM } from '../core/i18n.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -37,7 +38,7 @@ export function textNode(parent, initial = '') {
   return node;
 }
 
-/** Integer with German thousands separators: 12345 → "12.345". */
+/** Integer with the language's thousands separators: 12345 → "12.345" (English "12,345"). */
 export function fmtInt(value) {
   let n = Math.floor(Number(value) || 0);
   const neg = n < 0;
@@ -45,15 +46,15 @@ export function fmtInt(value) {
   let s = String(n);
   if (s.length > 3) {
     let out = s.slice(0, s.length % 3 || 3);
-    for (let i = out.length; i < s.length; i += 3) out += '.' + s.slice(i, i + 3);
+    for (let i = out.length; i < s.length; i += 3) out += NUM.thousands + s.slice(i, i + 3);
     s = out;
   }
   return neg ? '-' + s : s;
 }
 
-/** Decimal with German comma: 1.5 → "1,5". */
+/** Decimal with the language's separator: 1.5 → "1,5" (English "1.5"). */
 export function fmtDec(value, digits = 1) {
-  return (Number(value) || 0).toFixed(digits).replace('.', ',');
+  return (Number(value) || 0).toFixed(digits).replace('.', NUM.decimal);
 }
 
 /**
@@ -73,7 +74,7 @@ export function fmtCompact(value) {
 /** Large values stay readable in narrow cells: 12.345.678 → "12,3 Mio.". */
 export function fmtBig(value) {
   const n = Number(value) || 0;
-  if (Math.abs(n) >= 1e7) return fmtDec(n / 1e6, 1) + ' Mio.';
+  if (Math.abs(n) >= 1e7) return fmtDec(n / 1e6, 1) + NUM.million;
   return fmtInt(n);
 }
 

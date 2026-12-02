@@ -605,7 +605,7 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   assert.deepEqual(Object.keys(p.best), ['time', 'kills', 'level', 'combo', 'credits']);
   assert.equal(p.zoneBest.length, ZONES);
   assert.ok(p.zoneBest.every((z) => JSON.stringify(z) === '{"time":0,"credits":0,"cleared":false,"extractions":0,"extractHeat":0}'));
-  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
+  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
   assert.deepEqual(p.hints, { move: false, portal: false, boss: false, chest: false, death: false });
   assert.equal(p.name, null);
   assert.equal(p.lastSeenAt, NOW);
@@ -678,7 +678,7 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
   assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false, extractions: 4, extractHeat: HEAT_MAX });
   assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
   assert.equal(p.lastRunId, null);
-  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
+  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
   assert.deepEqual(p.hints, { move: false, portal: true, boss: false, chest: false, death: false, shopVisited: true });
   assert.equal('junk' in p, false);
 });
@@ -810,7 +810,7 @@ test('profile: stage-1 keys are imported once as version 0', () => {
   assert.equal(r.migratedFrom, 0);
   assert.equal(r.data.version, PROFILE_VERSION, '0 → 1 → 2');
   assert.equal(r.data.createdAt, NOW);
-  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
+  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
   assert.equal(r.data.hints.move, true);
   assert.equal(r.data.stats.runs, 0);
   assert.equal(r.data.mining.lastAt, NOW);
@@ -852,7 +852,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId']) {
     assert.deepEqual(p[k], v1[k], k);
   }
-  assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' }, 'settings kept, 2.0 volume sliders at full, graphics on auto, stick left');
+  assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' }, 'settings kept, 2.0 volume sliders at full, graphics on auto, stick left');
   assert.equal(p.upgrades.hp, 2);
   assert.equal(p.upgrades.mining, 0, 'the new upgrade starts at 0');
   assert.deepEqual(p.zoneBest[0], { ...v1.zoneBest[0], extractions: 0, extractHeat: 0 }, '2.0 Phase 6: the new zone counters start at 0');

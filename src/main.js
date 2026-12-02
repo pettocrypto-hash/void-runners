@@ -106,6 +106,7 @@ import { createRenderer } from './render/renderer.js';
 import { createFx } from './render/fx.js';
 import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
+import { LANG, t } from './core/i18n.js';
 import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
@@ -158,7 +159,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
 const QUALITY_SETTINGS = ['auto', 'high', 'medium', 'low'];
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
@@ -314,6 +315,7 @@ function sanitizeSetting(key, value) {
   if (key === 'musicVol' || key === 'sfxVol') return volumeSetting(value); // 2.0 Phase 7 sliders
   if (key === 'quality') return QUALITY_SETTINGS.includes(value) ? value : 'auto'; // 2.0 Phase 8
   if (key === 'orientation') return value === 'landscape' ? 'landscape' : 'portrait'; // 2.0: Ausrichtung
+  if (key === 'lang') return value === 'de' || value === 'en' ? value : 'auto'; // 2.0: Sprache
   return value === true;
 }
 
@@ -3934,6 +3936,23 @@ function onSetting(key, value) {
     return;
   }
   if (!Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key)) return;
+  if (key === 'lang') {
+    // 2.0 "Sprache": saved at once, then the page loads again in the new language (core/i18n.js reads
+    // the choice before any text is built). Only from the menu's settings – never during a run.
+    const v = sanitizeSetting('lang', value);
+    if (v === 'auto' || v === LANG || !profile) return;
+    syncProfile();
+    profile.settings.lang = v;
+    saveNow();
+    setTimer(() => {
+      try {
+        window.location.reload();
+      } catch {
+        // no reload here: the next start opens in the new language
+      }
+    }, 120);
+    return;
+  }
   syncProfile();
   profile.settings[key] = sanitizeSetting(key, value);
   applySettings();
@@ -4680,6 +4699,19 @@ window.addEventListener('popstate', onPopState);
 // until WEITER, and a pause still pending from the level-up cards is dropped.
 onMediaChange(ROTATE_MQ, () => (rotateBlocked() ? autoPause() : clearAutoPause()));
 onMediaChange(PORTRAIT_MQ, () => (rotateBlocked() ? autoPause() : clearAutoPause())); // 2.0: landscape setting
+// 2.0: the page's language (core/i18n.js) on the document and the static texts of index.html
+try {
+  document.documentElement.lang = LANG;
+  const set = (sel, text) => {
+    const el = document.querySelector(sel);
+    if (el) el.textContent = text;
+  };
+  set('.rotate-hint-portrait', t('Bitte ins Hochformat drehen'));
+  set('.rotate-hint-landscape', t('Bitte ins Querformat drehen'));
+  set('.rotate-hint-back', t('Hochformat verwenden'));
+} catch {
+  // no document (tools): nothing to set
+}
 // 2.0: the landscape rotate hint offers the way back ("Hochformat verwenden") for a browser tab that
 // cannot lock: the menu's settings are under the hint while the phone is upright
 {

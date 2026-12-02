@@ -372,6 +372,10 @@ const S = {
     '<path d="M8.2 2.8l3.2 6.2M15.8 2.8l-3.2 6.2"/>' +
     '<circle cx="12" cy="14.8" r="6"/>' +
     `<path d="${star(12, 15.1, 5, 3.1, 1.35)}"${F}/>`,
+  // 2.0: "Sprache" – a globe
+  globe:
+    '<circle cx="12" cy="12" r="8.6"/>' +
+    '<path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6s1.3-6.2 3.9-8.6z" opacity=".85"/>',
   // 2.0: "Ausrichtung" – a phone with a turn arrow
   phone:
     '<rect x="7.2" y="3" width="9.6" height="18" rx="2.2"/>' +

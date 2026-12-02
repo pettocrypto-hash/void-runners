@@ -3,6 +3,7 @@
 // evolution, prefers owned items and raises them by CONFIG.chest.levels at once (rarity one tier up).
 // Chests take precedence over pending level-ups.
 import { CONFIG } from '../config.js';
+import { NUM } from '../core/i18n.js';
 import { createWeapon, refreshWeapon } from './weapons.js';
 import { recomputeStats } from './stats.js';
 import { healPlayer } from './player.js';
@@ -165,7 +166,7 @@ function collectOptions(world, cards, weights) {
   }
 }
 
-const SIGNED_NUM = /[+-]\d+(?:,\d+)?/g; // '+25', '-7', '+0,3' (German decimal comma)
+const SIGNED_NUM = /[+-]\d+(?:[.,]\d+)?/g; // '+25', '-7', '+0,3' (German comma, English point)
 const NUM_SLOT = '\u0001'; // placeholder for a signed number in a level-text template
 const NUM_SLOTS = /\u0001/g;
 const toNum = (s) => parseFloat(s.replace(',', '.'));
@@ -190,7 +191,7 @@ function summedDesc(levels, from, to) {
   let k = 0;
   return tpl.replace(NUM_SLOTS, () => {
     const v = Math.round(sum[k++] * 100) / 100;
-    return (v > 0 ? '+' : '') + String(v).replace('.', ',');
+    return (v > 0 ? '+' : '') + String(v).replace('.', NUM.decimal);
   });
 }
 

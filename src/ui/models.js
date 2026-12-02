@@ -3,6 +3,7 @@
 // shape and never mutates them.
 
 import { fmtDec, nbsp, safeColor } from './dom.js';
+import { NUM } from '../core/i18n.js';
 import { itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
 
 export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -140,7 +141,7 @@ const count = (v) => (typeof v === 'boolean' ? (v ? 1 : 0) : int0(v));
 /** 12345 → "12.345" (models only; screens use dom.fmtInt). */
 function group(v) {
   let s = String(Math.floor(Number(v) || 0));
-  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + '.' + s.slice(i);
+  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + NUM.thousands + s.slice(i);
   return s;
 }
 

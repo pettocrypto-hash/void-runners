@@ -107,6 +107,7 @@
 // shorter bar, so the roles read at a glance), floored at 0.12, rounded to 0.01. Today (hp / speed /
 // power): VEX 0.35 / 1 / 0.72 · NOVA 0.26 / 0.83 / 0.87 · KRAIT 1 / 0.75 / 1.
 import { CONFIG } from '../config.js';
+import { NUM } from '../core/i18n.js';
 import { DAY_MS, formatCountdown, msUntilNextDay } from '../core/time.js';
 import { achievementCounts } from './achievements.js';
 import { passView } from './battlepass.js';
@@ -194,12 +195,12 @@ function heatOf(v) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// German number formatting
+// number formatting in the page's language (core/i18n.js NUM: German "1.234,5", English "1,234.5")
 
 function group(digits) {
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += NUM.thousands;
     out += digits[i];
   }
   return out;
@@ -214,7 +215,7 @@ export function fmtNum(n, maxDecimals = 1) {
   const r = Math.round(Math.abs(v) * f);
   const whole = Math.floor(r / f);
   const dec = d > 0 ? String(r - whole * f).padStart(d, '0').replace(/0+$/, '') : '';
-  return (v < 0 && r > 0 ? '-' : '') + group(String(whole)) + (dec ? ',' + dec : '');
+  return (v < 0 && r > 0 ? '-' : '') + group(String(whole)) + (dec ? NUM.decimal + dec : '');
 }
 
 /** Whole number with thousands dots: 12345 → '12.345'. */
@@ -230,7 +231,7 @@ export function fmtSigned(n, d = 1) {
 
 /** Share → percent: 0.16 → '16 %', 0.355 → '35,5 %'. */
 export function fmtPct(share, d = 1) {
-  return fmtNum(Number(share) * 100, d) + ' %';
+  return fmtNum(Number(share) * 100, d) + NUM.pct;
 }
 
 /** Multiplier: 1.75 → '×1,75', 2 → '×2'. */

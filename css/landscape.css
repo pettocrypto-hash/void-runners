@@ -242,7 +242,13 @@ html.vr-landscape .vr-menu-foot > .vr-btn-start {
 
 html.vr-landscape .vr-lu {
   max-width: min(1060px, 100%);
-  gap: 10px;
+  gap: 8px; /* 2.0.1: 8, not 10 – three full cards and NEU MISCHEN fit 360 px without scrolling */
+}
+
+/* 2.0.1: three full cards and NEU MISCHEN on a 360 px tall phone – a little less air above and below */
+html.vr-landscape .vr-levelup > .vr-scroll {
+  padding-top: calc(var(--vr-sat) + 10px);
+  padding-bottom: calc(var(--vr-sab) + 10px);
 }
 
 html.vr-landscape .vr-lu-title {
@@ -265,25 +271,94 @@ html.vr-landscape .vr-cards {
   gap: 12px;
 }
 
-html.vr-landscape .vr-cards > .vr-card {
+/* 2.0.1: every card sits in a .vr-card-slot (its fly-in animation): the slots share the row equally
+   and the card fills its slot. Until 2.0.0 these rules aimed at .vr-cards > .vr-card and never
+   matched – each slot took its content's width, the card with the longest text squeezed the other two
+   until names, "Stufe 2 → 3" and the chips ran out of their boxes (user screenshot 03.12.2026). */
+html.vr-landscape .vr-cards > .vr-card-slot {
+  display: flex;
   flex: 1 1 0;
   min-width: 0;
-  grid-template-columns: 46px minmax(0, 1fr);
-  align-items: start;
-  column-gap: 10px;
+}
+
+/* A third of a phone's width is narrow: the icon moves up next to the tag row and everything else
+   (name, level, numbers, text, evolution hint) gets the card's full width. .vr-card-main hands its
+   parts to the card's grid (display: contents); they stay above the card background (position). */
+html.vr-landscape .vr-card-slot > .vr-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 5px;
   min-height: 0;
-  padding: 12px;
+  padding: 10px 11px 11px;
+}
+
+html.vr-landscape .vr-card-main {
+  display: contents;
+}
+
+html.vr-landscape .vr-card-main > * {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 
 html.vr-landscape .vr-card-ico {
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
-  font-size: 28px;
+  grid-column: 1;
+  grid-row: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 19px;
+}
+
+html.vr-landscape .vr-card-main > .vr-card-top {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* long names take a second line; the tag row, the level row, the number chips and the evolution hint
+   wrap inside their boxes instead of running out of them */
+html.vr-landscape .vr-card-top,
+html.vr-landscape .vr-card-lvl {
+  flex-wrap: wrap;
+  row-gap: 3px;
 }
 
 html.vr-landscape .vr-card-name {
-  font-size: 21px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  hyphens: auto;
+  font-size: 19px;
+}
+
+html.vr-landscape .vr-st {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+html.vr-landscape .vr-card-main > .vr-card-evo {
+  justify-self: start;
+}
+
+html.vr-landscape .vr-card-evo span {
+  white-space: normal;
+}
+
+html.vr-landscape .vr-card-desc {
+  -webkit-line-clamp: 3;
+}
+
+/* mouse + keyboard: the 1 / 2 / 3 badge sits in the bottom right corner – the hint stays left of it */
+@media (hover: hover) and (pointer: fine) {
+  html.vr-landscape .vr-card-main > .vr-card-evo {
+    max-width: calc(100% - 22px);
+  }
 }
 
 html.vr-landscape .vr-lu-foot {

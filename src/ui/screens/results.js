@@ -433,13 +433,24 @@ export function createResults(layer, ctx) {
   }
 
   function unlockHtml(reward) {
-    if (!reward || reward.zoneUnlocked == null || !Number.isFinite(Number(reward.zoneUnlocked))) return '';
-    const idx = Number(reward.zoneUnlocked) | 0;
-    const pal = zonePalette(idx);
-    return (
-      `<div class="vr-unlock" style="--z:${pal.accent};--z-rgb:${hexToRgb(pal.accent)};--z2:${pal.accent2}">` +
-      `${icon('unlock')}<span><small>Neue Zone frei</small><b>${esc(zoneName(idx))}</b></span></div>`
-    );
+    if (!reward) return '';
+    let html = '';
+    if (reward.zoneUnlocked != null && Number.isFinite(Number(reward.zoneUnlocked))) {
+      const idx = Number(reward.zoneUnlocked) | 0;
+      const pal = zonePalette(idx);
+      html +=
+        `<div class="vr-unlock" style="--z:${pal.accent};--z-rgb:${hexToRgb(pal.accent)};--z2:${pal.accent2}">` +
+        `${icon('unlock')}<span><small>Neue Zone frei</small><b>${esc(zoneName(idx))}</b></span></div>`;
+    }
+    // 2.0: a special ability unlocked by this run's zone boss
+    for (const a of Array.isArray(reward.abilitiesUnlocked) ? reward.abilitiesUnlocked : []) {
+      if (!a || typeof a.name !== 'string') continue;
+      const c = typeof a.color === 'string' && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#3ef6ff';
+      html +=
+        `<div class="vr-unlock" style="--z:${c};--z-rgb:${hexToRgb(c)};--z2:${c}">` +
+        `${icon(typeof a.icon === 'string' ? a.icon : 'sparkle', c)}<span><small>Neue Spezialattacke</small><b>${esc(a.name)}</b></span></div>`;
+    }
+    return html;
   }
 
   function explainHtml(s, retention) {

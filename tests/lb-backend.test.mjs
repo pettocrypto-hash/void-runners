@@ -70,13 +70,13 @@ async function register(h, name, key = newKey()) {
 
 test('names: free, taken, case-insensitive, invalid; the hint is rate-limited per IP', async () => {
   const h = setup();
-  assert.deepEqual((await h.call('GET', '/v1/names/Patryk')).body, { available: true, reason: null }, '1 free name');
-  const p = await register(h, 'Patryk');
+  assert.deepEqual((await h.call('GET', '/v1/names/NeoRunner')).body, { available: true, reason: null }, '1 free name');
+  const p = await register(h, 'NeoRunner');
   assert.equal(p.status, 201);
   assert.match(p.body.playerId, /^[0-9a-f-]{36}$/);
-  assert.deepEqual((await h.call('GET', '/v1/names/Patryk')).body, { available: false, reason: 'taken' }, '2 taken');
-  assert.deepEqual((await h.call('GET', '/v1/names/patryk')).body, { available: false, reason: 'taken' }, '3 case');
-  assert.equal((await register(h, 'PATRYK')).status, 409, '3 case on registration');
+  assert.deepEqual((await h.call('GET', '/v1/names/NeoRunner')).body, { available: false, reason: 'taken' }, '2 taken');
+  assert.deepEqual((await h.call('GET', '/v1/names/neorunner')).body, { available: false, reason: 'taken' }, '3 case');
+  assert.equal((await register(h, 'NEORUNNER')).status, 409, '3 case on registration');
   assert.deepEqual((await h.call('GET', '/v1/names/ab')).body, { available: false, reason: 'short' });
   assert.deepEqual((await h.call('GET', '/v1/names/' + encodeURIComponent('Neo Runner'))).body, { available: false, reason: 'chars' });
   assert.deepEqual((await h.call('GET', '/v1/names/Admin')).body, { available: false, reason: 'blocked' });

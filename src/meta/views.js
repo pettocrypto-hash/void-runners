@@ -125,6 +125,8 @@ import {
   abilityLevel,
   abilityMaxLevel,
   arsenalWeaponIds,
+  abilityUnlocked,
+  abilityUnlockText,
   characterCost,
   computeMetaBonuses,
   countAffordable,
@@ -377,7 +379,8 @@ function abilityEntries(p, credits) {
     const def = CONFIG.abilities[id];
     const level = abilityLevel(p, id);
     const cost = abilityCost(p, id);
-    const affordable = cost !== null && credits >= cost;
+    const unlocked = abilityUnlocked(p, id); // 2.0: through progress first
+    const affordable = unlocked && cost !== null && credits >= cost;
     const missing = cost !== null && !affordable ? cost - credits : 0;
     return {
       id,
@@ -394,6 +397,8 @@ function abilityEntries(p, credits) {
       missing,
       missingText: fmtInt(missing),
       effects: abilityEffects(id, level),
+      locked: !unlocked,
+      lockText: unlocked ? null : abilityUnlockText(p, id),
     };
   });
 }

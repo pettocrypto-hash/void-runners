@@ -6,7 +6,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus
 
 ## Wie getestet wurde
 
-- **Automatische Tests:** `npm test`, 316 Tests in 18 Dateien, alle grün. Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
+- **Automatische Tests:** `npm test`, 317 Tests in 18 Dateien, alle grün (Stand Phase 12). Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
 - **Browser im Handy-Format** (Headless-Chrome, 390 × 844 bei DPR 3, Touch-Emulation): echte Runs mit Renderer, Ton und Oberfläche. Die Szenarien liegen in `tools/qa-flows.js`, damit man sie wiederholen kann.
 - **Gegenproben:**
   - zwei unabhängige Prüfungen aller Pflichtpunkte deines Auftrags gegen den Code
@@ -103,6 +103,13 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 - **Kleine Bedien-Details:** Ein Druck während der Abklingzeit gibt keine Rückmeldung, und die drei Fähigkeits-Symbole werden im Run nicht erklärt.
 - **Ohne Node-Tests:** Ton, Effekte, Kamera, Vibration und Eingabe. Sie sind über die Browser-Szenarien und das Audio-Labor abgedeckt.
 
+## Phase 12: Spezialattacken durch Fortschritt
+
+- **Neues Profil:** Keine Spezial-Knöpfe im Run, alle drei Fähigkeiten in der Simulation auf Stufe 0. Im Shop-Reiter SPEZIAL steht bei gesperrten Zeilen „Besiege den Boss von …“ statt eines Preises.
+- **Boss von NEON-DISTRIKT besiegt:** Der Ergebnis-Bildschirm zeigt „Neue Spezialattacke – NEON NOVA“. Im nächsten Run ist nur der NOVA-Knopf da, DASH und STORM bleiben gesperrt.
+- **1.1.2-Spielstände:** Jeder hat genau die Fähigkeiten, deren Boss er schon besiegt hat (fresh: keine, mid: NOVA, late: alle drei; `tests/saves.test.mjs`).
+- **Test robuster gemacht:** Der Postausgang-Test der Rangliste brach unter der Last der ganzen Suite an einer Zeitgrenze von 200 ms ab. Er nutzt jetzt 5 s, und nur der Hänger-Fall prüft weiterhin 200 ms.
+
 ## Offen – deine Entscheidung
 
 1. ~~**Kernboost für Max-Spieler**~~ – **entschieden am 02.12.2026:** Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten (umgesetzt, siehe Fehler 12).
@@ -112,5 +119,5 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
    - **Tests gegen den echten Server:** Alle Szenarien aus dem Ranglisten-Auftrag sind grün: Namen, Rekorde, Gleichstand, offline, manipulierte und doppelte Einsendungen, Serverausfall, Aktualisierung. Nur Nr. 8 läuft lokal.
    - **Vor dem Release** (L7, `backend/README.md`): Mindestversion 2.0.0, Testeinträge löschen, Datenschutzerklärung und Play-Angaben aus den Entwürfen übernehmen, nachdem du sie gelesen hast.
 4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.
-5. ~~**Name in Tests**~~ – **erledigt am 02.12.2026:** Der persönlich wirkende Beispielname in zwei Ranglisten-Tests ist durch „Neo Runner“ ersetzt.
+5. ~~**Name in Tests**~~ – **erledigt am 02.12.2026:** Der persönlich wirkende Beispielname in zwei Ranglisten-Tests ist durch „Neo Runner“ ersetzt. In Phase 12 sind die übrigen Stellen gefolgt: drei Testdateien, die Kommentare in `src/meta/ranking.js` und `backend/schema.sql` sowie `PLAN-LEADERBOARD.md` nutzen jetzt „NeoRunner“. Name und Kontakt stehen nur noch in Impressum und Datenschutzerklärung, wo sie hingehören.
 6. **Phase 11:** Push von `feature/v2.0` (nie `main`) und danach dein Handy-Test. Beides braucht dein OK.

@@ -80,6 +80,7 @@ export function normalizeSettings(s) {
     control: controlOf(src.control),
     showFps: src.showFps === true,
     autoAbility: src.autoAbility === true, // 2.0 Phase 5: NOVA / STORM fire on their own
+    stickRight: src.stickRight === true, // 2.0: the stick bottom right, the ability buttons bottom left
     quality: qualityOf(src.quality), // 2.0 Phase 8
     musicVol: volOf(src.musicVol), // 2.0 Phase 7
     sfxVol: volOf(src.sfxVol),
@@ -172,6 +173,7 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     `<div class="vr-seg-note" data-note="quality">${esc(qualityNote(state.quality, extra && extra.qualityNow))}</div>` +
     '</div>' +
+    switchRow({ key: 'stickRight', label: 'Joystick rechts, Spezial links', icon: 'swap' }, state.stickRight) +
     switchRow({ key: 'autoAbility', label: 'Spezial automatisch', icon: 'sparkle' }, state.autoAbility) +
     switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
     '</div>'
@@ -469,7 +471,7 @@ export function createSettings(layer, ctx) {
         name = pn;
         input.value = pn;
       }
-      for (const t of ['music', 'sfx', 'vibration', 'autoAbility', 'showFps']) {
+      for (const t of ['music', 'sfx', 'vibration', 'stickRight', 'autoAbility', 'showFps']) {
         const row = root.querySelector(`.vr-row[data-key="${t}"]`);
         if (row) row.setAttribute('aria-checked', String(state[t]));
       }

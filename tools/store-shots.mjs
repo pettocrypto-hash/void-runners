@@ -1,7 +1,10 @@
 // Google Play graphics from the running dev server (node tools/serve.mjs 5173 first):
-//   node tools/store-shots.mjs [--base http://localhost:5173]
+//   node tools/store-shots.mjs [--base http://localhost:5173] [--only 4,5,feature]  (file name prefixes)
 //   ->  store/feature-1024x500.jpg              feature graphic (store/feature.html)
-//       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1080 × 1920 (360 × 640 at DPR 3)
+//       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1440 × 2880 (360 × 720 at DPR 4:
+//                                                 the 2:1 maximum Google Play takes, a modern tall phone)
+// 2.0: the shots are the real game with a played save (tools/store-scenes.js, tests/fixtures/saves/late.json);
+// the ranking shot needs the local board with sample players: node tools/lb-dev-server.mjs 8787 --seed 120
 // JPEG on purpose: Play takes JPEG or 24-bit PNG without alpha. Every shot is one headless run of
 // tools/browser-check.mjs (throw-away profile): the real game with the bot for the run, the UI preview
 // (dev/ui-preview.html, sample data) for the screens.
@@ -19,28 +22,25 @@ const outDir = join(root, 'store');
 const shotsDir = join(outDir, 'screenshots');
 mkdirSync(shotsDir, { recursive: true });
 
-const PHONE = ['--width', '360', '--height', '640', '--dpr', '3'];
+const PHONE = ['--width', '360', '--height', '720', '--dpr', '4'];
+const scene = (name) => ['--setup', `(async()=>{await import('/tools/store-scenes.js');return await storeScenes.${name}();})()`, '--setup-at', '1'];
 const SHOTS = [
-  { file: 'feature-1024x500.jpg', dir: outDir, url: '/store/feature.html', args: ['--desktop', '--width', '1024', '--height', '500', '--dpr', '1'], seconds: 1 },
-  // the bot plays until the field is busy, then the shot comes 80 ms after a frame without any screen open
-  {
-    file: '1-run.jpg',
-    url: '/?bot=1&seed=store',
-    args: [
-      ...PHONE,
-      '--setup',
-      "(async()=>{const w=(ms)=>new Promise((r)=>setTimeout(r,ms));for(let i=0;i<1100;i++){const r=window.__vr&&window.__vr.report();if(r&&r.time>80&&r.enemies>=35&&r.phase==='play'&&!r.overlay&&!r.popup)return r.enemies;await w(100);}return 'timeout';})()",
-    ],
-    seconds: 0.08,
-  },
-  { file: '2-levelup.jpg', url: '/dev/ui-preview.html?screen=levelup', args: PHONE, seconds: 2 },
-  { file: '3-evolution.jpg', url: '/dev/ui-preview.html?screen=evolution', args: PHONE, seconds: 1.2 },
-  { file: '4-menu.jpg', url: '/dev/ui-preview.html?screen=menu', args: PHONE, seconds: 2 },
-  { file: '5-pass.jpg', url: '/dev/ui-preview.html?screen=pass', args: PHONE, seconds: 2 },
-  { file: '6-shop.jpg', url: '/dev/ui-preview.html?screen=shop', args: PHONE, seconds: 2 },
+  // the game only (no shop, pass or offers – nothing that leads to a purchase), every zone once, each with
+  // its own boss and skin, plus the online leaderboard and the collection book
+  { file: '1-ion-sturm.jpg', url: '/?bot=1&seed=store-tempest', args: [...PHONE, ...scene('tempest')], seconds: 0.05 },
+  { file: '2-synth-wueste.jpg', url: '/?bot=1&seed=store-horde', args: [...PHONE, ...scene('horde')], seconds: 0.05 },
+  { file: '3-void-kern.jpg', url: '/?bot=1&seed=store-core', args: [...PHONE, ...scene('core')], seconds: 0.05 },
+  { file: '4-neon-distrikt.jpg', url: '/?bot=1&seed=store-phalanx', args: [...PHONE, ...scene('phalanx')], seconds: 0.05 },
+  { file: '5-rangliste.jpg', url: '/?lb=http://localhost:8787&seed=store-rank', args: [...PHONE, ...scene('ranking')], seconds: 0.05 },
+  { file: '6-sammelbuch.jpg', url: '/?seed=store-book', args: [...PHONE, ...scene('collection')], seconds: 0.05 },
+  // last: the feature graphic – the new icon and its own ION-STURM scene (not screenshot 1 again), no HUD
+  { file: 'feature-scene.jpg', dir: outDir, url: '/?bot=1&seed=store-feature', args: ['--width', '360', '--height', '720', '--dpr', '2', ...scene('feature')], seconds: 0.05 },
+  { file: 'feature-1024x500.jpg', dir: outDir, url: '/store/feature.html', args: ['--desktop', '--width', '1024', '--height', '500', '--dpr', '1'], seconds: 1.5 },
 ];
 
-for (const s of SHOTS) {
+const j = process.argv.indexOf('--only');
+const only = j > 0 ? process.argv[j + 1].split(',').filter(Boolean) : null;
+for (const s of SHOTS.filter((x) => !only || only.some((o) => x.file.startsWith(o)))) {
   const tmp = join(tmpdir(), 'vr-store-' + s.file.replace(/\W/g, '_'));
   rmSync(tmp, { recursive: true, force: true });
   const args = [
@@ -55,7 +55,7 @@ for (const s of SHOTS) {
     '--shot-format',
     'jpeg',
     '--shot-quality',
-    '92',
+    '95',
     '--eval',
     '1',
     '--out',

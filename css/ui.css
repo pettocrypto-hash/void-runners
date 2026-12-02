@@ -463,6 +463,33 @@
   display: none;
 }
 
+/* 2.0: a special ability not unlocked yet – greyed row in the SPEZIAL tab, the way to unlock it instead of a price */
+.vr-srow.k-ability.is-locked .vr-srow-lead,
+.vr-srow.k-ability.is-locked .vr-srow-main {
+  opacity: 0.55;
+  filter: saturate(0.4);
+}
+.vr-ab-lock {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 118px;
+  color: var(--vr-dim, #9aa6c8);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+.vr-ab-lock .vr-ico {
+  width: 18px;
+  height: 18px;
+}
+
+/* 2.0: „Joystick rechts" – the buttons go to the bottom left (input.setSide moves the stick right) */
+.vr-stick-right .vr-abil {
+  right: auto;
+  left: calc(var(--vr-sal, 0px) + 12px);
+}
+
 .vr-ab {
   --p: 1;
   position: relative;
@@ -12117,6 +12144,14 @@ a.vr-row-link:focus {
 }
 
 .vr-rk-tab {
+  /* the label in the middle of its half (user request 02.12.2026); text-indent evens out the
+     letter-spacing after the last letter */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 8px;
+  text-indent: 0.06em;
   min-height: 40px;
   border-radius: 10px;
   font-size: 13px;
@@ -12240,6 +12275,10 @@ a.vr-row-link:focus {
   text-overflow: ellipsis;
   font-size: 11px;
   color: var(--vr-faint);
+  /* room for the dot's glow inside the clipped line (it was cut off on the left, user 02.12.2026);
+     the negative margin keeps the text where it was */
+  padding: 4px 0 4px 7px;
+  margin: -4px 0 -4px -7px;
 }
 
 .vr-rk-dot {

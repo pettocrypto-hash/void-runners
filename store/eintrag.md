@@ -2,8 +2,9 @@
 
 Texte und Grafiken für die Play Console (Wachsen → Store-Präsenz → Haupteintrag). Grafiken in diesem Ordner:
 `play-icon-512.png` (App-Symbol, `node tools/make-icons.mjs`), `feature-1024x500.png` (Feature-Grafik) und
-`screenshots/` (Hochformat 1080 × 1920) – beide neu erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf
-Port 5173 muss laufen).
+`screenshots/` (Hochformat 1440 × 2880, 2.0: nur Spielszenen – jede Zone einmal mit eigenem Boss und Skin, Rangliste,
+Sammelbuch; nichts mit Käufen) – erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf Port 5173 und für das
+Ranglisten-Bild `node tools/lb-dev-server.mjs 8787 --seed 120`).
 
 ## App-Name (max. 30 Zeichen)
 
@@ -28,19 +29,22 @@ mehr Nervenkitzel.
 BAU DEINEN RUNNER
 • 6 Waffen mit je 5 Stufen – und jede kann sich zu einer mächtigen Evolution entwickeln
 • 8 Passive, die deinen Build verändern
+• 3 Spezialattacken: NEON NOVA, PHANTOM DASH und VOID STORM – mit eigenem Knopf und Meisterstufe
 • Truhen, Combos und Zeitlupen-Momente
 • 3 Runner mit eigenem Spielstil: VEX, NOVA und KRAIT
 
-ZONEN UND BOSSE
-Kämpf dich durch den Neon-Distrikt, die Synth-Wüste und den Void-Kern. Der Mini-Boss JÄGER jagt dich alle
-zwei Minuten, und jede Zone endet mit einem eigenen Boss.
+VIER ZONEN, NEUE BOSSE
+Kämpf dich durch den Neon-Distrikt, die Synth-Wüste und den Void-Kern – und überlebe den ION-STURM mit
+Blitzeinschlägen und neuen Gegnern. Die Mini-Bosse JÄGER und PHALANX jagen dich, jede Zone endet mit einem
+eigenen Boss, im Sturm wartet TEMPEST.
 
 DRANBLEIBEN LOHNT SICH
-• Shop mit 16 dauerhaften Upgrades und Kernboost für Profis
+• Weltweite Rangliste (freiwillig, ohne E-Mail) mit Allzeit- und Tagesliste
+• Shop mit 19 dauerhaften Upgrades, Spezial-Stufen und Kernboost für Profis
 • Tägliche Daily Challenge mit gleichem Start für alle und Live-Punkten
 • Tagesmissionen, 7-Tage-Login-Bonus und Mining-Bot, der auch offline sammelt
-• Sammelbuch und 27 Erfolge
-• Battle Pass mit Saisons und eigenen Skins
+• Sammelbuch und 40 Erfolge
+• Skins mit eigenen Effekten und ein Battle Pass mit Saisons
 
 FAIR
 Werbung schaust du nur, wenn du willst: für eine Wiederbelebung, doppelte Credits oder neue Karten. Höchstens
@@ -49,6 +53,18 @@ Skins und Credits – in der Daily zählen sie nie.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet und Hochformat für eine Hand.
 
+## Neuigkeiten in Version 2.0 (max. 500 Zeichen)
+
+VOID RUNNERS 2.0 ist da!
+• Neue Zone ION-STURM mit Blitzen und neuen Gegnern
+• Neue Bosse: TEMPEST und der Mini-Boss PHALANX
+• Spezialattacken NEON NOVA, PHANTOM DASH und VOID STORM
+• Weltweite Rangliste (freiwillig)
+• Neue Skins mit Effekten, Missionen, Erfolge und Upgrades
+• Neue Musik und Lautstärkeregler
+• Stabiler bei Benachrichtigungen und App-Wechsel
+Dein Spielstand bleibt erhalten.
+
 ## Kategorie und Kontakt
 
 - Kategorie: Spiele → Action (alternativ Arcade)
@@ -56,3 +72,4 @@ Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet und Hochformat für e
 - Website: https://pettocrypto-hash.github.io/void-runners/
 - E-Mail: siehe Impressum
 - Datenschutzerklärung: https://pettocrypto-hash.github.io/void-runners/datenschutz.html
+- Konto löschen (Rangliste, für „Datensicherheit → Kontolöschung“): https://pettocrypto-hash.github.io/void-runners/konto-loeschen.html

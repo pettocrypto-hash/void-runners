@@ -35,7 +35,14 @@ const A = CONFIG.abilities;
 const IDS = ['nova', 'dash', 'storm'];
 const BASE = { nova: 1, dash: 1, storm: 1 };
 
-const fresh = () => defaultProfile(NOW);
+// the abilities are unlocked here (the three zone bosses beaten): this file tests the shop mechanics; the
+// unlock through progress has its own test at the end
+const fresh = () => {
+  const p = defaultProfile(NOW);
+  for (let i = 0; i < 3; i++) p.zoneBest[i].cleared = true;
+  p.zonesUnlocked = CONFIG.zones.length;
+  return p;
+};
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const load = (doc) => normalizeProfile(clone(doc), { now: NOW });
 
@@ -207,7 +214,7 @@ test('shop: buying levels 2…5 with credits, through buyAbility and buy(profile
     for (const other of IDS) if (other !== id) assert.equal(p.abilities[other], 1, 'the others stay at level 1');
   }
   // exactly enough is enough, one credit less is not; a profile without the field gets it on purchase
-  const q = { credits: A.dash.costs[1] - 1 };
+  const q = { credits: A.dash.costs[1] - 1, zoneBest: [{ cleared: true }, { cleared: true }] }; // DASH: SYNTH-WÜSTE beaten
   assert.equal(buyAbility(q, 'dash').reason, 'credits');
   q.credits++;
   assert.deepEqual(buyAbility(q, 'dash'), { ok: true, reason: null, cost: A.dash.costs[1], level: 2 });
@@ -326,7 +333,7 @@ test('views: shopModel.abilities – the SPEZIAL tab entries in config order', (
   assert.deepEqual(p, before, 'views never mutate the profile');
   assert.deepEqual(s.abilities.map((a) => a.id), IDS);
   assert.deepEqual(Object.keys(s.abilities[0]), [
-    'id', 'name', 'short', 'desc', 'color', 'icon', 'level', 'maxLevel', 'cost', 'costText', 'affordable', 'missing', 'missingText', 'effects',
+    'id', 'name', 'short', 'desc', 'color', 'icon', 'level', 'maxLevel', 'cost', 'costText', 'affordable', 'missing', 'missingText', 'effects', 'locked', 'lockText',
   ]);
   const [nova, dash, storm] = s.abilities;
   assert.deepEqual(
@@ -369,7 +376,7 @@ test('ui: normAbility never trusts the shape; the three icons exist', () => {
   const m = shopModel(p, null, NOW).abilities.map(normAbility);
   assert.deepEqual(m[0], {
     id: 'nova', name: 'NEON NOVA', short: 'NOVA', desc: m[0].desc, color: A.nova.color, icon: 'nova',
-    level: 1, maxLevel: 5, cost: 3000, affordable: true, effects: ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %'],
+    level: 1, maxLevel: 5, cost: 3000, affordable: true, locked: false, lockText: null, effects: ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %'],
   });
   assert.equal(m[0].desc.replace(/ /g, ' '), A.nova.desc);
   const odd = normAbility({ id: 'x', level: 9, maxLevel: 3, cost: 500, affordable: true, effects: ['a', 3, '', null, 'b', 'c', 'd', 'e'] });
@@ -385,4 +392,48 @@ test('ui: normAbility never trusts the shape; the three icons exist', () => {
     assert.ok(!/NaN|undefined/.test(svg), svg);
   }
   assert.ok(hasIcon('nova') && hasIcon('dash') && hasIcon('storm'));
+});
+
+test('unlock through progress (2.0, user decision): NOVA after NEON-DISTRIKT, DASH after SYNTH-WÜSTE, STORM after VOID-KERN', async () => {
+  const S = await import('../src/meta/shop.js');
+  const sim = await import('../src/game/index.js');
+  const { applyRunResult } = await import('../src/meta/progression.js');
+  assert.deepEqual(IDS.map((id) => A[id].unlockZone), [0, 1, 2]);
+  // a new player: everything locked, the way to get it in the shop, no purchase possible
+  const p = defaultProfile(NOW);
+  p.credits = 1e6;
+  assert.deepEqual(S.lockedAbilities(p), ['nova', 'dash', 'storm']);
+  assert.deepEqual(IDS.map((id) => S.abilityUnlocked(p, id)), [false, false, false]);
+  assert.equal(S.abilityUnlockText(p, 'nova'), 'Besiege den Boss von ' + CONFIG.zones[0].name);
+  assert.equal(S.canBuyAbility(p, 'nova').reason, 'locked');
+  assert.equal(S.buyAbility(p, 'nova').ok, false);
+  assert.equal(S.countAffordableAbilities(p), 0, 'no shop dot for a locked ability');
+  const rows = shopModel(p, null, NOW).abilities;
+  assert.deepEqual(rows.map((r) => [r.locked, r.affordable]), [[true, false], [true, false], [true, false]]);
+  assert.deepEqual(rows.map((r) => normAbility(r).lockText.replace(/ /g, ' ')), CONFIG.zones.slice(0, 3).map((z) => 'Besiege den Boss von ' + z.name));
+  // zone by zone
+  p.zoneBest[0].cleared = true;
+  assert.deepEqual(S.lockedAbilities(p), ['dash', 'storm']);
+  assert.equal(S.abilityUnlockText(p, 'nova'), null);
+  assert.equal(S.canBuyAbility(p, 'nova').ok, true);
+  p.zoneBest[1].cleared = true;
+  p.zoneBest[2].cleared = true;
+  assert.deepEqual(S.lockedAbilities(p), []);
+  // the run: a locked ability has level 0, is never ready, and the bot / a key press cannot fire it
+  const w = sim.createWorld({ seed: 'lock', zoneIndex: 0, lockedAbilities: ['dash', 'storm'] });
+  assert.deepEqual([w.abilities.nova.level, w.abilities.dash.level, w.abilities.storm.level], [1, 0, 0]);
+  assert.equal(sim.abilityReady(w, 'nova'), true);
+  assert.equal(sim.abilityReady(w, 'dash'), false);
+  assert.equal(sim.useAbility(w, 'storm'), false);
+  const all = sim.createWorld({ seed: 'lock', zoneIndex: 0 });
+  assert.deepEqual([all.abilities.nova.level, all.abilities.dash.level, all.abilities.storm.level], [1, 1, 1], 'headless runs: all three');
+  // the results: the first win against the NEON-DISTRIKT boss announces NEON NOVA
+  const q = defaultProfile(NOW);
+  const summary = { runId: 'unlock-1', outcome: 'extracted', time: 330, kills: 900, level: 20, credits: 400, creditsKept: 400, retention: 1, heat: 0, zoneIndex: 0, characterId: 'vex', bossKilled: true, zoneCleared: true, miniBossKills: 2, weapons: [], passives: {}, evolutions: [], enemyKills: {} };
+  const r = applyRunResult(q, summary, { now: NOW });
+  assert.equal(q.zoneBest[0].cleared, true);
+  assert.deepEqual(r.abilitiesUnlocked.map((a) => a.id), ['nova']);
+  assert.equal(r.abilitiesUnlocked[0].name, A.nova.name);
+  const again = applyRunResult(q, { ...summary, runId: 'unlock-2' }, { now: NOW + 1000 });
+  assert.deepEqual(again.abilitiesUnlocked, [], 'announced once');
 });

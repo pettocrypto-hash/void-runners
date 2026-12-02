@@ -143,7 +143,7 @@ export function createWorld(opts = {}) {
     pendingChests: 0,
     chestsOpened: 0,
     // 2.0 Phase 5: special abilities (abilities.js) – levels, cooldowns, the dash and the storm
-    abilities: createAbilities(meta),
+    abilities: createAbilities(meta, opts.lockedAbilities), // 2.0: not unlocked yet (main.js, shop.js lockedAbilities)
   };
   recomputeStats(world);
   world.player.hp = world.stats.maxHp;

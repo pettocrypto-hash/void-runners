@@ -16,7 +16,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - **TEMPEST**, Zonen-Boss von Zone 4: 3 Phasen mit Blitzsalven, Blitzrad und Sturmauge
   - **PHALANX**, zweiter Mini-Boss: Frontschild, Sturmlauf, Schockwelle, Minen
   - Beide haben einen eigenen Körper, eigene Klänge und eigene Erfolge.
-- **Spezialattacken** mit drei Knöpfen rechts unten, Abklingring und Tasten 1/2/3:
+- **Spezialattacken** mit Knöpfen unten am Rand, Abklingring und Tasten 1/2/3. Jeder besiegte Zonen-Boss schaltet eine frei (NOVA nach NEON-DISTRIKT, DASH nach SYNTH-WÜSTE, STORM nach VOID-KERN). Wer die Bosse in 1.1.2 schon besiegt hat, hat sie sofort:
   - **NEON NOVA:** Explosion um den Runner
   - **PHANTOM DASH:** Sprung, unverwundbar
   - **VOID STORM:** Wirbel, der Gegner anzieht und trifft
@@ -41,6 +41,9 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - Getrennte Lautstärkeregler für Musik und Effekte.
   - Ein ausgewogenerer Kampf-Mix.
 - **Grafik-Einstellung** (Auto, Hoch, Mittel, Sparsam). Auto passt die Qualität dem Gerät an.
+- **Einstellung „Joystick rechts, Spezial links“** für Linkshänder: Der Joystick sitzt unten rechts, die drei Spezial-Knöpfe unten links.
+- **Rangliste:** Die Reiter sind zentriert, und die Leuchtpunkte neben den Namen strahlen rundum.
+- **Neues App-Icon:** Der Runner steckt im Portal-Ring, und seine drei Spitzen berühren den Ring. Dahinter liegen Sterne und der Gitterboden.
 
 ## Behoben und verbessert
 
@@ -66,6 +69,6 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - `src/render/quality.js`
   - `src/meta/ranking.js`, `src/services/online-board.js`
   - `backend/` (Cloudflare Worker + D1)
-- Tests: 177 → 316. Neu sind unter anderem echte 1.1.2-Spielstände, Lifecycle, Spielstand-Rückweg, Rangliste mit echter SQLite und Spezialattacken.
+- Tests: 177 → 317. Neu sind unter anderem echte 1.1.2-Spielstände, Lifecycle, Spielstand-Rückweg, Rangliste mit echter SQLite und Spezialattacken.
 - Browser-Szenarien: `tools/qa-flows.js`. Server-Prüfungen: `tools/lb-live-check.mjs`, `tools/lb-live-scenarios.mjs`.
 - Debug-Builds sind eine eigene App (`….voidrunners.dev`, „VOID RUNNERS DEV“) mit eigenem Spielstand.

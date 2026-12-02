@@ -104,14 +104,16 @@ function abilityRow(a, fresh) {
     ? `<span class="vr-srow-eff vr-ab-eff${max ? ' is-max' : ''}">${a.effects.map((t) => abilityEffHtml(t, max)).join('')}</span>`
     : '';
   return (
-    `<div class="vr-srow k-ability${max ? ' is-max' : ''}" data-key="${esc(key)}" style="--c:${a.color};--c-rgb:${hexToRgb(a.color)}">` +
+    `<div class="vr-srow k-ability${max ? ' is-max' : ''}${a.locked ? ' is-locked' : ''}" data-key="${esc(key)}" style="--c:${a.color};--c-rgb:${hexToRgb(a.color)}">` +
     `<span class="vr-srow-lead"><span class="vr-srow-ico">${icon(hasIcon(a.icon) ? a.icon : 'star', a.color)}</span>${pipsHtml(a.level, a.maxLevel, fresh)}</span>` +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(a.name)}</b></div>` +
     (a.desc ? `<div class="vr-srow-desc">${esc(a.desc)}</div>` : '') +
     eff +
     '</div>' +
-    `<div class="vr-srow-act">${priceHtml(key, a)}</div>` +
+    (a.locked
+      ? `<div class="vr-srow-act"><span class="vr-ab-lock">${icon('lock', null, { glow: false })}<small>${esc(a.lockText)}</small></span></div>`
+      : `<div class="vr-srow-act">${priceHtml(key, a)}</div>`) +
     '</div>'
   );
 }
@@ -356,7 +358,7 @@ export function createShop(layer, ctx) {
     }
     else if (t === 'characters') for (const c of d.characters) s += `${c.id}:${c.owned ? 1 : 0}${c.selected ? 1 : 0}${c.affordable ? 1 : 0}:${c.cost}|`;
     else if (t === 'weapons') for (const w of d.weapons) s += `${w.id}:${w.owned ? 1 : 0}${w.affordable ? 1 : 0}:${w.cost}|`;
-    else if (t === 'spezial') for (const a of d.abilities || []) s += `${a.id}:${a.level}/${a.maxLevel}:${a.cost}:${a.affordable ? 1 : 0}:${a.effects.join('/')}:${a.name}:${a.icon}:${a.color}|`;
+    else if (t === 'spezial') for (const a of d.abilities || []) s += `${a.id}:${a.level}/${a.maxLevel}:${a.cost}:${a.affordable ? 1 : 0}:${a.locked ? 1 : 0}:${a.effects.join('/')}:${a.name}:${a.icon}:${a.color}|`;
     else if (t === 'skins') {
       s += runnerColor() + '|';
       for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}|`;
@@ -414,8 +416,8 @@ export function createShop(layer, ctx) {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Gekaufte Waffen kommen im Run als Level-up-Karte.</span></div>`;
     } else if (tab === 'spezial') {
       html +=
-        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Im Run löst du die Fähigkeiten mit den drei Knöpfen rechts aus. ` +
-        'Stufe 1 hat jeder – in der Daily spielen alle mit Stufe 1.</span></div>';
+        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Jeder besiegte Zonen-Boss schaltet eine Spezialattacke frei – ` +
+        'im Run löst du sie mit den Knöpfen unten aus. In der Daily spielen alle mit Stufe 1.</span></div>';
     } else if (tab === 'characters') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Jeder Runner startet mit eigener Waffe und eigenen Werten.</span></div>`;
     } else if (tab === 'skins') {

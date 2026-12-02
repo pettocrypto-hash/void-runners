@@ -3,7 +3,7 @@
 // way; the server's verdict is the binding one. Pure: no DOM, no network, no Math.random, no Date.
 //
 //   checkName(name) → { ok, reason: null | 'short' | 'long' | 'chars' | 'blocked' }
-//   normalizeName(name) → the uniqueness key (lower case): „Patryk“, „PATRYK“ and „patryk“ are one name
+//   normalizeName(name) → the uniqueness key (lower case): „NeoRunner“, „NEORUNNER“ and „neorunner“ are one name
 //   suggestName(localName, fallbackDigits?) → a valid form of the local profile name („Runner 1234“ → „Runner_1234“)
 //   runScore(run) → the points of a submitted run (the daily formula, CONFIG.daily.score)
 //   checkRun(run, { now, version? }) → { ok, error?, flags, score } – hard errors reject, flags only

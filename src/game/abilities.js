@@ -53,17 +53,22 @@ export function abilityDamage(world, key, level) {
   return c.damage * (1 + c.damagePerLevel * (level - 1)) * world.director.hpMul * world.mods.hp * world.stats.damage;
 }
 
-function slot(meta, key) {
+function slot(meta, key, locked) {
+  if (locked) return { level: 0, cd: 0, max: 0 }; // 2.0: not unlocked yet – no button, never ready
   const level = abilityLevel(meta, key);
   return { level, cd: 0, max: abilityCooldown(key, level) };
 }
 
-/** world.abilities for a new run (meta: MetaBonuses or null; the daily passes null → level 1). */
-export function createAbilities(meta) {
+/**
+ * world.abilities for a new run (meta: MetaBonuses or null; the daily passes null → level 1). locked: ids the
+ * player has not unlocked yet (shop.js lockedAbilities; level 0). Headless runs and tests pass none: all three.
+ */
+export function createAbilities(meta, locked) {
+  const lk = Array.isArray(locked) ? locked : [];
   return {
-    nova: slot(meta, 'nova'),
-    dash: slot(meta, 'dash'),
-    storm: slot(meta, 'storm'),
+    nova: slot(meta, 'nova', lk.indexOf('nova') >= 0),
+    dash: slot(meta, 'dash', lk.indexOf('dash') >= 0),
+    storm: slot(meta, 'storm', lk.indexOf('storm') >= 0),
     dashT: 0,
     dashX: 0,
     dashY: 0,
@@ -116,7 +121,7 @@ export function abilityReady(world, key) {
   const ab = world.abilities;
   if (!ab || !known(key)) return false;
   const p = world.player;
-  return world.state === 'playing' && p.alive && p.hp > 0 && ab[key].cd <= 0;
+  return world.state === 'playing' && p.alive && p.hp > 0 && ab[key].level > 0 && ab[key].cd <= 0;
 }
 
 /** Fires ability `key` (one use, starts its cooldown). Returns false when it is not ready. */

@@ -111,7 +111,7 @@ rate_limits   bucket text PK (z. B. 'submit:<player>:<minute>') · count · expi
 
 **Namensregeln** (Client und Server gleich, Server verbindlich):
 - 3–16 Zeichen aus `A–Z a–z 0–9 _`.
-- Prüfwert `normalized_username = lower(name)`: „Patryk“, „PATRYK“ und „patryk“ sind derselbe Name.
+- Prüfwert `normalized_username = lower(name)`: „NeoRunner“, „NEORUNNER“ und „neorunner“ sind derselbe Name.
 - Eine Sperrliste für beleidigende und reservierte Namen (Admin, VOID, Support …).
 - Der heutige lokale Name kann Leerzeichen enthalten. Die Registrierung schlägt daraus eine gültige Form vor („Runner 1234“ → „Runner_1234“).
 
@@ -233,7 +233,7 @@ Punkte. Deshalb gilt:
 **Die 14 Testszenarien** aus deinem Auftrag laufen in L2 und L4 gegen den Testserver und in L6 gegen das echte Backend:
 1. Freier Name.
 2. Vergebener Name.
-3. Groß- und Kleinschreibung (Patryk/patryk).
+3. Groß- und Kleinschreibung (NeoRunner/neorunner).
 4. Gleichzeitige Registrierung desselben Namens.
 5. Neuer Rekord.
 6. Niedrigere Punktzahl.

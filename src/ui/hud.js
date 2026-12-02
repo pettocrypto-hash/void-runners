@@ -206,7 +206,9 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
 
   function updateAbilities(world) {
     const ab = world && world.abilities;
-    const show = !!ab;
+    // 2.0: an ability not unlocked yet (level 0) has no button; none unlocked: no column at all
+    let show = false;
+    if (ab) for (let i = 0; i < abList.length; i++) if (ab[abList[i].key] && ab[abList[i].key].level > 0) show = true;
     if (show !== abShown) {
       abShown = show;
       abBar.hidden = !show;
@@ -215,6 +217,13 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     for (let i = 0; i < abBtns.length; i++) {
       const s = ab[abList[i].key];
       if (!s) continue;
+      const st0 = abState[i];
+      const locked = !(s.level > 0);
+      if (locked !== st0.locked) {
+        st0.locked = locked;
+        abBtns[i].hidden = locked;
+      }
+      if (locked) continue;
       const max = s.max > 0 ? s.max : 1;
       const cd = s.cd > 0 ? s.cd : 0;
       // quantised to 1/48: the ring moves smoothly, the DOM is written ~48× per cooldown at most

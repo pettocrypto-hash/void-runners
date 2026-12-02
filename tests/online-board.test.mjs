@@ -44,15 +44,17 @@ function run(over = {}) {
   return r;
 }
 
+// a generous timeout: the worker runs in-process on SQLite, and under the full parallel test suite a
+// registration can take longer than 200 ms – only the hang check below uses a short one
 function client(n, backend = memBackend(), extra = {}) {
-  return createOnlineBoard({ endpoint: 'https://lb.test', backend, fetchImpl: n.fetch, now: () => n.now, timeoutMs: 200, ...extra });
+  return createOnlineBoard({ endpoint: 'https://lb.test', backend, fetchImpl: n.fetch, now: () => n.now, timeoutMs: 5000, ...extra });
 }
 
 test('off without an endpoint: nothing is sent, nothing throws', async () => {
   const b = createOnlineBoard({ endpoint: '', backend: memBackend() });
   assert.equal(b.enabled, false);
   assert.equal((await b.top()).error, 'off');
-  assert.equal((await b.register('Patryk')).error, 'off');
+  assert.equal((await b.register('NeoRunner')).error, 'off');
   assert.equal(b.enqueue(run()), 1, 'results still wait in the outbox');
   assert.equal((await b.flush()).error, 'off');
 });
@@ -63,24 +65,24 @@ test('registration: name check, a lost answer registers the same device again, t
   const b = client(n, be);
   assert.deepEqual(await b.checkName('ab'), { available: false, reason: 'short' }, 'the shared rules first – no request');
   assert.equal(n.calls, 0);
-  assert.deepEqual(await b.checkName('Patryk'), { available: true, reason: null });
+  assert.deepEqual(await b.checkName('NeoRunner'), { available: true, reason: null });
   n.lostAnswer = true;
-  const lost = await b.register('Patryk');
+  const lost = await b.register('NeoRunner');
   assert.equal(lost.ok, false);
   assert.equal(lost.error, 'network');
-  const again = await b.register('Patryk');
+  const again = await b.register('NeoRunner');
   assert.equal(again.ok, true, 'the second try finds the account the first one made');
   assert.equal(again.existing, true);
   const idv = b.identity();
   assert.equal(idv.registered, true);
-  assert.equal(idv.name, 'Patryk');
+  assert.equal(idv.name, 'NeoRunner');
   assert.match(idv.code, /^[0-9A-F]{8}$/);
   assert.equal(JSON.stringify(idv).includes(JSON.parse(be.getItem(ID_KEY)).key), false, 'identity() never contains the key');
   // another device cannot take the name
   const other = client(n);
-  assert.equal((await other.register('PATRYK')).error, 'taken');
+  assert.equal((await other.register('NEORUNNER')).error, 'taken');
   // a fresh client on the same device storage knows the account
-  assert.equal(client(n, be).identity().name, 'Patryk');
+  assert.equal(client(n, be).identity().name, 'NeoRunner');
 });
 
 test('outbox: offline record, back online, server outage with backoff, rate limit, rejection, duplicate', async () => {
@@ -164,7 +166,7 @@ test('reads, timeouts, deletion', async () => {
   assert.equal(me.total, 1);
   assert.equal((await b.top('nope')).error, 'board');
   n.mode = 'hang';
-  assert.equal((await b.top()).error, 'timeout', 'a hanging request ends after timeoutMs');
+  assert.equal((await client(n, be, { timeoutMs: 200 }).top()).error, 'timeout', 'a hanging request ends after timeoutMs');
   n.mode = 'online';
   assert.equal((await b.rename('Leser_Zwei')).name, 'Leser_Zwei');
   b.enqueue(run());

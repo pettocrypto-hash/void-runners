@@ -2618,3 +2618,40 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Tastatur:** 1, 2 und 3 lösen die Spezialattacken aus (Plan Phase 5 „Tastatur zum Testen“).
 - **Lizenzseite:** nennt Pro- und Premier-Plan und die vier Suno-Akzente.
 - **`.gitignore`:** enthält `.env`.
+
+## 28. Release 2.0 – Phase 12
+
+- **Version:** 2.0.0. `tools/build-android.mjs` leitet daraus versionCode 20000 ab. `package.json` und `sw.js` führen `2.0.0-<hash>`.
+- **Daily:** ION-STURM ist ab Montag, 07.12.2026, in der Rotation (`daily.zoneRotations`).
+- **Rangliste:** `MIN_VERSION` steht auf 2.0.0. Die Testeinträge werden vor dem Livegang gelöscht (`backend/README.md`).
+- **Datenschutz:**
+  - `datenschutz.html` hat den neuen Abschnitt 8 „Globale Rangliste“ mit Cloudflare als Auftragsverarbeiter, DPA- und DPF-Link.
+  - Die Abschnitte 3, 4 und 9 sind angepasst.
+  - Neu ist die öffentliche Seite `konto-loeschen.html`, die auch für die Play-Kontolöschung dient.
+- **Einstellung `stickRight`** („Joystick rechts, Spezial links“, Profil-Standard false):
+  - `input.setSide('right')` setzt den festen Stick in die rechte untere Ecke (`setLayout` nimmt dafür den rechten Safe-Area-Rand).
+  - Die Klasse `vr-stick-right` am UI-Wurzelelement legt die Spezial-Knöpfe nach links.
+  - Der Bewegungshinweis zeigt dann nach rechts.
+- **Spezialattacken durch Fortschritt** (Entscheidung 02.12.2026):
+  - `CONFIG.abilities.<id>.unlockZone`: NEON NOVA nach dem Zonen-Boss von NEON-DISTRIKT (0), PHANTOM DASH nach SYNTH-WÜSTE (1), VOID STORM nach VOID-KERN (2).
+  - Freigeschaltet heißt `profile.zoneBest[unlockZone].cleared`. Es gibt kein eigenes Feld im Spielstand: Ein 1.1.2-Spieler hat sofort, was er schon besiegt hat (geprüft mit den echten Spielständen in `tests/saves.test.mjs`).
+  - `shop.js`: `abilityUnlocked`, `lockedAbilities`, `abilityUnlockText` („Besiege den Boss von …“). `canBuyAbility` meldet `locked`.
+  - Die Simulation bekommt `opts.lockedAbilities` (`createAbilities(meta, locked)`): Gesperrte Slots haben Stufe 0, `abilityReady` verlangt Stufe > 0, und der Bot nutzt sie nicht.
+  - Das gilt auch in der Daily: Jeder spielt dort mit Stufe 1, aber nur mit dem, was er freigeschaltet hat.
+  - HUD: Gesperrte Knöpfe sind versteckt, die Spalte erscheint erst ab der ersten Fähigkeit.
+  - Shop-Reiter SPEZIAL: Gesperrte Zeilen zeigen Schloss und Bedingung statt Preis.
+  - Ergebnis: `reward.abilitiesUnlocked` kündigt „Neue Spezialattacke“ an.
+- **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
+- **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):
+  - Das Spielschiff ist in den Portal-Ring einbeschrieben. Der Umkreismittelpunkt der drei Spitzen liegt im Ringmittelpunkt, der Radius ist der Ring-Innenrand.
+  - Es fliegt 30° nach rechts geneigt.
+  - Der Ring ist konisch (Cyan, Violett, Magenta), dahinter liegen Sterne und der Gitterboden.
+  - Entstanden ist das Icon aus drei Entwürfen; Stil 'B' war die aufrechte Variante.
+- **Store-Bilder** (`tools/store-shots.mjs`, Szenen `tools/store-scenes.js`):
+  - Format: 1440 × 2880 (360 × 720 bei DPR 4, das 2:1-Maximum von Google Play), JPEG Qualität 95.
+  - Grundlage ist das echte Spiel mit dem späten 1.1.2-Spielstand. Der Bot spielt mit natürlichem Build, und das Bild entsteht erst, wenn kein Banner offen ist und der Boss mittig über dem Runner steht.
+  - Motive: jede Zone einmal mit eigenem Boss und Skin, dazu Rangliste (lokaler Testserver mit Beispielspielern) und Sammelbuch. Shop, Pass und Angebote zeigt kein Bild.
+  - Rangliste und Sammelbuch liegen auf dem Standard-Hintergrund (NEON-DISTRIKT), nicht auf dem Regen.
+  - Für die Rangliste meldet sich der Spielstand am lokalen Testserver an (`tools/lb-dev-server.mjs 8787 --seed 120`, 60 verschiedene Beispielnamen) und lädt einen Run hoch, der die Plausibilitätsprüfung besteht.
+  - Die Feature-Grafik (`store/feature.html`) verbindet Icon, Logo und 2.0-Hinweis mit einer eigenen ION-STURM-Szene (`store/feature-scene.jpg`, `storeScenes.feature`): anderer Seed und Skin als Bild 1, ohne HUD, ohne Schadenszahlen und ohne VOID STORM des Bots. Die Zahlen unterdrückt nur diese Aufnahme, indem sie die `hit`-Events verwirft; das Spiel bleibt unverändert.
+  - `--only 4,5,feature` nimmt nur einzelne Bilder neu auf.

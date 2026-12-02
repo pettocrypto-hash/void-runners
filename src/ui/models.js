@@ -588,7 +588,9 @@ export function normAbility(a, i = 0) {
     level,
     maxLevel,
     cost,
-    affordable: cost !== null && src.affordable === true,
+    affordable: cost !== null && src.affordable === true && src.locked !== true,
+    locked: src.locked === true, // 2.0: not unlocked yet (lockText: how)
+    lockText: src.locked === true ? nbsp(str(src.lockText, 'Noch gesperrt')) : null,
     effects: arr(src.effects)
       .filter((e) => typeof e === 'string' && e.trim())
       .slice(0, 4)
@@ -717,7 +719,7 @@ export function openPurchases(shop, menu) {
   const chars = mm && Array.isArray(mm.characters) && mm.characters.length ? mm.characters : arr(sm.characters);
   for (const c of chars.map(normChar)) if (!c.owned && c.cost !== null) add(c.name, c.cost, 'ship', c.color);
   for (const w of arr(sm.weapons).map(normWeapon)) if (!w.owned && w.cost !== null) add(w.name, w.cost, w.icon, w.color);
-  for (const a of arr(sm.abilities).map(normAbility)) if (a.cost !== null) add(`${a.name} Stufe ${a.level + 1}`, a.cost, a.icon, a.color);
+  for (const a of arr(sm.abilities).map(normAbility)) if (a.cost !== null && !a.locked) add(`${a.name} Stufe ${a.level + 1}`, a.cost, a.icon, a.color);
   const oc = normOverclock(sm.overclock, null);
   if (oc && oc.unlocked && oc.cost !== null) add(`${oc.name || 'Kernboost'} Stufe ${oc.level + 1}`, oc.cost, oc.icon || 'turbo', oc.color || '#ff3df2');
   return out;

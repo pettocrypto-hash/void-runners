@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
 import * as P from '../src/meta/profile.js';
 import { applyRunResult } from '../src/meta/progression.js';
-import { canBuyOverclock, computeMetaBonuses, overclockUnlocked } from '../src/meta/shop.js';
+import { canBuyOverclock, computeMetaBonuses, lockedAbilities, overclockUnlocked } from '../src/meta/shop.js';
 import { dailyModel, loginModel, menuModel, missionsModel, shopModel } from '../src/meta/views.js';
 import { achievementsView } from '../src/meta/achievements.js';
 import { collectionView } from '../src/meta/collection.js';
@@ -185,8 +185,10 @@ for (const name of CAREERS) {
     // settings: old ones unchanged, the 2.0 ones at their defaults
     for (const k of Object.keys(e.settings)) assert.equal(p.settings[k], e.settings[k], 'setting ' + k);
     assert.deepEqual([p.settings.autoAbility, p.settings.musicVol, p.settings.sfxVol, p.settings.quality], [false, 1, 1, 'auto']);
-    // 2.0 blocks: every special ability at the free level 1
+    // 2.0 blocks: every special ability at the free level 1, unlocked by the zone bosses this player has beaten
     assert.deepEqual(p.abilities, Object.fromEntries(CONFIG.abilities.order.map((id) => [id, 1])));
+    const beaten = CONFIG.abilities.order.filter((id) => old.zoneBest[CONFIG.abilities[id].unlockZone] && old.zoneBest[CONFIG.abilities[id].unlockZone].cleared === true);
+    assert.deepEqual(lockedAbilities(p), CONFIG.abilities.order.filter((id) => !beaten.includes(id)), 'what the 1.1.2 player already earned is unlocked');
     // the stage-3 blocks of 1.1.2
     assert.deepEqual(Object.keys(p.achievements).sort(), [...e.achievementsUnlocked].sort());
     for (const id of e.achievementsUnlocked) assert.equal(p.achievements[id], old.achievements[id], 'achievement ' + id);

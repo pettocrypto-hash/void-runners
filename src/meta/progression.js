@@ -86,7 +86,7 @@ import { applyRunToMissions, ensureMissions } from './missions.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, normalizeRunId, touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
-import { creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
+import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
 
 export const RECORD_KEYS = Object.freeze(['time', 'kills', 'level', 'combo', 'credits']);
 
@@ -197,12 +197,14 @@ function deathExplanation(profile, summary) {
 export function applyRunResult(profile, summary, opts) {
   const heatBefore = isObj(profile) ? clampHeat(profile.heat) : 0;
   const balance = creditsOf(profile);
+  const abBefore = isObj(profile) ? abilityIds().filter((id) => abilityUnlocked(profile, id)) : []; // 2.0
   const reward = {
     credits: 0,
     balance,
     heatBefore,
     heatAfter: heatBefore,
     zoneUnlocked: null,
+    abilitiesUnlocked: [], // 2.0: abilities this run unlocked (a zone boss beaten): [{ id, name, color, icon }]
     records: [],
     firstExtraction: false,
     firstBossKill: false,
@@ -342,6 +344,13 @@ export function applyRunResult(profile, summary, opts) {
   reward.balanceBefore = balance;
   reward.bonusCredits = Math.max(0, reward.balance - balance - reward.credits);
   reward.adDouble = { available: reward.credits > 0 && (runId === null || ads.doubled !== runId), credits: reward.credits, done: false };
+
+  // 2.0: a zone boss beaten for the first time can unlock a special ability (CONFIG.abilities[id].unlockZone)
+  for (const id of abilityIds()) {
+    if (abBefore.indexOf(id) >= 0 || !abilityUnlocked(profile, id)) continue;
+    const def = CONFIG.abilities[id];
+    reward.abilitiesUnlocked.push({ id, name: String(def.name || id), color: def.color || '#3ef6ff', icon: def.icon || id });
+  }
 
   const explain = o.hints === true ? deathExplanation(profile, summary) : null;
   if (explain) reward.notes.push(explain);

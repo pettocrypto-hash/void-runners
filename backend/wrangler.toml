@@ -11,9 +11,8 @@ workers_dev = true
 [vars]
 # where the game runs: the GitHub Pages site and the Android app (Capacitor serves https://localhost)
 ALLOWED_ORIGINS = "https://pettocrypto-hash.github.io,https://localhost"
-# test phase (02.12.2026): the 2.0 test builds still carry version 1.1.2 – Phase 12 (release) sets
-# "2.0.0" here, deploys again and clears the test entries (backend/README.md, "Vor dem Release")
-MIN_VERSION = "1.1.2"
+# release 2.0 (02.12.2026): only results of 2.0.0 and later count (the test builds carried 1.1.2)
+MIN_VERSION = "2.0.0"
 
 [[d1_databases]]
 binding = "DB"

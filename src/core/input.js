@@ -1,7 +1,8 @@
 // Touch / mouse / pen + keyboard → analog movement vector.
 //
 //   const input = createInput(canvas, { mode: 'fixed' });
-//   input.setLayout(w, h, safeLeft, safeBottom); // canvas CSS size + insets → fixed stick spot
+//   input.setLayout(w, h, safeLeft, safeBottom, safeRight); // canvas CSS size + insets → fixed stick spot
+//   input.setSide('left' | 'right')  // 2.0: which bottom corner the fixed stick sits in (default left)
 //   stepWorld(world, dt, input);   // reads input.mx / input.my (vector length ≤ 1)
 //   input.joystick                 // { active, baseX, baseY, knobX, knobY, radius, mode } in CSS px
 //                                  // relative to the canvas – the renderer draws it
@@ -101,6 +102,8 @@ export function createInput(canvas, opts = {}) {
   let safeL = 0;
   let safeB = 0;
   let fixedX = 0;
+  let safeR = 0; // 2.0: right inset (stick on the right)
+  let stickSide = 'left'; // 2.0: setSide
   let fixedY = 0;
 
   const joystick = { active: false, baseX: 0, baseY: 0, knobX: 0, knobY: 0, radius, mode: 'fixed' };
@@ -116,6 +119,7 @@ export function createInput(canvas, opts = {}) {
     },
     setMode,
     setLayout,
+    setSide, // 2.0
     reset,
     dropKeys,
     holdDir, // 2.0
@@ -124,15 +128,24 @@ export function createInput(canvas, opts = {}) {
   };
 
   /** Canvas CSS size and the left / bottom safe-area insets: places the fixed stick. */
-  function setLayout(w, h, left = 0, bottom = 0) {
+  function setLayout(w, h, left = 0, bottom = 0, right = 0) {
     if (!(w > 0) || !(h > 0)) return;
     layoutW = w;
     layoutH = h;
     safeL = left > 0 ? left : 0;
     safeB = bottom > 0 ? bottom : 0;
-    fixedX = safeL + FIXED_MARGIN + radius;
+    safeR = right > 0 ? right : 0;
+    fixedX = stickSide === 'right' ? layoutW - safeR - FIXED_MARGIN - radius : safeL + FIXED_MARGIN + radius;
     fixedY = layoutH - safeB - FIXED_MARGIN - radius;
     if (input.mode === 'fixed') parkFixed();
+  }
+
+  /** 2.0: the corner of the fixed stick – 'left' (default) or 'right' (the ability buttons move left). */
+  function setSide(side) {
+    const next = side === 'right' ? 'right' : 'left';
+    if (next === stickSide) return;
+    stickSide = next;
+    if (layoutW > 0) setLayout(layoutW, layoutH, safeL, safeB, safeR);
   }
 
   /** Fixed mode: base at the fixed spot; the knob rests in the centre unless a finger steers. */

@@ -7,7 +7,7 @@
 // (cooldown uses negative pct for faster weapons; crit / critMult / armor / regen / amount use add).
 
 export const CONFIG = {
-  version: '1.1.2',
+  version: '2.0.0',
 
   sim: {
     dt: 1 / 60,
@@ -1202,7 +1202,7 @@ export const CONFIG = {
     // 2.0: later rotations, each from a UTC day on (the newest that has begun wins). A version that
     // adds a zone schedules it a few days after its release, so no player sees the daily change in
     // the middle of a day. Positional: only ever append.
-    zoneRotations: [{ from: '2027-01-04', zones: [0, 1, 2, 3] }],
+    zoneRotations: [{ from: '2026-12-07', zones: [0, 1, 2, 3] }], // release 2.0: ION-STURM in the daily from Monday 07.12.2026
     reward: 150, // credits for the first finished daily run of a UTC day
     passXp: 80,
     // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract
@@ -1604,6 +1604,9 @@ export const CONFIG = {
   // cooldown × (1 + cooldownPerLevel × (L − 1)), damage × (1 + damagePerLevel × (L − 1)). Damage scales
   // with the director's enemy HP (× world.director.hpMul × world.mods.hp) like the storm's strikes, so an
   // ability stays worth its cooldown all run; bosses take it too. The daily plays at level 1.
+  // unlockZone (2.0, user decision 02.12.2026): the ability unlocks once that zone's boss is beaten
+  // (profile.zoneBest[unlockZone].cleared) – NOVA after NEON-DISTRIKT, DASH after SYNTH-WÜSTE, STORM after
+  // VOID-KERN. Until then it has no button in the run and the SPEZIAL tab says how to get it.
   // master (2.0 QA, plan Phase 5 "Zusatzeffekt"): what the ability adds at maxLevel – name and text for
   // the shop; damage is × the ability's own damage at that level, radius × its radius (DASH: units).
   abilities: {
@@ -1615,6 +1618,7 @@ export const CONFIG = {
       desc: 'Energie-Explosion um dich: schleudert Gegner weg und löscht Geschosse in der Nähe.',
       color: '#ff3df2',
       icon: 'nova',
+      unlockZone: 0,
       cooldown: 14,
       cooldownPerLevel: -0.08,
       radius: 150,
@@ -1631,6 +1635,7 @@ export const CONFIG = {
       desc: 'Blitzschneller Sprung in Laufrichtung – unverwundbar, schneidet durch die Gegner.',
       color: '#3ef6ff',
       icon: 'dash',
+      unlockZone: 1,
       cooldown: 6,
       cooldownPerLevel: -0.06,
       distance: 150,
@@ -1647,6 +1652,7 @@ export const CONFIG = {
       desc: 'Ein Wirbel aus Void-Energie trifft drei Sekunden lang alles im weiten Umkreis.',
       color: '#9a5cff',
       icon: 'storm',
+      unlockZone: 2,
       cooldown: 32,
       cooldownPerLevel: -0.07,
       radius: 230,

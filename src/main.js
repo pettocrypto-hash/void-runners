@@ -158,7 +158,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto' });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false });
 const QUALITY_SETTINGS = ['auto', 'high', 'medium', 'low'];
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
@@ -1202,7 +1202,7 @@ function layout(rebuild) {
   const cs = getComputedStyle(safeProbe);
   const safeBottom = parseFloat(cs.paddingBottom) || 0;
   renderer.setSafeArea(parseFloat(cs.paddingTop) || 0, safeBottom);
-  if (typeof input.setLayout === 'function') input.setLayout(w, h, parseFloat(cs.paddingLeft) || 0, safeBottom);
+  if (typeof input.setLayout === 'function') input.setLayout(w, h, parseFloat(cs.paddingLeft) || 0, safeBottom, parseFloat(cs.paddingRight) || 0);
   syncView();
   menuAnchorAcc = MENU_ANCHOR_EVERY; // the menu ship anchor moves with the layout
   // Repaint right away: resizing clears the canvas and the next rAF may come after a paint (and
@@ -2851,6 +2851,8 @@ function startRun(opts = {}) {
     meta: profile ? metaCall('shop', 'computeMetaBonuses', profile) || null : null,
     view: { w: renderer.viewW, h: renderer.viewH },
     skin: skinNow(), // cosmetic only (also in the daily)
+    // 2.0: abilities unlock through progress (also in the daily: only what the player has unlocked)
+    lockedAbilities: profile ? metaCall('shop', 'lockedAbilities', profile) || [] : [],
   };
   for (const k of ['characterId', 'zoneIndex', 'heat', 'meta', 'daily', 'skin']) {
     if (opts[k] !== undefined) wopts[k] = opts[k];
@@ -2864,7 +2866,7 @@ function startRun(opts = {}) {
   if (!botEnabled && profile && profile.hints && !profile.hints.move) {
     hintActive = true;
     // fixed stick: point at the corner instead of the drag-anywhere ghost finger
-    if (input.mode === 'fixed') ui.showHint('move', HINT_STICK_TEXT, { kind: 'arrow', dir: 'left' });
+    if (input.mode === 'fixed') ui.showHint('move', HINT_STICK_TEXT, { kind: 'arrow', dir: settingsNow().stickRight === true ? 'right' : 'left' });
     else ui.showHint('move', HINT_MOVE_TEXT, { kind: 'drag' });
   }
   if (rotateBlocked()) openPause(); // started while held sideways: wait until it is upright
@@ -3887,6 +3889,10 @@ function onSetting(key, value) {
 function applySettings() {
   const s = settingsNow();
   input.setMode(s.control);
+  // 2.0: „Joystick rechts" – the fixed stick bottom right, the ability buttons bottom left
+  const right = s.stickRight === true;
+  if (typeof input.setSide === 'function') input.setSide(right ? 'right' : 'left');
+  uiRoot.classList.toggle('vr-stick-right', right);
   // 2.0 Phase 8: „Grafik" – Auto keeps the device's level, a fixed choice sets it
   const qs = QUALITY_SETTINGS.includes(s.quality) ? s.quality : 'auto';
   const before = quality.level;

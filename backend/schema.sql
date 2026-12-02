@@ -6,7 +6,7 @@ PRAGMA foreign_keys = ON;
 
 -- One row per device identity. key_hash = SHA-256 of the device key (the key itself never leaves
 -- the device except in the Authorization header over HTTPS). The public name is its own column,
--- normalized_username (lower case) makes „Patryk“ and „patryk“ the same name.
+-- normalized_username (lower case) makes „NeoRunner“ and „neorunner“ the same name.
 CREATE TABLE IF NOT EXISTS players (
   player_id TEXT PRIMARY KEY,
   key_hash TEXT NOT NULL UNIQUE,

@@ -13,8 +13,8 @@ import { dailyScore } from '../src/meta/daily.js';
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
 
 test('names: rules, case, blocklist without false alarms, suggestions from the local name', () => {
-  assert.deepEqual(checkName('Patryk'), { ok: true, reason: null });
-  assert.equal(normalizeName('PaTrYk'), normalizeName('patryk'));
+  assert.deepEqual(checkName('NeoRunner'), { ok: true, reason: null });
+  assert.equal(normalizeName('NeoRuNnEr'), normalizeName('neorunner'));
   assert.equal(checkName('ab').reason, 'short');
   assert.equal(checkName('x'.repeat(17)).reason, 'long');
   assert.equal(checkName('Neo Runner').reason, 'chars');

@@ -22,7 +22,13 @@ const schema = readFileSync(new URL('../backend/schema.sql', import.meta.url), '
 const env = { DB: createD1(schema, opt.db), ALLOWED_ORIGINS: '*', MIN_VERSION: '0.0.0' };
 
 if (opt.seed > 0) {
-  const names = ['Neon_Fox', 'VoidWalker', 'Krait_Main', 'Nova_Queen', 'Pixel_Pete', 'Storm_Eye', 'Glitch', 'Runner_77', 'Ion_Rider', 'Phalanx'];
+  // many different names, so a full list (and the store screenshot) does not repeat the same few
+  const names = ['Neon_Fox', 'VoidWalker', 'Krait_Main', 'Nova_Queen', 'Pixel_Pete', 'Storm_Eye', 'Glitch', 'Runner_77', 'Ion_Rider', 'Phalanx',
+    'Synthkid', 'Laser_Lotte', 'ByteBandit', 'Mira_X', 'NightShift', 'Overclocked', 'Datenfuchs', 'Sternstaub', 'Kilo_Watt', 'Hexagon',
+    'Pulsar', 'Retro_Rex', 'Zero_Lag', 'Funkenflug', 'Grid_Ghost', 'Lumen', 'Turbo_Tom', 'Circuit', 'Nebula_9', 'Aurora_K',
+    'Kometa', 'Blitzbirne', 'Echo_One', 'Vektor', 'Plasma_Pia', 'Orbit', 'Quanta', 'Riftwalker', 'Static', 'Wellenreiter',
+    'Chromatic', 'Nachtfalter', 'Dash_Dani', 'Ampere', 'Polygon', 'Shard', 'Volt_Vera', 'Mainframe', 'Prisma', 'Zenit',
+    'Flux', 'Kernschmelze', 'Photon', 'Lichtjahr', 'Spark_Sam', 'Cyberkatze', 'Tempo', 'Neonherz', 'Raster', 'Sturmjaeger'];
   for (let i = 0; i < opt.seed; i++) {
     const key = randomBytes(32).toString('base64url');
     const name = (names[i % names.length] + (i >= names.length ? '_' + i : '')).slice(0, 16);

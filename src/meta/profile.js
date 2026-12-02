@@ -43,7 +43,7 @@
 //             at; both 0 in an older save – they count from this version on),
 //   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
 //             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1),
-//             quality: 'auto' | 'high' | 'medium' | 'low' (2.0 Phase 8) },
+//             quality: 'auto' | 'high' | 'medium' | 'low' (2.0 Phase 8), stickRight (2.0: stick right, buttons left) },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
 //   name: null | string (≤ NAME_MAX), lastSeenAt (ms, the largest time ever seen),
@@ -99,7 +99,8 @@ export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hin
 export const MAX_CREDITS = 999999999;
 export const NAME_MAX = 16;
 // 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
-export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto' });
+// stickRight (2.0): „Joystick rechts" – the fixed stick bottom right, the ability buttons bottom left
+export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false });
 // 2.0 Phase 8: „Grafik" – 'auto' follows the device (render/quality.js), the others fix a level
 export const QUALITY_SETTINGS = Object.freeze(['auto', 'high', 'medium', 'low']);
 const qualityOf = (v) => (QUALITY_SETTINGS.includes(v) ? v : 'auto');

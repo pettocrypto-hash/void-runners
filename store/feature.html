@@ -1,6 +1,7 @@
 <!doctype html>
-<!-- Google Play feature graphic (1024 × 500): rendered by tools/store-shots.mjs into feature-1024x500.png.
-     The look follows the menu logo (css/ui.css .vr-logo) and the app icon (tools/make-icons.mjs). -->
+<!-- Google Play feature graphic (1024 × 500), rendered by tools/store-shots.mjs into feature-1024x500.jpg after the
+     screenshots: 2.0 – the app icon (assets/icons/store-1024.png), the logo like the menu (css/ui.css .vr-logo)
+     and a real ION-STURM scene without the HUD (feature-scene.jpg, storeScenes.feature) fading in from the right. -->
 <html lang="de">
   <head>
     <meta charset="utf-8" />
@@ -10,6 +11,7 @@
       :root {
         --cyan-rgb: 62, 246, 255;
         --pink-rgb: 255, 61, 242;
+        --violet-rgb: 122, 60, 255;
         --head: 'Avenir Next Condensed', 'Bahnschrift SemiCondensed', Bahnschrift, 'Roboto Condensed', 'Arial Narrow', sans-serif;
       }
       * {
@@ -21,54 +23,75 @@
         width: 1024px;
         height: 500px;
         overflow: hidden;
-        background: #07040f;
+        background: #06030e;
       }
       .art {
         position: relative;
         width: 1024px;
         height: 500px;
         overflow: hidden;
-        background: radial-gradient(70% 90% at 30% 45%, #1b0b44 0%, #07040f 70%);
+        background: radial-gradient(60% 90% at 26% 50%, #1d0c4c 0%, #06030e 72%);
       }
-      /* perspective floor grid under a magenta horizon, like the icon */
+      /* the real game on the right, fading into the dark */
+      .shot {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 560px;
+        height: 500px;
+        background: url('feature-scene.jpg') center 36% / cover no-repeat;
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 30%, #000 62%);
+        mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 30%, #000 62%);
+        filter: saturate(1.15) brightness(0.95);
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(to right, rgba(6, 3, 14, 0.2) 40%, rgba(6, 3, 14, 0) 70%),
+          linear-gradient(to top, rgba(6, 3, 14, 0.75) 0%, rgba(6, 3, 14, 0) 28%);
+      }
+      /* the floor grid and horizon under the left half, like the icon */
       .grid {
         position: absolute;
-        left: -40%;
-        right: -40%;
+        left: -30%;
+        width: 100%;
         bottom: -10px;
-        height: 140px;
-        background-image: linear-gradient(rgba(122, 60, 255, 0.55) 2px, transparent 2px),
-          linear-gradient(90deg, rgba(122, 60, 255, 0.55) 2px, transparent 2px);
+        height: 120px;
+        background-image: linear-gradient(rgba(var(--violet-rgb), 0.5) 2px, transparent 2px),
+          linear-gradient(90deg, rgba(var(--violet-rgb), 0.5) 2px, transparent 2px);
         background-size: 64px 40px;
         transform: perspective(260px) rotateX(58deg);
         transform-origin: 50% 0;
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 45%), linear-gradient(to right, #000 55%, transparent 80%);
         mask-image: linear-gradient(to bottom, transparent 0%, #000 45%);
       }
       .horizon {
         position: absolute;
         left: 0;
-        right: 0;
-        top: 372px;
+        width: 620px;
+        top: 392px;
         height: 3px;
-        background: rgba(var(--pink-rgb), 0.9);
-        box-shadow: 0 0 18px 4px rgba(var(--pink-rgb), 0.6);
+        background: linear-gradient(to right, rgba(var(--pink-rgb), 0.9) 60%, transparent);
+        box-shadow: 0 0 18px 4px rgba(var(--pink-rgb), 0.45);
       }
-      .emblem {
+      .icon {
         position: absolute;
-        left: 92px;
-        top: 70px;
-        width: 290px;
-        height: 290px;
-        filter: drop-shadow(0 0 22px rgba(var(--cyan-rgb), 0.55));
+        left: 64px;
+        top: 112px;
+        width: 236px;
+        height: 236px;
+        border-radius: 52px;
+        background: url('../assets/icons/store-1024.png') center / cover;
+        box-shadow: 0 0 0 2px rgba(var(--cyan-rgb), 0.35), 0 0 46px rgba(var(--cyan-rgb), 0.35), 0 0 90px rgba(var(--pink-rgb), 0.25);
       }
       .text {
         position: absolute;
-        left: 430px;
-        right: 48px;
-        top: 112px;
+        left: 336px;
+        top: 104px;
+        width: 420px;
       }
       .logo {
-        font: italic 900 92px/0.95 var(--head);
+        font: italic 900 88px/0.95 var(--head);
         letter-spacing: 0.02em;
       }
       .a {
@@ -82,32 +105,49 @@
         text-shadow: 0 0 4px #fff, 0 0 16px rgba(var(--pink-rgb), 0.95), 0 0 40px rgba(var(--pink-rgb), 0.55);
       }
       .tag {
-        margin-top: 26px;
+        margin-top: 20px;
         color: #e8f6ff;
-        font: 700 30px/1.2 var(--head);
+        font: 700 26px/1.2 var(--head);
         letter-spacing: 0.06em;
         text-transform: uppercase;
         text-shadow: 0 0 12px rgba(var(--cyan-rgb), 0.5);
+      }
+      .new {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 18px;
+        padding: 7px 14px 7px 8px;
+        border-radius: 999px;
+        background: rgba(10, 6, 30, 0.72);
+        border: 1px solid rgba(var(--cyan-rgb), 0.5);
+        box-shadow: 0 0 18px rgba(var(--cyan-rgb), 0.25);
+        color: #e8f6ff;
+        font: 700 17px/1 var(--head);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .new b {
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #00f0ff, #ff2bd6);
+        color: #06030e;
+        font-weight: 900;
+        letter-spacing: 0.04em;
       }
     </style>
   </head>
   <body>
     <div class="art">
+      <div class="shot"></div>
+      <div class="shade"></div>
       <div class="grid"></div>
       <div class="horizon"></div>
-      <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
-        <defs>
-          <filter id="g" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="1.2" result="b" />
-            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </defs>
-        <circle cx="32" cy="31.4" r="24" fill="none" stroke="#ff2bd6" stroke-width="2" filter="url(#g)" />
-        <path d="M32 13 L44.6 45.4 L32 38.8 L19.4 45.4 Z" fill="#7ff8ff" stroke="#00f0ff" stroke-width="1.4" stroke-linejoin="round" filter="url(#g)" />
-      </svg>
+      <div class="icon" aria-hidden="true"></div>
       <div class="text">
         <h1 class="logo"><span class="a">VOID</span><span class="b">RUNNERS</span></h1>
         <p class="tag">Noch eine Minute – oder raus?</p>
+        <p class="new"><b>2.0</b>Neue Zone · Neue Bosse · Rangliste</p>
       </div>
     </div>
   </body>

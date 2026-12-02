@@ -340,6 +340,28 @@ export function abilityLevel(profile, id) {
   return Math.min(abilityMaxLevel(), Math.floor(n));
 }
 
+/** 2.0: the ability is unlocked – the boss of its CONFIG.abilities[id].unlockZone is beaten (no zone: always). */
+export function abilityUnlocked(profile, id) {
+  if (!isAbility(id)) return false;
+  const z = abilitiesDef()[id].unlockZone;
+  if (!Number.isInteger(z) || z < 0) return true;
+  const zb = isObj(profile) && Array.isArray(profile.zoneBest) ? profile.zoneBest[z] : null;
+  return isObj(zb) && zb.cleared === true;
+}
+
+/** 2.0: the abilities a run starts without (createWorld lockedAbilities) – CONFIG order. */
+export function lockedAbilities(profile) {
+  return abilityIds().filter((id) => !abilityUnlocked(profile, id));
+}
+
+/** 2.0: how a locked ability is unlocked ('Besiege den Boss von NEON-DISTRIKT'); null when unlocked. */
+export function abilityUnlockText(profile, id) {
+  if (!isAbility(id) || abilityUnlocked(profile, id)) return null;
+  const z = abilitiesDef()[id].unlockZone;
+  const zone = Array.isArray(CONFIG.zones) ? CONFIG.zones[z] : null;
+  return 'Besiege den Boss von ' + (zone && zone.name ? String(zone.name) : 'Zone ' + (z + 1));
+}
+
 export function abilityCost(profile, id) {
   if (!isAbility(id)) return null;
   const level = abilityLevel(profile, id);
@@ -352,6 +374,7 @@ export function canBuyAbility(profile, id) {
   if (!isAbility(id) || !isObj(profile)) return fail('unknown', null);
   const cost = abilityCost(profile, id);
   if (cost === null) return fail('max', null);
+  if (!abilityUnlocked(profile, id)) return fail('locked', cost); // 2.0: unlocked through progress first
   if (creditsOf(profile) < cost) return fail('credits', cost);
   return { ok: true, reason: null, cost };
 }

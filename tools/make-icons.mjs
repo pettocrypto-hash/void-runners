@@ -19,11 +19,6 @@ const smooth = (e0, e1, x) => {
 };
 const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 
-const CYAN = hex('#00f0ff');
-const MAGENTA = hex('#ff2bd6');
-const VIOLET = hex('#7a3cff');
-const BG_IN = hex('#1b0b44');
-const BG_OUT = hex('#04010c');
 
 // Signed distance to a polygon (negative inside).
 function sdPolygon(px, py, pts) {
@@ -48,58 +43,150 @@ function sdPolygon(px, py, pts) {
   return s * Math.sqrt(d);
 }
 
-// Colour of the emblem at normalised coordinates (u, v in [-1, 1], y down).
-function shade(u, v, scale) {
-  const x = u / scale;
-  const y = v / scale;
-  const r = Math.hypot(u, v);
-  const bgT = clamp(r / 1.25, 0, 1);
-  let cr = BG_IN[0] + (BG_OUT[0] - BG_IN[0]) * bgT;
-  let cg = BG_IN[1] + (BG_OUT[1] - BG_IN[1]) * bgT;
-  let cb = BG_IN[2] + (BG_OUT[2] - BG_IN[2]) * bgT;
+// 2.0 emblem (02.12.2026, the user's choice of three drafts): the game's own ship INSCRIBED in the portal
+// ring – nose and both wing tips touch the ring's inner edge – tilted up and to the right in flight, inside a
+// conic neon ring (cyan above, violet at the sides, magenta below), over stars and the synthwave floor grid.
+// Style 'B' (upright, a soft burst behind) was the other draft. u, v in [-1, 1], y down; `scale` shrinks
+// the emblem (the safe zones of maskable / adaptive icons).
+function makeShade3({ clamp, smooth, hex, sdPolygon }, style = 'B') {
+  const CYAN = hex('#00f0ff');
+  const ICE = hex('#e6feff');
+  const TEAL = hex('#008fa8');
+  const MAGENTA = hex('#ff2bd6');
+  const VIOLET = hex('#7a3cff');
+  const BG_A = hex('#1a0a46');
+  const BG_B = hex('#05020f');
+  const hash = (a, b) => {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const SHIP = [
+    [1.38, 0],
+    [-0.9, 0.9],
+    [-0.42, 0],
+    [-0.9, -0.9],
+  ];
+  // circumcircle of the three tips (nose, both wing tips): centre on the axis at C0, radius R0
+  const C0 = (1.38 * 1.38 - 0.9 * 0.9 - 0.81) / (2 * (1.38 + 0.9));
+  const R0 = 1.38 - C0;
+  const RING_R = 0.7; // ring centre line
+  const RING_W = 0.055; // half width
+  const INNER = RING_R - RING_W; // the tips touch this edge
+  const S = INNER / R0; // ship scale
+  const ANG = style === 'C' ? (-60 * Math.PI) / 180 : -Math.PI / 2; // nose direction (y down)
+  const CA = Math.cos(ANG);
+  const SA = Math.sin(ANG);
+  const CY = style === 'C' ? -0.02 : -0.02; // ring centre
 
-  // Perspective floor grid below the horizon.
-  const horizon = 0.5 * scale;
-  if (v > horizon) {
-    const depth = 1 / (v - horizon + 0.08);
-    const lineH = Math.abs(((depth * 0.9) % 1) - 0.5) * 2;
-    const lineV = Math.abs((((u * depth * 0.55) % 1) + 1) % 1 - 0.5) * 2;
-    const fade = smooth(horizon, 1.05, v) * 0.55;
-    const g = (smooth(0.86, 1, lineH) + smooth(0.9, 1, lineV)) * fade;
-    cr += VIOLET[0] * g;
-    cg += VIOLET[1] * g;
-    cb += VIOLET[2] * g;
-  }
-  const horizonGlow = Math.exp(-Math.abs(v - horizon) / 0.035) * 0.55;
-  cr += MAGENTA[0] * horizonGlow;
-  cg += MAGENTA[1] * horizonGlow;
-  cb += MAGENTA[2] * horizonGlow;
+  return function shade(u, v, scale) {
+    const x = u / scale;
+    const y = v / scale;
+    const rb = Math.hypot(u, v + 0.05);
+    const bgT = clamp(rb / 1.35, 0, 1);
+    let cr = BG_A[0] + (BG_B[0] - BG_A[0]) * bgT;
+    let cg = BG_A[1] + (BG_B[1] - BG_A[1]) * bgT;
+    let cb = BG_A[2] + (BG_B[2] - BG_A[2]) * bgT;
+    const dx0 = x;
+    const dy0 = y - CY;
+    const rr = Math.hypot(dx0, dy0);
+    const ang = Math.atan2(dy0, dx0);
 
-  // Portal ring.
-  const ring = Math.abs(Math.hypot(x, y + 0.02) - 0.64) - 0.03;
-  const ringGlow = Math.exp(-Math.max(ring, 0) / 0.06) * 0.85 + (1 - smooth(-0.004, 0.006, ring)) * 0.9;
-  cr += MAGENTA[0] * ringGlow;
-  cg += MAGENTA[1] * ringGlow;
-  cb += MAGENTA[2] * ringGlow;
+    if (style === 'B') {
+      // a soft burst of rays behind the ring
+      const rays = Math.pow(0.5 + 0.5 * Math.cos(ang * 12), 6) * Math.exp(-Math.max(rr - 0.7, 0) / 0.35) * (rr > 0.7 ? 0.22 : 0);
+      cr += VIOLET[0] * rays;
+      cg += VIOLET[1] * rays;
+      cb += VIOLET[2] * rays;
+    } else {
+      // stars and the floor grid
+      if (y < 0.55) {
+        const n = 20;
+        const gx = (u + 1) * n;
+        const gy = (v + 1) * n;
+        const ix = Math.floor(gx);
+        const iy = Math.floor(gy);
+        const h = hash(ix, iy);
+        if (h > 0.9) {
+          const ox = gx - ix - 0.5;
+          const oy = gy - iy - 0.5;
+          const b = Math.exp(-(ox * ox + oy * oy) / 0.012) * ((h - 0.9) / 0.1) * 0.7;
+          cr += b;
+          cg += b;
+          cb += b;
+        }
+      }
+      const horizon = 0.62;
+      if (y > horizon) {
+        const depth = 1 / (y - horizon + 0.07);
+        const lineH = Math.abs(((depth * 0.85) % 1) - 0.5) * 2;
+        const lineV = Math.abs(((((x * depth * 0.5) % 1) + 1) % 1) - 0.5) * 2;
+        const g = (smooth(0.84, 1, lineH) + smooth(0.88, 1, lineV)) * smooth(horizon, 1.1, y) * 0.6;
+        cr += VIOLET[0] * g;
+        cg += VIOLET[1] * g;
+        cb += VIOLET[2] * g;
+      }
+      const hg = Math.exp(-Math.abs(y - horizon) / 0.03) * 0.5;
+      cr += MAGENTA[0] * hg;
+      cg += MAGENTA[1] * hg;
+      cb += MAGENTA[2] * hg;
+    }
 
-  // Runner ship: arrow with a notch, pointing up.
-  const ship = sdPolygon(x, y, [
-    [0, -0.5],
-    [0.34, 0.38],
-    [0, 0.2],
-    [-0.34, 0.38],
-  ]);
-  const glow = Math.exp(-Math.max(ship, 0) / 0.075) * 0.95;
-  const fill = 1 - smooth(-0.006, 0.006, ship);
-  const edge = 1 - smooth(0.0, 0.018, Math.abs(ship + 0.02));
-  const hot = clamp(0.35 + (0.38 - y) * 0.9, 0, 1);
-  cr += CYAN[0] * glow + fill * (CYAN[0] * (1 - hot) + hot) * 0.95 + edge * 0.6;
-  cg += CYAN[1] * glow + fill * (CYAN[1] * (1 - hot) + hot) * 0.95 + edge * 0.6;
-  cb += CYAN[2] * glow + fill * (CYAN[2] * (1 - hot) + hot) * 0.95 + edge * 0.6;
+    // dark portal disc
+    if (rr < INNER) {
+      const k = 0.35 + 0.25 * (rr / INNER);
+      cr *= k;
+      cg *= k;
+      cb *= k;
+      const halo = Math.exp(-(INNER - rr) / 0.12) * 0.22;
+      cr += VIOLET[0] * halo;
+      cg += VIOLET[1] * halo;
+      cb += VIOLET[2] * halo;
+    }
+    // conic neon ring: cyan at the top, violet at the sides, magenta at the bottom
+    const t = 0.5 + 0.5 * Math.sin(ang); // 0 top, 1 bottom (y down)
+    const m1 = clamp(t * 2, 0, 1);
+    const m2 = clamp(t * 2 - 1, 0, 1);
+    const rc0 = CYAN[0] * (1 - m1) + VIOLET[0] * (m1 - m2) + MAGENTA[0] * m2;
+    const rc1 = CYAN[1] * (1 - m1) + VIOLET[1] * (m1 - m2) + MAGENTA[1] * m2;
+    const rc2 = CYAN[2] * (1 - m1) + VIOLET[2] * (m1 - m2) + MAGENTA[2] * m2;
+    const ring = Math.abs(rr - RING_R) - RING_W;
+    const body = 1 - smooth(-0.004, 0.006, ring);
+    const hi = 1 - smooth(0, 0.012, Math.abs(rr - (RING_R + RING_W * 0.35)) - 0.006); // a bright line on the ring
+    const ringGlow = Math.exp(-Math.max(ring, 0) / 0.08) * 0.75;
+    cr += rc0 * (ringGlow + body * 1.1) + hi * body * 0.45;
+    cg += rc1 * (ringGlow + body * 1.1) + hi * body * 0.45;
+    cb += rc2 * (ringGlow + body * 1.1) + hi * body * 0.45;
 
-  // Soft tone mapping keeps glows from clipping harshly.
-  return [1 - Math.exp(-cr * 1.25), 1 - Math.exp(-cg * 1.25), 1 - Math.exp(-cb * 1.25)];
+    // the ship: circumcentre on the ring centre, tips on the inner edge
+    const px = (dx0 * CA + dy0 * SA) / S + C0; // ship frame, nose along +px
+    const py = (-dx0 * SA + dy0 * CA) / S;
+    const sd = sdPolygon(px, py, SHIP) * S;
+    const fill = 1 - smooth(-0.005, 0.005, sd);
+    const glow = Math.exp(-Math.max(sd, 0) / 0.06) * 0.7;
+    // facets: the left wing lit, the right wing in shadow, the nose brightest
+    const lit = smooth(0.05, -0.05, py);
+    const nose = clamp((px + 0.42) / 1.8, 0, 1);
+    const k = 1.0 + 0.55 * lit;
+    const n2 = 0.35 + 0.65 * nose;
+    const f0 = (TEAL[0] * (1 - n2) + CYAN[0] * n2) * k + ICE[0] * nose * nose * 0.75 * lit;
+    const f1 = (TEAL[1] * (1 - n2) + CYAN[1] * n2) * k + ICE[1] * nose * nose * 0.75 * lit;
+    const f2 = (TEAL[2] * (1 - n2) + CYAN[2] * n2) * k + ICE[2] * nose * nose * 0.75 * lit;
+    const edge = 1 - smooth(0, 0.014, Math.abs(sd + 0.012));
+    const ridge = (1 - smooth(0, 0.01, Math.abs(py) - 0.004)) * fill * smooth(-0.42, 0.2, px) * 0.5; // centre line
+    cr = cr * (1 - fill) + CYAN[0] * glow * (1 - fill) + fill * f0 * 1.45 + edge * 0.8 + ridge;
+    cg = cg * (1 - fill) + CYAN[1] * glow * (1 - fill) + fill * f1 * 1.45 + edge * 0.8 + ridge;
+    cb = cb * (1 - fill) + CYAN[2] * glow * (1 - fill) + fill * f2 * 1.45 + edge * 0.8 + ridge;
+    // engine glow in the notch
+    const ex = px + 0.42;
+    const eng = Math.exp(-(ex * ex + py * py) / 0.04) * (1 - fill) * 0.9;
+    cr += MAGENTA[0] * eng + eng * 0.3;
+    cg += MAGENTA[1] * eng + eng * 0.2;
+    cb += MAGENTA[2] * eng + eng * 0.3;
+
+    return [1 - Math.exp(-cr * 1.25), 1 - Math.exp(-cg * 1.25), 1 - Math.exp(-cb * 1.25)];
+  };
 }
+const shade = makeShade3({ clamp, smooth, hex, sdPolygon }, 'C');
 
 function render(size, { scale, rounded, circle, alpha }) {
   const ss = 3;
@@ -242,12 +329,15 @@ for (const t of targets) {
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1b0b44"/><stop offset="1" stop-color="#04010c"/></radialGradient>
-    <filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="bg" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#1a0a46"/><stop offset="1" stop-color="#05020f"/></radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00f0ff"/><stop offset="0.5" stop-color="#7a3cff"/><stop offset="1" stop-color="#ff2bd6"/></linearGradient>
+    <linearGradient id="hull" x1="42.3" y1="13.5" x2="20" y2="45" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#bffcff"/><stop offset="0.45" stop-color="#00e4f5"/><stop offset="1" stop-color="#008fa8"/></linearGradient>
+    <filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#bg)"/>
-  <circle cx="32" cy="31.4" r="20.5" fill="none" stroke="#ff2bd6" stroke-width="2" filter="url(#g)"/>
-  <path d="M32 16 L42.9 44.2 L32 38.4 L21.1 44.2 Z" fill="#7ff8ff" stroke="#00f0ff" stroke-width="1.4" stroke-linejoin="round" filter="url(#g)"/>
+  <path d="M0 52 H64" stroke="#ff2bd6" stroke-width="0.8" opacity="0.8"/>
+  <circle cx="32" cy="31.36" r="22.4" fill="#07041a" stroke="url(#ring)" stroke-width="3.5" filter="url(#g)"/>
+  <path d="M42.32 13.49 L36.67 51.46 L28.22 37.90 L12.25 37.37 Z" fill="url(#hull)" stroke="#d8feff" stroke-width="1" stroke-linejoin="round" filter="url(#g)"/>
 </svg>
 `;
 writeFileSync(join(outDir, 'icon.svg'), svg);

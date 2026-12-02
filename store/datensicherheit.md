@@ -85,21 +85,26 @@ Entscheidung trifft der Entwickler.
 
 Zusätzlich zu den Angaben oben (Quelle: `docs/rangliste/play-datensicherheit.md`, Datenschutzerklärung Abschnitt 8).
 
-### 1. Datensicherheit (App-Inhalte → Datensicherheit)
+### 1. Datensicherheit (App-Inhalte → Datensicherheit) – so am 2026-12-02 eingetragen
 
 **Erhebt oder teilt die App Nutzerdaten?** Ja (wie bisher, wegen AdMob). Neu dazu:
 
 | Datentyp (Play-Kategorie) | Was genau | Erhoben | Geteilt | Optional | Zwecke |
 |---|---|---|---|---|---|
-| Personenbezogene Daten → **Nutzer-IDs** | öffentlicher Spielername, Spieler-ID | ja | nein¹ | ja (nur mit Rangliste) | App-Funktionen; Betrugsprävention, Sicherheit und Compliance |
+| Personenbezogene Daten → **Name** | öffentlicher Spielername (ein selbst gewählter Nickname zählt bei Google als „Name“) | ja | nein¹ | ja (nur mit Rangliste) | Funktionen der App; Betrugsprävention, Sicherheit und Compliance; Kontoverwaltung |
+| Personenbezogene Daten → **Nutzer-IDs** | Spieler-ID | ja | nein¹ | ja (nur mit Rangliste) | Funktionen der App; Betrugsprävention, Sicherheit und Compliance; Kontoverwaltung |
 | **App-Aktivitäten → Andere Aktionen** | Ergebnisse der Runs (Punkte, Zeit, Kills, Level, Zone, Runner, Heat) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
-| **Geräte- oder andere IDs** | Hash des zufälligen Geräteschlüssels (App-eigene ID) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
+| **Geräte- oder andere IDs** | Hash des zufälligen Geräteschlüssels (App-eigene ID) | ja | nein¹ | – (der Typ bleibt wegen AdMob „erforderlich“) | beim Erheben zusätzlich „Funktionen der App“; die AdMob-Zwecke und das Teilen bleiben wie oben |
 
 ¹ Cloudflare arbeitet als Dienstleister in unserem Auftrag. Das gilt bei Google Play nicht als „Teilen“.
 
 - **Kurzlebige Verarbeitung?** Nein, die Daten werden gespeichert.
 - **Verschlüsselt übertragen?** Ja (HTTPS).
-- **Löschung anfordern?** Ja: in der App (Einstellungen → Online-Profil löschen) und über die Web-Adresse aus Punkt 2.
+- **Kontoerstellung** (Schritt „Datenerhebung und Sicherheit“): „Sonstiger“ – „Freiwilliges Profil für die Online-Rangliste:
+  öffentlicher Spielername und ein zufälliger Geräteschlüssel, kein Passwort, keine E-Mail.“ Konto-URL löschen:
+  https://pettocrypto-hash.github.io/void-runners/konto-loeschen.html. Konten von außerhalb der App: nein.
+- **Löschung anfordern?** Das ganze Profil: in der App (Einstellungen → Online-Profil löschen) und über die Web-Adresse
+  aus Punkt 2. Die freiwillige Frage nach dem Löschen einzelner Daten ohne Kontolöschung bleibt leer (gibt es nicht).
 - **IP-Adresse:** Sie wird nicht zur Standortbestimmung genutzt. Der Dienst speichert sie nicht im Klartext (nur ein
   gehashter Zähler, höchstens 1 h). Deshalb gibt es keinen eigenen Eintrag „Ungefährer Standort“.
 

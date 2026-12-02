@@ -44,6 +44,11 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
 - **Einstellung „Joystick rechts, Spezial links“** für Linkshänder: Der Joystick sitzt unten rechts, die drei Spezial-Knöpfe unten links.
 - **Querformat:** neue Einstellung „Ausrichtung“ (nur im Hauptmenü). Im Querformat füllt das Spiel den ganzen Bildschirm, und Menüs und Anzeigen ordnen sich neu. Die App dreht sich nur nach der Einstellung, nicht von selbst. Hochformat und Querformat sehen gleich viel vom Spielfeld und sind in Daily und Rangliste gleich fair.
 - **Starterpaket:** jetzt 20.000 Credits statt 2.000.
+- **Credit-Pakete im Shop** (PREMIUM):
+  - Pakete: 5.000 für 1,99 €, 15.000 für 4,99 €, 35.000 für 9,99 €, 80.000 für 19,99 € und 200.000 für 39,99 €.
+  - Die Preise sind Endpreise inklusive MwSt.
+  - Jeder Kauf wird genau einmal gutgeschrieben, auch wenn die App mitten im Kauf beendet wird.
+- **Shop und Angebot in der App:** kein irreführender Hinweis „Testkauf – es wird nichts berechnet“ mehr. Den gibt es nur noch in der Web-Demo.
 - **Rangliste:** Die Reiter sind zentriert, und die Leuchtpunkte neben den Namen strahlen rundum.
 - **Neues App-Icon:** Der Runner steckt im Portal-Ring, und seine drei Spitzen berühren den Ring. Dahinter liegen Sterne und der Gitterboden.
 
@@ -71,6 +76,6 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - `src/render/quality.js`
   - `src/meta/ranking.js`, `src/services/online-board.js`
   - `backend/` (Cloudflare Worker + D1)
-- Tests: 177 → 324. Neu sind unter anderem echte 1.1.2-Spielstände, Lifecycle, Spielstand-Rückweg, Rangliste mit echter SQLite und Spezialattacken.
+- Tests: 177 → 330. Neu sind unter anderem echte 1.1.2-Spielstände, Lifecycle, Spielstand-Rückweg, Rangliste mit echter SQLite und Spezialattacken.
 - Browser-Szenarien: `tools/qa-flows.js`. Server-Prüfungen: `tools/lb-live-check.mjs`, `tools/lb-live-scenarios.mjs`.
 - Debug-Builds sind eine eigene App (`….voidrunners.dev`, „VOID RUNNERS DEV“) mit eigenem Spielstand.

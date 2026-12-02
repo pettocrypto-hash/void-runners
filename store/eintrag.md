@@ -62,8 +62,28 @@ VOID RUNNERS 2.0 ist da!
 • Weltweite Rangliste (freiwillig)
 • Neue Skins mit Effekten, Missionen, Erfolge und Upgrades
 • Neue Musik und Lautstärkeregler
+• Querformat und Linkshänder-Steuerung in den Einstellungen
 • Stabiler bei Benachrichtigungen und App-Wechsel
 Dein Spielstand bleibt erhalten.
+
+## In-App-Produkte (Play Console → Monetarisieren → Produkte → In-App-Produkte)
+
+Die Produkt-IDs müssen genau so heißen wie in `CONFIG.products`. Die Preise sind Endpreise: In der EU
+enthält der Preis in der Play Console die Umsatzsteuer, der Käufer zahlt genau diesen Betrag (19 % USt
+führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
+
+| Produkt-ID | Name | Preis (DE, inkl. MwSt.) | Art |
+|---|---|---|---|
+| `noads` | Werbefrei | 3,99 € | einmalig |
+| `starter` | Starterpaket (20.000 Credits + Skin „Starter-Chrom“) | 2,99 € | einmalig |
+| `pass` | Premium-Pass | 4,99 € | je Saison (wird verbraucht) |
+| `credits5k` | 5.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft) |
+| `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
+| `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |
+| `credits80k` | 80.000 Credits | 19,99 € | Verbrauchsprodukt |
+| `credits200k` | 200.000 Credits | 39,99 € | Verbrauchsprodukt |
+
+Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 20.000 Credits geändert werden.
 
 ## Kategorie und Kontakt
 

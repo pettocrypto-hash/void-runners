@@ -3,7 +3,8 @@
 // native app (src/native/native.js). Play Console products („In-App-Produkte“, the ids of
 // CONFIG.products): noads and starter (bought once – acknowledged), pass (consumed after its grant: one
 // per pass season, the season lives in the profile and in this adapter's record, so the next season can
-// buy it again).
+// buy it again), 2.0 credit packs credits5k … credits200k (consumed after their grant, bought any number
+// of times; the grant carries the purchase token as info.tx, the profile credits each token once).
 //
 //   createPurchaseService({ onGrant(id, { season?, restored }), getSeason?() → n })
 //     → { getProducts({ season }?), purchase(id, { season }?), restore(), owns(id, season?), isOpen(),
@@ -67,6 +68,8 @@ export function createPurchaseService(opts) {
   const P = () => loadPlugins();
   const type = (p) => (p && p.PURCHASE_TYPE ? p.PURCHASE_TYPE.INAPP : 'inapp');
   const isPass = (id) => isObj(defs[id]) && defs[id].type === 'season';
+  const isPack = (id) => isObj(defs[id]) && defs[id].type === 'consumable'; // 2.0 credit packs
+  const consumed = (id) => isPass(id) || isPack(id);
 
   function save() {
     try {
@@ -89,6 +92,7 @@ export function createPurchaseService(opts) {
   }
 
   function note(id, s) {
+    if (isPack(id)) return; // a credit pack is never owned
     if (isPass(id)) {
       if (!record.passSeasons.includes(s)) record.passSeasons.push(s);
     } else if (!record.owned.includes(id)) record.owned.push(id);
@@ -105,11 +109,18 @@ export function createPurchaseService(opts) {
     }
   }
 
-  /** Acknowledge (one-time) or consume (pass) – only after the grant ran. */
+  /** Acknowledge (one-time) or consume (pass, credit packs) – only after the grant ran. */
   function settle(p, id, token) {
     if (!token) return Promise.resolve();
-    const call = isPass(id) ? p.NativePurchases.consumePurchase({ purchaseToken: token }) : p.NativePurchases.acknowledgePurchase({ purchaseToken: token });
-    return Promise.resolve(call).catch((err) => warn((isPass(id) ? 'consume ' : 'acknowledge ') + id, err));
+    const call = consumed(id) ? p.NativePurchases.consumePurchase({ purchaseToken: token }) : p.NativePurchases.acknowledgePurchase({ purchaseToken: token });
+    return Promise.resolve(call).catch((err) => warn((consumed(id) ? 'consume ' : 'acknowledge ') + id, err));
+  }
+
+  /** The grant's info: the pass with its season, a credit pack with its purchase token. */
+  function infoFor(id, s, t) {
+    if (isPass(id)) return { season: s, restored: false };
+    if (isPack(id)) return { restored: false, tx: isObj(t) ? String(t.purchaseToken || t.orderId || '') : '' };
+    return { restored: false };
   }
 
   function listPurchases(p) {
@@ -126,7 +137,7 @@ export function createPurchaseService(opts) {
             const id = isObj(t) ? t.productIdentifier : '';
             if (!ids.includes(id) || String(t.purchaseState) !== PURCHASED || t.isAcknowledged === true) continue;
             const s = season();
-            if (grant(id, isPass(id) ? { season: s, restored: false } : { restored: false })) {
+            if (grant(id, infoFor(id, s, t))) {
               note(id, s);
               await settle(p, id, t.purchaseToken);
             }
@@ -147,6 +158,7 @@ export function createPurchaseService(opts) {
   recover();
 
   function owns(id, s) {
+    if (isPack(id)) return false;
     if (isPass(id)) return record.passSeasons.includes(season(s));
     return record.owned.includes(id);
   }
@@ -195,17 +207,17 @@ export function createPurchaseService(opts) {
             p.NativePurchases.purchaseProduct({
               productIdentifier: id,
               productType: type(p),
-              isConsumable: pass,
+              isConsumable: consumed(id),
               autoAcknowledgePurchases: false,
             }),
           ).then(
             async (t) => {
               if (!isObj(t) || (t.purchaseState !== undefined && String(t.purchaseState) !== PURCHASED)) return { ok: false, id, error: 'pending' };
-              const info = pass ? { season: s, restored: false } : { restored: false };
+              const info = infoFor(id, s, t);
               const granted = grant(id, info);
               note(id, s);
               if (granted) await settle(p, id, t.purchaseToken);
-              return pass ? { ok: true, id, season: s, granted } : { ok: true, id, granted };
+              return pass ? { ok: true, id, season: s, granted } : info.tx ? { ok: true, id, granted, tx: info.tx } : { ok: true, id, granted };
             },
             (err) => {
               const msg = String((err && err.message) || err || '');
@@ -240,7 +252,7 @@ export function createPurchaseService(opts) {
             const restored = [];
             for (const t of list) {
               const id = isObj(t) ? t.productIdentifier : '';
-              if (!ids.includes(id) || isPass(id) || String(t.purchaseState) !== PURCHASED) continue;
+              if (!ids.includes(id) || consumed(id) || String(t.purchaseState) !== PURCHASED) continue;
               if (grant(id, { restored: true })) {
                 note(id, 0);
                 if (!restored.includes(id)) restored.push(id);

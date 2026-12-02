@@ -170,6 +170,8 @@ function make(doc, tag, cls, text) {
   return el;
 }
 
+let txSeq = 0; // 2.0: the mock's transaction tokens for consumables (time + sequence, unique per device)
+
 export function createPurchaseService(opts) {
   const o = isObj(opts) ? opts : {};
   const storeKey = typeof o.storeKey === 'string' && o.storeKey ? o.storeKey : MOCK_STORE_KEY;
@@ -420,8 +422,10 @@ export function createPurchaseService(opts) {
         if (ownsIn(store, id, season)) return { ok: false, id, season, error: 'owned' };
         if (type === 'nonconsumable') writeStore({ ...store, owned: store.owned.concat(id) });
         else if (type === 'season') writeStore({ ...store, passSeasons: store.passSeasons.concat(season) });
-        const granted = grant(id, { season, restored: false });
-        return { ok: true, id, season, granted };
+        // 2.0: a consumable (credit pack) gets its own transaction token – the profile credits it once
+        const tx = type === 'consumable' ? 'mock-' + Date.now().toString(36) + '-' + (++txSeq).toString(36) : undefined;
+        const granted = grant(id, tx ? { season, restored: false, tx } : { season, restored: false });
+        return tx ? { ok: true, id, season, granted, tx } : { ok: true, id, season, granted };
       });
     },
 

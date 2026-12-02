@@ -67,11 +67,14 @@ export function grantReward(profile, reward, now) {
 }
 
 function purchasesOf(profile) {
-  if (!isObj(profile.purchases)) profile.purchases = { noads: false, starter: false, passSeasons: [] };
+  if (!isObj(profile.purchases)) profile.purchases = { noads: false, starter: false, passSeasons: [], tx: [] };
   const p = profile.purchases;
   if (!Array.isArray(p.passSeasons)) p.passSeasons = [];
+  if (!Array.isArray(p.tx)) p.tx = []; // 2.0: credited credit-pack purchases
   return p;
 }
+
+const TX_MAX = 100; // = profile.js PURCHASE_TX_MAX
 
 export function isNoAds(profile) {
   return isObj(profile) && isObj(profile.purchases) && profile.purchases.noads === true;
@@ -119,6 +122,22 @@ export function applyPurchase(profile, id, now, opts) {
     const grants = isObj(CONFIG.products.starter.grants) ? CONFIG.products.starter.grants : {};
     out.reward = grantReward(profile, { ...grants }, now);
     if (out.reward.skin && !out.reward.duplicate) selectSkin(profile, out.reward.skin); // bought to be seen
+    return out;
+  }
+  // 2.0 credit packs: every purchase once – by its token (opts.tx). Without one nothing is granted:
+  // the purchase flow repeats its grant without a token (main.js), Play's recovery repeats it with the
+  // same token after an app that died before consuming
+  if (CONFIG.products[id] && CONFIG.products[id].type === 'consumable') {
+    const o = isObj(opts) ? opts : {};
+    const tx = typeof o.tx === 'string' && o.tx.length > 0 && o.tx.length <= 200 ? o.tx : null;
+    if (tx === null) return out;
+    out.ok = true;
+    if (pu.tx.indexOf(tx) >= 0) return out; // already credited
+    pu.tx.push(tx);
+    if (pu.tx.length > TX_MAX) pu.tx.splice(0, pu.tx.length - TX_MAX);
+    out.changed = true;
+    const grants = isObj(CONFIG.products[id].grants) ? CONFIG.products[id].grants : {};
+    out.reward = grantReward(profile, { ...grants }, now);
     return out;
   }
   if (id === 'pass') {

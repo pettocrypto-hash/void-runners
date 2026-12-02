@@ -732,9 +732,10 @@ function premiumEntries(p, products, t) {
     const def = CONFIG.products[id];
     const s = store[id] || null;
     const isPass = id === 'pass';
+    const pack = def.type === 'consumable'; // 2.0 credit packs: never owned, always for sale
     let owned;
     if (isPass) owned = pv.premium === true;
-    else owned = pu[id] === true;
+    else owned = pack ? false : pu[id] === true;
     const price = s && typeof s.price === 'string' && s.price ? s.price : String(def.price || '');
     return {
       id,
@@ -744,7 +745,8 @@ function premiumEntries(p, products, t) {
       type: def.type || 'nonconsumable',
       owned,
       ownedText: owned ? (isPass && season >= 1 ? OWNED_TEXT.pass + ' · Saison ' + season : OWNED_TEXT[id] || 'GEKAUFT') : null,
-      restorable: !owned && !isPass && !!(s && s.owned === true),
+      restorable: !owned && !isPass && !pack && !!(s && s.owned === true),
+      credits: pack && isObj(def.grants) ? Number(def.grants.credits) || 0 : 0, // 2.0 credit pack amount
       // the pass is sold per season: which one and how long it still runs (null for the others)
       season: isPass ? season : null,
       endsAt: isPass ? pv.endsAt : null,

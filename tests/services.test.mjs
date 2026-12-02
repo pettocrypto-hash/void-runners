@@ -720,3 +720,30 @@ test('services: no Math.random; texts go in via textContent (only the static SVG
     assert.ok(!src.includes('innerHTML =') || f === 'ads.js', f + ': text via textContent only');
   }
 });
+
+test('purchases: a credit pack (2.0, consumable) can be bought again and again, each with its own token', async () => {
+  const { doc, clock, backend, grants, shop } = shopSetup();
+  const buy = async () => {
+    const pending = shop.purchase('credits5k');
+    const dlg = dialogOf(doc);
+    assert.ok(dlg, 'dialog open');
+    assert.ok(dlg.textContent.includes('5.000 Credits') && dlg.textContent.includes('1,99 €'));
+    clock.advance(450);
+    byClass(dlg, 'vr-buy-ok').click();
+    const r = await pending;
+    clock.advance(500);
+    return r;
+  };
+  const a = await buy();
+  const b = await buy();
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.ok(typeof a.tx === 'string' && a.tx.startsWith('mock-'));
+  assert.notEqual(a.tx, b.tx, 'every purchase its own token');
+  assert.deepEqual(grants, [['credits5k', { season: null, restored: false, tx: a.tx }], ['credits5k', { season: null, restored: false, tx: b.tx }]]);
+  assert.equal(shop.owns('credits5k'), false);
+  const rec = backend.getItem(MOCK_STORE_KEY);
+  assert.deepEqual(rec ? JSON.parse(rec).owned : [], [], 'nothing recorded as owned');
+  assert.deepEqual(await shop.restore(), [], 'nothing to restore');
+  shop.destroy();
+});

@@ -54,7 +54,10 @@ export function createOffer(layer, ctx) {
       content +
       // the cards already say what is inside; the store text only shows when there are none
       (!content && p.desc ? `<p class="vr-of-desc">${esc(p.desc)}</p>` : '') +
-      `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Testkauf – es wird nichts berechnet.</span></p>` +
+      // 2.0: "Testkauf" only in the web demo (opts.demo); the app sells through Google Play
+      (opts.demo === false
+        ? `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>Preis inkl. MwSt. · bezahlt wird über Google Play.</span></p>`
+        : `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Testkauf – es wird nichts berechnet.</span></p>`) +
       '</div>' +
       '<div class="vr-of-foot">' +
       `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-of-buy" data-act="buy">${icon('premium')}<span class="vr-of-buy-t">KAUFEN</span>` +

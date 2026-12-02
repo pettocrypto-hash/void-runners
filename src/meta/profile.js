@@ -57,7 +57,7 @@
 //   achievements: { [id]: unlockedAtMs (≥ 1) },
 //   pass: { season, xp, premium, claimed: { free: [tier], premium: [tier] } },
 //   cosmetics: { owned: ['default', …], selected },
-//   purchases: { noads, starter, passSeasons: [season] },
+//   purchases: { noads, starter, passSeasons: [season], tx: [token] }  (tx 2.0: credited credit-pack purchases),
 //   ads: { runsSinceInterstitial, offerShown: { starter }, doubled: runId | null },
 //   seen: { missions: localDay | null, achievements: n, collection: n } }   (menu badges, §14.7)
 // entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
@@ -370,7 +370,7 @@ export function defaultProfile(now = 0) {
     achievements: {},
     pass: { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } },
     cosmetics: { owned: [DEFAULT_SKIN], selected: DEFAULT_SKIN },
-    purchases: { noads: false, starter: false, passSeasons: [] },
+    purchases: { noads: false, starter: false, passSeasons: [], tx: [] },
     ads: { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null },
     seen: { missions: null, achievements: 0, collection: 0 },
   };
@@ -559,11 +559,22 @@ function intList(src, min, max) {
   return out.sort((a, b) => a - b);
 }
 
+// 2.0: the purchase tokens of the last credited credit packs (each counts once; oldest dropped)
+export const PURCHASE_TX_MAX = 100;
+
 function normPurchases(src) {
   const p = isObj(src) ? src : {};
   const seasons = intList(p.passSeasons, 1, MAX_SEASON);
   if (seasons.length > MAX_LIST) seasons.length = MAX_LIST;
-  return { noads: p.noads === true, starter: p.starter === true, passSeasons: seasons };
+  const tx = [];
+  if (Array.isArray(p.tx)) {
+    for (let i = 0; i < p.tx.length && i < 1000; i++) {
+      const t = p.tx[i];
+      if (typeof t === 'string' && t.length > 0 && t.length <= 200 && tx.indexOf(t) < 0) tx.push(t);
+    }
+  }
+  if (tx.length > PURCHASE_TX_MAX) tx.splice(0, tx.length - PURCHASE_TX_MAX);
+  return { noads: p.noads === true, starter: p.starter === true, passSeasons: seasons, tx };
 }
 
 function normPass(src, purchases, future) {

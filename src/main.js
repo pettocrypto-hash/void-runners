@@ -1778,6 +1778,8 @@ function passBuyInfo(season) {
 function purchaseFeedback(base) {
   if (base === 'noads') return 'Werbefrei aktiv – danke!';
   if (base === 'pass') return 'Premium-Pass aktiv';
+  const def = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
+  if (def && def.type === 'consumable') return `+${fmtInt(isObj(def.grants) ? def.grants.credits : 0)} Credits`; // 2.0 credit pack
   const grants = isObj(STARTER_CFG.grants) ? STARTER_CFG.grants : {};
   return Number(grants.credits) > 0 ? `Starterpaket: +${fmtInt(grants.credits)} Credits` : 'Starterpaket erhalten';
 }
@@ -1800,7 +1802,10 @@ function applyPurchase(id, info) {
   const seasonBefore = isObj(profile.pass) ? Number(profile.pass.season) || 0 : 0;
   let changed = false;
   if (metaFn('rewards', 'applyPurchase')) {
-    const res = metaCall('rewards', 'applyPurchase', profile, base, now(), season ? { season, restored } : undefined);
+    // 2.0: a credit pack carries its purchase token (info.tx): each purchase is credited once
+    const tx = isObj(info) && typeof info.tx === 'string' ? info.tx : undefined;
+    const opts = season ? { season, restored } : tx ? { restored, tx } : undefined;
+    const res = metaCall('rewards', 'applyPurchase', profile, base, now(), opts);
     changed = isObj(res) && res.ok === true && res.changed === true;
   } else {
     const P = profile.purchases;
@@ -1858,7 +1863,10 @@ function purchaseProduct(id, source) {
     // Google Play: the payment is not confirmed yet (e.g. cash at a shop) – it arrives by itself later
     if (res && res.error === 'pending') ui.toast('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist', 'info', { icon: 'gift' });
     // shop, pass sheet and offer card show the new state themselves; elsewhere a toast confirms it
-    if (ok && purchaseText && source !== 'shop' && source !== 'pass' && source !== 'offer') ui.toast(purchaseText, 'good', { icon: pid === 'noads' ? 'ad' : pid === 'pass' ? 'premium' : 'gift' });
+    const pack = isObj(PRODUCTS_CFG[pid]) && PRODUCTS_CFG[pid].type === 'consumable'; // 2.0 credit pack
+    if (ok && purchaseText && (pack || (source !== 'shop' && source !== 'pass' && source !== 'offer'))) {
+      ui.toast(purchaseText, 'good', { icon: pid === 'noads' ? 'ad' : pid === 'pass' ? 'premium' : pack ? 'credits' : 'gift' });
+    }
     refreshMenus();
     return res || { ok: false, id: pid, error: 'failed' };
   });
@@ -2064,6 +2072,8 @@ function openShop(tab) {
     onSelectSkin: (id) => select('skin', id),
     onBuyProduct: (id) => purchaseProduct(id, 'shop'),
     onClose: closeShop,
+    // 2.0: only the web demo's mock purchases are test purchases – the app sells through Google Play
+    demo: !NATIVE_APP,
   };
   if (typeof tab === 'string' && tab) o.tab = tab;
   ui.showShop(model, o);
@@ -2704,6 +2714,7 @@ function openOffer() {
       // the card waits for the promise (GEKAUFT, or buttons back after ABBRECHEN), then closes itself
       onBuy: () => purchaseProduct((product && product.id) || 'starter', 'offer'),
       onClose: () => popupClosed('offer'),
+      demo: !NATIVE_APP, // 2.0: "Testkauf" only in the web demo
     }),
   );
 }

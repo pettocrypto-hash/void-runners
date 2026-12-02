@@ -617,7 +617,7 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   assert.deepEqual(p.achievements, {});
   assert.deepEqual(p.pass, { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } });
   assert.deepEqual(p.cosmetics, { owned: ['default'], selected: 'default' });
-  assert.deepEqual(p.purchases, { noads: false, starter: false, passSeasons: [] });
+  assert.deepEqual(p.purchases, { noads: false, starter: false, passSeasons: [], tx: [] });
   assert.deepEqual(p.ads, { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null });
   assert.deepEqual(p.seen, { missions: null, achievements: 0, collection: 0 });
   assert.deepEqual(normalizeProfile(clone(p), { now: 5 }), p, 'normalising a valid profile changes nothing');
@@ -940,7 +940,7 @@ test('profile: corrupt and hostile stage-3 values are repaired, never thrown', (
   assert.deepEqual(p.achievements, { extract1: 123, kills1k: 1, evolve1: 1 });
   assert.deepEqual(p.pass, { season: 0, xp: 0, premium: false, claimed: { free: [1, 3], premium: [] } });
   assert.deepEqual(p.cosmetics, { owned: ['default', 'gold'], selected: 'default' });
-  assert.deepEqual(p.purchases, { noads: false, starter: false, passSeasons: [2, 3] });
+  assert.deepEqual(p.purchases, { noads: false, starter: false, passSeasons: [2, 3], tx: [] });
   assert.deepEqual(p.ads, { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null });
   assert.deepEqual(p.seen, { missions: null, achievements: 0, collection: 256 });
   assert.deepEqual([p.stats.dailyRuns, p.stats.loginClaims, p.stats.missionsDone, p.stats.adsWatched], [2, 0, 0, 7]);
@@ -2475,7 +2475,7 @@ test('views: shopModel effects, prices, skins and premium', () => {
   assert.deepEqual(s.skins.map((k) => k.id), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)));
   assert.ok(s.skins[0].owned && s.skins[0].selected);
   assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products));
-  assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
+  assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
   assert.ok(s.premium.every((e) => !e.owned && e.ownedText === null && e.price === CONFIG.products[e.id].price));
   // the premium pass is sold per season: which one, its skin theme and how long it runs, as a static
   // fact (main.js hands validText to the purchase dialog as its note)

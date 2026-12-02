@@ -2657,6 +2657,13 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander.
   - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
 - **Starterpaket:** 20.000 statt 2.000 Credits (Wunsch vom 02.12.2026).
+- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € · `credits80k` 19,99 € · `credits200k` 39,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores, sonst den aus `CONFIG.products`).
+  - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
+  - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx`. So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
+  - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` holt nicht verbrauchte Käufe nach, `restore()` überspringt Pakete.
+  - **Web-Demo:** Die Kauf-Simulation vergibt eigene Tokens (`mock-…`).
+  - **Tests:** `tests/credit-packs.test.mjs` (mit einer Google-Play-Attrappe) und `services.test.mjs`.
+- **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“.
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):
   - Das Spielschiff ist in den Portal-Ring einbeschrieben. Der Umkreismittelpunkt der drei Spitzen liegt im Ringmittelpunkt, der Radius ist der Ring-Innenrand.

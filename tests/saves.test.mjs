@@ -170,7 +170,7 @@ for (const name of CAREERS) {
     assert.deepEqual(p.characters, e.characters);
     assert.deepEqual(p.weapons, e.weapons);
     assert.deepEqual(p.selected, e.selected);
-    assert.deepEqual(p.purchases, e.purchases);
+    assert.deepEqual(p.purchases, { ...e.purchases, tx: [] }, 'purchases kept; 2.0 adds the credited credit-pack tokens (none yet)');
     assert.deepEqual(p.pass, e.pass);
     assert.deepEqual(p.cosmetics, e.cosmetics);
     assert.equal(p.name, e.name);

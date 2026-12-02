@@ -54,7 +54,7 @@ const ALL_TABS = [
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
 const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship' };
-const PRODUCT_ICON = { noads: 'noads', starter: 'gift', pass: 'crown' };
+const PRODUCT_ICON = { noads: 'noads', starter: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', credits80k: 'credits', credits200k: 'credits' };
 
 let lastTab = 'upgrades'; // remembered for the session (module scope survives hide/show)
 
@@ -264,11 +264,11 @@ function overclockRow(o, fresh) {
   );
 }
 
-function productRow(p, busy) {
+function productRow(p, busy, demo = true) {
   const key = 'product:' + p.id;
   const act = p.owned
     ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${esc(p.ownedText || 'GEKAUFT')}</b></span>`
-    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${esc(p.name)} für ${esc(p.price || 'Preis')} kaufen (Testkauf)">` +
+    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${esc(p.name)} für ${esc(p.price || 'Preis')} kaufen${demo ? ' (Testkauf)' : ''}">` +
       `<b>${esc(p.price || 'KAUFEN')}</b></button>`;
   return (
     `<div class="vr-srow k-prod${p.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:#ffd23f;--c-rgb:255, 210, 63">` +
@@ -410,7 +410,7 @@ export function createShop(layer, ctx) {
     else if (tab === 'weapons') for (const w of data.weapons) html += weaponRow(w);
     else if (tab === 'spezial') for (const a of data.abilities || []) html += abilityRow(a, f['ability:' + a.id] || 0);
     else if (tab === 'skins') for (const s of data.skins || []) html += skinRow(s, runnerColor());
-    else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id));
+    else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false);
     if (!html) html = '<div class="vr-shop-empty">Hier gibt es noch nichts.</div>';
     else if (tab === 'weapons') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Gekaufte Waffen kommen im Run als Level-up-Karte.</span></div>`;
@@ -423,9 +423,13 @@ export function createShop(layer, ctx) {
     } else if (tab === 'skins') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.</span></div>`;
     } else if (tab === 'premium') {
+      // 2.0: the web demo's mock purchases say so; the app sells for real through Google Play
       html +=
-        `<div class="vr-shop-hint is-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Käufe sind Testkäufe – es wird nichts berechnet. ` +
-        'Gekauftes holst du in den Einstellungen zurück („Käufe wiederherstellen“).</span></div>';
+        opts.demo === false
+          ? `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Preise inkl. MwSt. · bezahlt wird über Google Play. ` +
+            'Credits kommen sofort aufs Konto. Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).</span></div>'
+          : `<div class="vr-shop-hint is-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Käufe sind Testkäufe – es wird nichts berechnet. ` +
+            'Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).</span></div>';
     }
     el.list.innerHTML = html;
     el.list.setAttribute('aria-label', (ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0]).label);

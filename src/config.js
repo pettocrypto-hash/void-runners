@@ -1488,6 +1488,15 @@ export const CONFIG = {
     noads: { name: 'Werbefrei', desc: 'Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.', price: '3,99 €', type: 'nonconsumable' },
     starter: { name: 'Starterpaket', desc: '20.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 20000, skin: 'starter' }, offerAfterRuns: 3 },
     pass: { name: 'Premium-Pass', desc: 'Schaltet die Premium-Spur der aktuellen Saison frei.', price: '4,99 €', type: 'season' },
+    // 2.0 credit packs (user decision 02.12.2026): 'consumable' – bought any number of times, consumed
+    // on Play after the grant; each purchase counts once by its token (profile.purchases.tx). The
+    // prices are end prices incl. VAT, as Google Play shows them in the EU (the Play Console price
+    // includes the tax there) – the game shows the store's own price string when it has one.
+    credits5k: { name: '5.000 Credits', desc: 'Für Upgrades, Runner, Waffen und Skins.', price: '1,99 €', type: 'consumable', grants: { credits: 5000 } },
+    credits15k: { name: '15.000 Credits', desc: 'Mehr Credits pro Euro.', price: '4,99 €', type: 'consumable', grants: { credits: 15000 } },
+    credits35k: { name: '35.000 Credits', desc: 'Beliebt – deutlich mehr Credits pro Euro.', price: '9,99 €', type: 'consumable', grants: { credits: 35000 } },
+    credits80k: { name: '80.000 Credits', desc: 'Großes Paket – noch mehr pro Euro.', price: '19,99 €', type: 'consumable', grants: { credits: 80000 } },
+    credits200k: { name: '200.000 Credits', desc: 'Das größte Paket – die meisten Credits pro Euro.', price: '39,99 €', type: 'consumable', grants: { credits: 200000 } },
   },
 
   // Ad rules (AdService). Rewarded ads are always optional; with 'noads' they grant instantly.

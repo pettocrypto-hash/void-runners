@@ -1,8 +1,9 @@
 # Google Play – store listing (English)
 
 English translation of `eintrag.md` for the Play Console (Grow → Store presence → Main store listing →
-Manage translations → English (United States) – en-US). Same graphics as the German listing; English
-screenshots can be made with `node tools/store-shots.mjs --lang en` (into `store/screenshots-en/`).
+Manage translations → English (United States) – en-US). Own English graphics: the screenshots in
+`store/screenshots-en/` (1620 × 2880, 9:16) and `store/feature-1024x500-en.jpg`, made with
+`node tools/store-shots.mjs --lang en`; the app icon is the German one.
 
 ## App name (max. 30 characters)
 

@@ -67,10 +67,12 @@ window.storeScenes = {
         continue;
       }
       const r = vr.report();
-      const banner = [...document.querySelectorAll('.vr-evoban, .vr-toast, .vr-banner')].some((e) => e.offsetParent !== null && getComputedStyle(e).opacity !== '0');
+      const banner = [...document.querySelectorAll('.vr-evoban, .vr-toast, .vr-banner, .vr-bossban')].some((e) => e.offsetParent !== null && getComputedStyle(e).opacity !== '0');
       if (!banner && r.phase === 'play' && !r.overlay && !r.popup && r.state === 'playing' && test(r, w)) {
         if (ability) {
           const G = await import('/src/game/index.js');
+          // wait until it can fire: a cooldown would leave the picture without its effect
+          if (!G.abilityReady(w, ability)) continue;
           G.useAbility(w, ability);
           await this.sleep(ability === 'storm' ? 700 : 260);
         }
@@ -88,13 +90,13 @@ window.storeScenes = {
     return false;
   },
   /** The boss of this name stands above the runner, roughly in the middle of the picture (maxDx: how far off the
-   *  middle it may be – the 9:16 picture is 400 units wide). */
-  bossAbove(w, name, maxDx = 95) {
+   *  middle it may be – the 9:16 picture is 400 units wide; near/far: how far above the runner). */
+  bossAbove(w, name, maxDx = 95, near = 90, far = 300) {
     for (let i = 0; i < w.enemies.count; i++) {
       const e = w.enemies.items[i];
       const dx = e.x - w.player.x;
       const dy = e.y - w.player.y;
-      if (e.alive && e.boss && w.bossBar && w.bossBar.name === name && Math.abs(dx) < maxDx && dy < -90 && dy > -300) return true;
+      if (e.alive && e.boss && w.bossBar && w.bossBar.name === name && Math.abs(dx) < maxDx && dy < -near && dy > -far) return true;
     }
     return false;
   },
@@ -104,6 +106,9 @@ window.storeScenes = {
   },
   async horde() {
     const vr = await this.run(1, 160, 8, 18, 'prismatic');
+    // the VOID STORM fires for the picture: the bot keeps its hands off the abilities here (it used the storm
+    // itself once, and the shot came out without the vortex)
+    vr.world().bot.abilities = false;
     return this.frame(vr, (r) => r.enemies >= 60 && !r.boss, 'storm');
   },
   async phalanx() {
@@ -113,10 +118,14 @@ window.storeScenes = {
     return this.frame(vr, (r, w) => r.boss && r.boss.name === 'PHALANX' && r.time > 244 && r.enemies >= 25 && this.bossAbove(w, 'PHALANX'), null, 120000);
   },
   /** VOID-KERN: its zone boss VOID-HERZ at 5:00. It passes over the runner around 5:04 and then circles wide
-   *  (often off the picture), so the shot takes it early and a little off the middle. */
+   *  (often off the picture), so the shot takes it anywhere in the upper picture – early or on a later pass. */
   async core() {
     const vr = await this.run(2, 296, 7, 16, 'worldbreaker');
-    return this.frame(vr, (r, w) => r.boss && r.boss.name === 'VOID-HERZ' && r.time > 303 && r.enemies >= 20 && this.bossAbove(w, 'VOID-HERZ', 150), null, 120000);
+    // the boss bar shows the name in the game's language („VOID HEART“ in English) – TEMPEST and PHALANX
+    // are the same in both languages
+    const { t } = await import('/src/core/i18n.js');
+    const boss = t('VOID-HERZ');
+    return this.frame(vr, (r, w) => r.boss && r.boss.name === boss && r.time > 301 && r.enemies >= 20 && this.bossAbove(w, boss, 175, 60, 330), null, 120000);
   },
   /** The collection book on its enemies page: the horde, the mini-bosses and zone bosses the save has met. */
   async collection() {

@@ -1,0 +1,71 @@
+# Änderungsprotokoll VOID RUNNERS 2.0
+
+Stand 02.12.2026 · Branch `feature/v2.0` · gegenüber 1.1.2 (geschlossener Test, versionCode 10102). Die Versionsnummer
+bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details und Belege: `QA-BERICHT-2.0.md`,
+`ARCHITECTURE.md` §17–§27, `PLAN-2.0.md`.
+
+## Neu im Spiel
+
+- **Vierte Zone ION-STURM:**
+  - Gewitter-Optik mit Wolken, Regen und Wetterleuchten
+  - Blitze, die Spieler und Horde treffen
+  - neue Gegner FUNKE (Zickzack) und WEBER
+  - eigene Musik
+  - freigeschaltet durch Zone 3
+- **Neue Bosse:**
+  - **TEMPEST**, Zonen-Boss von Zone 4: 3 Phasen mit Blitzsalven, Blitzrad und Sturmauge
+  - **PHALANX**, zweiter Mini-Boss: Frontschild, Sturmlauf, Schockwelle, Minen
+  - Beide haben einen eigenen Körper, eigene Klänge und eigene Erfolge.
+- **Spezialattacken** mit drei Knöpfen rechts unten, Abklingring und Tasten 1/2/3:
+  - **NEON NOVA:** Explosion um den Runner
+  - **PHANTOM DASH:** Sprung, unverwundbar
+  - **VOID STORM:** Wirbel, der Gegner anzieht und trifft
+  - **Shop-Reiter SPEZIAL** mit Stufen 2–5. Stufe 5 bringt einen Zusatzeffekt: Nachbeben, Phantomschlag, Kollaps.
+  - **Einstellung „Spezial automatisch“** für das Spiel mit einer Hand.
+- **Skins:** 7 neue Skins mit Effekten (Spur, Aura, Funken), Skin-Leiste im Hauptmenü, Kauf über Credits oder Erfolge. Kein Spielvorteil.
+- **Langzeitmotivation:**
+  - 5 neue Missionstypen
+  - 40 statt 27 Erfolge
+  - Sammelbuch mit neuen Gegnern, Bossen und Fähigkeiten
+  - 3 neue Dauer-Upgrades (Spezialkern, Blitzableiter, Bossbrecher)
+  - Level-up-Karten mit Zahlen „vorher → nachher“
+- **Globale Online-Rangliste** (freiwillig):
+  - Allzeit-Liste und Tagesliste
+  - Spielername ohne E-Mail oder Passwort
+  - Prüfung gegen Schummeln
+  - Online-Profil in den Einstellungen löschbar
+  - Server bei Cloudflare in Westeuropa
+- **Musik und Klang:**
+  - Neue Suno-Songs für Zone 4, TEMPEST, Mini-Bosse, das goldene End-Portal und den Ergebnis-Bildschirm.
+  - Vier Suno-Akzente: Level-up, Evolution, Sieg, Game Over.
+  - Getrennte Lautstärkeregler für Musik und Effekte.
+  - Ein ausgewogenerer Kampf-Mix.
+- **Grafik-Einstellung** (Auto, Hoch, Mittel, Sparsam). Auto passt die Qualität dem Gerät an.
+
+## Behoben und verbessert
+
+- **Freeze bei Benachrichtigungen:**
+  - **Neue Pause-Logik:** Banner und Benachrichtigungsleiste halten das Spiel ohne Fenster an. Ein echter Wechsel in den Hintergrund pausiert mit Fenster.
+  - **Ohne Zeitsprünge:** keine doppelte Spielschleife, keine hängenden Eingaben.
+  - **Run-Sicherung:** Beendet Android die App, setzt der nächste Start den Run fort.
+  - **Energiesparen:** Der Energiespar-Modus kann durch angehaltene Timer nicht mehr stehen bleiben.
+  - **Speicher:** Im Hintergrund werden die Songs freigegeben.
+  - **Absturz:** Endet die WebView, startet die App neu, statt sich zu beenden.
+- **Spielstände:**
+  - Version 3. Credits, Upgrades, Runner, Skins, Freischaltungen, Pass und Käufe aus 1.1.2 bleiben erhalten (geprüft mit echten 1.1.2-Spielständen).
+  - Kernboost bleibt für alle offen, die ihn schon hatten.
+  - Beschädigte Spielstände fallen auf die Sicherung zurück.
+- **Offline (PWA):** Der erste Start ohne Netz lädt keine fehlenden Dateien mehr.
+- **Leistung:** Partikel, Leuchten und Auflösung passen sich an. Grenzen werden gemeldet statt still verworfen. Credit-Drops gehen bei voller Beute nicht mehr verloren.
+
+## Technik
+
+- Neue Module:
+  - `src/core/lifecycle.js`
+  - `src/game/snapshot.js`, `src/game/abilities.js`, `src/game/hazards.js`
+  - `src/render/quality.js`
+  - `src/meta/ranking.js`, `src/services/online-board.js`
+  - `backend/` (Cloudflare Worker + D1)
+- Tests: 177 → 316. Neu sind unter anderem echte 1.1.2-Spielstände, Lifecycle, Spielstand-Rückweg, Rangliste mit echter SQLite und Spezialattacken.
+- Browser-Szenarien: `tools/qa-flows.js`. Server-Prüfungen: `tools/lb-live-check.mjs`, `tools/lb-live-scenarios.mjs`.
+- Debug-Builds sind eine eigene App (`….voidrunners.dev`, „VOID RUNNERS DEV“) mit eigenem Spielstand.

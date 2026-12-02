@@ -59,7 +59,9 @@ const controlNote = (v) => (CONTROLS.find((c) => c.value === v) || CONTROLS[0]).
 // 2.0 Phase 8: „Grafik" – Auto follows the device's frame rate (render/quality.js)
 const QUALITIES = [
   { value: 'auto', label: t('Auto'), note: t('Passt sich deinem Gerät an') },
-  { value: 'high', label: t('Hoch'), note: t('Volle Auflösung und alle Effekte') },
+  // 2.0.1: the device's full resolution (Hoch stops at 2 pixels per point – soft on sharper screens)
+  { value: 'max', label: t('Maximal'), note: t('Volle Bildschirmauflösung: am schärfsten, braucht mehr Akku') },
+  { value: 'high', label: t('Hoch'), note: t('Scharf und alle Effekte') },
   { value: 'medium', label: t('Mittel'), note: t('Etwas weniger Auflösung und Partikel') },
   { value: 'low', label: t('Sparsam'), note: t('Für ältere Geräte: flüssig vor schön') },
 ];
@@ -183,7 +185,7 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     '<div class="vr-row vr-row-seg">' +
     `<div class="vr-row-head">${icon('fps', null, { glow: false })}<span class="vr-row-label">${t('Grafik')}</span></div>` +
-    `<div class="vr-seg is-4" role="radiogroup" aria-label="${t('Grafik')}">` +
+    `<div class="vr-seg is-5" role="radiogroup" aria-label="${t('Grafik')}">` +
     QUALITIES.map(
       (c) => `<button type="button" role="radio" aria-checked="${state.quality === c.value}" data-key="quality" data-value="${c.value}">${c.label}</button>`,
     ).join('') +

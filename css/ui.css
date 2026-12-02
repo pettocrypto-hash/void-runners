@@ -2276,6 +2276,17 @@
   font-size: 13px;
 }
 
+/* 2.0.1: "Grafik" has five choices (Auto, Maximal, Hoch, Mittel, Sparsam) */
+.vr-seg.is-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.vr-seg.is-5 > button {
+  padding-left: 1px;
+  padding-right: 1px;
+  font-size: 12.5px;
+}
+
 .vr-seg-note {
   padding: 0 6px;
   font-size: 12px;

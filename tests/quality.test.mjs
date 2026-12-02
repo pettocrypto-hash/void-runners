@@ -89,3 +89,24 @@ test('a fixed level (Einstellungen → Grafik) never moves', () => {
   q.setLevel(9);
   assert.equal(q.level, 2, 'clamped');
 });
+
+test('2.0.1: Maximal is the full resolution, chosen by hand only – Auto never climbs above Hoch', async () => {
+  const { MAX, QUALITY_IDS } = await import('../src/render/quality.js');
+  const { QUALITY_SETTINGS, normalizeProfile, defaultProfile } = await import('../src/meta/profile.js');
+  assert.equal(MAX.id, 'max');
+  assert.equal(MAX.dprCap, 3, 'the device resolution up to DPR 3');
+  assert.ok(MAX.dprCap > LEVELS[0].dprCap, 'sharper than Hoch');
+  for (const k of ['particles', 'glow', 'motes']) assert.equal(MAX[k], LEVELS[0][k], `${k} as Hoch`);
+  assert.equal(levelOf('max'), -1, 'not a level of the governor');
+  assert.deepEqual(QUALITY_IDS, ['auto', 'max', 'high', 'medium', 'low']);
+  assert.ok(QUALITY_SETTINGS.includes('max'), 'a saved "max" survives the profile check');
+  const p = defaultProfile(0);
+  p.settings.quality = 'max';
+  assert.equal(normalizeProfile(p).settings.quality, 'max');
+  const q = createQuality();
+  for (let r = 0; r < 12; r++) {
+    feed(q, 900, 16.7);
+    q.runEnd();
+  }
+  assert.equal(q.params.id, 'high', 'twelve smooth runs: Auto stays on Hoch');
+});

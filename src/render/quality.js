@@ -21,7 +21,13 @@ export const LEVELS = Object.freeze([
   Object.freeze({ id: 'medium', label: t('Mittel'), dprCap: 1.5, particles: 0.6, glow: 0.8, motes: 0.6 }),
   Object.freeze({ id: 'low', label: t('Sparsam'), dprCap: 1, particles: 0.35, glow: 0.6, motes: 0.3 }),
 ]);
-export const QUALITY_IDS = Object.freeze(['auto', ...LEVELS.map((l) => l.id)]);
+/**
+ * 2.0.1 – "Grafik: Maximal": the device's full screen resolution (up to DPR 3; "Hoch" stops at 2, so on
+ * a DPR 2.5 phone it drew 80 % and the picture looked soft next to the sharp HUD – user report
+ * 03.12.2026). Manual only: Auto stays on LEVELS, at best "Hoch" (battery, older phones).
+ */
+export const MAX = Object.freeze({ id: 'max', label: t('Maximal'), dprCap: 3, particles: 1, glow: 1, motes: 1 });
+export const QUALITY_IDS = Object.freeze(['auto', MAX.id, ...LEVELS.map((l) => l.id)]);
 
 const SLOW_AVG_MS = 20.8; // 48 fps
 const SLOW_FRAME_MS = 25;

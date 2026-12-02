@@ -44,7 +44,7 @@
 //             at; both 0 in an older save – they count from this version on),
 //   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
 //             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1),
-//             quality: 'auto' | 'high' | 'medium' | 'low' (2.0 Phase 8), stickRight (2.0: stick right, buttons left),
+//             quality: 'auto' | 'max' | 'high' | 'medium' | 'low' (2.0 Phase 8; 'max' 2.0.1), stickRight (2.0: stick right, buttons left),
 //             orientation: 'portrait' | 'landscape' (2.0: "Ausrichtung", menu only),
 //             lang: 'auto' | 'de' | 'en' (2.0: "Sprache", menu only; 'auto' = the device's language) },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
@@ -109,7 +109,7 @@ const langOf = (v) => (v === 'de' || v === 'en' ? v : 'auto');
 // 2.0: "Ausrichtung" – the app's orientation, chosen in the settings only (never by turning the phone)
 const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
 // 2.0 Phase 8: „Grafik" – 'auto' follows the device (render/quality.js), the others fix a level
-export const QUALITY_SETTINGS = Object.freeze(['auto', 'high', 'medium', 'low']);
+export const QUALITY_SETTINGS = Object.freeze(['auto', 'max', 'high', 'medium', 'low']); // 2.0.1: + 'max' (full resolution)
 const qualityOf = (v) => (QUALITY_SETTINGS.includes(v) ? v : 'auto');
 // 2.0 Phase 7: the volume sliders (0..1, steps of 0.05); anything else is full volume
 const VOL_KEYS = new Set(['musicVol', 'sfxVol']);

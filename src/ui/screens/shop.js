@@ -201,7 +201,7 @@ function skinRow(s, fallbackColor, productPrice = '') {
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(s.name)}</b>${excl}</div>` +
     (s.desc ? `<div class="vr-srow-desc">${esc(s.desc)}</div>` : '') +
     // 2.0.1: a hyphenated effect name ("Puls-Spur") never breaks at its hyphen
-    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText).replace(/[^s·]+-[^s·]+/g, '<i class="vr-nobr">    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText)}</span></div>` : '') +</i>')}</span></div>` : '') +
+    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText).replace(/[A-Za-zÄÖÜäöüß]+-[A-Za-zÄÖÜäöüß]+/g, (w) => `<i class="vr-nobr">${w}</i>`)}</span></div>` : '') +
     src +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +

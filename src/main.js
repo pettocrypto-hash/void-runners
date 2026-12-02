@@ -111,7 +111,7 @@ import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
 import { dayOf, suggestName, toRun } from './meta/ranking.js';
-import { LEVELS as QUALITY_LEVELS, createQuality, levelOf } from './render/quality.js';
+import { LEVELS as QUALITY_LEVELS, MAX as QUALITY_MAX, createQuality, levelOf } from './render/quality.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
 
@@ -160,7 +160,7 @@ const metaPromise = Promise.all(
 );
 
 const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
-const QUALITY_SETTINGS = ['auto', 'high', 'medium', 'low'];
+const QUALITY_SETTINGS = ['auto', 'max', 'high', 'medium', 'low']; // 2.0.1: + 'max' (render/quality.js MAX)
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
 const LEVELUP_DELAY = 0.18; // s highlight (ring burst) before the cards appear (~23 picks per 3-min run: keep it brisk)
@@ -267,7 +267,9 @@ const urlSeed = DEV_HOST ? params.get('seed') || null : null;
 let debugEnabled = flag('debug'); // release hosts: performance overlay only (debug.js allowCheats)
 let botEnabled = DEV_HOST && flag('bot'); // the bot credits runs without playing: dev hosts only
 const dprParam = DEV_HOST ? parseFloat(params.get('dpr')) : NaN;
-const DPR_CAP = Number.isFinite(dprParam) ? clamp(dprParam, 0.5, 3) : 2;
+// 2.0.1: 3, not 2 – "Grafik: Maximal" draws at the device's full resolution; Hoch, Mittel and Sparsam
+// keep their own caps (render/quality.js), so nothing changes for them
+const DPR_CAP = Number.isFinite(dprParam) ? clamp(dprParam, 0.5, 3) : 3;
 const botExtractAt = (CONFIG.bot && CONFIG.bot.extractAt) || 3;
 
 // ---------------------------------------------------------------------------------------------
@@ -600,6 +602,11 @@ function loadQuality() {
 const quality = createQuality(loadQuality());
 let qualityFrameAt = 0;
 let qualityApplied = false;
+let qualityMax = false; // 2.0.1: "Grafik: Maximal" chosen – the governor rests (auto off), MAX applies
+/** The render parameters in force: MAX when chosen, else the governor's level. */
+function qualityParams() {
+  return qualityMax ? QUALITY_MAX : quality.params;
+}
 function persistQuality() {
   if (!quality.auto) return; // a fixed „Grafik" choice never overwrites what Auto found for this device
   try {
@@ -1194,7 +1201,7 @@ function layout(rebuild) {
   const w = rect.width > 0 ? rect.width : window.innerWidth || 360;
   const h = rect.height > 0 ? rect.height : window.innerHeight || 640;
   // 2.0 Phase 8: the quality level caps the resolution (a dev host's ?dpr= sets it directly)
-  const d = Math.min(window.devicePixelRatio || 1, DPR_CAP, Number.isFinite(dprParam) ? Infinity : quality.params.dprCap);
+  const d = Math.min(window.devicePixelRatio || 1, DPR_CAP, Number.isFinite(dprParam) ? Infinity : qualityParams().dprCap);
   const force = rebuild === true; // event listeners pass an Event / ResizeObserver entries
   if (!force && Math.abs(w - lastW) < 0.01 && Math.abs(h - lastH) < 0.01 && d === lastDpr) return;
   lastW = w;
@@ -3978,10 +3985,12 @@ function applySettings() {
   const qs = QUALITY_SETTINGS.includes(s.quality) ? s.quality : 'auto';
   const before = quality.level;
   const wasAuto = quality.auto;
+  const wasMax = qualityMax;
+  qualityMax = qs === 'max'; // 2.0.1: full resolution, chosen by hand
   quality.setAuto(qs === 'auto');
-  if (qs !== 'auto') quality.setLevel(levelOf(qs));
-  else if (!wasAuto) quality.setLevel(loadQuality().level); // back to Auto: the level this device found
-  if (quality.level !== before || !qualityApplied) {
+  if (qs !== 'auto' && !qualityMax) quality.setLevel(levelOf(qs));
+  else if (qs === 'auto' && !wasAuto) quality.setLevel(loadQuality().level); // back to Auto: the level this device found
+  if (quality.level !== before || qualityMax !== wasMax || !qualityApplied) {
     qualityApplied = true;
     applyQuality();
   }
@@ -4399,7 +4408,7 @@ function capsReport(w) {
 
 /** 2.0 Phase 8: applies the quality level (fx budget, renderer motes, DPR via layout). */
 function applyQuality() {
-  const p = quality.params;
+  const p = qualityParams();
   try {
     if (typeof fx.setQuality === 'function') fx.setQuality(p);
     if (typeof renderer.setQuality === 'function') renderer.setQuality(p);

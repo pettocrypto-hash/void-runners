@@ -236,6 +236,8 @@ export function normMenuExtras(m) {
     collectionPct: src.collectionPct == null ? null : wholePct(src.collectionPct),
     collectionBadge: count(src.collectionBadge), // entries unlocked since the book was last opened
     achievements: ac ? { unlocked: int0(ac.unlocked), total: int0(ac.total), badge: count(ac.badge) } : null,
+    // 2.0 global leaderboard tile (only shown while main.js passes onRanking)
+    ranking: obj(src.ranking) ? { registered: src.ranking.registered === true, rank: int0(src.ranking.rank) || null } : null,
     offer: of ? { id: str(of.id, 'starter'), name: str(of.name, 'Starterpaket'), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
   };
 }

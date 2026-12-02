@@ -1,0 +1,287 @@
+// Global leaderboard "RANGLISTE" (PLAN-LEADERBOARD.md §3): the registration on first open (public
+// name with a live check 400 ms after typing, BESTÄTIGEN, the short player code) and the list
+// (tabs ALLZEIT / DAILY HEUTE, top 100 with gold, silver and bronze for 1–3, runner colour and zone
+// per row, AKTUALISIEREN, the player's own row pinned at the bottom – also outside the top 100).
+//
+//   ui.showRanking(model, { onClose, onCheckName(name) → Promise<{ available, reason, error }>,
+//                           onRegister(name) → Promise<{ ok, error, reason }>, onBoard(id), onRefresh() });
+//   ui.hideRanking();   a re-sent showRanking while open patches the screen (keeps the input focus)
+//
+// model = { view: 'register' | 'list', suggestion, board, boards: [{ id, label }], loading, error,
+//           entries: [{ rank, name, score, characterId, zoneIndex }], me: { name, rank, best, gapUp,
+//           total } | null, code, pending }
+// Never waits for the network itself: main.js answers the callbacks (src/services/online-board.js).
+import { icon } from '../icons.js';
+import { esc, fmtInt } from '../dom.js';
+import { characterColor, characterName, zoneName } from '../data.js';
+import { checkName, NAME_MAX } from '../../meta/ranking.js';
+import { clearTimer, setTimer } from '../../core/timers.js';
+import { accentStyle, backHtml, backSquareHtml, createShell, sheetHtml } from './shell.js';
+
+const ACCENT = accentStyle('#3ef6ff', '62, 246, 255');
+const CHECK_MS = 400;
+const REASON = {
+  short: 'Mindestens 3 Zeichen',
+  long: 'Höchstens 16 Zeichen',
+  chars: 'Nur A–Z, a–z, 0–9 und _',
+  blocked: 'Dieser Name ist nicht erlaubt',
+  taken: 'Name ist schon vergeben',
+};
+const ERROR = {
+  network: 'Keine Verbindung – Prüfung später',
+  timeout: 'Server antwortet nicht – später nochmal',
+  rate: 'Zu viele Versuche – kurz warten',
+  off: 'Rangliste ist gerade nicht verfügbar',
+};
+const errText = (e) => ERROR[e] || (e ? 'Gerade nicht erreichbar – später nochmal' : '');
+
+function medal(rank) {
+  return rank === 1 ? ' is-gold' : rank === 2 ? ' is-silver' : rank === 3 ? ' is-bronze' : '';
+}
+
+function rowHtml(e, mine) {
+  const c = characterColor(e.characterId) || '#3ef6ff';
+  return (
+    `<li class="vr-rk-row${medal(e.rank)}${mine ? ' is-me' : ''}" style="--c:${c}">` +
+    `<span class="vr-rk-rank">${e.rank <= 3 ? icon('crown', null, { glow: false }) : ''}<b>${fmtInt(e.rank)}</b></span>` +
+    `<span class="vr-rk-name"><b>${esc(e.name)}</b><small><i class="vr-rk-dot" aria-hidden="true"></i>${esc(characterName(e.characterId) || '')} · ${esc(zoneName(e.zoneIndex) || '')}</small></span>` +
+    `<span class="vr-rk-score">${fmtInt(e.score)}</span></li>`
+  );
+}
+
+export function createRanking(layer, ctx) {
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-rank', label: 'Rangliste' });
+  const root = shell.root;
+  let opts = {};
+  let model = {};
+  let checkTimer = 0;
+  let checkSeq = 0;
+  let checked = { name: '', available: null };
+  let registering = false;
+
+  function registerHtml(m) {
+    const name = typeof m.suggestion === 'string' ? m.suggestion : '';
+    return sheetHtml({
+      ico: 'podium',
+      title: 'RANGLISTE',
+      accent: ACCENT,
+      sub: 'Weltweite Bestenliste – wähle deinen öffentlichen Namen.',
+      body:
+        '<div class="vr-rk-reg">' +
+        `<div class="vr-rk-logo">${icon('podium')}</div>` +
+        '<label class="vr-rk-label" for="vr-rk-name">Spielername</label>' +
+        `<input id="vr-rk-name" class="vr-name-in vr-rk-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="done">` +
+        '<div class="vr-rk-check" role="status" aria-live="polite"></div>' +
+        '<p class="vr-rk-hint">3–16 Zeichen: A–Z, a–z, 0–9 und _. Groß- und Kleinschreibung zählt als derselbe Name.</p>' +
+        '<p class="vr-rk-hint is-small">Gespeichert werden dein Name, eine zufällige Spieler-ID und deine Ergebnisse – kein Konto, keine E-Mail. Löschen kannst du alles in den Einstellungen.</p>' +
+        '</div>',
+      foot: backSquareHtml() + `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-rk-ok" data-act="register" disabled>${icon('check')}<span>BESTÄTIGEN</span></button>`,
+    });
+  }
+
+  function listBody(m) {
+    if (m.loading && !(m.entries && m.entries.length)) return '<div class="vr-rk-load" role="status"><i class="vr-rk-spin" aria-hidden="true"></i><span>Lade Rangliste …</span></div>';
+    if (m.error && !(m.entries && m.entries.length)) return `<div class="vr-shop-empty">${esc(errText(m.error))}</div>`;
+    const list = Array.isArray(m.entries) ? m.entries : [];
+    if (!list.length) return '<div class="vr-shop-empty">Noch keine Einträge – sei die oder der Erste!</div>';
+    const myName = m.me && m.me.name;
+    return `<ol class="vr-rk-list">${list.map((e) => rowHtml(e, myName && e.name === myName)).join('')}</ol>`;
+  }
+
+  function meHtml(m) {
+    const me = m.me;
+    if (!me) return '';
+    let line;
+    if (!me.rank) line = 'Noch kein gewerteter Run';
+    else if (me.rank === 1) line = `Platz 1 von ${fmtInt(me.total)} · ${fmtInt(me.best)} Punkte`;
+    else line = `Platz ${fmtInt(me.rank)} von ${fmtInt(me.total)} · ${fmtInt(me.best)} Punkte${me.gapUp ? ` · noch ${fmtInt(me.gapUp)} bis Platz ${fmtInt(me.rank - 1)}` : ''}`;
+    const pend = m.pending > 0 ? `<small class="vr-rk-pend">${m.pending === 1 ? '1 Ergebnis wartet' : `${m.pending} Ergebnisse warten`} auf Verbindung</small>` : '';
+    return `<div class="vr-rk-me${me.rank && me.rank <= 3 ? medal(me.rank) : ''}">${icon('user', null, { glow: false })}<span><b>${esc(me.name || '')}</b><small>${esc(line)}</small>${pend}</span></div>`;
+  }
+
+  function listHtml(m) {
+    const boards = Array.isArray(m.boards) ? m.boards : [];
+    const tabs = boards.length > 1
+      ? '<div class="vr-rk-tabs" role="tablist">' +
+        boards.map((b) => `<button type="button" role="tab" class="vr-rk-tab${b.id === m.board ? ' is-on' : ''}" data-board="${esc(b.id)}" aria-selected="${b.id === m.board}">${esc(b.label)}</button>`).join('') +
+        '</div>'
+      : '';
+    return sheetHtml({
+      ico: 'podium',
+      title: 'RANGLISTE',
+      accent: ACCENT,
+      chip: `<button type="button" class="vr-sheet-chip vr-rk-refresh${m.loading ? ' is-busy' : ''}" data-act="refresh" aria-label="Aktualisieren">${icon('shuffle', null, { glow: false })}<span>AKTUALISIEREN</span></button>`,
+      sub: tabs + (m.error && m.entries && m.entries.length ? `<span class="vr-rk-warn">${esc(errText(m.error))}</span>` : ''),
+      body: listBody(m),
+      foot: meHtml(m) + backHtml(),
+    });
+  }
+
+  function render() {
+    root.className = 'vr-screen vr-sheet vr-rank' + (model.view === 'register' ? ' is-register' : '');
+    root.innerHTML = model.view === 'register' ? registerHtml(model) : listHtml(model);
+    if (model.view === 'register') {
+      checked = { name: '', available: null };
+      scheduleCheck(0);
+    }
+  }
+
+  function checkLine(text, kind) {
+    const el = root.querySelector('.vr-rk-check');
+    if (!el) return;
+    el.className = 'vr-rk-check' + (kind ? ' is-' + kind : '');
+    el.innerHTML = text ? (kind === 'ok' ? icon('check', null, { glow: false }) : kind === 'bad' ? icon('close', null, { glow: false }) : '') + `<span>${esc(text)}</span>` : '';
+  }
+
+  function setOk(on) {
+    const b = root.querySelector('[data-act="register"]');
+    if (b) b.disabled = !on || registering;
+  }
+
+  function scheduleCheck(ms = CHECK_MS) {
+    clearTimer(checkTimer);
+    const input = root.querySelector('.vr-rk-in');
+    if (!input) return;
+    const name = input.value;
+    const local = checkName(name);
+    setOk(false);
+    if (!local.ok) {
+      checkLine(REASON[local.reason] || 'Ungültiger Name', 'bad');
+      return;
+    }
+    checkLine('Prüfe …', 'wait');
+    checkTimer = setTimer(() => runCheck(name), ms);
+  }
+
+  async function runCheck(name) {
+    if (typeof opts.onCheckName !== 'function') return;
+    const seq = ++checkSeq;
+    let r;
+    try {
+      r = await opts.onCheckName(name);
+    } catch {
+      r = { error: 'network' };
+    }
+    const input = root.querySelector('.vr-rk-in');
+    if (seq !== checkSeq || !shell.isOpen() || !input || input.value !== name) return; // typed on meanwhile
+    if (r && r.error) {
+      checked = { name, available: null };
+      checkLine(errText(r.error), 'wait'); // offline never says "frei"
+      return;
+    }
+    checked = { name, available: !!(r && r.available) };
+    if (checked.available) {
+      checkLine('Name ist frei', 'ok');
+      setOk(true);
+    } else checkLine(REASON[r && r.reason] || 'Name nicht verfügbar', 'bad');
+  }
+
+  async function register() {
+    const input = root.querySelector('.vr-rk-in');
+    if (!input || registering || typeof opts.onRegister !== 'function') return;
+    const name = input.value;
+    if (!(checked.name === name && checked.available)) return;
+    registering = true;
+    setOk(false);
+    checkLine('Wird gespeichert …', 'wait');
+    let r;
+    try {
+      r = await opts.onRegister(name);
+    } catch {
+      r = { ok: false, error: 'network' };
+    }
+    registering = false;
+    if (!shell.isOpen()) return;
+    if (r && r.ok) {
+      ctx.sfx('claim');
+      return; // main.js shows the list
+    }
+    ctx.sfx('error');
+    if (r && r.error === 'taken') {
+      checked = { name, available: false };
+      checkLine(REASON.taken, 'bad');
+    } else if (r && r.error === 'name') checkLine(REASON[r.reason] || 'Ungültiger Name', 'bad');
+    else {
+      checkLine(errText(r && r.error), 'wait');
+      setOk(checked.name === name && checked.available);
+    }
+  }
+
+  function show(m, o) {
+    opts = o && typeof o === 'object' ? o : {};
+    const prev = model;
+    model = m && typeof m === 'object' ? m : {};
+    if (shell.isOpen() && prev.view === 'register' && model.view === 'register') return; // keep what is typed
+    if (shell.isOpen()) {
+      const body = root.querySelector('.vr-sheet-body');
+      const scroll = body && prev.board === model.board ? body.scrollTop : 0;
+      render();
+      const nb = root.querySelector('.vr-sheet-body');
+      if (nb) nb.scrollTop = scroll;
+      return;
+    }
+    render();
+    shell.enter();
+  }
+
+  function close() {
+    if (!shell.isOpen()) return;
+    clearTimer(checkTimer);
+    checkSeq++;
+    ctx.sfx('close');
+    shell.closeWith(opts.onClose);
+  }
+
+  root.addEventListener('click', (e) => {
+    if (!shell.armed()) return;
+    const b = e.target.closest('button');
+    if (!b || !root.contains(b)) return;
+    const act = b.getAttribute('data-act');
+    if (act === 'close') return close();
+    if (act === 'register') return register();
+    if (act === 'refresh') {
+      ctx.sfx('tap');
+      if (typeof opts.onRefresh === 'function') opts.onRefresh();
+      return;
+    }
+    const board = b.getAttribute('data-board');
+    if (board) {
+      ctx.sfx('toggle');
+      if (board !== model.board && typeof opts.onBoard === 'function') opts.onBoard(board);
+      return;
+    }
+    ctx.sfx('tap');
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('vr-rk-in')) scheduleCheck();
+  });
+  root.addEventListener('keydown', (e) => {
+    if (!e.target || !e.target.classList || !e.target.classList.contains('vr-rk-in')) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.target.blur();
+      register();
+    }
+  });
+
+  function onKey(e) {
+    if (!shell.isOpen()) return false;
+    if (e.key === 'Escape' || (e.key === 'Backspace' && !(e.target && e.target.tagName === 'INPUT'))) {
+      if (!e.repeat) close();
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    show,
+    hide: () => {
+      clearTimer(checkTimer);
+      checkSeq++;
+      shell.hide();
+    },
+    back: () => (shell.isOpen() ? (close(), true) : false),
+    isOpen: shell.isOpen,
+    onKey,
+  };
+}

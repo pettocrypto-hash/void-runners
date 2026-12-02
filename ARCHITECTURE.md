@@ -2415,3 +2415,59 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - Audio: `setMusicVolume` / `setSfxVolume` oder `options.settings.musicVolume/sfxVolume`. Gain = v² (50 % ≈ −12 dB) auf dem Musik- bzw. Effekt-Bus.
 - Alte Spielstände bekommen 1. `PROFILE_VERSION` bleibt gleich, weil fehlende Werte beim Laden aufgefüllt werden.
 - Tests: `tests/meta.test.mjs` (Normalisierung, `setSetting`; 281 Tests insgesamt).
+
+## 24. Globale Online-Rangliste – L1–L5 (PLAN-LEADERBOARD.md)
+
+**Stand:** gebaut und getestet, im Spiel **aus**, solange `CONFIG.online.endpoint` leer ist. L6 (dein Cloudflare-Konto) und
+L7 (Livegang) brauchen deine Freigabe. Ohne eigene Entscheidung gebaut nach den Empfehlungen: Liste „Allzeit“ für jeden
+Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
+
+**Server** (`backend/`, Cloudflare Workers + D1, Anleitung `backend/README.md`):
+- `src/worker.js`: `/v1/names/{name}`, `POST /v1/players`, `/v1/players/me` (GET, PATCH, DELETE), `POST /v1/scores`, `/v1/leaderboard/top` und `/me`.
+- **Anmeldung:** Bearer-Geräteschlüssel (256 Bit, nur sein SHA-256 liegt in D1).
+- **Rang:** COUNT auf dem Index `(board, best_score DESC, best_at ASC, player_id)`; bei Gleichstand steht der frühere Rekord vorn.
+- **Rate-Limits:** in `rate_limits`, für IPs nur als gesalzener Hash. Die Top-Liste liegt 30 s im Edge-Cache.
+- **Schema:** `schema.sql` (`players`, `scores` mit jedem Run, `best_scores` je Board, `rate_limits`). In `wrangler.toml` stehen keine Geheimnisse.
+
+**Gemeinsame Regeln** `src/meta/ranking.js` (rein, Spiel und Server importieren sie):
+- **Namen:** 3–16 Zeichen `[A-Za-z0-9_]`, Vergleich in Kleinschreibung. Gesperrt sind reservierte Namen, lange Schimpfwörter überall, kurze nur als ganzer Namensteil (`Scunthorpe`/`Ignazio` bleiben erlaubt).
+- `suggestName` macht aus dem lokalen Namen einen gültigen.
+- **Punkte:** `runScore` ist genau `dailyScore` und wird auf dem Server nachgerechnet. Ein falscher Wert führt zu 422.
+- `checkRun` unterscheidet:
+  - **Harte Fehler (422):** Format, Version, Zone, Runner, Heat, Daily, Punkte, älter als 14 Tage.
+  - **Weiche Flags:** `FLAG`: Kills, Level, Boss-Zeit, Extraktion ohne Portal, Uhr, überlange Runs. Solche Ergebnisse werden gespeichert, stehen aber erst nach Prüfung in der Liste.
+- **Grenzen** (`LIMITS`, gemessen am 02.12.2026 mit Gott-Modus-Bots, maximalem Shop, Stufe-5-Attacken, Heat 0–10):
+  - Kills ≤ (300 + 2,5·t + 0,045·t²)·(1 + 0,15·Heat)
+  - Level ≤ 15 + 0,28·t
+  - der knappste ehrliche Bot lag bei 70 % bzw. 78 % der Grenze
+- `boardsFor`: `alltime`, dazu `daily-YYYY-MM-DD` für Daily-Runs von heute oder gestern (UTC).
+
+**Spiel:**
+- `src/services/online-board.js`:
+  - Identität (`voidrunners.lbId`, der Schlüssel verlässt das Gerät nur im Header).
+  - Postausgang `voidrunners.lbOutbox`: höchstens 50 Runs, höchstens 14 Tage, nacheinander. Backoff 30 s·2ⁿ bis 1 h, bei 429 die `retryAfter`; ein 422 wird verworfen.
+  - Zeitlimit 8 s. Der Dienst wirft nie.
+- `main.js`:
+  - `initOnline()` nach dem Profil (dynamischer Import, nur mit Adresse). Auf einem Dev-Host gilt `?lb=http://localhost:8787`.
+  - `queueOnline()` nach `commitRun`. Nicht für Bot, Cheats (Dev-Host mit `debug=1`) und aufgegebene Runs; ohne Konto wartet der Run im Postausgang.
+  - `flushOnline()` beim Start, bei Rückkehr in die App, bei `online`, nach dem Registrieren und nach jedem Run, mit Timer für den Backoff. Nie in der Spielschleife.
+  - Toast „Neuer Rang N weltweit“.
+- **Menü:** Kachel **RANGLISTE** in der Hub-Leiste (nur mit `onRanking`), Wert „Platz N“ / „–“ / „NEU“.
+- `ui/screens/ranking.js`:
+  - Registrierung mit Live-Prüfung (400 ms, offline nie „frei“) und BESTÄTIGEN.
+  - Liste mit Tabs ALLZEIT / DAILY HEUTE, Top 100 (Gold, Silber, Bronze), Runner-Farbe und Zone, AKTUALISIEREN.
+  - Eigene Zeile unten mit Rang, Gesamtzahl, Abstand nach oben und wartenden Ergebnissen.
+- **Einstellungen:** Gruppe „Online-Rangliste“ (Name, Spieler-Code, „Online-Profil löschen“ mit zweitem Tippen). Sie löscht Konto und Ergebnisse auf dem Server und den Schlüssel auf dem Gerät.
+
+**Tests:**
+- `tests/lb-backend.test.mjs` (6): die Server-Szenarien aus dem Auftrag gegen echtes SQLite (`tools/d1-sqlite.mjs` auf `node:sqlite`).
+- `tests/online-board.test.mjs` (4): Client gegen den Worker, also offline, wieder online, Ausfall, Rate-Limit, Ablehnung, Duplikat, Zeitlimit, Löschen.
+- `tests/ranking.test.mjs` (3): Regeln und L4 mit echten Bot-Runs aller Runner × Zonen sowie Daily (in Workern, ≈ 16 s).
+- Lokal: `node tools/lb-dev-server.mjs 8787 --seed 120` (auch `.claude/launch.json` „lb-dev“).
+
+**L5-Entwürfe** (`docs/rangliste/`): Datenschutz-Abschnitt, Google-Play-Angaben (Datensicherheit, Kontolöschung, IARC),
+Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverzeichnis bzw. in die Play Console.
+
+**Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
+aufzeichnen fehlt noch), Admin-Freigabe markierter Runs (SQL im Dashboard, `backend/README.md`), Aufräumen inaktiver
+Konten (Entscheidung), Gerätewechsel per Spieler-Code.

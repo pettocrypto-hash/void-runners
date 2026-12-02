@@ -27,7 +27,7 @@ if (opt.seed > 0) {
     const key = randomBytes(32).toString('base64url');
     const name = (names[i % names.length] + (i >= names.length ? '_' + i : '')).slice(0, 16);
     const now = Date.now() - i * 60000;
-    await handle(new Request('http://x/v1/players', { method: 'POST', body: JSON.stringify({ key, name }) }), env, null, { now });
+    await handle(new Request('http://x/v1/players', { method: 'POST', headers: { 'CF-Connecting-IP': '10.1.' + i }, body: JSON.stringify({ key, name }) }), env, null, { now }); // one IP each (registration limit)
     const time = 120 + ((i * 37) % 480);
     const run = {
       runId: 'seed-' + i.toString(36).padStart(4, '0'), version: '2.0.0', endedAt: now, time, kills: Math.floor(time * (2 + (i % 5))),

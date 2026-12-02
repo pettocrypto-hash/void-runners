@@ -61,6 +61,7 @@ import { createMissions } from './screens/missions.js';
 import { createLogin } from './screens/login.js';
 import { createCollection } from './screens/collection.js';
 import { createAchievements } from './screens/achievements.js';
+import { createRanking } from './screens/ranking.js';
 import { createPass } from './screens/pass.js';
 import { createOffer } from './screens/offer.js';
 import { createRevive } from './screens/revive.js';
@@ -176,10 +177,11 @@ export function createUI(root, options) {
   const missions = createMissions(layers.screens, ctx);
   const collection = createCollection(layers.screens, ctx);
   const achievements = createAchievements(layers.screens, ctx);
+  const ranking = createRanking(layers.screens, ctx); // 2.0 global leaderboard
   const pass = createPass(layers.screens, ctx);
   const login = createLogin(layers.screens, ctx);
   const offer = createOffer(layers.screens, ctx);
-  const sheets = [pass, daily, missions, collection, achievements]; // opaque hub screens (like the shop)
+  const sheets = [pass, daily, missions, collection, achievements, ranking]; // opaque hub screens (like the shop)
   // topmost first
   const keyOrder = [offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
   const byName = {
@@ -196,6 +198,7 @@ export function createUI(root, options) {
     missions,
     collection,
     achievements,
+    ranking,
     pass,
     login,
     offer,
@@ -406,6 +409,13 @@ export function createUI(root, options) {
     hideAchievements() {
       achievements.hide();
     },
+    /** 2.0 global leaderboard (screens/ranking.js): registration or the list; re-sent while open it patches. */
+    showRanking(model, o) {
+      ranking.show(model, o);
+    },
+    hideRanking() {
+      ranking.hide();
+    },
     showPass(view, o) {
       pass.show(view, o);
     },
@@ -438,7 +448,7 @@ export function createUI(root, options) {
     isBlocking,
     /**
      * 'menu' | 'shop' | 'settings' | 'portal' | 'levelup' | 'results' | 'pause' | 'revive' |
-     * 'daily' | 'missions' | 'login' | 'collection' | 'achievements' | 'pass' | 'offer'
+     * 'daily' | 'missions' | 'login' | 'collection' | 'achievements' | 'ranking' | 'pass' | 'offer'
      */
     isOpen(name) {
       const s = byName[name];

@@ -62,6 +62,8 @@ const HUB = [
   { id: 'pass', cb: 'onPass', label: 'PASS', icon: 'pass', color: '#c77dff' },
   { id: 'collection', cb: 'onCollection', label: 'SAMMELBUCH', short: 'BUCH', icon: 'book', color: '#3ef6ff' },
   { id: 'achievements', cb: 'onAchievements', label: 'ERFOLGE', icon: 'trophy', color: '#ffd23f' },
+  // 2.0 global leaderboard: only while it is on (main.js passes onRanking only then)
+  { id: 'ranking', cb: 'onRanking', label: 'RANGLISTE', short: 'TOP', icon: 'podium', color: '#3ef6ff' },
 ];
 const LEAVE_MS = 240;
 export const LAUNCH_MS = 180; // css .vr-menu.is-launch: START → run (≤ 200 ms, never delays the start)
@@ -333,6 +335,9 @@ export function createMenu(layer, ctx) {
       value = `${x.collectionPct} %`;
       done = x.collectionPct >= 100;
       badge = x.collectionBadge; // entries unlocked since the book was last opened
+    } else if (t.id === 'ranking') {
+      value = x.ranking && x.ranking.rank ? `Platz ${x.ranking.rank}` : x.ranking && x.ranking.registered ? '–' : 'NEU';
+      dot = !(x.ranking && x.ranking.registered);
     } else if (t.id === 'achievements' && x.achievements) {
       value = x.achievements.total ? `${x.achievements.unlocked}/${x.achievements.total}` : '';
       done = x.achievements.total > 0 && x.achievements.unlocked >= x.achievements.total;

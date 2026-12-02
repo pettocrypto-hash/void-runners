@@ -12011,3 +12011,335 @@ a.vr-row-link:focus {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------
+   2.0 global leaderboard „RANGLISTE" (screens/ranking.js) and the settings group „Online-Rangliste"
+   --------------------------------------------------------------------------------------------- */
+.vr-rank .vr-sheet-foot {
+  flex-wrap: wrap;
+}
+
+.vr-rk-reg {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 6px 2px 12px;
+}
+
+.vr-rk-logo {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin: 4px 0 6px;
+  border-radius: 50%;
+  font-size: 44px;
+  color: var(--vr-cyan);
+  background: radial-gradient(circle, rgba(var(--vr-cyan-rgb), 0.22), rgba(var(--vr-cyan-rgb), 0) 70%);
+  box-shadow: 0 0 28px rgba(var(--vr-cyan-rgb), 0.35);
+}
+
+.vr-rk-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vr-dim);
+}
+
+.vr-rk-in {
+  flex: none;
+  width: 100%;
+  height: 50px;
+  min-height: 50px;
+  font-size: 18px;
+}
+
+.vr-rk-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vr-dim);
+}
+
+.vr-rk-check .vr-icon {
+  font-size: 17px;
+}
+
+.vr-rk-check.is-ok {
+  color: var(--vr-green);
+}
+
+.vr-rk-check.is-bad {
+  color: var(--vr-red);
+}
+
+.vr-rk-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--vr-dim);
+}
+
+.vr-rk-hint.is-small {
+  font-size: 12px;
+  color: var(--vr-faint);
+}
+
+.vr-rk-ok[disabled] {
+  opacity: 0.45;
+  filter: saturate(0.4);
+}
+
+.vr-rk-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vr-rk-tab {
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--vr-dim);
+}
+
+.vr-rk-tab.is-on {
+  color: #04121a;
+  background: var(--vr-cyan);
+  box-shadow: 0 0 14px rgba(var(--vr-cyan-rgb), 0.45);
+}
+
+.vr-rk-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+
+.vr-rk-refresh.is-busy .vr-icon {
+  animation: vr-rk-spin 0.9s linear infinite;
+}
+
+.vr-rk-warn {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--vr-orange);
+}
+
+.vr-rk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vr-rk-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.vr-rk-row.is-gold {
+  --m: var(--vr-gold);
+  --m-rgb: var(--vr-gold-rgb);
+}
+
+.vr-rk-row.is-silver {
+  --m: #d7e2f2;
+  --m-rgb: 215, 226, 242;
+}
+
+.vr-rk-row.is-bronze {
+  --m: #e39a5c;
+  --m-rgb: 227, 154, 92;
+}
+
+.vr-rk-row.is-gold,
+.vr-rk-row.is-silver,
+.vr-rk-row.is-bronze {
+  background: linear-gradient(90deg, rgba(var(--m-rgb), 0.2), rgba(var(--m-rgb), 0.03));
+  border-color: rgba(var(--m-rgb), 0.45);
+}
+
+.vr-rk-row.is-me {
+  border-color: rgba(var(--vr-cyan-rgb), 0.8);
+  box-shadow: inset 0 0 0 1px rgba(var(--vr-cyan-rgb), 0.4), 0 0 12px rgba(var(--vr-cyan-rgb), 0.2);
+}
+
+.vr-rk-rank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--vr-dim);
+}
+
+.vr-rk-rank .vr-icon {
+  font-size: 15px;
+  color: var(--m, var(--vr-dim));
+}
+
+.vr-rk-row.is-gold .vr-rk-rank b,
+.vr-rk-row.is-silver .vr-rk-rank b,
+.vr-rk-row.is-bronze .vr-rk-rank b {
+  color: var(--m);
+  font-size: 17px;
+}
+
+.vr-rk-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vr-rk-name b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+
+.vr-rk-name small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: var(--vr-faint);
+}
+
+.vr-rk-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 6px var(--c);
+}
+
+.vr-rk-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--vr-text);
+}
+
+.vr-rk-load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 0;
+  color: var(--vr-dim);
+}
+
+.vr-rk-spin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(var(--vr-cyan-rgb), 0.2);
+  border-top-color: var(--vr-cyan);
+  animation: vr-rk-spin 0.9s linear infinite;
+}
+
+@keyframes vr-rk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vr-rk-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(var(--vr-cyan-rgb), 0.1);
+  border: 1px solid rgba(var(--vr-cyan-rgb), 0.55);
+}
+
+.vr-rk-me > .vr-icon {
+  font-size: 22px;
+  color: var(--vr-cyan);
+}
+
+.vr-rk-me > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vr-rk-me b {
+  font-size: 15px;
+}
+
+.vr-rk-me small {
+  font-size: 12px;
+  color: var(--vr-dim);
+}
+
+.vr-rk-me .vr-rk-pend {
+  color: var(--vr-orange);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-rk-spin,
+  .vr-rk-refresh.is-busy .vr-icon {
+    animation: none;
+  }
+}
+
+/* settings: „Online-Rangliste" */
+.vr-row-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--vr-faint);
+}
+
+.vr-row.is-danger .vr-row-label,
+.vr-row.is-danger > .vr-icon {
+  color: var(--vr-red);
+}
+
+.vr-row.is-danger.is-armed {
+  background: rgba(var(--vr-red-rgb), 0.14);
+  box-shadow: inset 0 0 0 1px rgba(var(--vr-red-rgb), 0.6);
+}
+
+.vr-online-status {
+  min-height: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--vr-dim);
+}
+
+.vr-online-status:not(:empty) {
+  padding: 4px 4px 8px;
+}

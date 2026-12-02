@@ -108,6 +108,8 @@ import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
 import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
+import { clearTimer } from './core/timers.js';
+import { dayOf, suggestName, toRun } from './meta/ranking.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
 
@@ -338,6 +340,12 @@ let saveErrorShown = false;
 let ads = null;
 let purchases = null;
 let leaderboard = null;
+// 2.0 global online leaderboard (see initOnline)
+let onlineBoard = null;
+let onlineTimer = 0;
+let lbRank = null; // own all-time rank for the hub tile
+let lbSuggestion = '';
+const lbView = { board: 'alltime', loaded: null, entries: [], me: null, loading: false, error: null, seq: 0 };
 let productsCache = null; // purchases.getProducts() (shop PREMIUM tab)
 
 let scene = 'boot'; // 'boot' | 'menu' | 'run' | 'results'
@@ -495,7 +503,7 @@ window.addEventListener(
 // ui.call(name, …) only when present.
 
 const OPTIONAL_UI = new Set(['hideSettings']);
-const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults'];
+const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults', 'showRanking'];
 
 function adaptUI(raw) {
   const r = raw || {};
@@ -1899,7 +1907,7 @@ function updateMenuAnchor() {
  * own colour until picked. The meta model is copied, never mutated; `skin` is extra information.
  */
 function menuModelNow() {
-  const mm = metaCall('views', 'menuModel', profile, now());
+  const mm = rankTileModel(metaCall('views', 'menuModel', profile, now()));
   const skin = isObj(mm) ? skinNow() : null;
   if (!skin) return mm;
   const sel = isObj(mm.character) ? mm.character.id : profile && profile.selected && profile.selected.character;
@@ -2049,7 +2057,190 @@ function settingsOptions() {
     privacyUrl: LEGAL.privacyUrl,
     imprintUrl: LEGAL.imprintUrl,
     onPrivacyOptions: privacyOptionsRequired() ? showPrivacyOptions : undefined,
+    // 2.0 global leaderboard: „Online-Profil löschen" while this device has an account (PLAN §5)
+    online: onlineBoard && onlineBoard.identity().registered ? { name: onlineBoard.identity().name, code: onlineBoard.identity().code } : null,
+    onDeleteOnline: onlineBoard && onlineBoard.identity().registered ? deleteOnlineProfile : undefined,
   };
+}
+
+// --- 2.0 global online leaderboard (PLAN-LEADERBOARD.md; src/services/online-board.js) ----------------
+// Off until CONFIG.online.endpoint is set (L6); a dev host can use the local server instead:
+// ?lb=http://localhost:8787 (tools/lb-dev-server.mjs). Never in the game loop: the outbox is sent at
+// start, back in the app, online again, after registering and after each finished run (async).
+
+function onlineEndpoint() {
+  const dev = DEV_HOST ? params.get('lb') : null;
+  if (dev) return dev;
+  return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
+}
+
+function initOnline() {
+  if (onlineBoard !== null || botEnabled) return;
+  const endpoint = onlineEndpoint();
+  if (!endpoint) return;
+  import('./services/online-board.js').then(
+    (m) => {
+      if (onlineBoard !== null || !m || typeof m.createOnlineBoard !== 'function') return;
+      const b = m.createOnlineBoard({ endpoint, onResult: onOnlineResult });
+      if (!b || !b.enabled) return;
+      onlineBoard = b;
+      menuHandlers.onRanking = () => openRanking();
+      window.addEventListener('online', () => flushOnline());
+      flushOnline();
+      refreshRankTile();
+      refreshMenus();
+    },
+    (err) => warnModule('./services/online-board.js', err),
+  );
+}
+
+/** A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days). */
+function queueOnline(summary) {
+  if (!onlineBoard || botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+  try {
+    onlineBoard.enqueue(toRun(summary, { endedAt: Date.now() }));
+  } catch (err) {
+    reportError(err, 'online.enqueue');
+    return;
+  }
+  flushOnline();
+}
+
+function flushOnline() {
+  if (!onlineBoard) return;
+  clearTimer(onlineTimer);
+  onlineTimer = 0;
+  onlineBoard.flush().then((r) => {
+    if (!onlineBoard || !r) return;
+    const next = onlineBoard.nextTryAt();
+    if (r.pending > 0 && next > 0) onlineTimer = setTimer(flushOnline, Math.max(1000, Math.min(3600000, next - Date.now())));
+    if (r.sent > 0 && popup === 'ranking') loadRanking(lbView.board);
+  });
+}
+
+/** A run reached the server: new all-time record → toast with the rank. */
+function onOnlineResult(res) {
+  const a = res && res.boards ? res.boards.alltime : null;
+  if (!a || res.duplicate || res.flagged || !a.rank) return;
+  lbRank = a.rank;
+  if (a.improved) ui.toast(`Neuer Rang ${fmtInt(a.rank)} weltweit`, 'epic', { icon: 'podium' });
+  refreshMenus();
+}
+
+function refreshRankTile() {
+  if (!onlineBoard || !onlineBoard.identity().registered) return;
+  onlineBoard.me('alltime').then((m) => {
+    if (!m || m.error) return;
+    lbRank = m.rank;
+    refreshMenus();
+  });
+}
+
+/** The hub tile's line: „Platz 37" (registered with a result), „–" (none yet), „NEU" (not registered). */
+function rankTileModel(mm) {
+  if (!onlineBoard || !isObj(mm)) return mm;
+  return { ...mm, ranking: { registered: onlineBoard.identity().registered, rank: lbRank } };
+}
+
+function rankingBoards() {
+  return [
+    { id: 'alltime', label: 'ALLZEIT' },
+    { id: 'daily-' + dayOf(Date.now()), label: 'DAILY HEUTE' },
+  ];
+}
+
+function rankingModel() {
+  const idn = onlineBoard.identity();
+  if (!idn.registered) return { view: 'register', suggestion: lbSuggestion };
+  return {
+    view: 'list',
+    board: lbView.board,
+    boards: rankingBoards(),
+    loading: lbView.loading,
+    error: lbView.error,
+    entries: lbView.loaded === lbView.board ? lbView.entries : [],
+    me: lbView.me,
+    code: idn.code,
+    pending: onlineBoard.state().pending,
+  };
+}
+
+function rankingHandlers() {
+  return {
+    onClose: () => popupClosed('ranking'),
+    onCheckName: (name) => onlineBoard.checkName(name),
+    onRegister: (name) =>
+      onlineBoard.register(name).then((r) => {
+        if (r && r.ok) {
+          ui.toast(`Willkommen in der Rangliste, ${r.name}!`, 'good', { icon: 'podium' });
+          flushOnline(); // the runs that waited for an account
+          if (popup === 'ranking') {
+            pushRanking();
+            loadRanking(lbView.board);
+          }
+          refreshMenus();
+        }
+        return r;
+      }),
+    onBoard: (id) => loadRanking(id),
+    onRefresh: () => loadRanking(lbView.board),
+  };
+}
+
+function pushRanking() {
+  if (popup === 'ranking' && onlineBoard) ui.showRanking(rankingModel(), rankingHandlers());
+}
+
+function openRanking() {
+  if (scene !== 'menu' || !profile || !onlineBoard || !ui.has('showRanking')) return false;
+  syncProfile();
+  if (!lbSuggestion) lbSuggestion = suggestName(profile.name, String(1000 + Math.floor(Math.random() * 9000)));
+  const shown = showPopup('ranking', () => ui.showRanking(rankingModel(), rankingHandlers()));
+  if (shown && onlineBoard.identity().registered) loadRanking(lbView.board);
+  return shown;
+}
+
+/** Top 100 + own row of `board` (async; the screen shows the last list meanwhile). */
+function loadRanking(board) {
+  if (!onlineBoard || !onlineBoard.identity().registered) return;
+  const seq = ++lbView.seq;
+  lbView.board = board;
+  lbView.loading = true;
+  lbView.error = null;
+  if (lbView.loaded !== board) lbView.me = null;
+  pushRanking();
+  Promise.all([onlineBoard.top(board, 100), onlineBoard.me(board)]).then(([top, me]) => {
+    if (seq !== lbView.seq || !onlineBoard) return;
+    const idn = onlineBoard.identity();
+    lbView.loading = false;
+    lbView.error = top.error || null;
+    if (!top.error) {
+      lbView.entries = top.entries;
+      lbView.loaded = board;
+    }
+    if (!me.error) lbView.me = { name: me.name || idn.name, rank: me.rank, best: me.best, gapUp: me.gapUp, total: me.total };
+    else if (!lbView.me) lbView.me = { name: idn.name, rank: null, best: null, gapUp: null, total: 0 };
+    if (board === 'alltime' && !me.error) lbRank = me.rank;
+    pushRanking();
+    refreshMenus();
+  });
+}
+
+/** Settings → „Online-Profil löschen": the account and every result on the server, the key on the device. */
+function deleteOnlineProfile() {
+  if (!onlineBoard) return Promise.resolve({ ok: false, error: 'off' });
+  return onlineBoard.remove().then((r) => {
+    if (r && r.ok) {
+      lbRank = null;
+      lbView.entries = [];
+      lbView.loaded = null;
+      lbView.me = null;
+      ui.toast('Online-Profil gelöscht', 'info', { icon: 'check' });
+      if (settingsOpen) showSettingsScreen();
+      refreshMenus();
+    }
+    return r;
+  });
 }
 
 /** The ad service needs a lasting „Datenschutz-Einstellungen (Werbung)" row (native AdMob + UMP; the mock never). */
@@ -2188,6 +2379,7 @@ function buy(kind, id) {
 // --- stage-3 sheets above the menu -------------------------------------------------------------
 
 const POPUP_HIDE = {
+  ranking: 'hideRanking', // 2.0 global leaderboard
   daily: 'hideDaily',
   missions: 'hideMissions',
   login: 'hideLogin',
@@ -3412,6 +3604,7 @@ function commitRun() {
     reward = metaCall('progression', 'applyRunResult', profile, summary, { now: t, hints: !botEnabled }) || null;
   }
   if (reward && !reward.duplicate && summary.daily) submitDaily(summary, reward, t);
+  if (real && reward && !reward.duplicate) queueOnline(summary); // 2.0 global leaderboard (async, never blocks)
   const notes = buildNotes(summary, reward);
   saveNow();
   // ui.showResults() drops the run's toasts – the „Speichern nicht möglich" a failed save just
@@ -4222,6 +4415,7 @@ function onLifeShow() {
   loop.kick();
   clearRunSnapshot(); // the app was not killed: the run is still here
   onReturn();
+  flushOnline(); // results that waited for the network (outside the run frame, async)
 }
 
 /** The diagnosis ring survives a killed app: the next start shows what happened before. */
@@ -4614,6 +4808,7 @@ function prepareProfile() {
   if (dirty) saveSoon();
   initServices();
   creditPendingDeath(); // the app died during a native revive video: that run ends as a death
+  initOnline();
 }
 
 /**

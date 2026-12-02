@@ -93,7 +93,7 @@ export function suggestName(localName, fallbackDigits = '0000') {
   let s = typeof localName === 'string' ? localName.trim() : '';
   s = s
     .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
-    .replace(/\s+/g, '_')
+    .replace(/[\s.-]+/g, '_') // spaces, dots and dashes become _ („RUNNER-5357“ → „RUNNER_5357“)
     .replace(/[^A-Za-z0-9_]/g, '')
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '');

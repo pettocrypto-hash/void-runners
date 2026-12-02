@@ -22,6 +22,10 @@
 // opts.onPrivacyOptions() adds the button row „Datenschutz-Einstellungen (Werbung)“ (the ad SDK's
 // consent form). Nothing of it → no group. A re-sent showSettings patches the group.
 // Sounds: switches and the segment 'toggle', ZURÜCK / Escape 'close', other buttons and links 'tap'.
+// 2.0 global leaderboard (L5): opts.online = { name, code } (this device has an account) and
+// opts.onDeleteOnline() → Promise<{ ok, error }> add the group „Online-Rangliste": the public name,
+// the short player code and „Online-Profil löschen" – a first tap arms it („Wirklich löschen?",
+// 4 s), the second deletes; the result shows in place. Re-sent without opts.online, the group goes.
 // 2.0 Phase 7: a volume slider under Musik and under Soundeffekte (keys musicVol / sfxVol, 0..1 in
 // steps of 0.05) → onSetting(key, value) live while dragging; letting go plays 'tap' (an effects
 // preview at the new level). Shared with the pause screen (applyVolumeInput).
@@ -275,6 +279,9 @@ export function createSettings(layer, ctx) {
   let restoring = false;
   let fullscreen = null; // stage 4: null = no row, else the shown state
   let legalShown = ''; // stage 4: the „Rechtliches“ group as rendered ('' = none)
+  let deleteArmed = 0; // 2.0: time until which a tap on „Online-Profil löschen" confirms
+  let deleteTimer = 0;
+  let deleting = false;
   const debugTaps = createDebugTaps();
 
   const fullscreenOf = (o) => (typeof o.fullscreen === 'boolean' ? o.fullscreen : null);
@@ -343,6 +350,70 @@ export function createSettings(layer, ctx) {
     );
   }
 
+  /** 2.0 global leaderboard: the „Online-Rangliste" group (only with an account on this device). */
+  function onlineHtml() {
+    const o = opts.online;
+    if (!o || typeof opts.onDeleteOnline !== 'function') return '';
+    return (
+      '<div class="vr-online"><div class="vr-set-label">Online-Rangliste</div><div class="vr-set vr-set-online">' +
+      `<div class="vr-row vr-row-info">${icon('podium', null, { glow: false })}<span class="vr-row-label">${esc(o.name || '')}<small class="vr-row-sub">Spieler-Code ${esc(o.code || '–')}</small></span></div>` +
+      `<button type="button" class="vr-row vr-row-btn is-danger" data-act="deleteOnline">${icon('close', null, { glow: false })}<span class="vr-row-label">Online-Profil löschen</span></button>` +
+      '<div class="vr-online-status" aria-live="polite"></div>' +
+      '</div></div>'
+    );
+  }
+
+  function patchOnline() {
+    const box = root.querySelector('.vr-online');
+    const html = onlineHtml();
+    if (box && html) return; // still there: keep the armed / status state
+    if (box) box.remove();
+    const before = root.querySelector('.vr-legal') || root.querySelector('.vr-settings-panel > .vr-pause-foot');
+    if (html && before) before.insertAdjacentHTML('beforebegin', html);
+  }
+
+  function onlineStatus(text) {
+    const el = root.querySelector('.vr-online-status');
+    if (el) el.textContent = text;
+  }
+
+  function deleteOnline(b) {
+    if (deleting) return;
+    if (now() > deleteArmed) {
+      deleteArmed = now() + 4000;
+      b.classList.add('is-armed');
+      const label = b.querySelector('.vr-row-label');
+      if (label) label.textContent = 'Wirklich löschen? Nochmal tippen';
+      onlineStatus('Löscht Name, Spieler-ID und alle Online-Ergebnisse. Lokale Spielstände bleiben.');
+      clearTimer(deleteTimer);
+      deleteTimer = setTimer(() => {
+        deleteArmed = 0;
+        b.classList.remove('is-armed');
+        if (label) label.textContent = 'Online-Profil löschen';
+        onlineStatus('');
+      }, 4000);
+      ctx.sfx('tap');
+      return;
+    }
+    clearTimer(deleteTimer);
+    deleteArmed = 0;
+    deleting = true;
+    b.classList.add('is-busy');
+    onlineStatus('Wird gelöscht …');
+    ctx.sfx('tap');
+    Promise.resolve(opts.onDeleteOnline())
+      .catch(() => ({ ok: false }))
+      .then((r) => {
+        deleting = false;
+        b.classList.remove('is-busy', 'is-armed');
+        const label = b.querySelector('.vr-row-label');
+        if (label) label.textContent = 'Online-Profil löschen';
+        if (!open) return;
+        if (r && r.ok) onlineStatus('Gelöscht.');
+        else onlineStatus(r && r.error === 'network' ? 'Keine Verbindung – bitte später nochmal' : 'Löschen gerade nicht möglich – bitte später nochmal');
+      });
+  }
+
   function render() {
     root.className = 'vr-screen vr-settings';
     root.innerHTML =
@@ -352,6 +423,7 @@ export function createSettings(layer, ctx) {
       nameHtml() +
       settingsRowsHtml(state, { fullscreen }) +
       purchasesHtml() +
+      onlineHtml() +
       legalShown +
       `<footer class="vr-pause-foot"><button type="button" class="vr-ver" data-act="version">${versionLabel(root, () => open)}</button></footer>` +
       '</div>' +
@@ -382,6 +454,7 @@ export function createSettings(layer, ctx) {
       patchVolumes(root, state);
       // a re-send without the key (e.g. after a restore) keeps the row; null removes it
       if ('fullscreen' in opts) patchFullscreen(fullscreenOf(opts));
+      patchOnline();
       patchLegal();
       return;
     }
@@ -517,6 +590,7 @@ export function createSettings(layer, ctx) {
       ctx.sfx('tap');
       return restore(b);
     }
+    if (act === 'deleteOnline') return deleteOnline(b);
     if (b.getAttribute('data-key') === 'fullscreen') return toggleFullscreen(b);
     const change = applySettingClick(root, b, state);
     ctx.sfx(change ? 'toggle' : 'tap');

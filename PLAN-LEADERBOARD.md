@@ -1,7 +1,14 @@
 # VOID RUNNERS – Globales Online-Leaderboard (Top 100): Analyse und Umsetzungsplan
 
-Stand 2026-12-01, Branch `feature/v2.0`. Dieses Dokument ist der Plan, noch kein Code. Gebaut wird erst nach deinen
-Entscheidungen in Abschnitt 6.
+Stand 2026-12-01, Branch `feature/v2.0`. Dieses Dokument ist der Plan.
+
+**Fortschritt (02.12.2026):**
+- **Fertig:** L1–L5 sind gebaut und getestet. Beschrieben ist alles in ARCHITECTURE.md §24; die Entwürfe liegen in `docs/rangliste/`.
+- **Im Spiel aus:** Die Rangliste bleibt ausgeschaltet, bis `CONFIG.online.endpoint` gesetzt ist.
+- **Offen:**
+  - 6.2 und 6.5 sind nach den Empfehlungen umgesetzt: Allzeit plus Daily; Spieler-Code nur zur Anzeige. Du kannst das noch ändern.
+  - 6.3 (mit 2.0 oder als 2.1) entscheidest du.
+  - L6 braucht dein kostenloses Cloudflare-Konto (`backend/README.md`).
 
 ## 0. Einordnung: nichts aus dem 2.0-Auftrag fällt weg
 

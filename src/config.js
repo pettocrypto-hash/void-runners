@@ -1217,6 +1217,10 @@ export const CONFIG = {
     historyDays: 14, // days of daily boards kept in the profile
   },
 
+  // 2.0 global online leaderboard (PLAN-LEADERBOARD.md, backend/README.md): the worker's address.
+  // Empty = off: no menu tile, nothing leaves the device. Set it only with the release decision (L6/L7).
+  online: { endpoint: '' },
+
   // Daily login: 7-day cycle, cumulative – a missed day never resets it (fair, no streak anxiety).
   login: {
     rewards: [

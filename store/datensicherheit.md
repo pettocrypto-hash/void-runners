@@ -45,7 +45,7 @@ App-Zugriff (keine Anmeldung), enthält Werbung (ja), behördliche App (nein).
      gibt es nur im Run und sie sind nicht käuflich; „Neu mischen“ kostet Werbung, kein Geld.
    - Nutzer interagieren miteinander oder teilen Inhalte: nein (die Bestenliste bleibt auf dem Gerät).
      Standort an andere weitergeben: nein. Uneingeschränkter Internetzugang (Browser): nein.
-   - Digitale Käufe: ja (Werbefrei, Starterpaket, Premium-Pass, Credit-Pakete).
+   - Digitale Käufe: ja (Werbefrei, Starterpaket, Bündel, Premium-Pass, Credit-Pakete, Credit-Booster, Skins).
    - Ergebnis (eingereicht 2026-11-07): PEGI 7, USK ab 6, ESRB „Jedes Alter“ (gemäßigte Fantasy-Gewalt),
      Brasilien ab 14, Australien PG, sonst ab 7. Gewalt-Details: gegen nicht-menschliche Figuren, Fantasy-Setting,
      kein pixeliger/kindgerechter Stil, unrealistische Reaktionen, häufig aus einiger Entfernung, kein Blut,

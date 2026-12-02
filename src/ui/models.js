@@ -221,6 +221,8 @@ export function normMenuExtras(m) {
         }
       : null,
     login: { claimable: !!(lo && lo.claimable === true) },
+    // 2.0 credit booster: { multiplier, text } while active, else null
+    boost: obj(src.boost) && src.boost.active === true ? { multiplier: Math.max(2, int0(src.boost.multiplier)), text: nbsp(str(src.boost.text)) } : null,
     missions: mi ? { done: int0(mi.done), total: int0(mi.total), badge: count(mi.badge) } : null,
     mining: mn
       ? {
@@ -535,7 +537,7 @@ export function normPass(v, lookups) {
 export function normOverclock(o, upgrades) {
   const src = obj(o);
   if (!src) return null;
-  const maxLevel = Math.max(1, int0(num(src.maxLevel, 100)));
+  const maxLevel = Math.max(1, int0(num(src.maxLevel, 25))); // 2.0: Kernboost capped at 25
   const level = Math.min(maxLevel, int0(src.level));
   const unlocked = src.unlocked === true;
   const cost = !unlocked || level >= maxLevel || src.cost == null || !Number.isFinite(Number(src.cost)) ? null : Math.max(0, num(src.cost));
@@ -622,6 +624,7 @@ export function normSkin(s, i = 0) {
     fx: obj(src.effect) && typeof src.effect.trail === 'string' && /^[a-z]{0,12}$/.test(src.effect.trail) ? src.effect.trail : '',
     aura: obj(src.effect) ? safeColor(src.effect.aura) || '' : '',
     effectText: nbsp(str(src.effectText)),
+    product: typeof src.product === 'string' && /^[a-z0-9_.]{1,40}$/.test(src.product) ? src.product : '', // 2.0 real-money skin
   };
 }
 

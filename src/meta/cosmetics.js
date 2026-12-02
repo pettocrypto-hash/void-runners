@@ -52,6 +52,7 @@ const SOURCE_TEXT = {
   premium: 'Premium-Pass',
   achievement: 'Erfolg',
   shop: 'Shop',
+  product: 'Exklusiv · Shop PREMIUM', // 2.0 real-money skins
 };
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -257,6 +258,7 @@ export function skinsView(profile, now) {
       selected: id === selected,
       source: def.source,
       sourceText: sourceText(id, season),
+      product: typeof def.product === 'string' ? def.product : null, // 2.0: a real-money skin's product id
       cost,
       costText: cost === null ? null : fmtInt(cost),
       affordable: !owned && cost !== null && credits >= cost,

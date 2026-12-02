@@ -76,7 +76,10 @@ test('saves: no 1.1.2 id renamed, no list shortened', () => {
     assert.ok(C.shop.upgrades[id], 'upgrade ' + id);
     assert.ok(C.shop.upgrades[id].maxLevel >= max, 'upgrade ' + id + ': max level not lowered');
   }
-  assert.ok(C.shop.overclock.maxLevel >= IDS.overclockMax, 'Kernboost max');
+  // the one deliberate exception (user decision 02.12.2026): Kernboost capped at 25 (was 100) – a save
+  // with more levels gets what they cost back as credits (tests/credit-packs.test.mjs)
+  assert.equal(C.shop.overclock.maxLevel, 25, 'Kernboost capped at 25');
+  assert.ok(IDS.overclockMax >= 25);
   // index- or order-bound lists keep their order (zoneBest is indexed by zone, new entries go last)
   assert.ok(startsWith(C.zones.map((z) => z.id), IDS.zones), 'zones keep their order');
   assert.ok(startsWith(Object.keys(C.characters), IDS.characters), 'runners');

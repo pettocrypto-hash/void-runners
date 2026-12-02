@@ -634,6 +634,10 @@ export function createResults(layer, ctx) {
       `<b>${icon('credits')}<span class="vr-cr-b">0</span><em>(${pct}&nbsp;%)</em><i class="vr-cr-x2" aria-hidden="true">×2</i></b></div>` +
       `<div class="vr-double-slot">${doubleHtml()}</div>` +
       '</div>' +
+      // 2.0 credit booster: its bonus on top of the kept credits (already in the balance)
+      (reward && Number(reward.boostCredits) > 0
+        ? `<div class="vr-boostline">${icon('turbo', null, { glow: false })}<span>Credit-Booster</span><b>+${fmtInt(Number(reward.boostCredits))}</b></div>`
+        : '') +
       // first death: right under "Behalten (30 %)", visible without scrolling (§14.1) – the
       // stage-3 rows below (balance, daily, pass, missions, achievements, book) can scroll
       (explain ? explainHtml(s, retention) : '') +

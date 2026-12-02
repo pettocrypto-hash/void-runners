@@ -1184,7 +1184,10 @@ export const CONFIG = {
     // 20 levels on a maxed shop (+40 % damage) at max heat in the top zone still die in every
     // never-extracting bot run (median ≈ 9 min, ≈ 6:40 without; even level 78 ≈ 9 min) and beat the
     // zone boss only about every second time (gate in tests/sim.test.mjs).
-    overclock: { name: 'Kernboost', desc: '+2 % Schaden je Stufe', icon: 'turbo', color: '#ff3df2', baseCost: 20000, growth: 1.15, maxLevel: 100, mods: { pct: { damage: 0.02 } } },
+    // 2.0 (user decision 02.12.2026): capped at level 25 (+50 % damage) – a long goal (≈ 4,3 million
+    // credits), but no unlimited strength to buy (fair all-time board); levels above 25 from older
+    // saves are refunded (profile.js normalizeProfile)
+    overclock: { name: 'Kernboost', desc: '+2 % Schaden je Stufe', icon: 'turbo', color: '#ff3df2', baseCost: 20000, growth: 1.15, maxLevel: 25, mods: { pct: { damage: 0.02 } } },
   },
 
   // ===========================================================================
@@ -1420,6 +1423,9 @@ export const CONFIG = {
       prismatic: { name: 'Prismenbruch', desc: 'Kristall, der das Licht in alle Farben bricht.', color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 150000, effect: { trail: 'prism', aura: '#ffffff' } },
       glitch: { name: 'Störsignal', desc: 'Mint und Magenta, flackernd wie ein kaputter Bildschirm.', color: '#4ee6af', trail: '#ff3df2', source: 'achievement', effect: { trail: 'glitch' } },
       stormrunner: { name: 'Sturmläufer', desc: 'Elektroblau, Blitzspur, knisternde Funken.', color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' } },
+      // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only
+      neonghost: { name: 'Neon-Geist', desc: 'Durchscheinendes Cyan mit pulsierender Spur und Aura.', color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff' } },
+      solarflare: { name: 'Sonnensturm', desc: 'Hellgoldener Kern, lodernde Spur und Sonnenfunken.', color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e' } },
       worldbreaker: { name: 'Weltenbrecher', desc: 'Gold mit violetter Aura – für alle vier Zonen-Bosse.', color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' } },
     },
   },
@@ -1486,7 +1492,9 @@ export const CONFIG = {
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).
   products: {
     noads: { name: 'Werbefrei', desc: 'Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.', price: '3,99 €', type: 'nonconsumable' },
-    starter: { name: 'Starterpaket', desc: '20.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 20000, skin: 'starter' }, offerAfterRuns: 3 },
+    starter: { name: 'Starterpaket', desc: '10.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 10000, skin: 'starter' }, offerAfterRuns: 3 },
+    // 2.0: Werbefrei and the starter pack together, cheaper – offered only while neither is owned
+    bundle: { name: 'Werbefrei + Starterpaket', desc: 'Keine Werbung, 10.000 Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.', price: '5,99 €', type: 'nonconsumable', grants: { noads: true, starter: true } },
     pass: { name: 'Premium-Pass', desc: 'Schaltet die Premium-Spur der aktuellen Saison frei.', price: '4,99 €', type: 'season' },
     // 2.0 credit packs (user decision 02.12.2026): 'consumable' – bought any number of times, consumed
     // on Play after the grant; each purchase counts once by its token (profile.purchases.tx). The
@@ -1495,9 +1503,17 @@ export const CONFIG = {
     credits5k: { name: '5.000 Credits', desc: 'Für Upgrades, Runner, Waffen und Skins.', price: '1,99 €', type: 'consumable', grants: { credits: 5000 } },
     credits15k: { name: '15.000 Credits', desc: 'Mehr Credits pro Euro.', price: '4,99 €', type: 'consumable', grants: { credits: 15000 } },
     credits35k: { name: '35.000 Credits', desc: 'Beliebt – deutlich mehr Credits pro Euro.', price: '9,99 €', type: 'consumable', grants: { credits: 35000 } },
-    credits80k: { name: '80.000 Credits', desc: 'Großes Paket – noch mehr pro Euro.', price: '19,99 €', type: 'consumable', grants: { credits: 80000 } },
-    credits200k: { name: '200.000 Credits', desc: 'Das größte Paket – die meisten Credits pro Euro.', price: '39,99 €', type: 'consumable', grants: { credits: 200000 } },
+    // 2.0: instead of the 80.000 / 200.000 packs (they bought most of the progression at once): the
+    // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost)
+    booster7: { name: 'Credit-Booster · 7 Tage', desc: '+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage.', price: '4,99 €', type: 'consumable', grants: { boostDays: 7 } },
+    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once
+    skinghost: { name: 'Skin „Neon-Geist“', desc: 'Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.', price: '0,99 €', type: 'nonconsumable', grants: { skin: 'neonghost' } },
+    skinsolar: { name: 'Skin „Sonnensturm“', desc: 'Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.', price: '1,99 €', type: 'nonconsumable', grants: { skin: 'solarflare' } },
   },
+
+  // 2.0 credit booster (products.booster7): the run's kept credits × multiplier while it runs; a further
+  // purchase adds its days to the end, at most maxDays ahead
+  boost: { multiplier: 2, maxDays: 56 },
 
   // Ad rules (AdService). Rewarded ads are always optional; with 'noads' they grant instantly.
   ads: {

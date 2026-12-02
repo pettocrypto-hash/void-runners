@@ -137,8 +137,41 @@ export function applyPurchase(profile, id, now, opts) {
     if (pu.tx.length > TX_MAX) pu.tx.splice(0, pu.tx.length - TX_MAX);
     out.changed = true;
     const grants = isObj(CONFIG.products[id].grants) ? CONFIG.products[id].grants : {};
-    out.reward = grantReward(profile, { ...grants }, now);
+    if (Number(grants.credits) > 0) out.reward = grantReward(profile, { credits: grants.credits }, now);
+    // 2.0 credit booster: its days added to the end (or from now), at most CONFIG.boost.maxDays ahead
+    const days = Number(grants.boostDays);
+    if (days > 0) {
+      const t = typeof now === 'number' && Number.isFinite(now) && now >= 0 ? now : Number(profile.lastSeenAt) || 0;
+      const DAY = 86400000;
+      const maxDays = isObj(CONFIG.boost) && Number(CONFIG.boost.maxDays) > 0 ? Number(CONFIG.boost.maxDays) : 56;
+      const cur = Number.isFinite(Number(profile.boostUntil)) ? Number(profile.boostUntil) : 0;
+      profile.boostUntil = Math.min(t + maxDays * DAY, Math.max(cur, t) + days * DAY);
+      out.reward = { ...(out.reward || {}), boostUntil: profile.boostUntil };
+    }
     return out;
+  }
+  // 2.0: Werbefrei + Starterpaket in one purchase – both as if bought one by one (each once)
+  if (id === 'bundle') {
+    const a = applyPurchase(profile, 'noads', now, opts);
+    const b = applyPurchase(profile, 'starter', now, opts);
+    out.ok = a.ok && b.ok;
+    out.changed = a.changed || b.changed;
+    out.reward = b.reward;
+    return out;
+  }
+  // 2.0: exclusive real-money skins – the skin, worn right away (a restore on a new device: once)
+  {
+    const def = CONFIG.products[id];
+    const skin = isObj(def) && def.type === 'nonconsumable' && isObj(def.grants) ? def.grants.skin : null;
+    if (typeof skin === 'string' && skin && id !== 'starter') {
+      out.ok = true;
+      const owned = isObj(profile.cosmetics) && Array.isArray(profile.cosmetics.owned) && profile.cosmetics.owned.includes(skin);
+      if (owned) return out;
+      out.reward = grantReward(profile, { skin }, now);
+      out.changed = true;
+      if (out.reward.skin && !out.reward.duplicate) selectSkin(profile, out.reward.skin);
+      return out;
+    }
   }
   if (id === 'pass') {
     const o = isObj(opts) ? opts : {};

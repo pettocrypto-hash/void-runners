@@ -116,7 +116,7 @@ import { dailyBest, dailyBoard, dailyInfo, dailyRewardDue, dailyScore } from './
 import { loginStatus } from './login.js';
 import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
-import { defaultProfile } from './profile.js';
+import { boostInfo, defaultProfile } from './profile.js';
 import { heatInfo, nextHeat } from './progression.js';
 import { offerDue } from './rewards.js';
 import {
@@ -545,6 +545,11 @@ function zoneEntries(p) {
 // models
 
 /** `now` when it is a valid time, else the last time the profile saw (stage-2 callers pass none). */
+/** 2.0 credit booster: the time left – whole days rounded up ("7 Tage" right after a purchase), h:mm below two days. */
+function boostLeftText(ms) {
+  return ms >= 2 * DAY_MS ? Math.ceil(ms / DAY_MS) + ' Tage' : formatCountdown(ms);
+}
+
 function timeOf(now, p) {
   if (typeof now === 'number' && Number.isFinite(now) && now >= 0) return now;
   return finite(p.lastSeenAt) && p.lastSeenAt > 0 ? p.lastSeenAt : 0;
@@ -682,6 +687,11 @@ export function menuModel(profile, now) {
     zone: { index: zone.index, name: zone.name, palette: { ...zone.palette }, bossName: zone.bossName },
     zones,
     shopBadge: countAffordable(p) + countAffordableAbilities(p), // 2.0: ability levels are run upgrades too
+    // 2.0 credit booster: active → the wallet shows ×2 and how long it still runs
+    boost: (() => {
+      const b = boostInfo(p, t);
+      return b.active ? { active: true, multiplier: b.multiplier, text: 'Credit-Booster ×' + b.multiplier + ' · noch ' + boostLeftText(b.msLeft) } : null;
+    })(),
     version: String(CONFIG.version || ''),
     daily: dailyMenu(p, t),
     login: { claimable: login.claimable, dayInCycle: login.dayInCycle },
@@ -728,13 +738,19 @@ function premiumEntries(p, products, t) {
   // the season as syncSeason leaves it at t (a season that just ended needs its own pass)
   const pv = passView(p, t);
   const season = pv.season;
-  return Object.keys(isObj(CONFIG.products) ? CONFIG.products : {}).map((id) => {
+  const boost = boostInfo(p, t);
+  const ownedSkins = isObj(p.cosmetics) && Array.isArray(p.cosmetics.owned) ? p.cosmetics.owned : [];
+  // 2.0: the bundle only while neither of its parts is owned (else it would sell one twice)
+  const ids = Object.keys(isObj(CONFIG.products) ? CONFIG.products : {}).filter((id) => id !== 'bundle' || (pu.noads !== true && pu.starter !== true));
+  return ids.map((id) => {
     const def = CONFIG.products[id];
+    const skinOf = id !== 'starter' && def.type === 'nonconsumable' && isObj(def.grants) && typeof def.grants.skin === 'string' ? def.grants.skin : null;
     const s = store[id] || null;
     const isPass = id === 'pass';
     const pack = def.type === 'consumable'; // 2.0 credit packs: never owned, always for sale
     let owned;
     if (isPass) owned = pv.premium === true;
+    else if (skinOf) owned = ownedSkins.includes(skinOf); // 2.0 real-money skin
     else owned = pack ? false : pu[id] === true;
     const price = s && typeof s.price === 'string' && s.price ? s.price : String(def.price || '');
     return {
@@ -752,7 +768,11 @@ function premiumEntries(p, products, t) {
       endsAt: isPass ? pv.endsAt : null,
       endsInMs: isPass ? pv.endsInMs : null,
       // the season's skin theme belongs to what is bought: 'Saison 2 „Tiefsee“ · noch 26 Tage'
-      validText: isPass ? 'Saison ' + fmtInt(season) + (pv.theme && pv.theme.name ? ' „' + pv.theme.name + '“' : '') + ' · noch ' + formatCountdown(pv.endsInMs) : null,
+      validText: isPass
+        ? 'Saison ' + fmtInt(season) + (pv.theme && pv.theme.name ? ' „' + pv.theme.name + '“' : '') + ' · noch ' + formatCountdown(pv.endsInMs)
+        : id === 'booster7' && boost.active
+          ? 'Aktiv · noch ' + boostLeftText(boost.msLeft)
+          : null,
       lateText: isPass && !owned && pv.endsInMs < PASS_LATE_MS ? passLateText(pv) : null,
     };
   });

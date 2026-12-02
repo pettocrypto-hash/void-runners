@@ -25,7 +25,8 @@
 // Profile v3 = { version: 3, createdAt, updatedAt (ms), credits, heat, bestHeat,
 //   upgrades: { [id]: level } (every CONFIG.shop.upgrades id, 0 = not bought),
 //   overclock: n (stage 4, bought Kernboost levels 0..CONFIG.shop.overclock.maxLevel; added by the
-//              normalisation like every new field),
+//              normalisation like every new field; 2.0: levels above the cap of 25 are refunded),
+//   boostUntil: ms (2.0 credit booster: active while > now; 0 = none),
 //   abilities: { [id]: level } (2.0 Phase 5: every CONFIG.abilities.order id, 1..CONFIG.abilities.maxLevel;
 //              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; an older save gets
 //              level 1 each),
@@ -243,6 +244,27 @@ function abilityMax() {
   return m > 1 ? Math.min(KEEP_LEVEL_MAX, m) : 1;
 }
 
+/** 2.0: what Kernboost levels from..to-1 cost (shop.js overclockCost: baseCost × growth^level, rounded to 100). */
+function overclockRefund(from, to) {
+  const def = isObj(CONFIG.shop.overclock) ? CONFIG.shop.overclock : null;
+  if (!def) return 0;
+  let sum = 0;
+  for (let l = from; l < to && sum < MAX_CREDITS; l++) sum += Math.round((toNum(def.baseCost) * Math.pow(toNum(def.growth), l)) / 100) * 100;
+  return Number.isFinite(sum) ? Math.min(MAX_CREDITS, sum) : MAX_CREDITS;
+}
+
+/**
+ * 2.0 credit booster (CONFIG.boost, products.booster7): { active, until, msLeft, daysLeft, multiplier }
+ * at `now` – the run's kept credits × multiplier while active.
+ */
+export function boostInfo(profile, now) {
+  const until = isObj(profile) && Number.isFinite(Number(profile.boostUntil)) ? Number(profile.boostUntil) : 0;
+  const t = Number(now);
+  const msLeft = Number.isFinite(t) ? Math.max(0, until - t) : 0;
+  const mul = isObj(CONFIG.boost) && Number(CONFIG.boost.multiplier) > 1 ? Number(CONFIG.boost.multiplier) : 1;
+  return { active: msLeft > 0 && mul > 1, until, msLeft, daysLeft: Math.ceil(msLeft / 86400000), multiplier: msLeft > 0 ? mul : 1 };
+}
+
 /** Highest Kernboost level of the config (CONFIG.shop.overclock.maxLevel, like shop.js). */
 function overclockMax() {
   const def = isObj(CONFIG.shop.overclock) ? CONFIG.shop.overclock : null;
@@ -371,6 +393,7 @@ export function defaultProfile(now = 0) {
     pass: { season: 0, xp: 0, premium: false, claimed: { free: [], premium: [] } },
     cosmetics: { owned: [DEFAULT_SKIN], selected: DEFAULT_SKIN },
     purchases: { noads: false, starter: false, passSeasons: [], tx: [] },
+    boostUntil: 0, // 2.0 credit booster (ms; active while > now)
     ads: { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null },
     seen: { missions: null, achievements: 0, collection: 0 },
   };
@@ -658,6 +681,12 @@ export function normalizeProfile(p, opts) {
   // waits for the unlock, shop.js); a future save keeps levels above today's maximum
   const ocMax = overclockMax();
   out.overclock = clampInt(src.overclock, 0, future ? Math.max(ocMax, KEEP_OVERCLOCK_MAX) : ocMax, 0);
+  // 2.0: Kernboost capped at 25 (was 100) – what levels above the cap cost comes back as credits
+  // (once: the stored level is the cap from then on)
+  const ocRaw = clampInt(src.overclock, 0, KEEP_OVERCLOCK_MAX, 0);
+  if (!future && ocRaw > ocMax) out.credits = Math.min(MAX_CREDITS, out.credits + overclockRefund(ocMax, ocRaw));
+  // 2.0 credit booster: the end of its time (ms), 0 = none
+  out.boostUntil = Number.isFinite(Number(src.boostUntil)) && Number(src.boostUntil) > 0 ? Math.min(Math.floor(Number(src.boostUntil)), 8.64e15) : 0;
   // 2.0 Phase 5: ability levels – 1 (free) when missing or broken (an old save), never below 1; a
   // future save keeps levels above today's maximum and ability ids this build does not know
   const ab = isObj(src.abilities) ? src.abilities : {};

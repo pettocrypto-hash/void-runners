@@ -562,9 +562,14 @@ export function createMenu(layer, ctx) {
   /** The wallet may show a compact number ("123K"): the exact balance stays readable for assistive tech. */
   function walletTitle(credits) {
     if (!el || !el.wallet) return;
-    const t = `${fmtInt(credits)} Credits`;
+    // 2.0 credit booster: a "×2" badge on the wallet, the time left in title / aria-label
+    const b = extras && extras.boost;
+    const t = `${fmtInt(credits)} Credits` + (b ? ' · ' + b.text : '');
     el.wallet.title = t;
     el.wallet.setAttribute('aria-label', t);
+    el.wallet.classList.toggle('is-boost', !!b);
+    if (b) el.wallet.setAttribute('data-boost', '×' + b.multiplier);
+    else el.wallet.removeAttribute('data-boost');
   }
 
   function renderTop() {
@@ -765,6 +770,7 @@ export function createMenu(layer, ctx) {
     zones = n.zones;
     skins = n.skins;
     extras = normMenuExtras(model);
+    walletTitle(num(model.credits)); // 2.0: the booster badge follows a purchase (the balance may not change)
     // Selected from outside (shop purchase or WÄHLEN): the carousel follows it – otherwise
     // syncSelection() would select the runner still in view and undo the choice.
     const sel = selectedId(chars);

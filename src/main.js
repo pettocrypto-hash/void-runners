@@ -1778,6 +1778,13 @@ function passBuyInfo(season) {
 function purchaseFeedback(base) {
   if (base === 'noads') return 'Werbefrei aktiv – danke!';
   if (base === 'pass') return 'Premium-Pass aktiv';
+  if (base === 'bundle') return 'Werbefrei aktiv und Starterpaket erhalten – danke!'; // 2.0
+  if (base === 'booster7') return 'Credit-Booster aktiv – doppelte Credits aus jedem Run'; // 2.0
+  {
+    const d = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
+    const sk = d && d.type === 'nonconsumable' && isObj(d.grants) && typeof d.grants.skin === 'string' ? CONFIG.cosmetics.skins[d.grants.skin] : null;
+    if (sk) return `Skin „${sk.name}“ freigeschaltet`; // 2.0 real-money skin
+  }
   const def = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
   if (def && def.type === 'consumable') return `+${fmtInt(isObj(def.grants) ? def.grants.credits : 0)} Credits`; // 2.0 credit pack
   const grants = isObj(STARTER_CFG.grants) ? STARTER_CFG.grants : {};
@@ -1885,7 +1892,7 @@ function restorePurchases() {
     const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
     // onGrant already applied every restored product (the pass with its season); this only
     // repeats the season-less ones in case a store adapter reports them without onGrant
-    for (const id of list) if (id === 'noads' || id === 'starter') applyPurchase(id, null);
+    for (const id of list) if (isObj(PRODUCTS_CFG[id]) && PRODUCTS_CFG[id].type === 'nonconsumable') applyPurchase(id, null); // 2.0: bundle, skins too
     ui.toast(list.length ? 'Käufe wiederhergestellt' : 'Keine Käufe gefunden', list.length ? 'good' : 'info', { icon: 'restore' });
     refreshProducts();
     if (settingsOpen) showSettingsScreen(); // Werbefrei status
@@ -2195,8 +2202,9 @@ function rankTileModel(mm) {
 
 function rankingBoards() {
   return [
-    { id: 'alltime', label: 'ALLZEIT' },
-    { id: 'daily-' + dayOf(Date.now()), label: 'DAILY HEUTE' },
+    // 2.0: what each board compares – the daily is the fair one (same world, no shop bonuses)
+    { id: 'alltime', label: 'ALLZEIT', note: 'Mit deinen Upgrades, Runnern und Waffen' },
+    { id: 'daily-' + dayOf(Date.now()), label: 'DAILY HEUTE', note: 'Fair: gleiche Welt für alle, ohne Shop-Boni' },
   ];
 }
 
@@ -5066,6 +5074,14 @@ function storeOwnsMore() {
   const owns = (id, season) => safe(() => purchases.owns(id, season), 'purchases.owns') === true;
   if (P.noads !== true && owns('noads')) return true;
   if (P.starter !== true && owns('starter')) return true;
+  // 2.0: the bundle and the real-money skins
+  if ((P.noads !== true || P.starter !== true) && owns('bundle')) return true;
+  const skins = isObj(profile.cosmetics) && Array.isArray(profile.cosmetics.owned) ? profile.cosmetics.owned : [];
+  for (const id of Object.keys(PRODUCTS_CFG)) {
+    const d = PRODUCTS_CFG[id];
+    const sk = isObj(d) && d.type === 'nonconsumable' && id !== 'starter' && isObj(d.grants) ? d.grants.skin : null;
+    if (typeof sk === 'string' && !skins.includes(sk) && owns(id)) return true;
+  }
   const season = currentSeason();
   return !P.passSeasons.includes(season) && owns('pass', season);
 }

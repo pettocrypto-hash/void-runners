@@ -587,7 +587,7 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   assert.deepEqual(Object.keys(p), [
     'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'overclockOpen', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'settings', 'hints',
-    'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'ads', 'seen',
+    'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'boostUntil', 'ads', 'seen',
   ]);
   assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
   assert.equal(PROFILE_VERSION, 3, '2.0 (Phase 9)');
@@ -1164,7 +1164,7 @@ function maxedShop() {
 
 test('overclock: price curve rounded to 100, unlock once every upgrade is maxed, purchase and reasons', () => {
   const O = CONFIG.shop.overclock;
-  assert.deepEqual([O.name, O.desc, O.icon, O.baseCost, O.growth, O.maxLevel, O.mods], ['Kernboost', '+2 % Schaden je Stufe', 'turbo', 20000, 1.15, 100, { pct: { damage: 0.02 } }]);
+  assert.deepEqual([O.name, O.desc, O.icon, O.baseCost, O.growth, O.maxLevel, O.mods], ['Kernboost', '+2 % Schaden je Stufe', 'turbo', 20000, 1.15, 25, { pct: { damage: 0.02 } }]);
   // no near-twin of a card or shop name: as "Übertakten" it was one letter from the passive
   // "Übertakter" that evolution hints name ("Evo braucht: Übertakter") – the two read as one thing
   const edits = (a, b) => {
@@ -1221,8 +1221,10 @@ test('overclock: price curve rounded to 100, unlock once every upgrade is maxed,
   assert.equal(canBuyOverclock(null).reason, 'unknown');
   assert.equal(overclockLevel({ overclock: 'lots' }), 0);
   assert.equal(overclockLevel({ overclock: 1e9 }), O.maxLevel, 'readers clamp');
-  // late levels cost more than a balance can hold: the sink never runs dry
-  assert.ok(overclockCost(O.maxLevel - 1) > MAX_CREDITS);
+  // 2.0 (user decision 02.12.2026): capped at level 25 – a long goal, but a reachable one, and no
+  // unlimited strength to buy (fair all-time board)
+  assert.equal(O.maxLevel, 25);
+  assert.ok(overclockCost(O.maxLevel - 1) < MAX_CREDITS);
 });
 
 test('overclock: level × mods in the MetaBonuses, kept when a later update locks it, never in the daily', () => {
@@ -1232,7 +1234,7 @@ test('overclock: level × mods in the MetaBonuses, kept when a later update lock
   p.upgrades.damage = CONFIG.shop.upgrades.damage.maxLevel;
   assert.equal(computeMetaBonuses(p).pct.damage, 0.54, 'Waffenkalibrierung +30 % and Kernboost +24 % add up like upgrades');
   p.overclock = 1e6;
-  assert.equal(computeMetaBonuses(p).pct.damage, 2.3, 'clamped to maxLevel (+200 %)');
+  assert.equal(computeMetaBonuses(p).pct.damage, Math.round((0.3 + CONFIG.shop.overclock.maxLevel * 0.02) * 100) / 100, 'clamped to maxLevel (2.0: 25 → +50 %)');
   // bought levels keep working without the unlock (e.g. a new upgrade in an update) – only buying waits
   const q = maxedShop();
   q.overclock = 5;
@@ -1313,8 +1315,8 @@ test('overclock: shop model, effect texts, shop badge and the near-miss note', (
   assert.deepEqual([a.affordable, a.missing, a.missingText], [true, 0, '0']);
   q.overclock = O.maxLevel;
   const top = shopModel(q, null, NOW).overclock;
-  assert.deepEqual([top.cost, top.costText, top.affordable, top.nextText, top.totalText], [null, 'MAX', false, null, '+200 % Schaden']);
-  assert.deepEqual([overclockEffectText(0), overclockEffectText(1), overclockEffectText(50), overclockEffectText(NaN)], ['–', '+2 % Schaden', '+100 % Schaden', '–']);
+  assert.deepEqual([top.cost, top.costText, top.affordable, top.nextText, top.totalText], [null, 'MAX', false, null, '+50 % Schaden']);
+  assert.deepEqual([overclockEffectText(0), overclockEffectText(1), overclockEffectText(20), overclockEffectText(NaN)], ['–', '+2 % Schaden', '+40 % Schaden', '–']);
   for (const x of [s, u, a, top]) {
     assertClean(x);
     assertGermanNumbers(x);
@@ -2322,7 +2324,7 @@ test('views: menuModel shape and content', () => {
   const m = menuModel(p, NOW);
   assert.deepEqual(p, before, 'views never mutate the profile');
   assert.deepEqual(Object.keys(m), [
-    'credits', 'creditsText', 'heat', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'version',
+    'credits', 'creditsText', 'heat', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'boost', 'version',
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
   ]);
   assert.equal(m.credits, 1234);

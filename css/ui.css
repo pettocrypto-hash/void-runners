@@ -3284,6 +3284,50 @@
   top: calc(var(--vr-sat) + 68px);
 }
 
+/* 2.0 credit booster: the results' bonus line under the kept credits */
+.vr-boostline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-weight: 800;
+  color: #ffe9a8;
+  background: linear-gradient(90deg, rgba(var(--vr-gold-rgb), 0.16), rgba(var(--vr-gold-rgb), 0.04));
+  border: 1px solid rgba(var(--vr-gold-rgb), 0.4);
+}
+
+.vr-boostline .vr-icon {
+  color: var(--vr-gold);
+}
+
+.vr-boostline b {
+  margin-left: auto;
+  font-family: var(--vr-font-head);
+  font-size: 18px;
+  color: #fff3c4;
+}
+
+/* 2.0 credit booster: "×2" on the wallet while it runs */
+.vr-wallet.is-boost {
+  position: relative;
+}
+
+.vr-wallet.is-boost::after {
+  content: attr(data-boost);
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  padding: 2px 6px;
+  border-radius: 9px;
+  font: 800 11px/1.2 var(--vr-font-head);
+  letter-spacing: 0.04em;
+  color: #06030e;
+  background: linear-gradient(90deg, #ffd23f, #ff9f1c);
+  box-shadow: 0 0 10px rgba(var(--vr-gold-rgb), 0.6);
+}
+
+
 .vr-wallet {
   display: inline-flex;
   align-items: center;
@@ -12158,6 +12202,23 @@ a.vr-row-link:focus {
   font-weight: 800;
   letter-spacing: 0.06em;
   color: var(--vr-dim);
+}
+
+/* 2.0: what the board compares (the daily: fair) */
+.vr-rk-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vr-dim);
+}
+
+.vr-rk-note .vr-icon {
+  color: var(--vr-cyan);
 }
 
 .vr-rk-tab.is-on {

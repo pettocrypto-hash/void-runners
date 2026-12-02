@@ -84,7 +84,7 @@ import { collectionCount, updateCollection } from './collection.js';
 import { recordDaily } from './daily.js';
 import { applyRunToMissions, ensureMissions } from './missions.js';
 import { nearMissNotes } from './nearmiss.js';
-import { MAX_CREDITS, normalizeRunId, touchClock } from './profile.js';
+import { MAX_CREDITS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
 import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
 
@@ -205,6 +205,7 @@ export function applyRunResult(profile, summary, opts) {
     heatAfter: heatBefore,
     zoneUnlocked: null,
     abilitiesUnlocked: [], // 2.0: abilities this run unlocked (a zone boss beaten): [{ id, name, color, icon }]
+    boostCredits: 0, // 2.0: the credit booster's bonus on top of credits (already credited)
     records: [],
     firstExtraction: false,
     firstBossKill: false,
@@ -256,6 +257,14 @@ export function applyRunResult(profile, summary, opts) {
   // credits
   profile.credits = Math.min(MAX_CREDITS, balanceBefore + kept);
   reward.credits = profile.credits - balanceBefore;
+  // 2.0 credit booster: + (multiplier − 1) × the kept credits on top, its own line (the rewarded
+  // ad double doubles reward.credits – the run's own credits – not the bonus)
+  const boost = boostInfo(profile, t);
+  if (boost.active && reward.credits > 0) {
+    const before = profile.credits;
+    profile.credits = Math.min(MAX_CREDITS, before + Math.floor(reward.credits * (boost.multiplier - 1)));
+    reward.boostCredits = profile.credits - before;
+  }
 
   // heat
   reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily);
@@ -285,7 +294,7 @@ export function applyRunResult(profile, summary, opts) {
   bump(stats, 'kills', count(summary.kills));
   const play = Number(stats.playTime);
   stats.playTime = round1((Number.isFinite(play) && play > 0 ? play : 0) + time);
-  bump(stats, 'creditsEarned', reward.credits);
+  bump(stats, 'creditsEarned', reward.credits + reward.boostCredits);
   bump(stats, 'bossKills', bossKilled ? 1 : 0);
   bump(stats, 'miniBossKills', count(summary.miniBossKills));
   bump(stats, 'chestsOpened', count(summary.chestsOpened));

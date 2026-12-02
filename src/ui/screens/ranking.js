@@ -111,7 +111,14 @@ export function createRanking(layer, ctx) {
       title: 'RANGLISTE',
       accent: ACCENT,
       chip: `<button type="button" class="vr-sheet-chip vr-rk-refresh${m.loading ? ' is-busy' : ''}" data-act="refresh" aria-label="Aktualisieren">${icon('shuffle', null, { glow: false })}<span>AKTUALISIEREN</span></button>`,
-      sub: tabs + (m.error && m.entries && m.entries.length ? `<span class="vr-rk-warn">${esc(errText(m.error))}</span>` : ''),
+      sub:
+        tabs +
+        // 2.0: what the board compares – the daily is the fair one
+        (() => {
+          const b = boards.find((x) => x.id === m.board);
+          return b && b.note ? `<p class="vr-rk-note">${icon(String(m.board).startsWith('daily') ? 'check' : 'info', null, { glow: false })}<span>${esc(b.note)}</span></p>` : '';
+        })() +
+        (m.error && m.entries && m.entries.length ? `<span class="vr-rk-warn">${esc(errText(m.error))}</span>` : ''),
       body: listBody(m),
       foot: meHtml(m) + backHtml(),
     });

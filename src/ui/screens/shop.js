@@ -53,8 +53,8 @@ const ALL_TABS = [
   { id: 'premium', label: 'PREMIUM', icon: 'premium' },
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
-const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship' };
-const PRODUCT_ICON = { noads: 'noads', starter: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', credits80k: 'credits', credits200k: 'credits' };
+const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship', product: 'premium' };
+const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
 
 let lastTab = 'upgrades'; // remembered for the session (module scope survives hide/show)
 
@@ -172,7 +172,7 @@ export function swatchHtml(color, trail, cls = '') {
   return `<span class="vr-swatch${cls ? ' ' + cls : ''}" style="--s:${color};--t:${trail || color}">${icon('ship', color)}<i></i></span>`;
 }
 
-function skinRow(s, fallbackColor) {
+function skinRow(s, fallbackColor, productPrice = '') {
   const key = 'skin:' + s.id;
   const color = s.color || fallbackColor;
   const trail = s.trail || color;
@@ -180,6 +180,8 @@ function skinRow(s, fallbackColor) {
   if (s.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>AKTIV</b></span>`;
   else if (s.owned) act = `<button type="button" class="vr-pick" data-skin="${esc(s.id)}">WÄHLEN</button>`;
   else if (s.cost !== null) act = priceHtml(key, s);
+  // 2.0: a real-money skin – bought right here (the store asks for confirmation)
+  else if (s.product && productPrice) act = `<button type="button" class="vr-money" data-product="${esc(s.product)}" aria-label="${esc(s.name)} für ${esc(productPrice)} kaufen"><b>${esc(productPrice)}</b></button>`;
   else act = `<span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span>`;
   const src =
     !s.owned && s.sourceText
@@ -230,8 +232,9 @@ function overclockRow(o, fresh) {
       `<div class="vr-srow vr-oc is-locked" data-key="${OVERCLOCK_KEY}" style="${info.style}">` +
       ico +
       '<div class="vr-srow-main">' +
-      `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b><small class="vr-srow-sub">Endlos</small></div>` +
-      `<div class="vr-srow-desc">${esc(info.desc)} – ohne Obergrenze.</div>` +
+      // 2.0: capped (CONFIG.shop.overclock.maxLevel 25) – no longer "endless"
+      `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b><small class="vr-srow-sub">Bis Stufe ${fmtInt(o.maxLevel)}</small></div>` +
+      `<div class="vr-srow-desc">${esc(info.desc)} – bis Stufe ${fmtInt(o.maxLevel)}.</div>` +
       (o.needText || o.need
         ? `<div class="vr-oc-need"><span>${icon('lock', null, { glow: false })}${esc(o.needText || `Alle Upgrades auf Max: ${o.need.done}/${o.need.total}`)}</span>` +
           `<i class="vr-oc-bar" aria-hidden="true"><b style="--v:${Math.round(frac * 1000) / 1000}"></b></i></div>`
@@ -409,7 +412,14 @@ export function createShop(layer, ctx) {
     } else if (tab === 'characters') for (const c of data.characters) html += charRow(c);
     else if (tab === 'weapons') for (const w of data.weapons) html += weaponRow(w);
     else if (tab === 'spezial') for (const a of data.abilities || []) html += abilityRow(a, f['ability:' + a.id] || 0);
-    else if (tab === 'skins') for (const s of data.skins || []) html += skinRow(s, runnerColor());
+    else if (tab === 'skins') {
+      // 2.0: real-money skins show the store's price (the PREMIUM entry), bought from here too
+      const priceOf = (pid) => {
+        const p = (data.premium || []).find((x) => x.id === pid);
+        return p && !p.owned ? p.price : '';
+      };
+      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? priceOf(s.product) : '');
+    }
     else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false);
     if (!html) html = '<div class="vr-shop-empty">Hier gibt es noch nichts.</div>';
     else if (tab === 'weapons') {

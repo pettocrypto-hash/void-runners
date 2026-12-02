@@ -75,15 +75,17 @@ führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
 | Produkt-ID | Name | Preis (DE, inkl. MwSt.) | Art |
 |---|---|---|---|
 | `noads` | Werbefrei | 3,99 € | einmalig |
-| `starter` | Starterpaket (20.000 Credits + Skin „Starter-Chrom“) | 2,99 € | einmalig |
+| `starter` | Starterpaket (10.000 Credits + Skin „Starter-Chrom“) | 2,99 € | einmalig |
+| `bundle` | Werbefrei + Starterpaket | 5,99 € | einmalig (nur solange man keins von beiden hat) |
 | `pass` | Premium-Pass | 4,99 € | je Saison (wird verbraucht) |
 | `credits5k` | 5.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft) |
 | `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
 | `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |
-| `credits80k` | 80.000 Credits | 19,99 € | Verbrauchsprodukt |
-| `credits200k` | 200.000 Credits | 39,99 € | Verbrauchsprodukt |
+| `booster7` | Credit-Booster · 7 Tage (+100 % Credits aus jedem Run) | 4,99 € | Verbrauchsprodukt (verlängert sich) |
+| `skinghost` | Skin „Neon-Geist“ | 0,99 € | einmalig |
+| `skinsolar` | Skin „Sonnensturm“ | 1,99 € | einmalig |
 
-Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 20.000 Credits geändert werden.
+Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 10.000 Credits geändert werden.
 
 ## Kategorie und Kontakt
 

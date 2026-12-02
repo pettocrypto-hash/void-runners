@@ -87,13 +87,14 @@ window.storeScenes = {
     }
     return false;
   },
-  /** The boss of this name stands above the runner, roughly in the middle of the picture. */
-  bossAbove(w, name) {
+  /** The boss of this name stands above the runner, roughly in the middle of the picture (maxDx: how far off the
+   *  middle it may be – the 9:16 picture is 400 units wide). */
+  bossAbove(w, name, maxDx = 95) {
     for (let i = 0; i < w.enemies.count; i++) {
       const e = w.enemies.items[i];
       const dx = e.x - w.player.x;
       const dy = e.y - w.player.y;
-      if (e.alive && e.boss && w.bossBar && w.bossBar.name === name && Math.abs(dx) < 95 && dy < -90 && dy > -300) return true;
+      if (e.alive && e.boss && w.bossBar && w.bossBar.name === name && Math.abs(dx) < maxDx && dy < -90 && dy > -300) return true;
     }
     return false;
   },
@@ -111,10 +112,11 @@ window.storeScenes = {
     vr.world().bossState.miniCount = 1;
     return this.frame(vr, (r, w) => r.boss && r.boss.name === 'PHALANX' && r.time > 244 && r.enemies >= 25 && this.bossAbove(w, 'PHALANX'), null, 120000);
   },
-  /** VOID-KERN: its zone boss VOID-HERZ at 5:00. */
+  /** VOID-KERN: its zone boss VOID-HERZ at 5:00. It passes over the runner around 5:04 and then circles wide
+   *  (often off the picture), so the shot takes it early and a little off the middle. */
   async core() {
     const vr = await this.run(2, 296, 7, 16, 'worldbreaker');
-    return this.frame(vr, (r, w) => r.boss && r.boss.name === 'VOID-HERZ' && r.time > 306 && r.enemies >= 20 && this.bossAbove(w, 'VOID-HERZ'), null, 120000);
+    return this.frame(vr, (r, w) => r.boss && r.boss.name === 'VOID-HERZ' && r.time > 303 && r.enemies >= 20 && this.bossAbove(w, 'VOID-HERZ', 150), null, 120000);
   },
   /** The collection book on its enemies page: the horde, the mini-bosses and zone bosses the save has met. */
   async collection() {

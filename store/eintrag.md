@@ -1,9 +1,9 @@
 # Google Play – Store-Eintrag (Deutsch)
 
 Texte und Grafiken für die Play Console (Wachsen → Store-Präsenz → Haupteintrag). Grafiken in diesem Ordner:
-`play-icon-512.png` (App-Symbol, `node tools/make-icons.mjs`), `feature-1024x500.png` (Feature-Grafik) und
-`screenshots/` (Hochformat 1440 × 2880, 2.0: nur Spielszenen – jede Zone einmal mit eigenem Boss und Skin, Rangliste,
-Sammelbuch; nichts mit Käufen) – erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf Port 5173 und für das
+`play-icon-512.png` (App-Symbol, `node tools/make-icons.mjs`), `feature-1024x500.jpg` (Feature-Grafik) und
+`screenshots/` (Hochformat 1620 × 2880 = 9:16, das Format, das die Play Console für Smartphones verlangt; 2.0: nur
+Spielszenen – jede Zone einmal mit eigenem Boss und Skin, Rangliste, Sammelbuch; nichts mit Käufen) – erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf Port 5173 und für das
 Ranglisten-Bild `node tools/lb-dev-server.mjs 8787 --seed 120`).
 
 ## App-Name (max. 30 Zeichen)
@@ -12,14 +12,14 @@ VOID RUNNERS
 
 ## Kurzbeschreibung (max. 80 Zeichen)
 
-Neon-Roguelite für eine Hand: kämpfen, extrahieren oder alles riskieren!
+Neon-Roguelite: kämpfen, extrahieren oder alles riskieren!
 
 ## Vollständige Beschreibung (max. 4000 Zeichen)
 
 Noch eine Minute – oder lieber raus?
 
-VOID RUNNERS ist ein schnelles Survivor-Roguelite im Neon-Look, gemacht für eine Hand. Du steuerst mit dem
-Daumen, deine Waffen feuern von selbst. Ein Run dauert drei bis fünf Minuten – perfekt für zwischendurch.
+VOID RUNNERS ist ein schnelles Survivor-Roguelite im Neon-Look. Du steuerst mit dem Daumen, deine Waffen
+feuern von selbst. Ein Run dauert drei bis fünf Minuten – perfekt für zwischendurch.
 
 EXTRAKTION MIT RISIKO
 Jede Minute öffnet sich ein Portal. Steig aus und nimm alle gesammelten Credits mit – oder kämpf weiter für
@@ -90,7 +90,7 @@ Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 10.000
 ## Kategorie und Kontakt
 
 - Kategorie: Spiele → Action (alternativ Arcade)
-- Tags (Vorschläge): Roguelike, Arcade, Shoot 'em up, Offline, Einhand
+- Tags (Vorschläge): Roguelike, Arcade, Shoot 'em up, Offline
 - Website: https://pettocrypto-hash.github.io/void-runners/
 - E-Mail: siehe Impressum
 - Datenschutzerklärung: https://pettocrypto-hash.github.io/void-runners/datenschutz.html

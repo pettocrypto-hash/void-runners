@@ -3,8 +3,8 @@
 //                              [--lang en]  (2.0: the English listing's pictures → store/screenshots-en/,
 //                                            store/feature-1024x500-en.jpg; the scene behind it is shared)
 //   ->  store/feature-1024x500.jpg              feature graphic (store/feature.html)
-//       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1440 × 2880 (360 × 720 at DPR 4:
-//                                                 the 2:1 maximum Google Play takes, a modern tall phone)
+//       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1620 × 2880 (405 × 720 at DPR 4:
+//                                                 9:16 – the Play Console takes phone shots only in 16:9 / 9:16)
 // 2.0: the shots are the real game with a played save (tools/store-scenes.js, tests/fixtures/saves/late.json);
 // the ranking shot needs the local board with sample players: node tools/lb-dev-server.mjs 8787 --seed 120
 // JPEG on purpose: Play takes JPEG or 24-bit PNG without alpha. Every shot is one headless run of
@@ -26,7 +26,7 @@ const SHOT_LANG = li > 0 && process.argv[li + 1] === 'en' ? 'en' : 'de';
 const shotsDir = join(outDir, SHOT_LANG === 'en' ? 'screenshots-en' : 'screenshots');
 mkdirSync(shotsDir, { recursive: true });
 
-const PHONE = ['--width', '360', '--height', '720', '--dpr', '4'];
+const PHONE = ['--width', '405', '--height', '720', '--dpr', '4'];
 const scene = (name) => ['--setup', `(async()=>{await import('/tools/store-scenes.js');return await storeScenes.${name}();})()`, '--setup-at', '1'];
 const SHOTS = [
   // the game only (no shop, pass or offers – nothing that leads to a purchase), every zone once, each with

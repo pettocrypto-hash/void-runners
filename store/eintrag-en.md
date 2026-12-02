@@ -10,14 +10,14 @@ VOID RUNNERS
 
 ## Short description (max. 80 characters)
 
-One-handed neon roguelite: fight, extract or risk it all!
+Neon roguelite: fight, extract or risk it all!
 
 ## Full description (max. 4000 characters)
 
 One more minute – or get out?
 
-VOID RUNNERS is a fast survivor roguelite in neon style, made for one hand. You steer with your thumb, your
-weapons fire on their own. A run lasts three to five minutes – perfect for a quick break.
+VOID RUNNERS is a fast survivor roguelite in neon style. You steer with your thumb, your weapons fire on
+their own. A run lasts three to five minutes – perfect for a quick break.
 
 EXTRACTION WITH A RISK
 Every minute a portal opens. Jump out and take all the credits you collected – or keep fighting for more
@@ -85,4 +85,4 @@ name and description next to the German one:
 | `credits35k` | 35,000 Credits | Popular – far more credits per euro. |
 | `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days. |
 | `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
-| `skinsolar` | Skin “Solar Storm” | Exclusive: light-gold core, blazing trail and solar sparks. Cosmetic only. |
+| `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only. |

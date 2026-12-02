@@ -1,6 +1,6 @@
 # VOID RUNNERS
 
-Einhand-Survivors-Roguelite im Cyberpunk-Neon-Look – als Web-App (PWA) fürs Handy im Hochformat.
+Survivors-Roguelite im Cyberpunk-Neon-Look – als Web-App (PWA) und Android-App, im Hoch- oder Querformat.
 Du steuerst mit dem Daumen, die Waffen feuern automatisch. Alle 60 Sekunden öffnet sich ein Portal:
 **jetzt sichern oder noch eine Minute riskieren?** Wer stirbt, behält nur 30 % der Credits.
 

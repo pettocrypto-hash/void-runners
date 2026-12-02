@@ -1,0 +1,277 @@
+// Global online leaderboard – the game's side (PLAN-LEADERBOARD.md §3, server: backend/src/worker.js).
+// Identity without e-mail or password: a random 256-bit device key that never leaves the device except
+// in the Authorization header (HTTPS); the server keeps only its hash and hands out the player id.
+// Results go through an outbox on the device, so a run never waits for the network and a result
+// made offline is sent later. Never throws and never rejects: every call resolves, failures carry
+// { error: 'off' | 'network' | 'timeout' | 'http' | 'format' | 'rate' | <server error> }.
+//
+//   const board = createOnlineBoard({ endpoint, backend?, fetchImpl?, now?, timeoutMs?, onResult? })
+//   board.enabled                              endpoint set (CONFIG.online.endpoint or ?lb= on a dev host)
+//   board.identity() → { registered, playerId, name, code }   code: a short id to show (never the key)
+//   board.checkName(name) → { available, reason }             the shared rules first, then the server
+//   board.register(name) → { ok, name, playerId, error, reason }
+//   board.rename(name) → { ok, name, error, retryAfter }
+//   board.remove() → { ok, error }                            account + every result on the server; the
+//                                                             device forgets its key and the outbox
+//   board.enqueue(run) → pending count                        a finished run (ranking.js toRun)
+//   board.flush() → { sent, pending, results: [{ runId, boards, flagged, duplicate }], error }
+//   board.top(board = 'alltime', n = 100) → { entries, error }
+//   board.me(board = 'alltime') → { rank, best, gapUp, total, error }
+//   board.state() → { enabled, registered, pending, busy, lastError, lastSentAt }
+//
+// Outbox (backend key 'voidrunners.lbOutbox'): at most OUTBOX_MAX runs, each kept RUN_MAX_AGE_MS,
+// sent oldest first, one at a time. A failure waits (network / server error: 30 s · 2^tries, at most
+// 1 h; 429: the server's retryAfter); a run the server rejects (422) is dropped – it can never pass.
+// flush() runs only outside the game loop (main.js: start, back in the app, online again, after a run).
+import { RUN_MAX_AGE_MS, checkName as rules, isBoard } from '../meta/ranking.js';
+
+export const ID_KEY = 'voidrunners.lbId';
+export const OUTBOX_KEY = 'voidrunners.lbOutbox';
+const OUTBOX_MAX = 50;
+const BACKOFF_MS = 30000;
+const BACKOFF_MAX_MS = 3600000;
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+
+function safeBackend(b) {
+  if (b) return b;
+  try {
+    return globalThis.localStorage || null;
+  } catch {
+    return null;
+  }
+}
+
+function readJson(backend, key) {
+  if (!backend) return null;
+  try {
+    const raw = backend.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeJson(backend, key, value) {
+  if (!backend) return false;
+  try {
+    if (value === null) backend.removeItem(key);
+    else backend.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function newKey() {
+  const bytes = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(bytes);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function createOnlineBoard(opts = {}) {
+  const endpoint = typeof opts.endpoint === 'string' ? opts.endpoint.replace(/\/+$/, '') : '';
+  const enabled = /^https?:\/\/[^\s]+$/.test(endpoint);
+  const backend = safeBackend(opts.backend);
+  const fetchImpl = typeof opts.fetchImpl === 'function' ? opts.fetchImpl : typeof fetch === 'function' ? (...a) => fetch(...a) : null;
+  const now = typeof opts.now === 'function' ? opts.now : () => Date.now();
+  const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 8000;
+  const onResult = typeof opts.onResult === 'function' ? opts.onResult : null;
+
+  let id = loadId();
+  let outbox = loadOutbox();
+  let busy = null; // the running flush (one at a time)
+  let lastError = null;
+  let lastSentAt = 0;
+
+  function loadId() {
+    const v = readJson(backend, ID_KEY);
+    return v && typeof v.key === 'string' && KEY_RE.test(v.key) ? v : null;
+  }
+
+  function loadOutbox() {
+    const v = readJson(backend, OUTBOX_KEY);
+    return Array.isArray(v) ? v.filter((e) => e && e.run && typeof e.run.runId === 'string') : [];
+  }
+
+  function saveOutbox() {
+    writeJson(backend, OUTBOX_KEY, outbox.length ? outbox : null);
+  }
+
+  async function call(method, path, body, withAuth) {
+    if (!enabled || !fetchImpl) return { error: 'off' };
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (withAuth) {
+      if (!id) return { error: 'auth' };
+      headers.Authorization = 'Bearer ' + id.key;
+    }
+    let timer = 0;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timeout = new Promise((res) => {
+      timer = setTimeout(() => {
+        if (ctl) ctl.abort();
+        res({ error: 'timeout' });
+      }, timeoutMs);
+    });
+    const req = (async () => {
+      try {
+        const res = await fetchImpl(endpoint + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, credentials: 'omit' });
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          data = null;
+        }
+        if (!res.ok) {
+          const err = data && typeof data.error === 'string' ? data.error : 'http';
+          return { error: err, status: res.status, data };
+        }
+        if (!data || typeof data !== 'object') return { error: 'format', status: res.status };
+        return { data, status: res.status };
+      } catch {
+        return { error: 'network' };
+      }
+    })();
+    const out = await Promise.race([req, timeout]);
+    clearTimeout(timer);
+    return out;
+  }
+
+  const shortCode = (playerId) => (typeof playerId === 'string' ? playerId.replace(/-/g, '').slice(0, 8).toUpperCase() : null);
+
+  return {
+    enabled,
+    identity() {
+      return { registered: !!(id && id.playerId), playerId: id ? id.playerId || null : null, name: id ? id.name || null : null, code: id ? shortCode(id.playerId) : null };
+    },
+    async checkName(name) {
+      const c = rules(name);
+      if (!c.ok) return { available: false, reason: c.reason };
+      const r = await call('GET', '/v1/names/' + encodeURIComponent(name));
+      if (r.error) return { available: null, reason: null, error: r.error };
+      return { available: r.data.available === true, reason: r.data.reason || null };
+    },
+    async register(name) {
+      const c = rules(name);
+      if (!c.ok) return { ok: false, error: 'name', reason: c.reason };
+      // the key is made once and kept: a lost answer or a second try registers the same device again
+      if (!id) {
+        id = { key: newKey(), playerId: null, name: null, at: now() };
+        writeJson(backend, ID_KEY, id);
+      }
+      const r = await call('POST', '/v1/players', { key: id.key, name });
+      if (r.error) return { ok: false, error: r.error, reason: r.data && r.data.reason ? r.data.reason : null };
+      id = { ...id, playerId: r.data.playerId, name: r.data.name, at: now() };
+      writeJson(backend, ID_KEY, id);
+      return { ok: true, name: id.name, playerId: id.playerId, existing: !!r.data.existing };
+    },
+    async rename(name) {
+      const c = rules(name);
+      if (!c.ok) return { ok: false, error: 'name', reason: c.reason };
+      if (!id || !id.playerId) return { ok: false, error: 'auth' };
+      const r = await call('PATCH', '/v1/players/me', { name }, true);
+      if (r.error) return { ok: false, error: r.error, retryAfter: r.data && r.data.retryAfter ? r.data.retryAfter : null };
+      id = { ...id, name: r.data.name };
+      writeJson(backend, ID_KEY, id);
+      return { ok: true, name: id.name };
+    },
+    async remove() {
+      if (!id || !id.playerId) {
+        id = null;
+        outbox = [];
+        writeJson(backend, ID_KEY, null);
+        saveOutbox();
+        return { ok: true };
+      }
+      const r = await call('DELETE', '/v1/players/me', undefined, true);
+      if (r.error && r.error !== 'auth') return { ok: false, error: r.error };
+      id = null;
+      outbox = [];
+      writeJson(backend, ID_KEY, null);
+      saveOutbox();
+      return { ok: true };
+    },
+    enqueue(run) {
+      if (!run || typeof run.runId !== 'string' || !run.runId) return outbox.length;
+      if (outbox.some((e) => e.run.runId === run.runId)) return outbox.length;
+      outbox.push({ run, tries: 0, nextAt: 0, at: now() });
+      while (outbox.length > OUTBOX_MAX) outbox.shift();
+      saveOutbox();
+      return outbox.length;
+    },
+    flush() {
+      if (busy) return busy;
+      busy = (async () => {
+        const results = [];
+        let sent = 0;
+        let error = null;
+        if (!enabled) return { sent, pending: outbox.length, results, error: 'off' };
+        if (!id || !id.playerId) return { sent, pending: outbox.length, results, error: 'auth' };
+        const t = now();
+        outbox = outbox.filter((e) => typeof e.run.endedAt !== 'number' || e.run.endedAt >= t - RUN_MAX_AGE_MS);
+        while (outbox.length) {
+          const e = outbox[0];
+          if (e.nextAt > now()) break;
+          const r = await call('POST', '/v1/scores', { run: e.run }, true);
+          if (!r.error) {
+            outbox.shift();
+            sent++;
+            lastSentAt = now();
+            const res = { runId: e.run.runId, boards: r.data.boards || {}, flagged: !!r.data.flagged, duplicate: !!r.data.duplicate };
+            results.push(res);
+            if (onResult) {
+              try {
+                onResult(res);
+              } catch {
+                // the UI's problem, never the outbox's
+              }
+            }
+            continue;
+          }
+          error = r.error;
+          if (r.status === 422 || r.error === 'banned') {
+            outbox.shift(); // can never pass: drop it, keep the rest moving
+            continue;
+          }
+          if (r.status === 429) {
+            const wait = r.data && Number(r.data.retryAfter) > 0 ? Number(r.data.retryAfter) * 1000 : BACKOFF_MS;
+            e.nextAt = now() + wait;
+          } else {
+            e.tries = (e.tries | 0) + 1;
+            e.nextAt = now() + Math.min(BACKOFF_MAX_MS, BACKOFF_MS * Math.pow(2, e.tries - 1));
+          }
+          break;
+        }
+        saveOutbox();
+        lastError = error;
+        return { sent, pending: outbox.length, results, error };
+      })().finally(() => {
+        busy = null;
+      });
+      return busy;
+    },
+    /** When the next try is due (ms, 0 = nothing waiting) – main.js schedules a timer for it. */
+    nextTryAt() {
+      return outbox.length ? outbox[0].nextAt || 0 : 0;
+    },
+    async top(board = 'alltime', n = 100) {
+      if (!isBoard(board)) return { entries: [], error: 'board' };
+      const r = await call('GET', `/v1/leaderboard/top?board=${encodeURIComponent(board)}&n=${Math.max(1, Math.min(100, n | 0))}`);
+      if (r.error) return { entries: [], error: r.error };
+      return { entries: Array.isArray(r.data.entries) ? r.data.entries : [], at: r.data.at || null };
+    },
+    async me(board = 'alltime') {
+      if (!isBoard(board)) return { error: 'board' };
+      if (!id || !id.playerId) return { error: 'auth' };
+      const r = await call('GET', `/v1/leaderboard/me?board=${encodeURIComponent(board)}`, undefined, true);
+      if (r.error) return { error: r.error };
+      const d = r.data;
+      return { rank: d.rank ?? null, best: d.best ?? null, gapUp: d.gapUp ?? null, total: d.total | 0, name: d.name || null };
+    },
+    state() {
+      return { enabled, registered: !!(id && id.playerId), pending: outbox.length, busy: !!busy, lastError, lastSentAt };
+    },
+  };
+}

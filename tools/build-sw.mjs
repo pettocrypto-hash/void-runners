@@ -34,7 +34,7 @@ const SOURCES = [
 
 /** Never part of the precache (checked here and by tests/pwa.test.mjs). */
 export const NEVER =
-  /^(?:dev|docs?|tests?|tools|www|node_modules|android|store|assets\/music|assets\/screens|src\/native)\/|(?:^|\/)\.|\.md$|(?:^|\/)store-[^/]*$|^(?:sw\.js|package(?:-lock)?\.json)$/i;
+  /^(?:dev|docs?|tests?|tools|www|node_modules|android|backend|store|assets\/music|assets\/screens|src\/native)\/|(?:^|\/)\.|\.md$|(?:^|\/)store-[^/]*$|^(?:sw\.js|package(?:-lock)?\.json)$/i;
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 

@@ -1,0 +1,20 @@
+# VOID RUNNERS leaderboard worker – Cloudflare Workers + D1 (free plan). No secrets in this file.
+# L6 (your Cloudflare account): see backend/README.md. database_id is filled in after
+# `npx wrangler d1 create void-runners-lb`; it is an identifier, not a secret.
+name = "void-runners-lb"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# no paid features: no Durable Objects, no Queues, no Workers Paid plan settings
+workers_dev = true
+
+[vars]
+# where the game runs: the GitHub Pages site and the Android app (Capacitor serves https://localhost)
+ALLOWED_ORIGINS = "https://localhost"
+MIN_VERSION = "2.0.0"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "void-runners-lb"
+database_id = "SET-IN-L6"
+# location hint for the database: Western Europe (set when creating it: --location=weur)

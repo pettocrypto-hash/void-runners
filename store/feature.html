@@ -150,5 +150,13 @@
         <p class="new"><b>2.0</b>Neue Zone · Neue Bosse · Rangliste</p>
       </div>
     </div>
+    <script>
+      // 2.0: the English listing's feature graphic (tools/store-shots.mjs --lang en)
+      if (/[?&]lang=en(&|$)/.test(location.search)) {
+        document.documentElement.lang = 'en';
+        document.querySelector('.tag').textContent = 'One more minute – or get out?';
+        document.querySelector('.new').innerHTML = '<b>2.0</b>New zone · New bosses · Leaderboard';
+      }
+    </script>
   </body>
 </html>

@@ -12,15 +12,18 @@ import { esc, fmtInt, hexToRgb } from '../dom.js';
 import { normCollection } from '../models.js';
 import { entryInfo } from '../data.js';
 import { accentStyle, backHtml, createShell, sheetHtml } from './shell.js';
+import { NUM, t } from '../../core/i18n.js';
 
 const ACCENT = accentStyle('#3ef6ff', '62, 246, 255');
 const LOOKUPS = { entryInfo };
 const HOW = {
-  weapons: 'Waffen erscheinen, sobald du sie einmal im Run hattest. Arsenal-Waffen kaufst du vorher im Shop.',
-  evolutions: 'Evolutionen erscheinen, sobald du sie einmal entwickelt hast.',
-  passives: 'Passive erscheinen, sobald du sie einmal im Run hattest.',
-  enemies: 'Gegner erscheinen nach dem ersten Sieg. Sterne: ★ 1 · ★★ 100 · ★★★ 1.000 besiegt.',
+  weapons: t('Waffen erscheinen, sobald du sie einmal im Run hattest. Arsenal-Waffen kaufst du vorher im Shop.'),
+  evolutions: t('Evolutionen erscheinen, sobald du sie einmal entwickelt hast.'),
+  passives: t('Passive erscheinen, sobald du sie einmal im Run hattest.'),
+  enemies: t('Gegner erscheinen nach dem ersten Sieg. Sterne: ★ 1 · ★★ 100 · ★★★ 1.000 besiegt.'),
 };
+// the percent sign of the language, kept on one line with its number ('&nbsp;%' German, '%' English)
+const PCT = NUM.pct.replace(' ', '&nbsp;');
 
 let lastTab = ''; // remembered for the session
 
@@ -37,7 +40,7 @@ function starsHtml(n) {
 }
 
 export function createCollection(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-collection', label: 'Sammelbuch' });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-collection', label: t('Sammelbuch') });
   const root = shell.root;
   let opts = {};
   let data = normCollection(null);
@@ -49,7 +52,13 @@ export function createCollection(layer, ctx) {
   const isEnemyCat = (c) => !!c && c.id === 'enemies'; // only enemies carry kill stars
 
   function entryHtml(e, enemy, i) {
-    const label = e.unlocked ? `${e.name}${enemy && e.kills != null ? `, ${fmtInt(e.kills)} besiegt` : ''}` : `Noch nicht entdeckt${e.hint ? ` – ${e.hint}` : ''}`;
+    const label = e.unlocked
+      ? enemy && e.kills != null
+        ? t('{0}, {1} besiegt', e.name, fmtInt(e.kills))
+        : e.name
+      : e.hint
+        ? t('Noch nicht entdeckt – {0}', e.hint)
+        : t('Noch nicht entdeckt');
     return (
       `<button type="button" class="vr-cb-e${e.unlocked ? '' : ' is-locked'}${sel === e.id ? ' is-sel' : ''}" data-e="${esc(e.id)}"` +
       ` style="--c:${e.color};--c-rgb:${hexToRgb(e.color)};--i:${i}" aria-label="${esc(label)}">` +
@@ -65,13 +74,13 @@ export function createCollection(layer, ctx) {
   function detailHtml(c) {
     const e = c ? c.entries.find((x) => x.id === sel) : null;
     if (!e) {
-      const how = c ? HOW[c.id] || 'Spiele Runs, um Einträge freizuschalten.' : '';
+      const how = c ? HOW[c.id] || t('Spiele Runs, um Einträge freizuschalten.') : '';
       return `<span class="vr-cb-how">${icon('info', null, { glow: false })}<span>${esc(how)}</span></span>`;
     }
     if (!e.unlocked) {
-      return `<span class="vr-cb-how">${icon('lock', null, { glow: false })}<span><b>???</b> – ${esc(e.hint || HOW[c.id] || 'Noch nicht entdeckt.')}</span></span>`;
+      return `<span class="vr-cb-how">${icon('lock', null, { glow: false })}<span><b>???</b> – ${esc(e.hint || HOW[c.id] || t('Noch nicht entdeckt.'))}</span></span>`;
     }
-    const kills = isEnemyCat(c) && e.kills != null ? `<small>${fmtInt(e.kills)} besiegt</small>` : '';
+    const kills = isEnemyCat(c) && e.kills != null ? `<small>${t('{0} besiegt', fmtInt(e.kills))}</small>` : '';
     return (
       `<span class="vr-cb-det" style="--c:${e.color};--c-rgb:${hexToRgb(e.color)}">${icon(iconFor(e), e.color, { glow: false })}` +
       `<span><b>${esc(e.name)}</b>${kills}${e.desc ? `<em>${esc(e.desc)}</em>` : ''}</span></span>`
@@ -83,27 +92,27 @@ export function createCollection(layer, ctx) {
       .map(
         (c) =>
           `<button type="button" role="tab" class="vr-cb-tab${c.id === tab ? ' is-on' : ''}${c.pct >= 100 ? ' is-full' : ''}" data-tab="${esc(c.id)}" aria-selected="${c.id === tab}">` +
-          `<span>${esc(c.name)}</span><b>${c.pct}&nbsp;%</b></button>`,
+          `<span>${esc(c.name)}</span><b>${c.pct}${PCT}</b></button>`,
       )
       .join('');
   }
 
   function gridHtml() {
     const c = cat();
-    if (!c) return '<div class="vr-shop-empty">Noch nichts gesammelt.</div>';
+    if (!c) return `<div class="vr-shop-empty">${t('Noch nichts gesammelt.')}</div>`;
     const enemy = isEnemyCat(c);
     return `<div class="vr-cb-grid${enemy ? ' is-enemies' : ''}">${c.entries.map((e, i) => entryHtml(e, enemy, i)).join('')}</div>`;
   }
 
   function render() {
     root.className = 'vr-screen vr-sheet vr-collection';
-    const chip = `<span class="vr-sheet-chip vr-cb-total" style="--p:${data.pct / 100}"><i class="vr-ring" aria-hidden="true"></i><b>${data.pct}&nbsp;%</b></span>`;
+    const chip = `<span class="vr-sheet-chip vr-cb-total" style="--p:${data.pct / 100}"><i class="vr-ring" aria-hidden="true"></i><b>${data.pct}${PCT}</b></span>`;
     const sub =
       `<span class="vr-cb-sum"><span class="vr-cb-bar" aria-hidden="true"><i style="--v:${data.pct / 100}"></i></span>` +
-      `<span>${fmtInt(data.unlocked)} von ${fmtInt(data.total)} entdeckt</span></span>`;
+      `<span>${t('{0} von {1} entdeckt', fmtInt(data.unlocked), fmtInt(data.total))}</span></span>`;
     root.innerHTML = sheetHtml({
       ico: 'book',
-      title: 'SAMMELBUCH',
+      title: t('SAMMELBUCH'),
       accent: ACCENT,
       chip,
       sub,
@@ -166,8 +175,8 @@ export function createCollection(layer, ctx) {
     if (!b || !root.contains(b)) return;
     if (b.getAttribute('data-act') === 'close') return close();
     ctx.sfx('tap'); // tabs and entries
-    const t = b.getAttribute('data-tab');
-    if (t) return setTab(t);
+    const tabId = b.getAttribute('data-tab');
+    if (tabId) return setTab(tabId);
     const id = b.getAttribute('data-e');
     if (id) return select(id);
   });

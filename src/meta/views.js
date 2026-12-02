@@ -1,6 +1,7 @@
 // Display models for the menu, shop and portal screens (ARCHITECTURE §13.4, §14.5). Pure, no DOM,
 // never mutates the profile: the UI renders them as they are. Number fields stay numbers (count-ups,
-// comparisons); everything that is shown as text also comes pre-formatted in German: `…Text`
+// comparisons); everything that is shown as text also comes pre-formatted in the page's language
+// (core/i18n.js t() / NUM – the examples here are the German texts): `…Text`
 // companions ('1.234', 'MAX', '4:12', countdowns '3:12 h') and the composed labels effectNow /
 // effectNext ('+16 % max. HP', '+0,4 HP/s', '-8 % Abklingzeit', '+1× Neu mischen', '50 Credits/h'),
 // heatInfo.label ('Credits ×1,75 · Gegner +45 %') and lockText ('Besiege OVERSEER').
@@ -107,7 +108,7 @@
 // shorter bar, so the roles read at a glance), floored at 0.12, rounded to 0.01. Today (hp / speed /
 // power): VEX 0.35 / 1 / 0.72 · NOVA 0.26 / 0.83 / 0.87 · KRAIT 1 / 0.75 / 1.
 import { CONFIG } from '../config.js';
-import { NUM } from '../core/i18n.js';
+import { NUM, t } from '../core/i18n.js';
 import { DAY_MS, formatCountdown, msUntilNextDay } from '../core/time.js';
 import { achievementCounts } from './achievements.js';
 import { passView } from './battlepass.js';
@@ -155,28 +156,30 @@ const BAR_MIN = 0.12;
 const TYPICAL_HIT = 12;
 const DASH = '–';
 
-const STAT_LABELS = {
-  maxHp: 'max. HP',
-  damage: 'Schaden',
-  moveSpeed: 'Tempo',
-  cooldown: 'Abklingzeit',
-  magnet: 'Sammelradius',
-  area: 'Fläche',
-  xpGain: 'XP',
-  creditGain: 'Credits',
-  luck: 'Glück',
-  armor: 'Panzerung',
-  regen: 'HP/s',
-  crit: 'Krit-Chance',
-  critMult: 'Krit-Schaden',
-  projSpeed: 'Geschosstempo',
-  duration: 'Reichweite',
-  amount: 'Projektile',
-  knockback: 'Rückstoß',
+// One effect line per stat ('+16 % max. HP'): the signed number with its unit is {0}, so every
+// language keeps its own word order and case ('+16% max HP').
+const STAT_TEXT = {
+  maxHp: (v) => t('{0} max. HP', v),
+  damage: (v) => t('{0} Schaden', v),
+  moveSpeed: (v) => t('{0} Tempo', v),
+  cooldown: (v) => t('{0} Abklingzeit', v),
+  magnet: (v) => t('{0} Sammelradius', v),
+  area: (v) => t('{0} Fläche', v),
+  xpGain: (v) => t('{0} XP', v),
+  creditGain: (v) => t('{0} Credits', v),
+  luck: (v) => t('{0} Glück', v),
+  armor: (v) => t('{0} Panzerung', v),
+  regen: (v) => t('{0} HP/s', v),
+  crit: (v) => t('{0} Krit-Chance', v),
+  critMult: (v) => t('{0} Krit-Schaden', v),
+  projSpeed: (v) => t('{0} Geschosstempo', v),
+  duration: (v) => t('{0} Reichweite', v),
+  amount: (v) => t('{0} Projektile', v),
+  knockback: (v) => t('{0} Rückstoß', v),
   // 2.0 Phase 6 (Spezialkern, Blitzableiter, Bossbrecher): '-8 % Spezial-Abklingzeit'
-  abilityCooldown: 'Spezial-Abklingzeit',
-  hazardDamage: 'Blitz- und Minenschaden',
-  bossDamage: 'Bossschaden',
+  abilityCooldown: (v) => t('{0} Spezial-Abklingzeit', v),
+  hazardDamage: (v) => t('{0} Blitz- und Minenschaden', v),
+  bossDamage: (v) => t('{0} Bossschaden', v),
 };
 // `add` on these stats is a share (×1 multipliers, crit chance) → shown as percent.
 const ADD_AS_PCT = new Set(['damage', 'cooldown', 'area', 'projSpeed', 'duration', 'crit', 'critMult', 'xpGain', 'creditGain', 'luck', 'knockback']);
@@ -241,25 +244,29 @@ export function fmtMul(x) {
 
 /** Seconds → 'm:ss' (floored: a best time of 4:11.9 shows 4:11). */
 export function fmtTime(s) {
-  const t = Math.max(0, Math.floor(Number(s) || 0));
-  const sec = t % 60;
-  return Math.floor(t / 60) + ':' + (sec < 10 ? '0' : '') + sec;
+  const whole = Math.max(0, Math.floor(Number(s) || 0));
+  const sec = whole % 60;
+  return Math.floor(whole / 60) + ':' + (sec < 10 ? '0' : '') + sec;
+}
+
+/** Signed whole percent in the page's language: 45 → '+45 %' (English '+45%'). */
+function signedPct(v) {
+  return fmtSigned(v, 0) + NUM.pct;
 }
 
 export function heatLabel(heat) {
   const info = heatInfo(heat);
-  return 'Credits ' + fmtMul(info.creditsMul) + ' · Gegner ' + fmtSigned(info.enemiesPct, 0) + ' %';
+  return t('Credits {0} · Gegner {1}', fmtMul(info.creditsMul), signedPct(info.enemiesPct));
 }
 
 /** Enemy side of a heat level or step (whole %): 'Gegner: +45 % Anzahl, +36 % HP, +9 % Tempo, +15 % Schaden'. */
 function heatRiskText(enemiesPct, hpPct, speedPct, dmgPct) {
-  const p = (v) => fmtSigned(v, 0) + ' %';
-  return 'Gegner: ' + p(enemiesPct) + ' Anzahl, ' + p(hpPct) + ' HP, ' + p(speedPct) + ' Tempo, ' + p(dmgPct) + ' Schaden';
+  return t('Gegner: {0} Anzahl, {1} HP, {2} Tempo, {3} Schaden', signedPct(enemiesPct), signedPct(hpPct), signedPct(speedPct), signedPct(dmgPct));
 }
 
 export function heatDetail(heat) {
   const info = heatInfo(heat);
-  return heatRiskText(info.enemiesPct, info.hpPct, info.speedPct, info.dmgPct) + ' · Credits ' + fmtMul(info.creditsMul);
+  return t('{0} · Credits {1}', heatRiskText(info.enemiesPct, info.hpPct, info.speedPct, info.dmgPct), fmtMul(info.creditsMul));
 }
 
 export function heatStep(from, to) {
@@ -274,7 +281,7 @@ export function heatStep(from, to) {
   const dmgPct = y.dmgPct - x.dmgPct;
   const creditsPct = Math.round((y.creditsMul - x.creditsMul) * 100);
   const riskText = heatRiskText(enemiesPct, hpPct, speedPct, dmgPct);
-  const rewardText = 'Credits ' + fmtSigned(creditsPct, 0) + ' %';
+  const rewardText = t('Credits {0}', signedPct(creditsPct));
   return { from: a, to: b, enemiesPct, hpPct, speedPct, dmgPct, creditsPct, riskText, rewardText, text: riskText + ' · ' + rewardText };
 }
 
@@ -282,9 +289,8 @@ export function heatStep(from, to) {
 // shop texts
 
 function statText(stat, value, isPct) {
-  const label = STAT_LABELS[stat] || stat;
-  if (isPct || ADD_AS_PCT.has(stat)) return fmtSigned(value * 100) + ' % ' + label;
-  return fmtSigned(value) + ' ' + label;
+  const num = isPct || ADD_AS_PCT.has(stat) ? fmtSigned(value * 100) + NUM.pct : fmtSigned(value);
+  return hasOwn(STAT_TEXT, stat) ? STAT_TEXT[stat](num) : num + ' ' + stat;
 }
 
 /** Total effect of upgrade `id` at `level`: '+16 % max. HP', '35 % Credits bei Tod', '–' at 0. */
@@ -295,17 +301,17 @@ export function upgradeEffectText(id, level) {
   if (!def) return DASH;
   const fx = isObj(def.effect) ? def.effect : {};
   // the mining bot already runs before the first level: its rate is the effect at every level
-  if (finite(fx.mining)) return fmtInt(miningRate(l)) + ' Credits/h';
+  if (finite(fx.mining)) return t('{0} Credits/h', fmtInt(miningRate(l)));
   if (l <= 0) return DASH;
   const parts = [];
   const mods = isObj(def.mods) ? def.mods : {};
   if (isObj(mods.add)) for (const k in mods.add) if (finite(mods.add[k])) parts.push(statText(k, mods.add[k] * l, false));
   if (isObj(mods.pct)) for (const k in mods.pct) if (finite(mods.pct[k])) parts.push(statText(k, mods.pct[k] * l, true));
   // retention: the total share kept on death incl. the 30 % base ('35 % Credits bei Tod')
-  if (finite(fx.retention)) parts.push(fmtPct(deathRetention(fx.retention * l)) + ' Credits bei Tod');
+  if (finite(fx.retention)) parts.push(t('{0} Credits bei Tod', fmtPct(deathRetention(fx.retention * l))));
   // the button is called NEU MISCHEN (§14.1): one term everywhere
-  if (finite(fx.rerolls)) parts.push('+' + Math.round(fx.rerolls * l) + '× Neu mischen');
-  if (finite(fx.revives)) parts.push(Math.round(fx.revives * l) + '× Wiederbelebung');
+  if (finite(fx.rerolls)) parts.push(t('+{0}× Neu mischen', Math.round(fx.rerolls * l)));
+  if (finite(fx.revives)) parts.push(t('{0}× Wiederbelebung', Math.round(fx.revives * l)));
   return parts.length ? parts.join(', ') : DASH;
 }
 
@@ -351,25 +357,25 @@ export function abilityEffects(id, level) {
   const l = Number.isFinite(n) ? Math.max(1, Math.min(max, Math.floor(n))) : 1;
   const next = l < max ? l + 1 : null;
   const out = [];
-  const secs = (v) => fmtNum(v, 1) + ' s';
+  const secs = (v) => t('{0} s', fmtNum(v, 1));
   const cd = abilityCooldown(def, l);
   if (cd !== null) {
     const cdNext = next === null ? null : abilityCooldown(def, next);
-    out.push('Abklingzeit ' + secs(cd) + (cdNext !== null && cdNext !== cd ? ' → ' + secs(cdNext) : ''));
+    out.push(t('Abklingzeit {0}', secs(cd) + (cdNext !== null && cdNext !== cd ? ' → ' + secs(cdNext) : '')));
   }
   const dmg = abilityDamageBonus(def, l);
   if (dmg !== null) {
-    const pct = (v) => fmtSigned(v * 100, 0) + ' %';
+    const pct = (v) => signedPct(v * 100);
     const dmgNext = next === null ? null : abilityDamageBonus(def, next);
     if (dmgNext === null || dmgNext === dmg) {
-      if (dmg !== 0) out.push('Schaden ' + pct(dmg));
-    } else out.push('Schaden ' + (dmg === 0 ? '' : pct(dmg) + ' → ') + pct(dmgNext));
+      if (dmg !== 0) out.push(t('Schaden {0}', pct(dmg)));
+    } else out.push(t('Schaden {0}', (dmg === 0 ? '' : pct(dmg) + ' → ') + pct(dmgNext)));
   }
   // 2.0 QA: the master effect – announced on the level before, then named
   const m = def.master && typeof def.master === 'object' && typeof def.master.name === 'string' ? def.master : null;
   if (m !== null) {
     if (l === max) out.push(m.name + ': ' + m.text);
-    else if (next === max) out.push('Stufe ' + max + ': ' + m.name);
+    else if (next === max) out.push(t('Stufe {0}: {1}', max, m.name));
   }
   return out;
 }
@@ -393,7 +399,7 @@ function abilityEntries(p, credits) {
       level,
       maxLevel,
       cost,
-      costText: cost === null ? 'MAX' : fmtInt(cost),
+      costText: cost === null ? t('MAX') : fmtInt(cost),
       affordable,
       missing,
       missingText: fmtInt(missing),
@@ -417,7 +423,7 @@ function overclockModel(p, credits) {
   const m = upgradesMaxed(p);
   return {
     id: 'overclock',
-    name: String(def.name || 'Kernboost'),
+    name: String(def.name || t('Kernboost')),
     desc: String(def.desc || ''),
     icon: def.icon || 'turbo',
     color: def.color || '#ff3df2',
@@ -425,13 +431,13 @@ function overclockModel(p, credits) {
     level,
     maxLevel,
     cost,
-    costText: cost === null ? 'MAX' : fmtInt(cost),
+    costText: cost === null ? t('MAX') : fmtInt(cost),
     affordable,
     missing,
     missingText: fmtInt(missing),
     totalText: overclockEffectText(level),
     nextText: cost === null ? null : overclockEffectText(level + 1),
-    needText: unlocked ? null : 'Alle Upgrades auf Max: ' + m.done + '/' + m.total,
+    needText: unlocked ? null : t('Alle Upgrades auf Max: {0}/{1}', m.done, m.total),
     upgradesMaxed: m.done,
     upgradesTotal: m.total,
   };
@@ -536,7 +542,7 @@ function zoneEntries(p) {
       cleared: isUnlocked && b.cleared === true, // a locked zone never shows as cleared
       bossName: bossNameOf(z.boss),
       isNew: z.isNew === true, // 2.0: only the newest zone carries the „Neu" badge
-      lockText: isUnlocked ? null : prevBoss ? 'Besiege ' + prevBoss : 'Gesperrt',
+      lockText: isUnlocked ? null : prevBoss ? t('Besiege {0}', prevBoss) : t('Gesperrt'),
       best: { time, credits, timeText: fmtTime(time), creditsText: fmtInt(credits) },
     };
   });
@@ -548,7 +554,7 @@ function zoneEntries(p) {
 /** `now` when it is a valid time, else the last time the profile saw (stage-2 callers pass none). */
 /** 2.0 credit booster: the time left – whole days rounded up ("7 Tage" right after a purchase), h:mm below two days. */
 function boostLeftText(ms) {
-  return ms >= 2 * DAY_MS ? Math.ceil(ms / DAY_MS) + ' Tage' : formatCountdown(ms);
+  return ms >= 2 * DAY_MS ? t('{0} Tage', Math.ceil(ms / DAY_MS)) : formatCountdown(ms);
 }
 
 function timeOf(now, p) {
@@ -562,8 +568,8 @@ function seenOf(p) {
 
 function rewardText(credits, passXp) {
   const parts = [];
-  if (credits > 0) parts.push(fmtInt(credits) + ' Credits');
-  if (passXp > 0) parts.push(fmtInt(passXp) + ' Pass-XP');
+  if (credits > 0) parts.push(t('{0} Credits', fmtInt(credits)));
+  if (passXp > 0) parts.push(t('{0} Pass-XP', fmtInt(passXp)));
   return parts.join(' + ');
 }
 
@@ -574,8 +580,8 @@ function dailyReward() {
   return { credits, passXp, text: rewardText(credits, passXp) };
 }
 
-function dailyMenu(p, t) {
-  const info = dailyInfo(t);
+function dailyMenu(p, ms) {
+  const info = dailyInfo(ms);
   const c = CONFIG.characters[info.characterId] || {};
   const z = CONFIG.zones[info.zoneIndex] || CONFIG.zones[0];
   const best = dailyBest(p, info.day);
@@ -600,32 +606,32 @@ function dailyMenu(p, t) {
   };
 }
 
-function miningMenu(p, t) {
-  const m = miningStatus(p, t);
+function miningMenu(p, ms) {
+  const m = miningStatus(p, ms);
   return {
     amount: m.amount,
     amountText: fmtInt(m.amount),
     pct: m.pct,
     full: m.full,
     rate: m.rate,
-    rateText: fmtInt(m.rate) + ' Credits/h',
+    rateText: t('{0} Credits/h', fmtInt(m.rate)),
     capacity: m.capacity,
     capacityText: fmtInt(m.capacity),
     fullInMs: m.fullInMs,
-    fullInText: m.full ? 'Speicher voll' : 'voll in ' + formatCountdown(m.fullInMs),
+    fullInText: m.full ? t('Speicher voll') : t('voll in {0}', formatCountdown(m.fullInMs)),
     paused: m.paused,
   };
 }
 
-function missionsMenu(p, t) {
-  const list = missionView(p, t);
+function missionsMenu(p, ms) {
+  const list = missionView(p, ms);
   const done = list.filter((m) => m.done).length;
-  const day = missionsDay(p, t);
+  const day = missionsDay(p, ms);
   return { done, total: list.length, badge: seenOf(p).missions === day ? 0 : list.length - done };
 }
 
-function passMenu(p, t) {
-  const v = passView(p, t);
+function passMenu(p, ms) {
+  const v = passView(p, ms);
   return { season: v.season, tier: v.tier, maxTier: v.maxTier, pct: v.pct, claimable: v.claimable, premium: v.premium, maxed: v.maxed, theme: { ...v.theme } };
 }
 
@@ -639,8 +645,8 @@ function offerModel(p) {
  * 2.0 Phase 3: the owned skins for the menu's skin bar, in config order ('default' first): { id, name,
  * color (null = the runner's colour), trail, fx (trail style '' | 'pulse' …), aura, effectText, selected }.
  */
-function menuSkins(p, t) {
-  return skinsView(p, t)
+function menuSkins(p, ms) {
+  return skinsView(p, ms)
     .filter((s) => s.owned)
     .map((s) => ({
       id: s.id,
@@ -657,7 +663,7 @@ function menuSkins(p, t) {
 
 export function menuModel(profile, now) {
   const p = isObj(profile) ? profile : defaultProfile(0);
-  const t = timeOf(now, p);
+  const ms = timeOf(now, p);
   const credits = creditsOf(p);
   const heat = heatOf(p.heat);
   const info = heatInfo(heat);
@@ -667,7 +673,7 @@ export function menuModel(profile, now) {
   const zone = zones.find((z) => z.selected) || zones[0];
   const ach = achievementCounts(p);
   const collected = collectionCount(p);
-  const login = loginStatus(p, t);
+  const login = loginStatus(p, ms);
   return {
     credits,
     creditsText: fmtInt(credits),
@@ -684,21 +690,21 @@ export function menuModel(profile, now) {
     },
     character: { id: cur.id, name: cur.name, title: cur.title, desc: cur.desc, color: cur.color },
     characters,
-    skins: menuSkins(p, t), // 2.0: the menu's skin bar (owned skins only)
+    skins: menuSkins(p, ms), // 2.0: the menu's skin bar (owned skins only)
     zone: { index: zone.index, name: zone.name, palette: { ...zone.palette }, bossName: zone.bossName },
     zones,
     shopBadge: countAffordable(p) + countAffordableAbilities(p), // 2.0: ability levels are run upgrades too
     // 2.0 credit booster: active → the wallet shows ×2 and how long it still runs
     boost: (() => {
-      const b = boostInfo(p, t);
-      return b.active ? { active: true, multiplier: b.multiplier, text: 'Credit-Booster ×' + b.multiplier + ' · noch ' + boostLeftText(b.msLeft) } : null;
+      const b = boostInfo(p, ms);
+      return b.active ? { active: true, multiplier: b.multiplier, text: t('Credit-Booster ×{0} · noch {1}', b.multiplier, boostLeftText(b.msLeft)) } : null;
     })(),
     version: String(CONFIG.version || ''),
-    daily: dailyMenu(p, t),
+    daily: dailyMenu(p, ms),
     login: { claimable: login.claimable, dayInCycle: login.dayInCycle },
-    missions: missionsMenu(p, t),
-    mining: miningMenu(p, t),
-    pass: passMenu(p, t),
+    missions: missionsMenu(p, ms),
+    mining: miningMenu(p, ms),
+    pass: passMenu(p, ms),
     collectionPct: collectionPct(p),
     collectionBadge: Math.max(0, collected - (finite(seenOf(p).collection) ? seenOf(p).collection : 0)),
     achievements: { unlocked: ach.unlocked, total: ach.total, badge: Math.max(0, ach.unlocked - (finite(seenOf(p).achievements) ? seenOf(p).achievements : 0)) },
@@ -706,7 +712,7 @@ export function menuModel(profile, now) {
   };
 }
 
-const OWNED_TEXT = { noads: 'AKTIV', starter: 'GEKAUFT', pass: 'AKTIV' };
+const OWNED_TEXT = { noads: t('AKTIV'), starter: t('GEKAUFT'), pass: t('AKTIV') };
 
 /** Store data by id (PurchaseService.getProducts()); anything malformed is ignored. */
 function storeProducts(products) {
@@ -725,21 +731,21 @@ const PASS_LATE_MS = 3 * DAY_MS;
  * for the last days before the season end, never a timer (§14.1 fair).
  */
 function passLateText(pv) {
-  const next = 'Saison ' + fmtInt(pv.season + 1) + ' braucht einen neuen Pass.';
+  const next = t('Saison {0} braucht einen neuen Pass.', fmtInt(pv.season + 1));
   const n = pv.premiumLocked;
-  if (n > 1) return 'Gilt nur bis Saisonende: schaltet ' + fmtInt(n) + ' Premium-Belohnungen der erreichten Stufen frei – ' + next;
-  if (n === 1) return 'Gilt nur bis Saisonende: schaltet die Premium-Belohnung der erreichten Stufe frei – ' + next;
-  if (pv.tier < 1) return 'Gilt nur bis Saisonende: noch keine Stufe erreicht – ' + next;
-  return 'Gilt nur bis Saisonende – ' + next;
+  if (n > 1) return t('Gilt nur bis Saisonende: schaltet {0} Premium-Belohnungen der erreichten Stufen frei – {1}', fmtInt(n), next);
+  if (n === 1) return t('Gilt nur bis Saisonende: schaltet die Premium-Belohnung der erreichten Stufe frei – {0}', next);
+  if (pv.tier < 1) return t('Gilt nur bis Saisonende: noch keine Stufe erreicht – {0}', next);
+  return t('Gilt nur bis Saisonende – {0}', next);
 }
 
-function premiumEntries(p, products, t) {
+function premiumEntries(p, products, ms) {
   const store = storeProducts(products);
   const pu = isObj(p.purchases) ? p.purchases : {};
-  // the season as syncSeason leaves it at t (a season that just ended needs its own pass)
-  const pv = passView(p, t);
+  // the season as syncSeason leaves it at ms (a season that just ended needs its own pass)
+  const pv = passView(p, ms);
   const season = pv.season;
-  const boost = boostInfo(p, t);
+  const boost = boostInfo(p, ms);
   const ownedSkins = isObj(p.cosmetics) && Array.isArray(p.cosmetics.owned) ? p.cosmetics.owned : [];
   // 2.0: the bundle only while neither of its parts is owned (else it would sell one twice)
   const ids = Object.keys(isObj(CONFIG.products) ? CONFIG.products : {}).filter((id) => id !== 'bundle' || (pu.noads !== true && pu.starter !== true));
@@ -761,7 +767,7 @@ function premiumEntries(p, products, t) {
       price,
       type: def.type || 'nonconsumable',
       owned,
-      ownedText: owned ? (isPass && season >= 1 ? OWNED_TEXT.pass + ' · Saison ' + season : OWNED_TEXT[id] || 'GEKAUFT') : null,
+      ownedText: owned ? (isPass && season >= 1 ? t('{0} · Saison {1}', OWNED_TEXT.pass, season) : OWNED_TEXT[id] || t('GEKAUFT')) : null,
       restorable: !owned && !isPass && !pack && !!(s && s.owned === true),
       credits: pack && isObj(def.grants) ? Number(def.grants.credits) || 0 : 0, // 2.0 credit pack amount
       // the pass is sold per season: which one and how long it still runs (null for the others)
@@ -770,9 +776,11 @@ function premiumEntries(p, products, t) {
       endsInMs: isPass ? pv.endsInMs : null,
       // the season's skin theme belongs to what is bought: 'Saison 2 „Tiefsee“ · noch 26 Tage'
       validText: isPass
-        ? 'Saison ' + fmtInt(season) + (pv.theme && pv.theme.name ? ' „' + pv.theme.name + '“' : '') + ' · noch ' + formatCountdown(pv.endsInMs)
+        ? pv.theme && pv.theme.name
+          ? t('Saison {0} „{1}“ · noch {2}', fmtInt(season), pv.theme.name, formatCountdown(pv.endsInMs))
+          : t('Saison {0} · noch {1}', fmtInt(season), formatCountdown(pv.endsInMs))
         : id === 'booster7' && boost.active
-          ? 'Aktiv · noch ' + boostLeftText(boost.msLeft)
+          ? t('Aktiv · noch {0}', boostLeftText(boost.msLeft))
           : null,
       lateText: isPass && !owned && pv.endsInMs < PASS_LATE_MS ? passLateText(pv) : null,
     };
@@ -798,7 +806,7 @@ export function shopModel(profile, products, now) {
       level,
       maxLevel,
       cost,
-      costText: cost === null ? 'MAX' : fmtInt(cost),
+      costText: cost === null ? t('MAX') : fmtInt(cost),
       affordable,
       missing,
       missingText: fmtInt(missing),
@@ -838,7 +846,7 @@ export function shopModel(profile, products, now) {
         : null,
     };
   });
-  const t = timeOf(now, p);
+  const ms = timeOf(now, p);
   return {
     credits,
     creditsText: fmtInt(credits),
@@ -846,8 +854,8 @@ export function shopModel(profile, products, now) {
     characters: characterEntries(p, credits),
     weapons,
     abilities: abilityEntries(p, credits), // 2.0 Phase 5: the SPEZIAL tab
-    skins: skinsView(p, t),
-    premium: premiumEntries(p, products, t),
+    skins: skinsView(p, ms),
+    premium: premiumEntries(p, products, ms),
     overclock: overclockModel(p, credits),
   };
 }
@@ -856,18 +864,18 @@ export function shopModel(profile, products, now) {
 // stage 3 screens
 
 const DAILY_RULES = [
-  ['kill', 'Gegner', (v) => fmtInt(v) + ' Punkte je Gegner'],
-  ['second', 'Zeit', (v) => fmtInt(v) + ' Punkte je Sekunde'],
-  ['level', 'Level', (v) => fmtInt(v) + ' Punkte je Level'],
-  ['miniBoss', 'Mini-Boss', (v) => fmtInt(v) + ' Punkte je Mini-Boss'],
-  ['boss', 'Zonen-Boss', (v) => fmtInt(v) + ' Punkte'],
-  ['extract', 'Extraktion', (v) => fmtInt(v) + ' Punkte'],
+  ['kill', t('Gegner'), (v) => t('{0} Punkte je Gegner', fmtInt(v))],
+  ['second', t('Zeit'), (v) => t('{0} Punkte je Sekunde', fmtInt(v))],
+  ['level', t('Level'), (v) => t('{0} Punkte je Level', fmtInt(v))],
+  ['miniBoss', t('Mini-Boss'), (v) => t('{0} Punkte je Mini-Boss', fmtInt(v))],
+  ['boss', t('Zonen-Boss'), (v) => t('{0} Punkte', fmtInt(v))],
+  ['extract', t('Extraktion'), (v) => t('{0} Punkte', fmtInt(v))],
 ];
 
 export function dailyModel(profile, now) {
   const p = isObj(profile) ? profile : defaultProfile(0);
-  const t = timeOf(now, p);
-  const info = dailyInfo(t);
+  const ms = timeOf(now, p);
+  const info = dailyInfo(ms);
   const c = CONFIG.characters[info.characterId] || {};
   const zi = info.zoneIndex;
   const z = CONFIG.zones[zi] || CONFIG.zones[0];
@@ -886,14 +894,14 @@ export function dailyModel(profile, now) {
     characterId: e.characterId,
     characterName: CONFIG.characters[e.characterId] ? CONFIG.characters[e.characterId].name : e.characterId,
     at: e.at,
-    name: e.name || (typeof p.name === 'string' && p.name ? p.name : 'RUNNER'),
+    name: e.name || (typeof p.name === 'string' && p.name ? p.name : 'RUNNER'), // a name, the same in English
   }));
   const best = dailyBest(p, info.day);
   const score = isObj(CONFIG.daily) && isObj(CONFIG.daily.score) ? CONFIG.daily.score : {};
   const rules = DAILY_RULES.filter(([key]) => finite(score[key]) && score[key] > 0).map(([key, label, text]) => ({ key, label, text: text(score[key]) }));
   const lent = [];
-  if (!charOwned) lent.push('geliehener Runner');
-  if (!zoneOpen) lent.push('geliehene Zone');
+  if (!charOwned) lent.push(t('geliehener Runner'));
+  if (!zoneOpen) lent.push(t('geliehene Zone'));
   return {
     title: info.title,
     day: info.day,
@@ -910,19 +918,19 @@ export function dailyModel(profile, now) {
     rewardAvailable: dailyRewardDue(p, info.day),
     reward: dailyReward(),
     rules,
-    rulesText: ['Heat 0', 'ohne Shop-Boni'].concat(lent).join(' · '),
+    rulesText: [t('Heat 0'), t('ohne Shop-Boni')].concat(lent).join(' · '),
   };
 }
 
 export function missionsModel(profile, now) {
   const p = isObj(profile) ? profile : defaultProfile(0);
-  const t = timeOf(now, p);
-  const list = missionView(p, t);
-  const resetInMs = msUntilNextDay(t);
+  const ms = timeOf(now, p);
+  const list = missionView(p, ms);
+  const resetInMs = msUntilNextDay(ms);
   return {
-    day: missionsDay(p, t),
+    day: missionsDay(p, ms),
     list,
-    swapsLeft: swapsLeft(p, t),
+    swapsLeft: swapsLeft(p, ms),
     done: list.filter((m) => m.done).length,
     total: list.length,
     resetInMs,

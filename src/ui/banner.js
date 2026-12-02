@@ -21,6 +21,7 @@ import { hasIcon, icon } from './icons.js';
 import { esc, h, hexToRgb, now, safeColor } from './dom.js';
 import { bossColors, evolutionBase, evolutionOf, itemColor, itemIcon, itemKind, itemName } from './data.js';
 import { clearTimer, setTimer } from '../core/timers.js';
+import { t } from '../core/i18n.js';
 
 export const BANNER_MS = 2200;
 export const EVOLUTION_MS = 2200;
@@ -29,13 +30,19 @@ const CUT_MS = 170;
 const MAX_QUEUE = 4;
 const GOLD = '#ffd23f';
 
+// The title's kind prefix (CONFIG.bosses[*].title) in both languages: German "Zonen-Boss · Neon-Distrikt"
+// / "Mini-Boss", English "Zone Boss · Neon District" / "Mini-Boss".
+const ZONE_PREFIX = /^(?:zonen-boss|zone[\s-]boss)\s*[·:–-]?\s*/i;
+const MINI_PREFIX = /^mini[\s-]boss\s*[·:–-]?\s*/i;
+const ZONE_KICKER = t('ACHTUNG – ZONEN-BOSS');
+const MINI_KICKER = t('ACHTUNG – MINI-BOSS');
+
 /** "Zonen-Boss · Neon-Distrikt" → "Neon-Distrikt"; "Mini-Boss" → '' (the kicker says it). */
 function subtitle(title, zone) {
   if (typeof title !== 'string') return '';
-  let t = title.trim();
-  const prefix = zone ? /^zonen-boss\s*[·:–-]?\s*/i : /^mini-boss\s*[·:–-]?\s*/i;
-  t = t.replace(prefix, '');
-  return t;
+  let s = title.trim();
+  s = s.replace(zone ? ZONE_PREFIX : MINI_PREFIX, '');
+  return s;
 }
 
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : '');
@@ -73,8 +80,8 @@ function bossBannerEl(name, kind, title) {
     'vr-bossban ' + (zone ? 'k-zone' : 'k-mini'),
     '<div class="vr-bossban-band">' +
       '<i class="vr-bossban-stripe is-top" aria-hidden="true"></i>' +
-      `<div class="vr-bossban-kicker">${icon('warn', null, { glow: false })}<span>ACHTUNG – ${zone ? 'ZONEN-BOSS' : 'MINI-BOSS'}</span></div>` +
-      `<div class="vr-bossban-name">${icon(zone ? 'boss' : 'hunter', null, { glow: false })}<b>${esc(name || (zone ? 'ZONEN-BOSS' : 'MINI-BOSS'))}</b></div>` +
+      `<div class="vr-bossban-kicker">${icon('warn', null, { glow: false })}<span>${zone ? ZONE_KICKER : MINI_KICKER}</span></div>` +
+      `<div class="vr-bossban-name">${icon(zone ? 'boss' : 'hunter', null, { glow: false })}<b>${esc(name || (zone ? t('ZONEN-BOSS') : t('MINI-BOSS')))}</b></div>` +
       (sub ? `<div class="vr-bossban-sub">${esc(sub)}</div>` : '') +
       '<i class="vr-bossban-stripe is-bottom" aria-hidden="true"></i>' +
       '</div>',
@@ -95,7 +102,7 @@ function evolutionBannerEl(e) {
     'vr-evoban',
     '<div class="vr-evoban-band">' +
       '<i class="vr-evoban-edge is-top" aria-hidden="true"></i>' +
-      `<div class="vr-evoban-title">${icon('evolve', null, { glow: false })}<b>EVOLUTION!</b>${icon('evolve', null, { glow: false })}</div>` +
+      `<div class="vr-evoban-title">${icon('evolve', null, { glow: false })}<b>${t('EVOLUTION!')}</b>${icon('evolve', null, { glow: false })}</div>` +
       '<div class="vr-evoban-fuse">' +
       `<span class="vr-evoban-side is-from" style="--c:${e.baseColor};--c-rgb:${hexToRgb(e.baseColor)}">` +
       `<span class="vr-evoban-ico">${fromIco}</span><span class="vr-evoban-name">${esc(e.from)}</span></span>` +
@@ -107,7 +114,7 @@ function evolutionBannerEl(e) {
       '</div>',
   );
   el.setAttribute('role', 'status');
-  el.setAttribute('aria-label', `Evolution: ${e.from ? e.from + ' wird zu ' : ''}${e.to}`);
+  el.setAttribute('aria-label', e.from ? t('Evolution: {0} wird zu {1}', e.from, e.to) : t('Evolution: {0}', e.to));
   return el;
 }
 

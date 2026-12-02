@@ -16,12 +16,13 @@ import { normDaily } from '../models.js';
 import { characterColor, characterName, characterTitle, dailyReward, dailyScoring } from '../data.js';
 import { accentStyle, backSquareHtml, createShell, sheetHtml } from './shell.js';
 import { clearTimer, setEvery } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const LOOKUPS = { characterName, characterTitle, characterColor, dailyReward };
-const RULES = 'Gleiche Welt für alle · Heat 0 · ohne Shop-Boni';
+const RULES = t('Gleiche Welt für alle · Heat 0 · ohne Shop-Boni');
 
 export function createDaily(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-dailys', label: 'Daily Challenge', armMs: 260 });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-dailys', label: t('Daily Challenge'), armMs: 260 });
   const root = shell.root;
   let opts = {};
   let model = null;
@@ -34,25 +35,27 @@ export function createDaily(layer, ctx) {
   function countdownText() {
     if (model.endsInMs == null) return model.endsInText;
     const left = model.endsInMs - (now() - shownAt);
-    return left > 0 ? fmtCountdown(left) : 'jetzt';
+    return left > 0 ? fmtCountdown(left) : t('jetzt');
   }
 
   function boardHtml(m) {
     if (!m.board.length) {
       return (
         `<div class="vr-dl-empty">${icon('daily', null, { glow: false })}` +
-        '<span><b>Noch kein Versuch heute.</b> Dein erster Run setzt die Marke.</span></div>'
+        `<span><b>${t('Noch kein Versuch heute.')}</b> ${t('Dein erster Run setzt die Marke.')}</span></div>`
       );
     }
     // a local board only holds the player's own attempts: names only once they differ (online)
     const named = new Set(m.board.map((e) => e.name).filter(Boolean)).size > 1;
     let rows =
       `<div class="vr-dl-row is-head${named ? ' has-name' : ''}" aria-hidden="true"><span>#</span>` +
-      `${named ? '<span>Name</span>' : ''}<span>Punkte</span><span>Zeit</span><span>Kills</span></div>`;
+      `${named ? `<span>${t('Name')}</span>` : ''}<span>${t('Punkte')}</span><span>${t('Zeit')}</span><span>${t('Kills')}</span></div>`;
     for (const e of m.board) {
       const tags =
-        (e.highlight ? '<i class="vr-dl-tag">BEST</i>' : '') + (e.latest && !e.highlight ? '<i class="vr-dl-tag is-last">ZULETZT</i>' : '');
-      const label = `Platz ${e.rank}: ${fmtInt(e.score)} Punkte, ${fmtDur(e.time)}, ${fmtInt(e.kills)} Kills${e.extracted ? ', extrahiert' : ''}`;
+        (e.highlight ? `<i class="vr-dl-tag">${t('BEST')}</i>` : '') + (e.latest && !e.highlight ? `<i class="vr-dl-tag is-last">${t('ZULETZT')}</i>` : '');
+      const label = e.extracted
+        ? t('Platz {0}: {1} Punkte, {2}, {3} Kills, extrahiert', e.rank, fmtInt(e.score), fmtDur(e.time), fmtInt(e.kills))
+        : t('Platz {0}: {1} Punkte, {2}, {3} Kills', e.rank, fmtInt(e.score), fmtDur(e.time), fmtInt(e.kills));
       rows +=
         `<div class="vr-dl-row${e.highlight ? ' is-me' : ''}${named ? ' has-name' : ''}" aria-label="${esc(label)}">` +
         `<span class="vr-dl-rank">${e.rank}</span>` +
@@ -69,11 +72,11 @@ export function createDaily(layer, ctx) {
     const r = m.reward;
     if (m.rewardAvailable && r) {
       const parts = [];
-      if (r.credits) parts.push(`${icon('credits', null, { glow: false })}<b>+${fmtInt(r.credits)}</b> Credits`);
-      if (r.passXp) parts.push(`<b>+${fmtInt(r.passXp)}</b> Pass-XP`);
-      return `<div class="vr-dl-reward">${icon('gift', null, { glow: false })}<span><small>Erster Run heute</small><span class="vr-dl-rw">${parts.join('<i>·</i>')}</span></span></div>`;
+      if (r.credits) parts.push(`${icon('credits', null, { glow: false })}<b>+${fmtInt(r.credits)}</b> ${t('Credits')}`);
+      if (r.passXp) parts.push(`<b>+${fmtInt(r.passXp)}</b> ${t('Pass-XP')}`);
+      return `<div class="vr-dl-reward">${icon('gift', null, { glow: false })}<span><small>${t('Erster Run heute')}</small><span class="vr-dl-rw">${parts.join('<i>·</i>')}</span></span></div>`;
     }
-    return `<div class="vr-dl-reward is-done">${icon('check', null, { glow: false })}<span>Belohnung heute schon erhalten – Bestwert jagen geht immer.</span></div>`;
+    return `<div class="vr-dl-reward is-done">${icon('check', null, { glow: false })}<span>${t('Belohnung heute schon erhalten – Bestwert jagen geht immer.')}</span></div>`;
   }
 
   /**
@@ -86,42 +89,42 @@ export function createDaily(layer, ctx) {
       ? table.map(([label, n]) => `${esc(label)}&nbsp;${fmtInt(n)}`)
       : m.rules.map((r) => esc(r.label && !r.text.includes(r.label) ? `${r.label}: ${r.text}` : r.text));
     if (!items.length) return '';
-    return `<p class="vr-dl-score-rules"><b>Punkte:</b> ${items.map((t) => `<span>${t}</span>`).join(' · ')}</p>`;
+    return `<p class="vr-dl-score-rules"><b>${t('Punkte')}:</b> ${items.map((s) => `<span>${s}</span>`).join(' · ')}</p>`;
   }
 
   /** What is lent today (the runner if not owned, the zone if not unlocked). */
   function lentText(m) {
     const c = m.character.borrowed;
     const z = m.zone.borrowed;
-    if (c === null && z === null) return 'Geliehen – auch ohne Kauf';
-    if (c && z) return 'Runner und Zone geliehen – auch ohne Kauf';
-    if (c) return 'Runner geliehen – auch ohne Kauf';
-    if (z) return 'Zone geliehen – auch ohne Freischaltung';
+    if (c === null && z === null) return t('Geliehen – auch ohne Kauf');
+    if (c && z) return t('Runner und Zone geliehen – auch ohne Kauf');
+    if (c) return t('Runner geliehen – auch ohne Kauf');
+    if (z) return t('Zone geliehen – auch ohne Freischaltung');
     return '';
   }
 
   function bodyHtml(m) {
     const c = m.character;
     const z = m.zone;
-    const best = m.best > 0 ? `<span class="vr-dl-best">${icon('trophy', null, { glow: false })}Bestwert <b>${fmtInt(m.best)}</b></span>` : '';
+    const best = m.best > 0 ? `<span class="vr-dl-best">${icon('trophy', null, { glow: false })}${t('Bestwert')} <b>${fmtInt(m.best)}</b></span>` : '';
     return (
       `<section class="vr-dl-hero" style="--c:${c.color};--c-rgb:${hexToRgb(c.color)};--z:${z.pal.accent};--z-rgb:${hexToRgb(z.pal.accent)};--z2:${z.pal.accent2}">` +
       `<div class="vr-dl-ship" aria-hidden="true"><span class="vr-dl-halo"></span>${icon('ship', c.color)}</div>` +
       '<div class="vr-dl-info">' +
-      '<small class="vr-dl-kicker">Heute für alle</small>' +
+      `<small class="vr-dl-kicker">${t('Heute für alle')}</small>` +
       `<div class="vr-dl-char"><b>${esc(c.name)}</b>${c.title ? `<small>${esc(c.title)}</small>` : ''}</div>` +
-      `<div class="vr-dl-zone"><span>ZONE ${z.index + 1}</span>${esc(z.name)}</div>` +
+      `<div class="vr-dl-zone"><span>${t('ZONE {0}', z.index + 1)}</span>${esc(z.name)}</div>` +
       (lentText(m) ? `<div class="vr-dl-lent">${esc(lentText(m))}</div>` : '') +
       '</div>' +
       '</section>' +
       '<div class="vr-dl-strip">' +
-      `<span class="vr-dl-time">${icon('clock', null, { glow: false })}<span>Neu in <b class="vr-dl-left"></b></span></span>` +
+      `<span class="vr-dl-time">${icon('clock', null, { glow: false })}<span>${t('Neu in')} <b class="vr-dl-left"></b></span></span>` +
       best +
       '</div>' +
       `<p class="vr-dl-rules">${icon('info', null, { glow: false })}<span>${esc(RULES)}</span></p>` +
       rewardHtml(m) +
-      '<section class="vr-dl-board" aria-label="Bestenliste heute">' +
-      `<div class="vr-dl-board-head"><span>${icon('trophy', null, { glow: false })}Bestenliste heute</span><small>${m.board.length ? `${m.board.length} ${m.board.length === 1 ? 'Versuch' : 'Versuche'}` : ''}</small></div>` +
+      `<section class="vr-dl-board" aria-label="${esc(t('Bestenliste heute'))}">` +
+      `<div class="vr-dl-board-head"><span>${icon('trophy', null, { glow: false })}${t('Bestenliste heute')}</span><small>${m.board.length ? `${m.board.length} ${m.board.length === 1 ? t('Versuch') : t('Versuche')}` : ''}</small></div>` +
       `<div class="vr-dl-rows">${boardHtml(m)}</div>` +
       '</section>' +
       scoringHtml(m)
@@ -138,13 +141,13 @@ export function createDaily(layer, ctx) {
     root.className = 'vr-screen vr-sheet vr-dailys';
     root.innerHTML = sheetHtml({
       ico: 'daily',
-      title: 'DAILY',
+      title: t('DAILY'),
       accent: accentStyle('#ff9f1c', '255, 159, 28'),
       chip: date ? `<span class="vr-sheet-chip">${icon('daily', null, { glow: false })}${esc(date)}</span>` : '',
       body: bodyHtml(m),
       foot:
         backSquareHtml() +
-        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-play" data-act="play">${icon('play')}<span>SPIELEN</span></button>`,
+        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-play" data-act="play">${icon('play')}<span>${t('SPIELEN')}</span></button>`,
     });
     const left = root.querySelector('.vr-dl-left');
     timeNode = left.appendChild(document.createTextNode(''));
@@ -154,10 +157,10 @@ export function createDaily(layer, ctx) {
 
   function writeTime() {
     if (!timeNode) return;
-    const t = countdownText() || '–';
-    if (t !== lastTime) {
-      lastTime = t;
-      timeNode.data = t;
+    const text = countdownText() || '–';
+    if (text !== lastTime) {
+      lastTime = text;
+      timeNode.data = text;
     }
   }
 

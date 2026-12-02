@@ -6,7 +6,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus
 
 ## Wie getestet wurde
 
-- **Automatische Tests:** `npm test`, 335 Tests in 20 Dateien, alle grün (Stand Phase 12). Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
+- **Automatische Tests:** `npm test`, 342 Tests in 21 Dateien, alle grün (Stand Phase 12). Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
 - **Browser im Handy-Format** (Headless-Chrome, 390 × 844 bei DPR 3, Touch-Emulation): echte Runs mit Renderer, Ton und Oberfläche. Die Szenarien liegen in `tools/qa-flows.js`, damit man sie wiederholen kann.
 - **Gegenproben:**
   - zwei unabhängige Prüfungen aller Pflichtpunkte deines Auftrags gegen den Code
@@ -109,6 +109,21 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 - **Boss von NEON-DISTRIKT besiegt:** Der Ergebnis-Bildschirm zeigt „Neue Spezialattacke – NEON NOVA“. Im nächsten Run ist nur der NOVA-Knopf da, DASH und STORM bleiben gesperrt.
 - **1.1.2-Spielstände:** Jeder hat genau die Fähigkeiten, deren Boss er schon besiegt hat (fresh: keine, mid: NOVA, late: alle drei; `tests/saves.test.mjs`).
 - **Test robuster gemacht:** Der Postausgang-Test der Rangliste brach unter der Last der ganzen Suite an einer Zeitgrenze von 200 ms ab. Er nutzt jetzt 5 s, und nur der Hänger-Fall prüft weiterhin 200 ms.
+
+## Phase 12: Englisch
+
+- **Umfang:** rund 1.240 Texte in 5 Wörterbüchern (Inhalte 428, Kern 210, Spiellogik 127, Hauptbildschirme 301, Blätter und Dienste 178). Gemeinsame Begriffe sind überall gleich übersetzt (Test).
+- **Deutsch unverändert:**
+  - Konfiguration als Ganzes byte-gleich (SHA-256),
+  - 8,4 MB Ausgabe der Spiellogik byte-gleich,
+  - alle Bildschirme in einem Test-Dokument gerendert (937 und 132 Schreibvorgänge) ohne Unterschied,
+  - alle 342 Tests grün, die deutschen Text-Erwartungen der bisherigen Tests unverändert.
+- **Englisch vollständig:**
+  - `tests/i18n.test.mjs`: jede Übersetzung vorhanden, kein deutscher Text ohne `t()`, die Spiellogik auf Englisch ohne deutsches Wort.
+  - Im echten Spiel öffnet `tools/i18n-sweep.js` 24 Bildschirme (alle Shop- und Sammelbuch-Reiter, Run, Level-up, Pause, Boss, Ergebnis): kein deutsches Wort.
+- **Sprachwechsel im Browser geprüft:** Deutsch → English → Deutsch über die Einstellungen; die Seite lädt neu und steht in der neuen Sprache, die Wahl bleibt gespeichert.
+- **Bilder:** Menü im Hoch- und Querformat, Level-up und Einstellungen auf Englisch – alles passt, auch „ACHIEVEMENTS“ in seiner Kachel.
+- **Nicht übersetzt:** Datenschutz und Impressum (nur Deutsch; die englischen Einstellungen sagen „(German)“).
 
 ## Offen – deine Entscheidung
 

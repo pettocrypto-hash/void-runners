@@ -11,6 +11,7 @@
 import { icon } from './icons.js';
 import { createArmer, esc, fmtInt, nudge } from './dom.js';
 import { clearTimer, setTimer } from '../core/timers.js';
+import { t } from '../core/i18n.js';
 
 export const BUY_ARM_MS = 2500;
 const MISS_MS = 1400;
@@ -26,15 +27,15 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 export function priceHtml(key, item) {
   const cost = item && item.cost != null ? num(item.cost) : null;
   if (cost === null) {
-    return `<span class="vr-price is-max" aria-label="Maximale Stufe">${icon('check', null, { glow: false })}<b>MAX</b></span>`;
+    return `<span class="vr-price is-max" aria-label="${t('Maximale Stufe')}">${icon('check', null, { glow: false })}<b>${t('MAX')}</b></span>`;
   }
   const poor = !(item && item.affordable);
   const label = item && item.label ? `<em>${esc(item.label)}</em>` : '';
   return (
     `<button type="button" class="vr-price${poor ? ' is-poor' : ''}" data-buy="${esc(key)}" data-cost="${cost}"` +
-    ` aria-label="${esc((item && item.label) || 'Kaufen')} für ${fmtInt(cost)} Credits">` +
+    ` aria-label="${t('{0} für {1} Credits', esc((item && item.label) || t('Kaufen')), fmtInt(cost))}">` +
     `<span class="vr-price-main">${label}${icon('credits', null, { glow: false })}<b>${fmtInt(cost)}</b></span>` +
-    `<span class="vr-price-arm">${esc((item && item.armLabel) || 'KAUFEN?')}</span>` +
+    `<span class="vr-price-arm">${esc((item && item.armLabel) || t('KAUFEN?'))}</span>` +
     '<span class="vr-price-miss"></span>' +
     '<i class="vr-price-timer" aria-hidden="true"></i>' +
     '</button>'
@@ -48,7 +49,7 @@ export function priceHtml(key, item) {
  * @param {{ label: string, armLabel?: string, icon?: string, aria?: string }} o
  */
 export function confirmHtml(key, o) {
-  const label = (o && o.label) || 'OK';
+  const label = (o && o.label) || t('OK');
   const arm = (o && o.armLabel) || label + '?';
   const ic = o && o.icon ? icon(o.icon, null, { glow: false }) : '';
   return (
@@ -82,7 +83,7 @@ export function createBuyControl(root, o) {
   function miss(btn) {
     const key = btn.getAttribute('data-buy');
     const lack = Math.max(1, num(btn.getAttribute('data-cost')) - Math.floor(num(o.credits())));
-    const text = 'Fehlen ' + fmtInt(lack);
+    const text = t('Fehlen {0}', fmtInt(lack));
     const label = btn.querySelector('.vr-price-miss');
     if (label) label.textContent = text;
     // restart the shake by swapping twin classes (no reflow)

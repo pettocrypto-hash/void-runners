@@ -56,6 +56,7 @@
 //   cloud save); offline grants stay in the local profile like today.
 // - No-ads must also be restorable on a new device: restore() at first start of a fresh install.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 
 export const MOCK_STORE_KEY = 'voidrunners.mockstore';
 
@@ -96,9 +97,9 @@ function seasonOf(v) {
 /** 'Saison 2 „Tiefsee“': the pass season and its skin theme (CONFIG.pass.themes, season s → (s − 1) % n). */
 function seasonLabel(season) {
   const themes = CONFIG.pass && Array.isArray(CONFIG.pass.themes) ? CONFIG.pass.themes : [];
-  const t = themes.length ? themes[(season - 1) % themes.length] : null;
-  const name = isObj(t) && typeof t.name === 'string' && t.name ? t.name : '';
-  return 'Saison ' + season + (name ? ' „' + name + '“' : '');
+  const theme = themes.length ? themes[(season - 1) % themes.length] : null;
+  const name = isObj(theme) && typeof theme.name === 'string' && theme.name ? theme.name : '';
+  return name ? t('Saison {0} „{1}“', season, name) : t('Saison {0}', season);
 }
 
 const CSS = `
@@ -333,7 +334,7 @@ export function createPurchaseService(opts) {
     el.setAttribute('aria-labelledby', titleId);
     el.setAttribute('data-product', id);
     const card = make(doc, 'div', 'vr-buy-card');
-    card.appendChild(make(doc, 'div', 'vr-buy-badge', 'TESTKAUF · DEMO'));
+    card.appendChild(make(doc, 'div', 'vr-buy-badge', t('TESTKAUF · DEMO')));
     const name = make(doc, 'div', 'vr-buy-name', String(p.name || id));
     name.id = titleId;
     card.appendChild(name);
@@ -344,13 +345,13 @@ export function createPurchaseService(opts) {
       if (late) card.appendChild(make(doc, 'div', 'vr-buy-late', late));
     }
     const price = make(doc, 'div', 'vr-buy-price', String(p.price || ''));
-    price.setAttribute('aria-label', 'Preis ' + String(p.price || '') + ' – wird nicht berechnet');
+    price.setAttribute('aria-label', t('Preis {0} – wird nicht berechnet', String(p.price || '')));
     card.appendChild(price);
-    card.appendChild(make(doc, 'div', 'vr-buy-note', 'Testkauf – es wird nichts berechnet'));
+    card.appendChild(make(doc, 'div', 'vr-buy-note', t('Testkauf – es wird nichts berechnet')));
     const actions = make(doc, 'div', 'vr-buy-actions');
-    const ok = make(doc, 'button', 'vr-buy-btn vr-buy-ok', 'KAUFEN (TESTKAUF)');
+    const ok = make(doc, 'button', 'vr-buy-btn vr-buy-ok', t('KAUFEN (TESTKAUF)'));
     ok.setAttribute('type', 'button');
-    const cancel = make(doc, 'button', 'vr-buy-btn vr-buy-cancel', 'ABBRECHEN');
+    const cancel = make(doc, 'button', 'vr-buy-btn vr-buy-cancel', t('ABBRECHEN'));
     cancel.setAttribute('type', 'button');
     actions.appendChild(ok);
     actions.appendChild(cancel);
@@ -466,8 +467,8 @@ export function createPurchaseService(opts) {
       if (destroyed) return;
       if (dialog) settle(dialog, false);
       destroyed = true;
-      for (const [el, t] of Array.from(fading)) {
-        timers.clearTimeout(t);
+      for (const [el, timer] of Array.from(fading)) {
+        timers.clearTimeout(timer);
         removeEl(el);
       }
       if (win && typeof win.removeEventListener === 'function') win.removeEventListener('keydown', onKey, true);

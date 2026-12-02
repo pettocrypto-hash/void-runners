@@ -40,6 +40,7 @@
 // - 2.0 Phase 6: minKills (a mission on kills_<type>): the collection holds ≥ minKills kills of that
 //   type already (profile.collection.enemies) – PHALANX and TEMPEST wait for the first one beaten.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { RNG, hashString } from '../core/rng.js';
 import { touchClock } from './profile.js';
@@ -346,8 +347,8 @@ function viewOf(e) {
   const reward = rewardOf(def, e.tier);
   const xp = passXp();
   const parts = [];
-  if (reward > 0) parts.push(fmtInt(reward) + ' Credits');
-  if (xp > 0) parts.push(fmtInt(xp) + ' Pass-XP');
+  if (reward > 0) parts.push(t('{0} Credits', fmtInt(reward)));
+  if (xp > 0) parts.push(t('{0} Pass-XP', fmtInt(xp)));
   return {
     id: e.id,
     text: missionText(def, e.tier),

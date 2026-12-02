@@ -17,6 +17,7 @@ import { icon } from '../icons.js';
 import { createCountUp, esc, fmtInt, isFailure, isThenable, nudge } from '../dom.js';
 import { normLogin, normReward } from '../models.js';
 import { createShell } from './shell.js';
+import { t } from '../../core/i18n.js';
 
 const ARM_MS = 350; // opens on its own over the menu: the tap that was meant for the menu must not claim
 
@@ -25,7 +26,7 @@ function daySig(s) {
 }
 
 export function createLogin(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-login', label: 'Tagesbonus', armMs: ARM_MS });
+  const shell = createShell(layer, ctx, { cls: 'vr-login', label: t('Tagesbonus'), armMs: ARM_MS });
   const root = shell.root;
   let opts = {};
   let status = normLogin(null);
@@ -43,10 +44,14 @@ export function createLogin(layer, ctx) {
       (r.today && !r.claimed ? ' is-today' : '') +
       (r.today && r.claimed ? ' is-done-today' : '') +
       (big ? ' is-big' : '');
-    const label = `Tag ${r.day}: ${fmtInt(r.credits)} Credits${r.passXp ? `, ${fmtInt(r.passXp)} Pass-XP` : ''}${r.claimed ? ', abgeholt' : r.today ? ', heute' : ''}`;
+    const parts = [t('Tag {0}: {1} Credits', r.day, fmtInt(r.credits))];
+    if (r.passXp) parts.push(t('{0} Pass-XP', fmtInt(r.passXp)));
+    if (r.claimed) parts.push(t('abgeholt'));
+    else if (r.today) parts.push(t('heute'));
+    const label = parts.join(', ');
     return (
       `<div class="${cls}" style="--i:${i}" data-day="${i}" aria-label="${esc(label)}">` +
-      `<span class="vr-lg-n">${r.today ? 'HEUTE' : `TAG ${r.day}`}</span>` +
+      `<span class="vr-lg-n">${r.today ? t('HEUTE') : t('TAG {0}', r.day)}</span>` +
       `<span class="vr-lg-cr">${icon('credits', null, { glow: false })}<b>${fmtInt(r.credits)}</b></span>` +
       (r.passXp ? `<span class="vr-lg-xp">+${fmtInt(r.passXp)} XP</span>` : '<span class="vr-lg-xp is-none"></span>') +
       `<i class="vr-lg-check" aria-hidden="true">${icon('check', null, { glow: false })}</i>` +
@@ -62,17 +67,17 @@ export function createLogin(layer, ctx) {
 
   function subText() {
     const n = status.rewards.length || 7;
-    return `Tag ${status.dayInCycle} von ${n}`;
+    return t('Tag {0} von {1}', status.dayInCycle, n);
   }
 
   function footHtml() {
     if (status.claimable && !celebrated) {
       return (
-        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-lg-claim" data-act="claim">${icon('gift')}<span>ABHOLEN</span></button>` +
-        '<button type="button" class="vr-btn vr-btn-ghost vr-lg-later" data-act="close">SPÄTER</button>'
+        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-lg-claim" data-act="claim">${icon('gift')}<span>${t('ABHOLEN')}</span></button>` +
+        `<button type="button" class="vr-btn vr-btn-ghost vr-lg-later" data-act="close">${t('SPÄTER')}</button>`
       );
     }
-    return `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-lg-claim is-next" data-act="close">${icon('play')}<span>WEITER</span></button>`;
+    return `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-lg-claim is-next" data-act="close">${icon('play')}<span>${t('WEITER')}</span></button>`;
   }
 
   function render() {
@@ -82,12 +87,12 @@ export function createLogin(layer, ctx) {
       '<div class="vr-scroll"><div class="vr-panel vr-lg-panel">' +
       '<header class="vr-lg-head">' +
       `<div class="vr-lg-gift" aria-hidden="true">${icon('gift')}</div>` +
-      '<h2 class="vr-lg-title">TAGESBONUS</h2>' +
+      `<h2 class="vr-lg-title">${t('TAGESBONUS')}</h2>` +
       `<div class="vr-lg-sub">${esc(subText())}</div>` +
       '</header>' +
       `<div class="vr-lg-grid">${gridHtml()}</div>` +
       '<div class="vr-lg-gain" aria-live="polite"></div>' +
-      `<p class="vr-lg-note">${icon('info', null, { glow: false })}<span>Verpasste Tage setzen nichts zurück – dein nächster Bonus wartet.</span></p>` +
+      `<p class="vr-lg-note">${icon('info', null, { glow: false })}<span>${t('Verpasste Tage setzen nichts zurück – dein nächster Bonus wartet.')}</span></p>` +
       '</div>' +
       `<div class="vr-lg-foot">${footHtml()}</div>` +
       '</div>';
@@ -116,8 +121,8 @@ export function createLogin(layer, ctx) {
     if (r) {
       el.gain.className = 'vr-lg-gain is-on';
       el.gain.innerHTML =
-        `<span class="vr-lg-gain-cr">${icon('credits')}<b>+<span class="vr-lg-gain-n"></span></b><small>Credits</small></span>` +
-        (r.passXp ? `<span class="vr-lg-gain-xp">${icon('pass', null, { glow: false })}+${fmtInt(r.passXp)} Pass-XP</span>` : '');
+        `<span class="vr-lg-gain-cr">${icon('credits')}<b>+<span class="vr-lg-gain-n"></span></b><small>${t('Credits')}</small></span>` +
+        (r.passXp ? `<span class="vr-lg-gain-xp">${icon('pass', null, { glow: false })}+${t('{0} Pass-XP', fmtInt(r.passXp))}</span>` : '');
       const n = el.gain.querySelector('.vr-lg-gain-n');
       gainCount = createCountUp(n.appendChild(document.createTextNode('')), 700, fmtInt, (p, rising) => {
         if (rising && shell.isOpen()) ctx.tick(p);
@@ -148,7 +153,7 @@ export function createLogin(layer, ctx) {
       if (!shell.isOpen()) return;
       if (isFailure(v)) {
         if (!celebrated) {
-          failed('Der Bonus ist heute schon abgeholt.');
+          failed(t('Der Bonus ist heute schon abgeholt.'));
           ctx.sfx('error');
         }
         return;

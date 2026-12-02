@@ -25,10 +25,14 @@
 import { icon } from './icons.js';
 import { bossPhaseMarks, comboWindow, portalWarnAt } from './data.js';
 import { fmtClock, fmtHeat, fmtInt, fmtTime, h, hexToRgb, now, safeColor, textNode } from './dom.js';
+import { t } from '../core/i18n.js';
 
 /** Combo milestones (ARCHITECTURE §15.4) and the word each one pops; index = onSfx('combo', index). */
 export const COMBO_MILESTONES = [25, 50, 100, 200, 300, 500, 1000];
-const MILE_TEXT = ['SAUBER!', 'STARK!', 'IM FLUSS!', 'WAHNSINN!', 'ENTFESSELT!', 'UNAUFHALTSAM!', 'LEGENDÄR!'];
+// the HUD's texts, translated once (core/i18n.js: the language is fixed for the page load)
+const MILE_TEXT = [t('SAUBER!'), t('STARK!'), t('IM FLUSS!'), t('WAHNSINN!'), t('ENTFESSELT!'), t('UNAUFHALTSAM!'), t('LEGENDÄR!')];
+const ZONE_BOSS = t('ZONEN-BOSS');
+const MINI_BOSS = t('MINI-BOSS');
 const MILE_CLS_A = MILE_TEXT.map((_, i) => `vr-combo-pop m${i} pop-a`);
 const MILE_CLS_B = MILE_TEXT.map((_, i) => `vr-combo-pop m${i} pop-b`);
 
@@ -56,7 +60,7 @@ const TIERS = ['', 't1', 't2', 't3', 't4'];
 const BOSS_TRAIL_MS = 320; // the damage chunk catches up at most this often (then eases down)
 // Portal indicator modes: 0 off · 1 next (closed, counts down to world.nextPortalAt) · 2 open · 3 open, closing soon
 const P_MODE_CLASS = ['vr-pchip', 'vr-pchip is-next', 'vr-pchip is-open', 'vr-pchip is-open is-warn'];
-const P_LABEL = ['', 'Portal', 'PORTAL', 'PORTAL'];
+const P_LABEL = ['', t('Portal'), t('PORTAL'), t('PORTAL')];
 
 /** Ratio → bar step (NaN and negatives → 0). */
 function quant(r) {
@@ -75,9 +79,9 @@ function makePopper(el, a, b) {
 
 // 2.0: ability buttons (CONFIG.abilities via data.js would be nicer; the HUD only needs id, icon, colour)
 const AB_FALLBACK = [
-  { key: 'nova', icon: 'nova', color: '#ff3df2', label: 'NEON NOVA' },
-  { key: 'dash', icon: 'dash', color: '#3ef6ff', label: 'PHANTOM DASH' },
-  { key: 'storm', icon: 'storm', color: '#9a5cff', label: 'VOID STORM' },
+  { key: 'nova', icon: 'nova', color: '#ff3df2', label: t('NEON NOVA') },
+  { key: 'dash', icon: 'dash', color: '#3ef6ff', label: t('PHANTOM DASH') },
+  { key: 'storm', icon: 'storm', color: '#9a5cff', label: t('VOID STORM') },
 ];
 
 export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
@@ -86,7 +90,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
   root.innerHTML =
     '<div class="vr-hud-shade" aria-hidden="true"></div>' +
     '<div class="vr-hud-xp">' +
-    '<div class="vr-lv"><small>LV</small><b></b></div>' +
+    `<div class="vr-lv"><small>${t('LV')}</small><b></b></div>` +
     '<div class="vr-bar vr-xpbar"><i class="vr-bar-fill"></i><i class="vr-bar-gloss"></i></div>' +
     '</div>' +
     '<div class="vr-hud-row">' +
@@ -100,13 +104,13 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     '</div>' +
     '<div class="vr-timebox"><div class="vr-timer"></div>' +
     `<span class="vr-dchip" hidden>${icon('star', null, { glow: false })}<b></b></span></div>` +
-    `<button type="button" class="vr-pause-btn" aria-label="Pause">${icon('pause')}</button>` +
+    `<button type="button" class="vr-pause-btn" aria-label="${t('Pause')}">${icon('pause')}</button>` +
     '</div>' +
     '<div class="vr-hud-row2">' +
-    `<span class="vr-chip vr-chip-kills" title="Kills">${icon('skull', null, { glow: false })}<b></b></span>` +
-    `<span class="vr-chip vr-chip-credits" title="Credits">${icon('credits', null, { glow: false })}<b></b></span>` +
+    `<span class="vr-chip vr-chip-kills" title="${t('Kills')}">${icon('skull', null, { glow: false })}<b></b></span>` +
+    `<span class="vr-chip vr-chip-credits" title="${t('Credits')}">${icon('credits', null, { glow: false })}<b></b></span>` +
     `<span class="vr-pchip"><span class="vr-pchip-ico">${icon('portal', null, { glow: false })}</span><small></small><b></b></span>` +
-    `<span class="vr-heat" title="Heat">${icon('heat', null, { glow: false })}<small>HEAT</small><b></b></span>` +
+    `<span class="vr-heat" title="${t('Heat')}">${icon('heat', null, { glow: false })}<small>${t('HEAT')}</small><b></b></span>` +
     '</div>' +
     '<div class="vr-bossbar">' +
     '<div class="vr-bb-head"><span class="vr-bb-ico"></span><small class="vr-bb-kind"></small><b class="vr-bb-name"></b><span class="vr-bb-pips"></span></div>' +
@@ -125,7 +129,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     '</div>' +
     '<div class="vr-combo" aria-hidden="true"><div class="vr-combo-inner">' +
     '<div class="vr-combo-num"><small>×</small><b></b></div>' +
-    '<div class="vr-combo-label">COMBO</div>' +
+    `<div class="vr-combo-label">${t('COMBO')}</div>` +
     '<div class="vr-combo-drain"><i></i></div>' +
     '</div><div class="vr-combo-pop"><b></b></div></div>';
   parent.appendChild(root);
@@ -303,8 +307,8 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     const zone = bb.kind === 2;
     const color = safeColor(bb.color) || '#ff2d55';
     const accent = safeColor(bb.accent) || '#ffd23f';
-    bossName.data = String(bb.name || (zone ? 'ZONEN-BOSS' : 'MINI-BOSS'));
-    bossKind.data = zone ? 'ZONEN-BOSS' : 'MINI-BOSS';
+    bossName.data = String(bb.name || (zone ? ZONE_BOSS : MINI_BOSS));
+    bossKind.data = zone ? ZONE_BOSS : MINI_BOSS;
     bossIco.innerHTML = icon(zone ? 'boss' : 'hunter', null, { glow: false });
     bossEl.style.setProperty('--b', color);
     bossEl.style.setProperty('--b-rgb', hexToRgb(color));

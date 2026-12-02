@@ -16,6 +16,7 @@ import { esc, fmtInt, isFailure } from '../dom.js';
 import { normMissions } from '../models.js';
 import { createBuyControl, confirmHtml } from '../buy.js';
 import { accentStyle, backHtml, createShell, createSnack, sheetHtml } from './shell.js';
+import { t } from '../../core/i18n.js';
 
 const ACCENT = accentStyle('#4dff88', '77, 255, 136');
 
@@ -32,7 +33,7 @@ function cardSig(m, swappable) {
 }
 
 export function createMissions(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-missions', label: 'Missionen' });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-missions', label: t('Missionen') });
   const root = shell.root;
   let opts = {};
   let data = { list: [], swapsLeft: 0 };
@@ -48,7 +49,7 @@ export function createMissions(layer, ctx) {
       if (typeof opts.onSwap !== 'function') return;
       const res = opts.onSwap(index);
       if (isFailure(res)) {
-        snack('Tausch nicht möglich', 'warn', 'warn');
+        snack(t('Tausch nicht möglich'), 'warn', 'warn');
         if (btn && btn.isConnected) swap.miss(btn);
         ctx.sfx('error');
         return;
@@ -65,9 +66,9 @@ export function createMissions(layer, ctx) {
       (m.reward ? `<span class="vr-ms-cr">${icon('credits', null, { glow: false })}+${fmtInt(m.reward)}</span>` : '') +
       (m.passXp ? `<span class="vr-ms-xp">+${fmtInt(m.passXp)} XP</span>` : '');
     const act = m.done
-      ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>ERLEDIGT</b></span>`
+      ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('ERLEDIGT')}</b></span>`
       : swappable
-        ? confirmHtml('swap:' + i, { label: 'TAUSCHEN', armLabel: 'TAUSCHEN?', icon: 'swap', aria: `Mission tauschen: ${m.text}` })
+        ? confirmHtml('swap:' + i, { label: t('TAUSCHEN'), armLabel: t('TAUSCHEN?'), icon: 'swap', aria: t('Mission tauschen: {0}', m.text) })
         : '';
     return (
       `<div class="vr-ms${m.done ? ' is-done' : ''}" data-i="${i}" data-id="${esc(m.id)}" style="--v:${Math.round(m.pct * 1000) / 1000}">` +
@@ -75,7 +76,7 @@ export function createMissions(layer, ctx) {
       '<div class="vr-ms-main">' +
       `<b class="vr-ms-text">${esc(m.text)}</b>` +
       '<span class="vr-ms-bar" aria-hidden="true"><i></i></span>' +
-      `<span class="vr-ms-meta"><span class="vr-ms-prog">${m.done ? 'Gutgeschrieben' : esc(m.progressText)}</span><span class="vr-ms-rw">${reward}</span></span>` +
+      `<span class="vr-ms-meta"><span class="vr-ms-prog">${m.done ? t('Gutgeschrieben') : esc(m.progressText)}</span><span class="vr-ms-rw">${reward}</span></span>` +
       '</div>' +
       (act ? `<div class="vr-ms-act">${act}</div>` : '') +
       '</div>'
@@ -91,19 +92,19 @@ export function createMissions(layer, ctx) {
   function subHtml() {
     const swaps =
       data.swapsLeft > 0
-        ? `${icon('swap', null, { glow: false })}<span>${data.swapsLeft === 1 ? '1 Gratis-Tausch heute' : `${data.swapsLeft} Gratis-Tausche heute`}</span>`
-        : `${icon('swap', null, { glow: false })}<span>Tausch heute verbraucht</span>`;
-    return `<span>${icon('clock', null, { glow: false })}<span>Neue Missionen um Mitternacht</span></span><span>${swaps}</span>`;
+        ? `${icon('swap', null, { glow: false })}<span>${data.swapsLeft === 1 ? t('1 Gratis-Tausch heute') : t('{0} Gratis-Tausche heute', data.swapsLeft)}</span>`
+        : `${icon('swap', null, { glow: false })}<span>${t('Tausch heute verbraucht')}</span>`;
+    return `<span>${icon('clock', null, { glow: false })}<span>${t('Neue Missionen um Mitternacht')}</span></span><span>${swaps}</span>`;
   }
 
   function listHtml() {
-    if (!data.list.length) return '<div class="vr-shop-empty">Heute keine Missionen.</div>';
-    return data.list.map(cardHtml).join('') + `<p class="vr-ms-note">${icon('info', null, { glow: false })}<span>Erfüllte Missionen werden automatisch gutgeschrieben – auch Pass-XP.</span></p>`;
+    if (!data.list.length) return `<div class="vr-shop-empty">${t('Heute keine Missionen.')}</div>`;
+    return data.list.map(cardHtml).join('') + `<p class="vr-ms-note">${icon('info', null, { glow: false })}<span>${t('Erfüllte Missionen werden automatisch gutgeschrieben – auch Pass-XP.')}</span></p>`;
   }
 
   function render() {
     root.className = 'vr-screen vr-sheet vr-missions';
-    root.innerHTML = sheetHtml({ ico: 'missions', title: 'MISSIONEN', accent: ACCENT, chip: headChip(), sub: subHtml(), body: listHtml(), foot: backHtml() });
+    root.innerHTML = sheetHtml({ ico: 'missions', title: t('MISSIONEN'), accent: ACCENT, chip: headChip(), sub: subHtml(), body: listHtml(), foot: backHtml() });
     el = {
       chip: root.querySelector('.vr-sheet-chip'),
       sub: root.querySelector('.vr-sheet-sub'),
@@ -160,7 +161,7 @@ export function createMissions(layer, ctx) {
       else if (data.list[i].done && prev.list[i] && !prev.list[i].done) card.classList.add('is-won');
       if (old) old.replaceWith(card);
       sigs[i] = s;
-      if (swapped) snack(`Neue Mission: ${data.list[i].text}`, 'good', 'swap');
+      if (swapped) snack(t('Neue Mission: {0}', data.list[i].text), 'good', 'swap');
     }
     swap.restore(el.body);
   }

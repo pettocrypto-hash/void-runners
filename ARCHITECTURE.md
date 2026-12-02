@@ -2681,6 +2681,18 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - ein Spielstand mit mehr Stufen behält 25 und bekommt den Preis der übrigen Stufen einmal als Credits zurück (`normalizeProfile`),
   - die bewusste Ausnahme von der Regel „keine Obergrenze aus 1.1.2 senken“ (`tests/saves.test.mjs`).
 - **Rangliste:** Unter den Reitern steht, was verglichen wird. Bei der Allzeit-Liste ist es „Mit deinen Upgrades, Runnern und Waffen“, bei der Daily „Fair: gleiche Welt für alle, ohne Shop-Boni“.
+- **Sprachen Deutsch und Englisch** (Wunsch vom 02.12.2026):
+  - **Sprache wählen:** `src/core/i18n.js` legt die Sprache pro Seitenaufruf fest. Gilt die Wahl im Profil (`settings.lang`: `'de'` | `'en'`; `'auto'` = Gerätesprache: deutsches Gerät Deutsch, jedes andere Englisch). Auf Testservern erzwingt `?lang=de|en` die Sprache. Unter Node ist es Deutsch, außer mit `VR_LANG=en`.
+  - **Umstellen:** Die Einstellung „Sprache · Language“ steht nur im Menü. Ein Wechsel speichert und lädt die Seite neu, damit alle Texte, auch die beim Laden gebauten (`config.js`), sofort stimmen.
+  - **Texte:** Jeder Anzeigetext läuft durch `t(deutsch, …args)`. Das englische Wörterbuch `src/i18n/en.js` (Teile `en-config`, `en-core`, `en-meta`, `en-screens-a`, `en-screens-b`) ist nach dem deutschen Text verschlüsselt; `{0}`, `{1}` … füllt `t()`, andere Platzhalter wie `{n}` bleiben. Fehlt eine Übersetzung, erscheint Deutsch.
+  - **Zahlen:** `NUM` gibt Tausender- und Dezimaltrenner sowie das Prozentzeichen vor. Die Formatierer `fmtInt`, `fmtDec`, `fmtNum`, `fmtPct` und die Stufen-Summen in `upgrades.js` folgen ihm.
+  - **Prüfung:** `tools/i18n-scan.mjs` findet Texte ohne `t()` und fehlende Übersetzungen. `tests/i18n.test.mjs`:
+    - jedes Wörterbuch vollständig, Platzhalter gleich, kein Deutsch im Englischen,
+    - kein deutscher Text ohne `t()`,
+    - die Meta-Ebene in Englisch ohne deutsches Wort,
+    - die Zahlen in Englisch.
+  - **Store:** `store/eintrag-en.md` enthält Kurzbeschreibung, Beschreibung, Neuigkeiten und die Produkttexte auf Englisch. Englische Bilder erzeugt `node tools/store-shots.mjs --lang en`; die deutschen Bilder sind fest auf Deutsch.
+  - **Rechtliches:** Datenschutz und Impressum gibt es nur auf Deutsch. Die englischen Einstellungen sagen das dazu.
 - **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“.
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):

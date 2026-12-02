@@ -54,6 +54,7 @@
 // profile.pass = { season, xp, premium, claimed: { free: [tier], premium: [tier] } },
 // profile.purchases.passSeasons = [season] (written by grantPremium / the purchase flow).
 import { CONFIG } from '../config.js';
+import { NUM, t } from '../core/i18n.js';
 import { isRewardSkin, ownsSkin, rewardText } from './cosmetics.js';
 import { grantReward } from './rewards.js';
 
@@ -235,12 +236,12 @@ export function themeOfSkin(id) {
   return info ? { ...info } : null;
 }
 
-/** 12500 → '12.500'. */
+/** 12500 → '12.500' (English '12,500'). */
 function fmtInt(n) {
   const digits = String(Math.max(0, Math.floor(Number(n) || 0)));
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += NUM.thousands;
     out += digits[i];
   }
   return out;
@@ -250,7 +251,7 @@ function fmtInt(n) {
 function repeatText() {
   const n = Number(CONFIG.cosmetics.duplicateCredits);
   const dup = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  return dup > 0 ? 'Wiederholung – Skins, die du hast, werden zu +' + fmtInt(dup) + ' Credits' : 'Wiederholung – Skins, die du hast, gibt es nicht doppelt';
+  return dup > 0 ? t('Wiederholung – Skins, die du hast, werden zu +{0} Credits', fmtInt(dup)) : t('Wiederholung – Skins, die du hast, gibt es nicht doppelt');
 }
 
 /** The skin a tier reward grants (a known skin), else null. */

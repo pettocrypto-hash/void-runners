@@ -3,7 +3,7 @@
 // shape and never mutates them.
 
 import { fmtDec, nbsp, safeColor } from './dom.js';
-import { NUM } from '../core/i18n.js';
+import { NUM, t } from '../core/i18n.js';
 import { itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
 
 export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -53,7 +53,7 @@ export function normZone(z, i = 0) {
     cleared: !!src.cleared,
     bossName: str(src.bossName),
     isNew: src.isNew === true,
-    lockText: str(src.lockText, src.bossName ? 'Besiege ' + src.bossName : 'Gesperrt'),
+    lockText: str(src.lockText, src.bossName ? t('Besiege {0}', src.bossName) : t('Gesperrt')),
     bestTime: num(best.time),
     bestCredits: num(best.credits),
   };
@@ -123,7 +123,7 @@ export function heatLabel(info) {
   const mul = num(info.creditsMul, 1);
   const pct = Math.round(num(info.enemiesPct));
   const mulText = Number.isInteger(mul) ? String(mul) : fmtDec(mul, 2).replace(/0$/, '');
-  return `Credits ×${mulText} · Gegner +${pct} %`;
+  return t('Credits ×{0} · Gegner +{1} %', mulText, pct);
 }
 
 // =============================================================================================
@@ -184,7 +184,7 @@ export function normMenuSkin(s, i = 0) {
   const src = obj(s) || {};
   return {
     id: str(src.id, 'skin' + i),
-    name: str(src.name, str(src.id, 'Skin')),
+    name: str(src.name, str(src.id, t('Skin'))),
     color: safeColor(src.color) || null,
     trail: safeColor(src.trail) || null,
     fx: typeof src.fx === 'string' && /^[a-z]{0,12}$/.test(src.fx) ? src.fx : '',
@@ -213,7 +213,7 @@ export function normMenuExtras(m) {
   return {
     daily: d
       ? {
-          title: str(d.title, 'DAILY'),
+          title: str(d.title, t('DAILY')),
           characterName: str(d.characterName),
           zoneName: str(d.zoneName),
           endsInText: nbsp(str(d.endsInText)),
@@ -232,7 +232,7 @@ export function normMenuExtras(m) {
           pct: minePct,
           full: mn.full === true,
           rate: num(mn.rate),
-          rateText: nbsp(str(mn.rateText, num(mn.rate) > 0 ? `${group(num(mn.rate))} Credits/h` : '')),
+          rateText: nbsp(str(mn.rateText, num(mn.rate) > 0 ? t('{0} Credits/h', group(num(mn.rate))) : '')),
         }
       : null,
     pass: pa ? { tier: int0(pa.tier), pct: share(pa.pct), claimable: count(pa.claimable), premium: pa.premium === true } : null,
@@ -241,7 +241,7 @@ export function normMenuExtras(m) {
     achievements: ac ? { unlocked: int0(ac.unlocked), total: int0(ac.total), badge: count(ac.badge) } : null,
     // 2.0 global leaderboard tile (only shown while main.js passes onRanking)
     ranking: obj(src.ranking) ? { registered: src.ranking.registered === true, rank: int0(src.ranking.rank) || null } : null,
-    offer: of ? { id: str(of.id, 'starter'), name: str(of.name, 'Starterpaket'), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
+    offer: of ? { id: str(of.id, 'starter'), name: str(of.name, t('Starterpaket')), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
   };
 }
 
@@ -303,7 +303,7 @@ export function normDaily(m, lookups) {
   const endsInMs = src.endsInMs != null && Number.isFinite(Number(src.endsInMs)) ? Math.max(0, num(src.endsInMs)) : null;
   return {
     day: str(src.day),
-    title: str(src.title, 'DAILY'),
+    title: str(src.title, t('DAILY')),
     character: {
       id: charId,
       name: str(src.characterName, str(ch.name, L.characterName ? L.characterName(charId) : charId.toUpperCase())),
@@ -341,7 +341,7 @@ export function normMission(x, i = 0) {
   const done = src.done === true;
   return {
     id: str(src.id, 'm' + i),
-    text: nbsp(str(src.text, 'Mission')),
+    text: nbsp(str(src.text, t('Mission'))),
     stat: str(src.stat),
     icon: str(src.icon),
     progress,
@@ -453,7 +453,7 @@ export function normAchievements(list) {
     const unlocked = o.unlocked === true || (typeof o.unlocked === 'number' && o.unlocked > 0);
     return {
       id: str(o.id, 'a' + i),
-      name: str(o.name, 'Erfolg'),
+      name: str(o.name, t('Erfolg')),
       desc: nbsp(str(o.desc)),
       unlocked,
       progress,
@@ -593,7 +593,7 @@ export function normAbility(a, i = 0) {
     cost,
     affordable: cost !== null && src.affordable === true && src.locked !== true,
     locked: src.locked === true, // 2.0: not unlocked yet (lockText: how)
-    lockText: src.locked === true ? nbsp(str(src.lockText, 'Noch gesperrt')) : null,
+    lockText: src.locked === true ? nbsp(str(src.lockText, t('Noch gesperrt'))) : null,
     effects: arr(src.effects)
       .filter((e) => typeof e === 'string' && e.trim())
       .slice(0, 4)
@@ -638,7 +638,7 @@ export function normProduct(p, i = 0) {
   const src = obj(p) || {};
   return {
     id: str(src.id, 'p' + i),
-    name: str(src.name, 'Produkt'),
+    name: str(src.name, t('Produkt')),
     desc: nbsp(str(src.desc)),
     price: str(src.price),
     owned: src.owned === true,
@@ -657,14 +657,14 @@ export function normRunExtras(reward) {
     const o = obj(m) || {};
     return {
       id: str(o.id, 'm' + i),
-      text: nbsp(str(o.text, 'Mission erfüllt')),
+      text: nbsp(str(o.text, t('Mission erfüllt'))),
       reward: obj(o.reward) ? int0(o.reward.credits) : int0(o.reward),
       passXp: int0(o.passXp),
     };
   });
   const achievements = arr(r.achievements).map((a, i) => {
     const o = obj(a) || {};
-    return { id: str(o.id, 'a' + i), name: str(o.name, 'Erfolg'), desc: nbsp(str(o.desc)), reward: normReward(o.reward), rewardText: nbsp(str(o.rewardText)) };
+    return { id: str(o.id, 'a' + i), name: str(o.name, t('Erfolg')), desc: nbsp(str(o.desc)), reward: normReward(o.reward), rewardText: nbsp(str(o.rewardText)) };
   });
   const collectionNew = arr(r.collectionNew).map((c, i) => {
     const o = obj(c) || {};
@@ -723,10 +723,20 @@ export function openPurchases(shop, menu) {
   const chars = mm && Array.isArray(mm.characters) && mm.characters.length ? mm.characters : arr(sm.characters);
   for (const c of chars.map(normChar)) if (!c.owned && c.cost !== null) add(c.name, c.cost, 'ship', c.color);
   for (const w of arr(sm.weapons).map(normWeapon)) if (!w.owned && w.cost !== null) add(w.name, w.cost, w.icon, w.color);
-  for (const a of arr(sm.abilities).map(normAbility)) if (a.cost !== null && !a.locked) add(`${a.name} Stufe ${a.level + 1}`, a.cost, a.icon, a.color);
+  for (const a of arr(sm.abilities).map(normAbility)) if (a.cost !== null && !a.locked) add(t('{0} Stufe {1}', a.name, a.level + 1), a.cost, a.icon, a.color);
   const oc = normOverclock(sm.overclock, null);
-  if (oc && oc.unlocked && oc.cost !== null) add(`${oc.name || 'Kernboost'} Stufe ${oc.level + 1}`, oc.cost, oc.icon || 'turbo', oc.color || '#ff3df2');
+  if (oc && oc.unlocked && oc.cost !== null) add(t('{0} Stufe {1}', oc.name || t('Kernboost'), oc.level + 1), oc.cost, oc.icon || 'turbo', oc.color || '#ff3df2');
   return out;
+}
+
+// A locked zone's lockText names the boss that opens it: 'Besiege OVERSEER' (meta/views, normZone –
+// t('Besiege {0}'), English 'Defeat OVERSEER'); the prefix of the page's language finds the name.
+const BEAT_PREFIX = t('Besiege {0}', '').trim();
+/** The boss a lockText names ('Besiege OVERSEER' → 'OVERSEER'), '' when it names none. */
+function beatBoss(lockText) {
+  if (!BEAT_PREFIX || !lockText.startsWith(BEAT_PREFIX)) return '';
+  const rest = lockText.slice(BEAT_PREFIX.length);
+  return /^\s+\S/.test(rest) ? rest.replace(/^\s+/, '') : '';
 }
 
 /**
@@ -763,7 +773,8 @@ export function runGoal(seen, reward, summary, taken) {
   const mm = obj(s.menu);
   if (mm && Array.isArray(mm.zones)) {
     const z = mm.zones.map(normZone).find((x) => !x.unlocked && !opened.has(x.index));
-    if (z && /^Besiege\s+\S/.test(z.lockText)) zone = { kind: 'zone', boss: z.lockText.replace(/^Besiege\s+/, ''), zone: z.name, color: z.pal.accent, index: z.index };
+    const boss = z ? beatBoss(z.lockText) : '';
+    if (boss) zone = { kind: 'zone', boss, zone: z.name, color: z.pal.accent, index: z.index };
   }
 
   let ready = null; // the cheapest affordable purchase

@@ -69,6 +69,7 @@
 //   flag (PurchaseService), checked here through isNoAds().
 // - On the web/PWA build there is no ad network: keep this mock or switch rewarded placements off.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 
 export const AD_PLACEMENTS = Object.freeze(['revive', 'double', 'reroll']);
 
@@ -78,7 +79,7 @@ const DONE_HOLD_MS = 650; // ✓ state visible before the overlay closes by itse
 const FADE_MS = 170; // closing fade (.is-closing), then the element leaves the DOM
 const TICK_MS = 100;
 const RING_LEN = 339.29; // 2π × r (54)
-const PLACEMENT_TEXT = { revive: 'Wiederbeleben', double: 'Credits verdoppeln', reroll: 'Gratis neu mischen' };
+const PLACEMENT_TEXT = { revive: t('Wiederbeleben'), double: t('Credits verdoppeln'), reroll: t('Gratis neu mischen') };
 
 const styleUsers = new WeakMap(); // document → number of live services (the style goes with the last)
 let overlaySeq = 0;
@@ -253,10 +254,10 @@ export function createAdService(opts) {
     c.interval = null;
     c.el.classList.add('is-done');
     c.secEl.textContent = '✓';
-    c.titleEl.textContent = c.kind === 'rewarded' ? 'Video beendet' : 'Pause vorbei';
-    c.noteEl.textContent = c.kind === 'rewarded' ? 'Belohnung erhalten!' : 'Weiter geht’s!';
-    c.subEl.textContent = 'Geht gleich weiter …';
-    c.closeBtn.setAttribute('aria-label', 'Schließen');
+    c.titleEl.textContent = c.kind === 'rewarded' ? t('Video beendet') : t('Pause vorbei');
+    c.noteEl.textContent = c.kind === 'rewarded' ? t('Belohnung erhalten!') : t('Weiter geht’s!');
+    c.subEl.textContent = t('Geht gleich weiter …');
+    c.closeBtn.setAttribute('aria-label', t('Schließen'));
     c.doneTimer = timers.setTimeout(() => finish(c), DONE_HOLD_MS);
   }
 
@@ -313,14 +314,14 @@ export function createAdService(opts) {
     el.setAttribute('aria-labelledby', titleId);
     el.setAttribute('data-kind', kind);
 
-    const badge = make(doc, 'div', 'vr-ad-badge', 'WERBUNG (Demo)');
+    const badge = make(doc, 'div', 'vr-ad-badge', t('WERBUNG (Demo)'));
     const closeBtn = make(doc, 'button', 'vr-ad-close', '✕');
     closeBtn.setAttribute('type', 'button');
-    closeBtn.setAttribute('aria-label', rewarded ? 'Schließen – ohne Belohnung' : 'Werbung schließen');
+    closeBtn.setAttribute('aria-label', rewarded ? t('Schließen – ohne Belohnung') : t('Werbung schließen'));
 
     const card = make(doc, 'div', 'vr-ad-card');
-    const kicker = make(doc, 'div', 'vr-ad-kicker', 'Testanzeige · kein echtes Video');
-    const title = make(doc, 'div', 'vr-ad-title', rewarded ? 'Werbevideo läuft' : 'Kurze Werbepause');
+    const kicker = make(doc, 'div', 'vr-ad-kicker', t('Testanzeige · kein echtes Video'));
+    const title = make(doc, 'div', 'vr-ad-title', rewarded ? t('Werbevideo läuft') : t('Kurze Werbepause'));
     title.id = titleId;
     const ring = make(doc, 'div', 'vr-ad-ring');
     ring.innerHTML =
@@ -333,11 +334,11 @@ export function createAdService(opts) {
     card.appendChild(kicker);
     card.appendChild(title);
     card.appendChild(ring);
-    if (rewarded) card.appendChild(make(doc, 'div', 'vr-ad-reward', 'Belohnung: ' + (PLACEMENT_TEXT[placement] || 'Bonus')));
-    const noteEl = make(doc, 'div', 'vr-ad-note', rewarded ? 'Belohnung erst nach Ablauf' : 'Danach geht es weiter.');
+    if (rewarded) card.appendChild(make(doc, 'div', 'vr-ad-reward', t('Belohnung: {0}', PLACEMENT_TEXT[placement] || t('Bonus'))));
+    const noteEl = make(doc, 'div', 'vr-ad-note', rewarded ? t('Belohnung erst nach Ablauf') : t('Danach geht es weiter.'));
     noteEl.setAttribute('role', 'status');
     card.appendChild(noteEl);
-    const subEl = make(doc, 'div', 'vr-ad-sub', rewarded ? 'Vorher schließen (✕) = keine Belohnung' : 'Mit „Werbefrei“ entfällt diese Pause.');
+    const subEl = make(doc, 'div', 'vr-ad-sub', rewarded ? t('Vorher schließen (✕) = keine Belohnung') : t('Mit „Werbefrei“ entfällt diese Pause.'));
     card.appendChild(subEl);
     el.appendChild(badge);
     el.appendChild(card);
@@ -422,8 +423,8 @@ export function createAdService(opts) {
       if (destroyed) return;
       close();
       destroyed = true;
-      for (const [el, t] of Array.from(fading)) {
-        timers.clearTimeout(t);
+      for (const [el, timer] of Array.from(fading)) {
+        timers.clearTimeout(timer);
         removeEl(el);
       }
       if (win && typeof win.removeEventListener === 'function') win.removeEventListener('keydown', onKey, true);

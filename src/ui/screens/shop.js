@@ -38,6 +38,7 @@ import { normAbility, normChar, normOverclock, normProduct, normSkin, normUpgrad
 import { createBuyControl, priceHtml } from '../buy.js';
 import { overclockInfo } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const ARM_MS = 200;
 const LEAVE_MS = 220;
@@ -45,12 +46,12 @@ const SNACK_MS = 1900;
 const FLASH_DEDUPE_MS = 700;
 
 const ALL_TABS = [
-  { id: 'upgrades', label: 'UPGRADES', icon: 'star' },
-  { id: 'characters', label: 'RUNNER', icon: 'ship' },
-  { id: 'weapons', label: 'ARSENAL', icon: 'railgun' },
-  { id: 'spezial', label: 'SPEZIAL', icon: 'nova' }, // 2.0 Phase 5: special abilities
-  { id: 'skins', label: 'SKINS', icon: 'palette' },
-  { id: 'premium', label: 'PREMIUM', icon: 'premium' },
+  { id: 'upgrades', label: t('UPGRADES'), icon: 'star' },
+  { id: 'characters', label: t('RUNNER'), icon: 'ship' },
+  { id: 'weapons', label: t('ARSENAL'), icon: 'railgun' },
+  { id: 'spezial', label: t('SPEZIAL'), icon: 'nova' }, // 2.0 Phase 5: special abilities
+  { id: 'skins', label: t('SKINS'), icon: 'palette' },
+  { id: 'premium', label: t('PREMIUM'), icon: 'premium' },
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
 const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship', product: 'premium' };
@@ -66,7 +67,7 @@ function pipsHtml(level, max, fresh) {
 
 function barsHtml(c) {
   const bar = (label, v) => `<span class="vr-sbar"><span>${label}</span><i style="--v:${Math.round(v * 100) / 100}"><b></b></i></span>`;
-  return `<span class="vr-char-bars is-mini">${bar('HP', c.bars.hp)}${bar('Tempo', c.bars.speed)}${bar('Kraft', c.bars.power)}</span>`;
+  return `<span class="vr-char-bars is-mini">${bar(t('HP'), c.bars.hp)}${bar(t('Tempo'), c.bars.speed)}${bar(t('Kraft'), c.bars.power)}</span>`;
 }
 
 function upgradeRow(u, fresh) {
@@ -123,8 +124,8 @@ function charRow(c) {
   const sw = c.startWeapon;
   let act;
   if (!c.owned) act = priceHtml(key, c);
-  else if (c.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>AKTIV</b></span>`;
-  else act = `<button type="button" class="vr-pick" data-select="${esc(c.id)}">WÄHLEN</button>`;
+  else if (c.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('AKTIV')}</b></span>`;
+  else act = `<button type="button" class="vr-pick" data-select="${esc(c.id)}">${t('WÄHLEN')}</button>`;
   return (
     `<div class="vr-srow k-char${c.owned ? '' : ' is-locked'}${c.selected ? ' is-active' : ''}" data-key="${esc(key)}" style="--c:${c.color};--c-rgb:${hexToRgb(c.color)}">` +
     `<span class="vr-srow-ico is-ship">${icon('ship', c.color)}${c.owned ? '' : `<i class="vr-srow-lock">${icon('lock', null, { glow: false })}</i>`}</span>` +
@@ -146,12 +147,14 @@ function weaponRow(w) {
   const evo = w.evolution;
   const recipe = evo
     ? `<div class="vr-recipe" style="--e:${evo.color};--e-rgb:${hexToRgb(evo.color)}">${icon(evo.icon, evo.color, { glow: false })}` +
-      `<span>Evolution: <b>${esc(evo.name)}</b>${
-        evo.requires ? ` mit ${icon(evo.requires.icon, evo.requires.color, { glow: false, cls: 'vr-recipe-req' })}<b>${esc(evo.requires.name)}</b>` : ''
+      `<span>${
+        evo.requires
+          ? t('Evolution: {0} mit {1}', `<b>${esc(evo.name)}</b>`, `${icon(evo.requires.icon, evo.requires.color, { glow: false, cls: 'vr-recipe-req' })}<b>${esc(evo.requires.name)}</b>`)
+          : t('Evolution: {0}', `<b>${esc(evo.name)}</b>`)
       }</span></div>`
     : '';
   const act = w.owned
-    ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>GEKAUFT</b></span>`
+    ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('GEKAUFT')}</b></span>`
     : priceHtml(key, w);
   return (
     `<div class="vr-srow k-weapon${w.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:${w.color};--c-rgb:${hexToRgb(w.color)}">` +
@@ -160,7 +163,7 @@ function weaponRow(w) {
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(w.name)}</b></div>` +
     (w.desc ? `<div class="vr-srow-desc">${esc(w.desc)}</div>` : '') +
     recipe +
-    (w.owned ? '<div class="vr-srow-note">Erscheint jetzt als Level-up-Karte.</div>' : '') +
+    (w.owned ? `<div class="vr-srow-note">${t('Erscheint jetzt als Level-up-Karte.')}</div>` : '') +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +
     '</div>'
@@ -177,11 +180,11 @@ function skinRow(s, fallbackColor, productPrice = '') {
   const color = s.color || fallbackColor;
   const trail = s.trail || color;
   let act;
-  if (s.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>AKTIV</b></span>`;
-  else if (s.owned) act = `<button type="button" class="vr-pick" data-skin="${esc(s.id)}">WÄHLEN</button>`;
+  if (s.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('AKTIV')}</b></span>`;
+  else if (s.owned) act = `<button type="button" class="vr-pick" data-skin="${esc(s.id)}">${t('WÄHLEN')}</button>`;
   else if (s.cost !== null) act = priceHtml(key, s);
   // 2.0: a real-money skin – bought right here (the store asks for confirmation)
-  else if (s.product && productPrice) act = `<button type="button" class="vr-money" data-product="${esc(s.product)}" aria-label="${esc(s.name)} für ${esc(productPrice)} kaufen"><b>${esc(productPrice)}</b></button>`;
+  else if (s.product && productPrice) act = `<button type="button" class="vr-money" data-product="${esc(s.product)}" aria-label="${t('{0} für {1} kaufen', esc(s.name), esc(productPrice))}"><b>${esc(productPrice)}</b></button>`;
   else act = `<span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span>`;
   const src =
     !s.owned && s.sourceText
@@ -233,10 +236,10 @@ function overclockRow(o, fresh) {
       ico +
       '<div class="vr-srow-main">' +
       // 2.0: capped (CONFIG.shop.overclock.maxLevel 25) – no longer "endless"
-      `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b><small class="vr-srow-sub">Bis Stufe ${fmtInt(o.maxLevel)}</small></div>` +
-      `<div class="vr-srow-desc">${esc(info.desc)} – bis Stufe ${fmtInt(o.maxLevel)}.</div>` +
+      `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b><small class="vr-srow-sub">${t('Bis Stufe {0}', fmtInt(o.maxLevel))}</small></div>` +
+      `<div class="vr-srow-desc">${t('{0} – bis Stufe {1}.', esc(info.desc), fmtInt(o.maxLevel))}</div>` +
       (o.needText || o.need
-        ? `<div class="vr-oc-need"><span>${icon('lock', null, { glow: false })}${esc(o.needText || `Alle Upgrades auf Max: ${o.need.done}/${o.need.total}`)}</span>` +
+        ? `<div class="vr-oc-need"><span>${icon('lock', null, { glow: false })}${esc(o.needText || t('Alle Upgrades auf Max: {0}/{1}', o.need.done, o.need.total))}</span>` +
           `<i class="vr-oc-bar" aria-hidden="true"><b style="--v:${Math.round(frac * 1000) / 1000}"></b></i></div>`
         : '') +
       '</div>' +
@@ -249,18 +252,18 @@ function overclockRow(o, fresh) {
   const eff = o.nextText
     ? `<span class="vr-srow-eff vr-oc-total"><span>${esc(o.totalText || '–')}</span>${icon('arrowRight', null, { glow: false })}<b>${esc(o.nextText)}</b></span>`
     : o.totalText
-      ? `<span class="vr-srow-eff vr-oc-total"><span>Gesamt</span><b>${esc(o.totalText)}</b></span>`
+      ? `<span class="vr-srow-eff vr-oc-total"><span>${t('Gesamt')}</span><b>${esc(o.totalText)}</b></span>`
       : '';
   return (
     `<div class="vr-srow vr-oc${max ? ' is-max' : ''}${fresh ? ' is-up' : ''}" data-key="${OVERCLOCK_KEY}" style="${info.style}">` +
     // No "/maxLevel" and no level bar: the sink is endless (maxLevel is a formality whose last prices
     // exceed any wallet), a bar towards it would read "20 % done" for a goal that does not exist.
-    `<span class="vr-srow-lead">${ico}<span class="vr-oc-lv" aria-label="Stufe ${fmtInt(o.level)}"><b>${fmtInt(o.level)}</b></span></span>` +
+    `<span class="vr-srow-lead">${ico}<span class="vr-oc-lv" aria-label="${t('Stufe {0}', fmtInt(o.level))}"><b>${fmtInt(o.level)}</b></span></span>` +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b></div>` +
     `<div class="vr-srow-desc">${esc(info.desc)}</div>` +
     eff +
-    `<div class="vr-oc-note"><span>Stufe ${fmtInt(o.level)}</span><span>Gilt nicht in der Daily</span></div>` +
+    `<div class="vr-oc-note"><span>${t('Stufe {0}', fmtInt(o.level))}</span><span>${t('Gilt nicht in der Daily')}</span></div>` +
     '</div>' +
     `<div class="vr-srow-act">${priceHtml(OVERCLOCK_KEY, o)}</div>` +
     '</div>'
@@ -270,9 +273,9 @@ function overclockRow(o, fresh) {
 function productRow(p, busy, demo = true) {
   const key = 'product:' + p.id;
   const act = p.owned
-    ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${esc(p.ownedText || 'GEKAUFT')}</b></span>`
-    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${esc(p.name)} für ${esc(p.price || 'Preis')} kaufen${demo ? ' (Testkauf)' : ''}">` +
-      `<b>${esc(p.price || 'KAUFEN')}</b></button>`;
+    ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${esc(p.ownedText || t('GEKAUFT'))}</b></span>`
+    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${t('{0} für {1} kaufen', esc(p.name), esc(p.price || t('Preis')))}${demo ? ' ' + t('(Testkauf)') : ''}">` +
+      `<b>${esc(p.price || t('KAUFEN'))}</b></button>`;
   return (
     `<div class="vr-srow k-prod${p.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:#ffd23f;--c-rgb:255, 210, 63">` +
     `<span class="vr-srow-ico">${icon(PRODUCT_ICON[p.id] || 'premium', '#ffd23f')}</span>` +
@@ -293,7 +296,7 @@ export function createShop(layer, ctx) {
   const root = h('div', 'vr-screen vr-shop');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Shop');
+  root.setAttribute('aria-label', t('Shop'));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -421,25 +424,26 @@ export function createShop(layer, ctx) {
       for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? priceOf(s.product) : '');
     }
     else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false);
-    if (!html) html = '<div class="vr-shop-empty">Hier gibt es noch nichts.</div>';
+    if (!html) html = `<div class="vr-shop-empty">${t('Hier gibt es noch nichts.')}</div>`;
     else if (tab === 'weapons') {
-      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Gekaufte Waffen kommen im Run als Level-up-Karte.</span></div>`;
+      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Gekaufte Waffen kommen im Run als Level-up-Karte.')}</span></div>`;
     } else if (tab === 'spezial') {
       html +=
-        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Jeder besiegte Zonen-Boss schaltet eine Spezialattacke frei – ` +
-        'im Run löst du sie mit den Knöpfen unten aus. In der Daily spielen alle mit Stufe 1.</span></div>';
+        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Jeder besiegte Zonen-Boss schaltet eine Spezialattacke frei – im Run löst du sie mit den Knöpfen unten aus.')} ` +
+        `${t('In der Daily spielen alle mit Stufe 1.')}</span></div>`;
     } else if (tab === 'characters') {
-      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Jeder Runner startet mit eigener Waffe und eigenen Werten.</span></div>`;
+      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Jeder Runner startet mit eigener Waffe und eigenen Werten.')}</span></div>`;
     } else if (tab === 'skins') {
-      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.</span></div>`;
+      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.')}</span></div>`;
     } else if (tab === 'premium') {
       // 2.0: the web demo's mock purchases say so; the app sells for real through Google Play
+      const restore = t('Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).');
       html +=
         opts.demo === false
-          ? `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>Preise inkl. MwSt. · bezahlt wird über Google Play. ` +
-            'Credits kommen sofort aufs Konto. Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).</span></div>'
-          : `<div class="vr-shop-hint is-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Käufe sind Testkäufe – es wird nichts berechnet. ` +
-            'Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).</span></div>';
+          ? `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Preise inkl. MwSt. · bezahlt wird über Google Play.')} ` +
+            `${t('Credits kommen sofort aufs Konto.')} ${restore}</span></div>`
+          : `<div class="vr-shop-hint is-demo">${icon('info', null, { glow: false })}<span>${t('Demo-Version: Käufe sind Testkäufe – es wird nichts berechnet.')} ` +
+            `${restore}</span></div>`;
     }
     el.list.innerHTML = html;
     el.list.setAttribute('aria-label', (ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0]).label);
@@ -453,14 +457,14 @@ export function createShop(layer, ctx) {
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-shop-in">' +
       '<header class="vr-shop-head">' +
-      `<h2 class="vr-shop-title">${icon('shop')}<span>SHOP</span></h2>` +
-      `<div class="vr-wallet" title="Credits">${icon('credits')}<b></b></div>` +
+      `<h2 class="vr-shop-title">${icon('shop')}<span>${t('SHOP')}</span></h2>` +
+      `<div class="vr-wallet" title="${t('Credits')}">${icon('credits')}<b></b></div>` +
       '</header>' +
       '<nav class="vr-tabs" role="tablist"></nav>' +
       '<div class="vr-shop-list" role="tabpanel"></div>' +
       '<div class="vr-snack" role="status" aria-live="polite"></div>' +
       '<footer class="vr-shop-foot">' +
-      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>ZURÜCK</span></button>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>${t('ZURÜCK')}</span></button>` +
       '</footer>' +
       '</div>';
     el = {
@@ -516,33 +520,33 @@ export function createShop(layer, ctx) {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
     if (kind === 'upgrade') {
       const u = d.upgrades.find((x) => x.id === id);
-      return u ? { text: u.level >= u.maxLevel ? `${u.name} – MAX` : `${u.name} – Stufe ${u.level}`, icon: u.icon } : null;
+      return u ? { text: u.level >= u.maxLevel ? t('{0} – MAX', u.name) : t('{0} – Stufe {1}', u.name, u.level), icon: u.icon } : null;
     }
     if (kind === 'ability') {
       const a = (d.abilities || []).find((x) => x.id === id);
-      return a ? { text: a.level >= a.maxLevel ? `${a.name} – MAX` : `${a.name} – Stufe ${fmtInt(a.level)}`, icon: hasIcon(a.icon) ? a.icon : 'star' } : null;
+      return a ? { text: a.level >= a.maxLevel ? t('{0} – MAX', a.name) : t('{0} – Stufe {1}', a.name, fmtInt(a.level)), icon: hasIcon(a.icon) ? a.icon : 'star' } : null;
     }
     if (kind === 'character') {
       const c = d.characters.find((x) => x.id === id);
-      return c ? { text: `${c.name} freigeschaltet`, icon: 'ship' } : null;
+      return c ? { text: t('{0} freigeschaltet', c.name), icon: 'ship' } : null;
     }
     if (kind === 'skin') {
       const s = (d.skins || []).find((x) => x.id === id);
-      return s ? { text: `Skin ${s.name} freigeschaltet`, icon: 'palette' } : null;
+      return s ? { text: t('Skin {0} freigeschaltet', s.name), icon: 'palette' } : null;
     }
     if (kind === 'product') {
       const p = (d.premium || []).find((x) => x.id === id);
       if (!p) return null;
-      return { text: id === 'noads' ? 'Werbefrei aktiv – danke!' : `${p.name} gekauft – danke!`, icon: PRODUCT_ICON[id] || 'premium' };
+      return { text: id === 'noads' ? t('Werbefrei aktiv – danke!') : t('{0} gekauft – danke!', p.name), icon: PRODUCT_ICON[id] || 'premium' };
     }
     if (kind === 'overclock') {
       const o = d.overclock;
       if (!o) return null;
       const info = overclockLook(o);
-      return { text: o.level >= o.maxLevel ? `${info.name} – MAX` : `${info.name} – Stufe ${fmtInt(o.level)}`, icon: info.icon };
+      return { text: o.level >= o.maxLevel ? t('{0} – MAX', info.name) : t('{0} – Stufe {1}', info.name, fmtInt(o.level)), icon: info.icon };
     }
     const w = d.weapons.find((x) => x.id === id);
-    return w ? { text: `${w.name} im Arsenal`, icon: w.icon } : null;
+    return w ? { text: t('{0} im Arsenal', w.name), icon: w.icon } : null;
   }
 
   function purchase(key, btn) {
@@ -569,13 +573,13 @@ export function createShop(layer, ctx) {
         b.classList.add('is-poor');
         if (res.cost != null) b.setAttribute('data-cost', String(res.cost));
         buy.miss(b);
-      } else if (reason === 'max' || reason === 'owned') snack(kind === 'skin' ? 'Skin schon in deiner Sammlung' : 'Bereits auf maximaler Stufe', 'warn', 'warn');
-      else snack('Kauf nicht möglich', 'warn', 'warn');
+      } else if (reason === 'max' || reason === 'owned') snack(kind === 'skin' ? t('Skin schon in deiner Sammlung') : t('Bereits auf maximaler Stufe'), 'warn', 'warn');
+      else snack(t('Kauf nicht möglich'), 'warn', 'warn');
       return;
     }
     if (ok && !updatedInBuy) {
       const info = itemText(key, data);
-      celebrate(key, info ? info.text : 'Gekauft', info ? info.icon : 'check');
+      celebrate(key, info ? info.text : t('Gekauft'), info ? info.icon : 'check');
     }
   }
 
@@ -584,7 +588,7 @@ export function createShop(layer, ctx) {
     if (busyProducts.has(id) || typeof opts.onBuyProduct !== 'function') return;
     const res = opts.onBuyProduct(id);
     if (!isThenable(res)) {
-      if (isFailure(res)) snack('Kauf nicht möglich', 'warn', 'warn');
+      if (isFailure(res)) snack(t('Kauf nicht möglich'), 'warn', 'warn');
       return;
     }
     busyProducts.add(id);
@@ -594,7 +598,7 @@ export function createShop(layer, ctx) {
       if (!open) return;
       if (tab === 'premium') renderList();
       // a pending Play payment is no cancellation: main.js says so in a toast
-      if (isFailure(v) && !(v && v.error === 'pending')) snack('Kauf abgebrochen', 'warn', 'info');
+      if (isFailure(v) && !(v && v.error === 'pending')) snack(t('Kauf abgebrochen'), 'warn', 'info');
     };
     res.then(done, () => done(false));
   }
@@ -687,7 +691,7 @@ export function createShop(layer, ctx) {
       const info = itemText(key, data);
       if (info) celebrate(key, info.text, info.icon);
     }
-    if (skinPicked && !wins.length) celebrate('skin:' + skinPicked.id, `Skin aktiv: ${skinPicked.name}`, 'palette');
+    if (skinPicked && !wins.length) celebrate('skin:' + skinPicked.id, t('Skin aktiv: {0}', skinPicked.name), 'palette');
   }
 
   function hide() {

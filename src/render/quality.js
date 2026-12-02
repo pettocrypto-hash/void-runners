@@ -15,10 +15,11 @@
 // fight); after UP_AFTER runs in a row that stayed smooth (≥ 57 fps, < 3 % slow frames) the next run
 // starts one level higher. A run that had to step down resets the count. main.js keeps level and
 // count per device (localStorage), so a slow phone starts on its level the next time.
+import { t } from '../core/i18n.js'; // 2.0: the level names shown in the settings ("gerade: Hoch")
 export const LEVELS = Object.freeze([
-  Object.freeze({ id: 'high', label: 'Hoch', dprCap: 2, particles: 1, glow: 1, motes: 1 }),
-  Object.freeze({ id: 'medium', label: 'Mittel', dprCap: 1.5, particles: 0.6, glow: 0.8, motes: 0.6 }),
-  Object.freeze({ id: 'low', label: 'Sparsam', dprCap: 1, particles: 0.35, glow: 0.6, motes: 0.3 }),
+  Object.freeze({ id: 'high', label: t('Hoch'), dprCap: 2, particles: 1, glow: 1, motes: 1 }),
+  Object.freeze({ id: 'medium', label: t('Mittel'), dprCap: 1.5, particles: 0.6, glow: 0.8, motes: 0.6 }),
+  Object.freeze({ id: 'low', label: t('Sparsam'), dprCap: 1, particles: 0.35, glow: 0.6, motes: 0.3 }),
 ]);
 export const QUALITY_IDS = Object.freeze(['auto', ...LEVELS.map((l) => l.id)]);
 

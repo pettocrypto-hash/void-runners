@@ -34,7 +34,7 @@ import { icon } from '../icons.js';
 import { NAME_MAX, NAME_MIN, esc, h, isFailure, isThenable, now, sanitizeName } from '../dom.js';
 import { productInfo, versionString, whenConfig } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
-import { LANG } from '../../core/i18n.js';
+import { LANG, NUM, t } from '../../core/i18n.js';
 
 const ARM_MS = 200;
 const LEAVE_MS = 200;
@@ -42,32 +42,32 @@ const DEBUG_TAPS = 5;
 const DEBUG_WINDOW_MS = 2500;
 
 const TOGGLES = [
-  { key: 'music', label: 'Musik', icon: 'music' },
-  { key: 'sfx', label: 'Soundeffekte', icon: 'sound' },
-  { key: 'vibration', label: 'Vibration', icon: 'vibration' },
+  { key: 'music', label: t('Musik'), icon: 'music' },
+  { key: 'sfx', label: t('Soundeffekte'), icon: 'sound' },
+  { key: 'vibration', label: t('Vibration'), icon: 'vibration' },
 ];
 
 /** Joystick kinds (src/core/input.js): segment label and the one-line explanation below it. */
 const CONTROLS = [
-  { value: 'fixed', label: 'Fest', note: 'Joystick fest unten links' },
-  { value: 'float', label: 'Frei', note: 'Joystick dort, wo dein Daumen landet' },
-  { value: 'trail', label: 'Folgt', note: 'Joystick wandert mit dem Daumen mit' },
+  { value: 'fixed', label: t('Fest'), note: t('Joystick fest unten links') },
+  { value: 'float', label: t('Frei'), note: t('Joystick dort, wo dein Daumen landet') },
+  { value: 'trail', label: t('Folgt'), note: t('Joystick wandert mit dem Daumen mit') },
 ];
 // anything else – also the pre-1.0 'follow' – is the fixed stick, like the profile does it
 const controlOf = (v) => (CONTROLS.some((c) => c.value === v) ? v : 'fixed');
 const controlNote = (v) => (CONTROLS.find((c) => c.value === v) || CONTROLS[0]).note;
 // 2.0 Phase 8: „Grafik" – Auto follows the device's frame rate (render/quality.js)
 const QUALITIES = [
-  { value: 'auto', label: 'Auto', note: 'Passt sich deinem Gerät an' },
-  { value: 'high', label: 'Hoch', note: 'Volle Auflösung und alle Effekte' },
-  { value: 'medium', label: 'Mittel', note: 'Etwas weniger Auflösung und Partikel' },
-  { value: 'low', label: 'Sparsam', note: 'Für ältere Geräte: flüssig vor schön' },
+  { value: 'auto', label: t('Auto'), note: t('Passt sich deinem Gerät an') },
+  { value: 'high', label: t('Hoch'), note: t('Volle Auflösung und alle Effekte') },
+  { value: 'medium', label: t('Mittel'), note: t('Etwas weniger Auflösung und Partikel') },
+  { value: 'low', label: t('Sparsam'), note: t('Für ältere Geräte: flüssig vor schön') },
 ];
 const qualityOf = (v) => (QUALITIES.some((c) => c.value === v) ? v : 'auto');
 // 2.0: "Ausrichtung" – only in the menu's settings (never in the pause: a run keeps its orientation)
 const ORIENTATIONS = [
-  { value: 'portrait', label: 'Hochformat', note: 'Das Handy aufrecht halten' },
-  { value: 'landscape', label: 'Querformat', note: 'Das Handy quer halten – Menüs und Anzeigen ordnen sich neu' },
+  { value: 'portrait', label: t('Hochformat'), note: t('Das Handy aufrecht halten') },
+  { value: 'landscape', label: t('Querformat'), note: t('Das Handy quer halten – Menüs und Anzeigen ordnen sich neu') },
 ];
 const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
 // 2.0: "Sprache" – each language named in itself; the page's language (core/i18n.js LANG) is marked
@@ -79,11 +79,11 @@ const langOf = (v) => (v === 'de' || v === 'en' ? v : 'auto');
 const orientationNote = (v) => (ORIENTATIONS.find((c) => c.value === v) || ORIENTATIONS[0]).note;
 const qualityNote = (v, now) => {
   const q = QUALITIES.find((c) => c.value === v) || QUALITIES[0];
-  return q.value === 'auto' && now ? `${q.note} · gerade: ${now}` : q.note;
+  return q.value === 'auto' && now ? `${q.note} · ${t('gerade: {0}', now)}` : q.note;
 };
 // 2.0 Phase 7 volume sliders (like profile.js volumeOf)
 const volOf = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, Math.round(v * 20) / 20)) : 1);
-const VOLUMES = { music: { key: 'musicVol', label: 'Musik-Lautstärke' }, sfx: { key: 'sfxVol', label: 'Effekt-Lautstärke' } };
+const VOLUMES = { music: { key: 'musicVol', label: t('Musik-Lautstärke') }, sfx: { key: 'sfxVol', label: t('Effekt-Lautstärke') } };
 
 export function normalizeSettings(s) {
   const src = s && typeof s === 'object' ? s : {};
@@ -117,7 +117,7 @@ function volumeRow(v, value) {
   return (
     `<div class="vr-row vr-row-vol" data-vol="${v.key}">` +
     `<input type="range" class="vr-vol" min="0" max="100" step="5" value="${pct}" data-vol-key="${v.key}" aria-label="${v.label}" style="--v:${pct}%">` +
-    `<output class="vr-vol-val">${pct} %</output></div>`
+    `<output class="vr-vol-val">${pct}${NUM.pct}</output></div>`
   );
 }
 
@@ -134,7 +134,7 @@ export function applyVolumeInput(root, el, state) {
   el.style.setProperty('--v', pct + '%');
   const row = el.closest('.vr-row-vol');
   const out = row ? row.querySelector('.vr-vol-val') : null;
-  if (out) out.textContent = pct + ' %';
+  if (out) out.textContent = pct + NUM.pct;
   if (state[key] === value) return null;
   state[key] = value;
   return { key, value };
@@ -149,11 +149,11 @@ export function patchVolumes(root, state) {
     el.value = String(pct);
     el.style.setProperty('--v', pct + '%');
     const out = el.closest('.vr-row-vol') && el.closest('.vr-row-vol').querySelector('.vr-vol-val');
-    if (out) out.textContent = pct + ' %';
+    if (out) out.textContent = pct + NUM.pct;
   }
 }
 
-const FULLSCREEN = { key: 'fullscreen', label: 'Vollbild', icon: 'fullscreen' };
+const FULLSCREEN = { key: 'fullscreen', label: t('Vollbild'), icon: 'fullscreen' };
 
 /** The "Vollbild" switch row (stage 4) for fullscreen === true | false, '' otherwise. */
 export function fullscreenRowHtml(fullscreen) {
@@ -172,8 +172,8 @@ export function settingsRowsHtml(state, extra) {
     TOGGLES.map((t) => switchRow(t, state[t.key]) + (VOLUMES[t.key] ? volumeRow(VOLUMES[t.key], state[VOLUMES[t.key].key]) : '')).join('') +
     fullscreenRowHtml(fs) +
     '<div class="vr-row vr-row-seg">' +
-    `<div class="vr-row-head">${icon('joystick', null, { glow: false })}<span class="vr-row-label">Steuerung</span></div>` +
-    '<div class="vr-seg is-3" role="radiogroup" aria-label="Steuerung">' +
+    `<div class="vr-row-head">${icon('joystick', null, { glow: false })}<span class="vr-row-label">${t('Steuerung')}</span></div>` +
+    `<div class="vr-seg is-3" role="radiogroup" aria-label="${t('Steuerung')}">` +
     CONTROLS.map(
       (c) =>
         `<button type="button" role="radio" aria-checked="${state.control === c.value}" data-key="control" data-value="${c.value}">${c.label}</button>`,
@@ -182,8 +182,8 @@ export function settingsRowsHtml(state, extra) {
     `<div class="vr-seg-note">${controlNote(state.control)}</div>` +
     '</div>' +
     '<div class="vr-row vr-row-seg">' +
-    `<div class="vr-row-head">${icon('fps', null, { glow: false })}<span class="vr-row-label">Grafik</span></div>` +
-    '<div class="vr-seg is-4" role="radiogroup" aria-label="Grafik">' +
+    `<div class="vr-row-head">${icon('fps', null, { glow: false })}<span class="vr-row-label">${t('Grafik')}</span></div>` +
+    `<div class="vr-seg is-4" role="radiogroup" aria-label="${t('Grafik')}">` +
     QUALITIES.map(
       (c) => `<button type="button" role="radio" aria-checked="${state.quality === c.value}" data-key="quality" data-value="${c.value}">${c.label}</button>`,
     ).join('') +
@@ -204,8 +204,8 @@ export function settingsRowsHtml(state, extra) {
       : '') +
     (extra && extra.orientation === true
       ? '<div class="vr-row vr-row-seg">' +
-        `<div class="vr-row-head">${icon('phone', null, { glow: false })}<span class="vr-row-label">Ausrichtung</span></div>` +
-        '<div class="vr-seg is-2" role="radiogroup" aria-label="Ausrichtung">' +
+        `<div class="vr-row-head">${icon('phone', null, { glow: false })}<span class="vr-row-label">${t('Ausrichtung')}</span></div>` +
+        `<div class="vr-seg is-2" role="radiogroup" aria-label="${t('Ausrichtung')}">` +
         ORIENTATIONS.map(
           (c) =>
             `<button type="button" role="radio" aria-checked="${state.orientation === c.value}" data-key="orientation" data-value="${c.value}">${c.label}</button>`,
@@ -214,9 +214,9 @@ export function settingsRowsHtml(state, extra) {
         `<div class="vr-seg-note" data-note="orientation">${esc(orientationNote(state.orientation))}</div>` +
         '</div>'
       : '') +
-    switchRow({ key: 'stickRight', label: 'Joystick rechts, Spezial links', icon: 'swap' }, state.stickRight) +
-    switchRow({ key: 'autoAbility', label: 'Spezial automatisch', icon: 'sparkle' }, state.autoAbility) +
-    switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
+    switchRow({ key: 'stickRight', label: t('Joystick rechts, Spezial links'), icon: 'swap' }, state.stickRight) +
+    switchRow({ key: 'autoAbility', label: t('Spezial automatisch'), icon: 'sparkle' }, state.autoAbility) +
+    switchRow({ key: 'showFps', label: t('FPS anzeigen'), icon: 'fps' }, state.showFps) +
     '</div>'
   );
 }
@@ -318,17 +318,17 @@ export function legalHtml(o) {
   const consent = typeof opt.onPrivacyOptions === 'function';
   if (!privacy && !imprint && !consent) return '';
   let rows = '';
-  if (privacy && privacy === imprint) rows += linkRow(privacy, 'Datenschutz &amp; Impressum', 'book');
+  if (privacy && privacy === imprint) rows += linkRow(privacy, t('Datenschutz &amp; Impressum'), 'book');
   else {
-    if (privacy) rows += linkRow(privacy, 'Datenschutz', 'book');
-    if (imprint) rows += linkRow(imprint, 'Impressum', 'info');
+    if (privacy) rows += linkRow(privacy, t('Datenschutz'), 'book');
+    if (imprint) rows += linkRow(imprint, t('Impressum'), 'info');
   }
   if (consent) {
     rows +=
       `<button type="button" class="vr-row vr-row-btn" data-act="privacy">${icon('ad', null, { glow: false })}` +
-      `<span class="vr-row-label">Datenschutz-Einstellungen (Werbung)</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>`;
+      `<span class="vr-row-label">${t('Datenschutz-Einstellungen (Werbung)')}</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>`;
   }
-  return '<div class="vr-legal"><div class="vr-set-label">Rechtliches</div><div class="vr-set vr-set-legal">' + rows + '</div></div>';
+  return '<div class="vr-legal"><div class="vr-set-label">' + t('Rechtliches') + '</div><div class="vr-set vr-set-legal">' + rows + '</div></div>';
 }
 
 /** Product names for the restore result line (CONFIG.products, else the id). */
@@ -340,7 +340,7 @@ export function createSettings(layer, ctx) {
   const root = h('div', 'vr-screen vr-settings');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Einstellungen');
+  root.setAttribute('aria-label', t('Einstellungen'));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -387,17 +387,17 @@ export function createSettings(layer, ctx) {
 
   const hasName = () => typeof opts.onName === 'function' || (typeof opts.profileName === 'string' && opts.profileName !== '');
   const hasPurchases = () => typeof opts.onRestore === 'function' || typeof opts.noAds === 'boolean';
-  const NAME_HINT = `${NAME_MIN}–${NAME_MAX} Zeichen · für die Bestenliste`;
+  const NAME_HINT = t('{0}–{1} Zeichen · für die Bestenliste', NAME_MIN, NAME_MAX);
 
   function nameHtml() {
     if (!hasName()) return '';
     const editable = typeof opts.onName === 'function';
     return (
       '<div class="vr-name">' +
-      `<label class="vr-row vr-row-name">${icon('user', null, { glow: false })}<span class="vr-row-label">Name</span>` +
+      `<label class="vr-row vr-row-name">${icon('user', null, { glow: false })}<span class="vr-row-label">${t('Name')}</span>` +
       `<input class="vr-name-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off"` +
       ` autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="vr-name-hint"${editable ? '' : ' readonly'}` +
-      ' aria-label="Name für die Bestenliste"></label>' +
+      ` aria-label="${t('Name für die Bestenliste')}"></label>` +
       `<div class="vr-name-hint" id="vr-name-hint">${NAME_HINT}</div>` +
       '</div>'
     );
@@ -405,18 +405,18 @@ export function createSettings(layer, ctx) {
 
   function noAdsHtml() {
     return opts.noAds === true
-      ? `<div class="vr-row vr-row-info is-on">${icon('noads', null, { glow: false })}<span class="vr-row-label">Werbefrei aktiv – danke!</span>${icon('check', null, { glow: false, cls: 'vr-row-ok' })}</div>`
-      : `<div class="vr-row vr-row-info">${icon('ad', null, { glow: false })}<span class="vr-row-label">Werbung nur freiwillig für Boni – selten eine kurze nach einem Tod</span></div>`;
+      ? `<div class="vr-row vr-row-info is-on">${icon('noads', null, { glow: false })}<span class="vr-row-label">${t('Werbefrei aktiv – danke!')}</span>${icon('check', null, { glow: false, cls: 'vr-row-ok' })}</div>`
+      : `<div class="vr-row vr-row-info">${icon('ad', null, { glow: false })}<span class="vr-row-label">${t('Werbung nur freiwillig für Boni – selten eine kurze nach einem Tod')}</span></div>`;
   }
 
   function purchasesHtml() {
     if (!hasPurchases()) return '';
     return (
-      '<div class="vr-set-label">Käufe</div>' +
+      `<div class="vr-set-label">${t('Käufe')}</div>` +
       '<div class="vr-set vr-set-buy">' +
       (typeof opts.onRestore === 'function'
         ? `<button type="button" class="vr-row vr-row-btn${restoring ? ' is-busy' : ''}" data-act="restore">${icon('restore', null, { glow: false })}` +
-          `<span class="vr-row-label">Käufe wiederherstellen</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>` +
+          `<span class="vr-row-label">${t('Käufe wiederherstellen')}</span>${icon('chevRight', null, { glow: false, cls: 'vr-row-go' })}</button>` +
           '<div class="vr-restore-status" aria-live="polite"></div>'
         : '') +
       `<div class="vr-noads">${noAdsHtml()}</div>` +
@@ -429,9 +429,9 @@ export function createSettings(layer, ctx) {
     const o = opts.online;
     if (!o || typeof opts.onDeleteOnline !== 'function') return '';
     return (
-      '<div class="vr-online"><div class="vr-set-label">Online-Rangliste</div><div class="vr-set vr-set-online">' +
-      `<div class="vr-row vr-row-info">${icon('podium', null, { glow: false })}<span class="vr-row-label">${esc(o.name || '')}<small class="vr-row-sub">Spieler-Code ${esc(o.code || '–')}</small></span></div>` +
-      `<button type="button" class="vr-row vr-row-btn is-danger" data-act="deleteOnline">${icon('close', null, { glow: false })}<span class="vr-row-label">Online-Profil löschen</span></button>` +
+      `<div class="vr-online"><div class="vr-set-label">${t('Online-Rangliste')}</div><div class="vr-set vr-set-online">` +
+      `<div class="vr-row vr-row-info">${icon('podium', null, { glow: false })}<span class="vr-row-label">${esc(o.name || '')}<small class="vr-row-sub">${t('Spieler-Code {0}', esc(o.code || '–'))}</small></span></div>` +
+      `<button type="button" class="vr-row vr-row-btn is-danger" data-act="deleteOnline">${icon('close', null, { glow: false })}<span class="vr-row-label">${t('Online-Profil löschen')}</span></button>` +
       '<div class="vr-online-status" aria-live="polite"></div>' +
       '</div></div>'
     );
@@ -457,13 +457,13 @@ export function createSettings(layer, ctx) {
       deleteArmed = now() + 4000;
       b.classList.add('is-armed');
       const label = b.querySelector('.vr-row-label');
-      if (label) label.textContent = 'Wirklich löschen? Nochmal tippen';
-      onlineStatus('Löscht Name, Spieler-ID und alle Online-Ergebnisse. Lokale Spielstände bleiben.');
+      if (label) label.textContent = t('Wirklich löschen? Nochmal tippen');
+      onlineStatus(t('Löscht Name, Spieler-ID und alle Online-Ergebnisse. Lokale Spielstände bleiben.'));
       clearTimer(deleteTimer);
       deleteTimer = setTimer(() => {
         deleteArmed = 0;
         b.classList.remove('is-armed');
-        if (label) label.textContent = 'Online-Profil löschen';
+        if (label) label.textContent = t('Online-Profil löschen');
         onlineStatus('');
       }, 4000);
       ctx.sfx('tap');
@@ -473,7 +473,7 @@ export function createSettings(layer, ctx) {
     deleteArmed = 0;
     deleting = true;
     b.classList.add('is-busy');
-    onlineStatus('Wird gelöscht …');
+    onlineStatus(t('Wird gelöscht …'));
     ctx.sfx('tap');
     Promise.resolve(opts.onDeleteOnline())
       .catch(() => ({ ok: false }))
@@ -481,10 +481,10 @@ export function createSettings(layer, ctx) {
         deleting = false;
         b.classList.remove('is-busy', 'is-armed');
         const label = b.querySelector('.vr-row-label');
-        if (label) label.textContent = 'Online-Profil löschen';
+        if (label) label.textContent = t('Online-Profil löschen');
         if (!open) return;
-        if (r && r.ok) onlineStatus('Gelöscht.');
-        else onlineStatus(r && r.error === 'network' ? 'Keine Verbindung – bitte später nochmal' : 'Löschen gerade nicht möglich – bitte später nochmal');
+        if (r && r.ok) onlineStatus(t('Gelöscht.'));
+        else onlineStatus(r && r.error === 'network' ? t('Keine Verbindung – bitte später nochmal') : t('Löschen gerade nicht möglich – bitte später nochmal'));
       });
   }
 
@@ -493,7 +493,7 @@ export function createSettings(layer, ctx) {
     root.innerHTML =
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-scroll"><div class="vr-panel vr-settings-panel">' +
-      `<header class="vr-settings-head">${icon('gear')}<h2 class="vr-settings-title">EINSTELLUNGEN</h2></header>` +
+      `<header class="vr-settings-head">${icon('gear')}<h2 class="vr-settings-title">${t('EINSTELLUNGEN')}</h2></header>` +
       nameHtml() +
       settingsRowsHtml(state, { fullscreen, qualityNow: opts.qualityNow, orientation: true }) +
       purchasesHtml() +
@@ -502,7 +502,7 @@ export function createSettings(layer, ctx) {
       `<footer class="vr-pause-foot"><button type="button" class="vr-ver" data-act="version">${versionLabel(root, () => open)}</button></footer>` +
       '</div>' +
       '<div class="vr-settings-foot">' +
-      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>ZURÜCK</span></button>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>${t('ZURÜCK')}</span></button>` +
       '</div></div>';
   }
 
@@ -601,15 +601,15 @@ export function createSettings(layer, ctx) {
     const clean = sanitizeName(raw);
     if (!clean) {
       input.value = name;
-      if (raw.trim() !== name) nameHint(`Mindestens ${NAME_MIN} Zeichen: Buchstaben, Ziffern, - _ .`, 'warn');
+      if (raw.trim() !== name) nameHint(t('Mindestens {0} Zeichen: Buchstaben, Ziffern, - _ .', NAME_MIN), 'warn');
       return;
     }
     input.value = clean;
     if (clean === name) return;
     name = clean;
     const res = opts.onName(clean);
-    if (isFailure(res)) nameHint('Name konnte nicht gespeichert werden', 'warn');
-    else nameHint('Gespeichert', 'ok');
+    if (isFailure(res)) nameHint(t('Name konnte nicht gespeichert werden'), 'warn');
+    else nameHint(t('Gespeichert'), 'ok');
   }
 
   function restore(btn) {
@@ -631,14 +631,14 @@ export function createSettings(layer, ctx) {
       restoring = false;
       if (!open) return;
       btn.classList.remove('is-busy');
-      if (isFailure(v)) say('Wiederherstellen fehlgeschlagen – bitte später erneut versuchen.', 'warn');
-      else if (Array.isArray(v)) say(v.length ? `Wiederhergestellt: ${productNames(v)}` : 'Keine Käufe gefunden.', v.length ? 'ok' : '');
-      else say('Käufe geprüft.', 'ok');
+      if (isFailure(v)) say(t('Wiederherstellen fehlgeschlagen – bitte später erneut versuchen.'), 'warn');
+      else if (Array.isArray(v)) say(v.length ? t('Wiederhergestellt: {0}', productNames(v)) : t('Keine Käufe gefunden.'), v.length ? 'ok' : '');
+      else say(t('Käufe geprüft.'), 'ok');
     };
     if (isThenable(res)) {
       restoring = true;
       btn.classList.add('is-busy');
-      say('Käufe werden geprüft …');
+      say(t('Käufe werden geprüft …'));
       res.then(done, () => done(false));
     } else done(res);
   }

@@ -13,6 +13,7 @@
 import { icon } from '../icons.js';
 import { esc, h, now } from '../dom.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 /**
  * @param {HTMLElement} layer
@@ -97,13 +98,13 @@ export function sheetHtml({ ico, title, accent, chip = '', sub = '', body = '', 
 }
 
 /** Big ZURÜCK button (thumb zone), the shop's back button. */
-export function backHtml(label = 'ZURÜCK') {
+export function backHtml(label = t('ZURÜCK')) {
   return `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-back" data-act="close">${icon('arrowLeft')}<span>${esc(label)}</span></button>`;
 }
 
 /** Square back button for a footer that also holds a primary action. */
 export function backSquareHtml() {
-  return `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-backsq" data-act="close" aria-label="Zurück">${icon('arrowLeft')}</button>`;
+  return `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-backsq" data-act="close" aria-label="${esc(t('Zurück'))}">${icon('arrowLeft')}</button>`;
 }
 
 /** "--a:#hex;--a-rgb:r, g, b" for a screen accent. */

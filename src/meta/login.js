@@ -13,6 +13,7 @@
 //        stats.loginClaims + 1; achievements = newly unlocked ones (e.g. 'Hole 7 Tagesboni ab')
 //   loginReward(index) → { credits, passXp }   0-based field of the cycle
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import { DAY_MS, dayIndex, dayKey, formatCountdown, isDayKey, msUntilNextDay } from '../core/time.js';
 import { checkAchievements } from './achievements.js';
 import { touchClock } from './profile.js';
@@ -43,8 +44,8 @@ export function loginReward(index) {
 
 function rewardText(r) {
   const parts = [];
-  if (r.credits > 0) parts.push(fmtInt(r.credits) + ' Credits');
-  if (r.passXp > 0) parts.push(fmtInt(r.passXp) + ' Pass-XP');
+  if (r.credits > 0) parts.push(t('{0} Credits', fmtInt(r.credits)));
+  if (r.passXp > 0) parts.push(t('{0} Pass-XP', fmtInt(r.passXp)));
   return parts.join(' + ');
 }
 

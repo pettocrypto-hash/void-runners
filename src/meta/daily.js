@@ -26,6 +26,7 @@
 //   dailyRewardDue(profile, day) → boolean
 //   entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey, msUntilNextDay } from '../core/time.js';
 import { compareEntries, defaultCharacterId, normalizeName } from './profile.js';
 import { grantReward } from './rewards.js';
@@ -36,12 +37,12 @@ const MAX_TIME_MS = 8.64e15;
 const MAX_RUN_TIME = 1e7; // s
 const SEED_RE = /^daily-(\d{4}-\d{2}-\d{2})$/;
 const PART_LABELS = [
-  ['kills', 'Gegner', 'kill'],
-  ['time', 'Überlebt', 'second'],
-  ['level', 'Level', 'level'],
-  ['miniBoss', 'Mini-Bosse', 'miniBoss'],
-  ['boss', 'Zonen-Boss', 'boss'],
-  ['extract', 'Extraktion', 'extract'],
+  ['kills', t('Gegner'), 'kill'],
+  ['time', t('Überlebt'), 'second'],
+  ['level', t('Level'), 'level'],
+  ['miniBoss', t('Mini-Bosse'), 'miniBoss'],
+  ['boss', t('Zonen-Boss'), 'boss'],
+  ['extract', t('Extraktion'), 'extract'],
 ];
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -126,7 +127,7 @@ export function dailyInfo(now) {
     characterId: chars[mod(idx, chars.length)],
     zoneIndex: zones[mod(zk, zones.length)],
     endsInMs: msUntilNextDay(now, { utc: true }),
-    title: 'DAILY ' + day.slice(8, 10) + '.' + day.slice(5, 7) + '.',
+    title: t('DAILY {0}.{1}.', day.slice(8, 10), day.slice(5, 7)), // {0} day, {1} month
   };
 }
 
@@ -154,8 +155,8 @@ export function dailyScore(summary) {
     score = Math.min(MAX_COUNT, score + points);
     let valueText;
     if (key === 'time') valueText = fmtTime(value);
-    else if (key === 'boss') valueText = value ? 'besiegt' : '–';
-    else if (key === 'extract') valueText = value ? 'geschafft' : '–';
+    else if (key === 'boss') valueText = value ? t('besiegt') : '–';
+    else if (key === 'extract') valueText = value ? t('geschafft') : '–';
     else valueText = fmtInt(value);
     return { key, label, value, points, valueText, pointsText: fmtInt(points) };
   });

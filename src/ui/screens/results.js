@@ -61,6 +61,7 @@ import {
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
 import { normRunExtras, runGoal } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { NUM, t } from '../../core/i18n.js';
 
 const ARM_MS = 520;
 const LEAVE_MS = 220;
@@ -77,7 +78,8 @@ const LATE_ROW_MS = 350; // an achievement the doubled credits unlocked: after t
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const NOTE_RANK = { warn: 0, record: 1, near: 2, good: 3, info: 4, explain: 5 };
-const RECORD_LABEL = { time: 'Zeit', kills: 'Kills', level: 'Level', combo: 'Combo', credits: 'Credits' };
+const RECORD_LABEL = { time: t('Zeit'), kills: t('Kills'), level: t('Level'), combo: t('Combo'), credits: t('Credits') };
+const PCT = NUM.pct.replace(' ', '&nbsp;'); // "(30 %)" never wraps (German) / "(30%)" (English)
 
 function noteOf(n) {
   const note = typeof n === 'string' ? { text: n } : n && typeof n === 'object' ? n : null;
@@ -137,7 +139,7 @@ function weaponsHtml(s) {
       `<li class="vr-w${w.evolved ? ' is-evo' : ''}" style="--c:${color};--c-rgb:${hexToRgb(color)};--i:${i}">` +
       `<span class="vr-w-ico">${icon(itemIcon(id), color)}</span>` +
       `<span class="vr-w-main"><span class="vr-w-name">${esc(itemName(id))}</span>` +
-      `<span class="vr-w-lvl">${w.evolved ? '<span class="vr-evo-badge">★ EVO</span>' : ''}Stufe ${lvl}</span></span>` +
+      `<span class="vr-w-lvl">${w.evolved ? `<span class="vr-evo-badge">★ ${t('EVO')}</span>` : ''}${t('Stufe {0}', lvl)}</span></span>` +
       '</li>';
   }
   return out;
@@ -162,32 +164,32 @@ function heatChangeHtml(before, after) {
   const b = num(before);
   const a = num(after);
   if (a === b) {
-    return `<span class="vr-rw-heat is-same">${icon('heat', null, { glow: false })}<span>Heat bleibt <b>${esc(fmtHeat(a))}</b></span></span>`;
+    return `<span class="vr-rw-heat is-same">${icon('heat', null, { glow: false })}<span>${t('Heat bleibt {0}', `<b>${esc(fmtHeat(a))}</b>`)}</span></span>`;
   }
   const up = a > b;
   return (
     `<span class="vr-rw-heat ${up ? 'is-up' : 'is-down'}">${icon('heat', null, { glow: false })}` +
-    `<span>Heat ${esc(fmtHeat(b))} → <b>${esc(fmtHeat(a))}</b></span>${icon(up ? 'arrowUp' : 'arrowDown', null, { glow: false, cls: 'vr-rw-dir' })}</span>`
+    `<span>${t('Heat {0} → {1}', esc(fmtHeat(b)), `<b>${esc(fmtHeat(a))}</b>`)}</span>${icon(up ? 'arrowUp' : 'arrowDown', null, { glow: false, cls: 'vr-rw-dir' })}</span>`
   );
 }
 
 /** Daily result card: score, rank, best (+ "NEUER BESTWERT"), the day's first-run reward. */
 function dailyHtml(d) {
   if (!d) return '';
-  const rank = d.rank > 0 ? `Platz <b>${d.rank}</b>${d.boardSize > 1 ? ` von ${d.boardSize}` : ''}` : '';
-  const best = d.best > 0 && !d.isBest ? `Bestwert <b>${fmtInt(d.best)}</b>` : '';
+  const rank = d.rank > 0 ? (d.boardSize > 1 ? t('Platz {0} von {1}', `<b>${d.rank}</b>`, d.boardSize) : t('Platz {0}', `<b>${d.rank}</b>`)) : '';
+  const best = d.best > 0 && !d.isBest ? t('Bestwert {0}', `<b>${fmtInt(d.best)}</b>`) : '';
   const meta = [rank, best].filter(Boolean).join('<i>·</i>');
   const r = d.reward;
   const rw = r
-    ? `<div class="vr-rd-reward">${icon('gift', null, { glow: false })}<span>Tagesbelohnung</span>` +
+    ? `<div class="vr-rd-reward">${icon('gift', null, { glow: false })}<span>${t('Tagesbelohnung')}</span>` +
       (r.credits ? `<b>${icon('credits', null, { glow: false })}+${fmtInt(r.credits)}</b>` : '') +
-      (r.passXp ? `<b class="is-xp">+${fmtInt(r.passXp)} Pass-XP</b>` : '') +
+      (r.passXp ? `<b class="is-xp">${t('+{0} Pass-XP', fmtInt(r.passXp))}</b>` : '') +
       '</div>'
     : '';
   return (
     `<div class="vr-rd${d.isBest ? ' is-best' : ''}">` +
-    `<div class="vr-rd-top">${icon('daily', null, { glow: false })}<span>DAILY-ERGEBNIS</span>${d.isBest ? '<em class="vr-rd-new">NEUER BESTWERT</em>' : ''}</div>` +
-    `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(d.score)}</b><small>Punkte</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
+    `<div class="vr-rd-top">${icon('daily', null, { glow: false })}<span>${t('DAILY-ERGEBNIS')}</span>${d.isBest ? `<em class="vr-rd-new">${t('NEUER BESTWERT')}</em>` : ''}</div>` +
+    `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(d.score)}</b><small>${t('Punkte')}</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
     rw +
     '</div>'
   );
@@ -197,7 +199,7 @@ function rewardBits(r) {
   if (!r) return '';
   let s = '';
   if (r.credits) s += `<b class="vr-pg-cr">${icon('credits', null, { glow: false })}+${fmtInt(r.credits)}</b>`;
-  if (r.passXp) s += `<b class="vr-pg-xp">+${fmtInt(r.passXp)} XP</b>`;
+  if (r.passXp) s += `<b class="vr-pg-xp">${t('+{0} XP', fmtInt(r.passXp))}</b>`;
   if (r.skin) {
     const sk = skinInfo(r.skin);
     const c = (sk && sk.color) || '#ffd23f';
@@ -215,7 +217,7 @@ function skinLine(id, owned) {
   const c = (sk && sk.color) || '#ffd23f';
   return (
     `<span class="vr-pg-newskin" style="--s:${c};--s-rgb:${hexToRgb(c)}">${icon('ship', c, { glow: false })}` +
-    `<span>Skin <b>${esc(sk ? sk.name : id)}</b></span>${owned ? '' : '<em>NEU</em>'}</span>`
+    `<span>${t('Skin {0}', `<b>${esc(sk ? sk.name : id)}</b>`)}</span>${owned ? '' : `<em>${t('NEU')}</em>`}</span>`
   );
 }
 
@@ -243,19 +245,23 @@ function goalHtml(g, from) {
   if (g.kind === 'zone') {
     return (
       `<div class="vr-goal is-zone" style="--g:${g.color};--g-rgb:${hexToRgb(g.color)}">${icon('boss', null, { glow: false })}` +
-      `<span class="vr-goal-t"><small>Nächstes Ziel</small><span>Besiege <b>${esc(g.boss)}</b>, um <b>${esc(g.zone)}</b> freizuschalten</span></span></div>`
+      `<span class="vr-goal-t"><small>${t('Nächstes Ziel')}</small><span>${t('Besiege {0}, um {1} freizuschalten', `<b>${esc(g.boss)}</b>`, `<b>${esc(g.zone)}</b>`)}</span></span></div>`
     );
   }
   const ic = hasIcon(g.icon) ? g.icon : 'shop';
   const p = (v) => String(Math.round(clamp01(v) * 1000) / 1000);
   const text =
     g.missing > 0
-      ? `Noch <b>${fmtInt(g.missing)}</b>&nbsp;${g.missing === 1 ? 'Credit' : 'Credits'} bis <b>${esc(g.name)}</b>`
-      : `Im Shop bezahlbar: <b>${esc(g.name)}</b>${g.more > 0 ? ` und <b>${fmtInt(g.more)}</b>&nbsp;weitere` : ''}`;
+      ? g.missing === 1
+        ? t('Noch {0}&nbsp;Credit bis {1}', `<b>${fmtInt(g.missing)}</b>`, `<b>${esc(g.name)}</b>`)
+        : t('Noch {0}&nbsp;Credits bis {1}', `<b>${fmtInt(g.missing)}</b>`, `<b>${esc(g.name)}</b>`)
+      : g.more > 0
+        ? t('Im Shop bezahlbar: {0} und {1}&nbsp;weitere', `<b>${esc(g.name)}</b>`, `<b>${fmtInt(g.more)}</b>`)
+        : t('Im Shop bezahlbar: {0}', `<b>${esc(g.name)}</b>`);
   return (
     `<div class="vr-goal is-buy${g.missing > 0 ? '' : ' is-ready'}" style="--g:${g.color};--g-rgb:${hexToRgb(g.color)};--p0:${p(g.before)};--pf:${p(from == null ? g.before : from)};--p:${p(g.have)}">` +
     `${icon(ic, g.color, { glow: false })}` +
-    `<span class="vr-goal-t"><small>Nächstes Ziel</small><span>${text}</span>` +
+    `<span class="vr-goal-t"><small>${t('Nächstes Ziel')}</small><span>${text}</span>` +
     '<span class="vr-goal-bar" aria-hidden="true"><i class="is-gain"></i><i class="is-before"></i></span></span></div>'
   );
 }
@@ -271,7 +277,7 @@ function achievementRow(a, attrs = '', owned = null) {
   const skin = r && r.skin ? skinLine(r.skin, !!(owned && owned.has(r.skin))) : '';
   const right = skin ? rewardBits({ credits: r.credits, passXp: r.passXp }) : a.rewardText ? `<b>${esc(a.rewardText)}</b>` : rewardBits(r);
   return (
-    `<li class="vr-pg is-ach${skin ? ' has-skin' : ''}" data-ach="${esc(a.id)}"${attrs}>${icon('trophy', null, { glow: false })}<span class="vr-pg-t"><small>Erfolg</small>${esc(a.name)}${skin}</span>` +
+    `<li class="vr-pg is-ach${skin ? ' has-skin' : ''}" data-ach="${esc(a.id)}"${attrs}>${icon('trophy', null, { glow: false })}<span class="vr-pg-t"><small>${t('Erfolg')}</small>${esc(a.name)}${skin}</span>` +
     `<span class="vr-pg-rw">${right}</span></li>`
   );
 }
@@ -284,12 +290,13 @@ function progressHtml(x, owned) {
   let rows = '';
   let k = 0;
   if (x.passXp > 0 || x.passTierUps > 0) {
-    const up = x.passTierUps > 0 ? `<em class="vr-pg-up">${icon('arrowUp', null, { glow: false })}${x.passTier > 0 ? `Stufe ${x.passTier}` : x.passTierUps > 1 ? `+${x.passTierUps} Stufen` : 'Neue Stufe'}</em>` : '';
-    rows += `<li class="vr-pg is-pass"${rowAttrs(k++, x.passTierUps > 0 ? 'tierUp' : '')}>${icon('pass', null, { glow: false })}<span class="vr-pg-t">Battle Pass</span><b class="vr-pg-xp">+${fmtInt(x.passXp)} XP</b>${up}</li>`;
+    // pass tiers: 'Stufe {tier}' (English "Tier"; 'Stufe {0}' is a level)
+    const up = x.passTierUps > 0 ? `<em class="vr-pg-up">${icon('arrowUp', null, { glow: false })}${x.passTier > 0 ? t('Stufe {tier}').replace('{tier}', x.passTier) : x.passTierUps > 1 ? t('+{0} Stufen', x.passTierUps) : t('Neue Stufe')}</em>` : '';
+    rows += `<li class="vr-pg is-pass"${rowAttrs(k++, x.passTierUps > 0 ? 'tierUp' : '')}>${icon('pass', null, { glow: false })}<span class="vr-pg-t">${t('Battle Pass')}</span><b class="vr-pg-xp">${t('+{0} XP', fmtInt(x.passXp))}</b>${up}</li>`;
   }
   for (const m of x.missions) {
     rows +=
-      `<li class="vr-pg is-mission"${rowAttrs(k++, 'mission')}>${icon('check', null, { glow: false })}<span class="vr-pg-t"><small>Mission erfüllt</small>${esc(m.text)}</span>` +
+      `<li class="vr-pg is-mission"${rowAttrs(k++, 'mission')}>${icon('check', null, { glow: false })}<span class="vr-pg-t"><small>${t('Mission erfüllt')}</small>${esc(m.text)}</span>` +
       `<span class="vr-pg-rw">${rewardBits({ credits: m.reward, passXp: m.passXp })}</span></li>`;
   }
   for (const a of x.achievements) rows += achievementRow(a, rowAttrs(k++, 'achievement'), owned);
@@ -303,8 +310,8 @@ function progressHtml(x, owned) {
       chips += `<span class="vr-pg-chip" style="--c:${color}">${icon(ic, color, { glow: false })}${esc(c.name || info.name)}</span>`;
     }
     const more = x.collectionNew.length - list.length;
-    if (more > 0) chips += `<span class="vr-pg-chip is-more">+${more} weitere</span>`;
-    rows += `<li class="vr-pg is-book"${rowAttrs(k++, '')}>${icon('book', null, { glow: false })}<span class="vr-pg-t"><small>Neu im Sammelbuch</small><span class="vr-pg-chips">${chips}</span></span></li>`;
+    if (more > 0) chips += `<span class="vr-pg-chip is-more">${t('+{0} weitere', more)}</span>`;
+    rows += `<li class="vr-pg is-book"${rowAttrs(k++, '')}>${icon('book', null, { glow: false })}<span class="vr-pg-t"><small>${t('Neu im Sammelbuch')}</small><span class="vr-pg-chips">${chips}</span></span></li>`;
   }
   return rows ? `<ul class="vr-prog">${rows}</ul>` : '';
 }
@@ -424,7 +431,7 @@ export function createResults(layer, ctx) {
       '<div class="vr-reward">' +
       (hasBal
         ? `<span class="vr-rw-bal">${icon('credits', null, { glow: false })}<span>` +
-          `<small>Kontostand${gain > 0 && !reward.duplicate ? `<em class="vr-rw-plus">+${fmtInt(gain)}</em>` : ''}</small>` +
+          `<small>${t('Kontostand')}${gain > 0 && !reward.duplicate ? `<em class="vr-rw-plus">+${fmtInt(gain)}</em>` : ''}</small>` +
           `<b class="vr-rw-b">${fmtInt(reward.balance)}</b></span></span>`
         : '') +
       (hasHeat ? heatChangeHtml(reward.heatBefore, reward.heatAfter) : '') +
@@ -440,7 +447,7 @@ export function createResults(layer, ctx) {
       const pal = zonePalette(idx);
       html +=
         `<div class="vr-unlock" style="--z:${pal.accent};--z-rgb:${hexToRgb(pal.accent)};--z2:${pal.accent2}">` +
-        `${icon('unlock')}<span><small>Neue Zone frei</small><b>${esc(zoneName(idx))}</b></span></div>`;
+        `${icon('unlock')}<span><small>${t('Neue Zone frei')}</small><b>${esc(zoneName(idx))}</b></span></div>`;
     }
     // 2.0: a special ability unlocked by this run's zone boss
     for (const a of Array.isArray(reward.abilitiesUnlocked) ? reward.abilitiesUnlocked : []) {
@@ -448,7 +455,7 @@ export function createResults(layer, ctx) {
       const c = typeof a.color === 'string' && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : '#3ef6ff';
       html +=
         `<div class="vr-unlock" style="--z:${c};--z-rgb:${hexToRgb(c)};--z2:${c}">` +
-        `${icon(typeof a.icon === 'string' ? a.icon : 'sparkle', c)}<span><small>Neue Spezialattacke</small><b>${esc(a.name)}</b></span></div>`;
+        `${icon(typeof a.icon === 'string' ? a.icon : 'sparkle', c)}<span><small>${t('Neue Spezialattacke')}</small><b>${esc(a.name)}</b></span></div>`;
     }
     return html;
   }
@@ -456,8 +463,8 @@ export function createResults(layer, ctx) {
   function explainHtml(s, retention) {
     const pct = Math.round(retention * 100);
     return (
-      `<div class="vr-explain">${icon('portal')}<p><b>Bei Tod behältst du nur ${pct}&nbsp;%.</b> ` +
-      'Flieg in ein Portal und extrahiere – dann gehören dir 100&nbsp;% deiner Credits.</p></div>'
+      `<div class="vr-explain">${icon('portal')}<p><b>${t('Bei Tod behältst du nur {0}&nbsp;%.', pct)}</b> ` +
+      `${t('Flieg in ein Portal und extrahiere – dann gehören dir 100&nbsp;% deiner Credits.')}</p></div>`
     );
   }
 
@@ -465,12 +472,12 @@ export function createResults(layer, ctx) {
     if (!doubleState) return '';
     const noAds = opts.noAds === true;
     if (doubleState === 'done') {
-      return `<button type="button" class="vr-double is-done" data-act="double" disabled>${icon('check', null, { glow: false })}<span>VERDOPPELT</span><b>+${fmtInt(kept)}</b></button>`;
+      return `<button type="button" class="vr-double is-done" data-act="double" disabled>${icon('check', null, { glow: false })}<span>${t('VERDOPPELT')}</span><b>+${fmtInt(kept)}</b></button>`;
     }
     return (
       `<button type="button" class="vr-double${doubleState === 'busy' ? ' is-busy' : ''}" data-act="double"` +
-      ` aria-label="${noAds ? 'Credits verdoppeln' : 'Credits verdoppeln mit Werbevideo'}">` +
-      `${icon('credits', null, { glow: false })}<span>CREDITS VERDOPPELN</span><b>+${fmtInt(kept)}</b>` +
+      ` aria-label="${noAds ? t('Credits verdoppeln') : t('Credits verdoppeln mit Werbevideo')}">` +
+      `${icon('credits', null, { glow: false })}<span>${t('CREDITS VERDOPPELN')}</span><b>+${fmtInt(kept)}</b>` +
       (noAds ? '' : `<span class="vr-ad-tag">${icon('ad', null, { glow: false })}</span>`) +
       '</button>'
     );
@@ -541,7 +548,7 @@ export function createResults(layer, ctx) {
     gen++;
 
     const extracted = s.outcome === 'extracted';
-    const title = extracted ? 'EXTRAKTION ERFOLGREICH' : s.abandoned ? 'RUN AUFGEGEBEN' : 'SIGNAL VERLOREN';
+    const title = extracted ? t('EXTRAKTION ERFOLGREICH') : s.abandoned ? t('RUN AUFGEGEBEN') : t('SIGNAL VERLOREN');
     const reward = opts.reward && typeof opts.reward === 'object' ? opts.reward : null;
     const x = normRunExtras(reward);
     collected = Math.max(0, Math.floor(num(s.credits)));
@@ -568,16 +575,17 @@ export function createResults(layer, ctx) {
     const sub = [];
     if (s.zoneIndex != null) sub.push(esc(zoneName(s.zoneIndex)));
     if (s.characterId) sub.push(esc(characterName(s.characterId)));
-    if (num(s.heat) > 0) sub.push(`HEAT ${esc(fmtHeat(s.heat))}`);
+    if (num(s.heat) > 0) sub.push(t('HEAT {0}', esc(fmtHeat(s.heat))));
 
     const extra = [];
     if (reward) {
       // 2.0 Phase 6: beaten records at the top too (the tiles with "bisher …" may need a scroll)
       const beat = (Array.isArray(reward.records) ? reward.records : []).filter((r) => r && RECORD_LABEL[r.key] && num(r.prev) > 0);
-      if (beat.length) extra.push({ text: `${beat.length > 1 ? 'Neue Rekorde' : 'Neuer Rekord'}: ${beat.map((r) => RECORD_LABEL[r.key]).join(' · ')}`, kind: 'record', icon: 'trophy' });
-      if (reward.firstBossKill) extra.push({ text: 'Zonen-Boss besiegt!', kind: 'record', icon: 'boss' });
-      if (reward.firstExtraction) extra.push({ text: 'Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits', kind: 'good', icon: 'portal' });
-      if (reward.duplicate) extra.push({ text: 'Bereits gutgeschrieben', kind: 'info', icon: 'check' });
+      const beatList = beat.map((r) => RECORD_LABEL[r.key]).join(' · ');
+      if (beat.length) extra.push({ text: beat.length > 1 ? t('Neue Rekorde: {0}', beatList) : t('Neuer Rekord: {0}', beatList), kind: 'record', icon: 'trophy' });
+      if (reward.firstBossKill) extra.push({ text: t('Zonen-Boss besiegt!'), kind: 'record', icon: 'boss' });
+      if (reward.firstExtraction) extra.push({ text: t('Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits'), kind: 'good', icon: 'portal' });
+      if (reward.duplicate) extra.push({ text: t('Bereits gutgeschrieben'), kind: 'info', icon: 'check' });
     }
     ownNotes = extra;
     rewardNotes = noteTexts(x.notes);
@@ -601,17 +609,17 @@ export function createResults(layer, ctx) {
     // 2.0 Phase 6: a beaten record also says what it was ("bisher 4:12")
     const tile = (i, label, value, key) =>
       `<div class="vr-stat${beaten.has(key) ? ' is-record' : ''}" style="--i:${i}"><span>${label}</span><b>${value}</b>` +
-      (beaten.has(key) ? `<small class="vr-stat-prev">bisher ${recordText(key, beaten.get(key))}</small>` : '') +
+      (beaten.has(key) ? `<small class="vr-stat-prev">${t('bisher {0}', recordText(key, beaten.get(key)))}</small>` : '') +
       '</div>';
 
     const weapons = weaponsHtml(s);
     const passives = passivesHtml(s);
     const menu = typeof opts.onMenu === 'function';
     const kicker = s.daily
-      ? '<span class="vr-daily">TAGES-CHALLENGE</span>'
+      ? `<span class="vr-daily">${t('TAGES-CHALLENGE')}</span>`
       : extracted && zoneDone
-        ? '<span class="vr-res-done">ZONE GESCHAFFT</span>'
-        : 'RUN BEENDET';
+        ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
+        : t('RUN BEENDET');
 
     root.className = 'vr-screen vr-results ' + (extracted ? 'is-extracted' : 'is-dead');
     root.setAttribute('aria-label', title);
@@ -627,16 +635,16 @@ export function createResults(layer, ctx) {
       '<div class="vr-res-body">' +
       unlockHtml(reward) +
       `<div class="vr-credits${kept < collected ? ' is-loss' : ''}${recordKeys.has('credits') ? ' is-record' : ''}">` +
-      '<div class="vr-cr-part"><small>Gesammelt</small>' +
+      `<div class="vr-cr-part"><small>${t('Gesammelt')}</small>` +
       `<b>${icon('credits', null, { glow: false })}<span class="vr-cr-a">0</span></b></div>` +
       `<div class="vr-cr-arrow" aria-hidden="true">${icon('arrowRight', null, { glow: false })}</div>` +
-      '<div class="vr-cr-part is-kept"><small>Behalten</small>' +
-      `<b>${icon('credits')}<span class="vr-cr-b">0</span><em>(${pct}&nbsp;%)</em><i class="vr-cr-x2" aria-hidden="true">×2</i></b></div>` +
+      `<div class="vr-cr-part is-kept"><small>${t('Behalten')}</small>` +
+      `<b>${icon('credits')}<span class="vr-cr-b">0</span><em>(${pct}${PCT})</em><i class="vr-cr-x2" aria-hidden="true">×2</i></b></div>` +
       `<div class="vr-double-slot">${doubleHtml()}</div>` +
       '</div>' +
       // 2.0 credit booster: its bonus on top of the kept credits (already in the balance)
       (reward && Number(reward.boostCredits) > 0
-        ? `<div class="vr-boostline">${icon('turbo', null, { glow: false })}<span>Credit-Booster</span><b>+${fmtInt(Number(reward.boostCredits))}</b></div>`
+        ? `<div class="vr-boostline">${icon('turbo', null, { glow: false })}<span>${t('Credit-Booster')}</span><b>+${fmtInt(Number(reward.boostCredits))}</b></div>`
         : '') +
       // first death: right under "Behalten (30 %)", visible without scrolling (§14.1) – the
       // stage-3 rows below (balance, daily, pass, missions, achievements, book) can scroll
@@ -646,22 +654,22 @@ export function createResults(layer, ctx) {
       dailyHtml(x.daily) +
       progressHtml(x, ownedBefore) +
       '<div class="vr-stats">' +
-      tile(0, 'Zeit', fmtDur(s.time), 'time') +
-      tile(1, 'Kills', fmtInt(s.kills), 'kills') +
-      tile(2, 'Level', fmtInt(s.level || 1), 'level') +
-      tile(3, 'Beste Combo', `<small>×</small>${fmtInt(s.bestCombo)}`, 'combo') +
-      `<div class="vr-stat is-wide" style="--i:4"><span>Schaden</span><b>${fmtBig(s.damageDealt)}</b></div>` +
+      tile(0, t('Zeit'), fmtDur(s.time), 'time') +
+      tile(1, t('Kills'), fmtInt(s.kills), 'kills') +
+      tile(2, t('Level'), fmtInt(s.level || 1), 'level') +
+      tile(3, t('Beste Combo'), `<small>×</small>${fmtInt(s.bestCombo)}`, 'combo') +
+      `<div class="vr-stat is-wide" style="--i:4"><span>${t('Schaden')}</span><b>${fmtBig(s.damageDealt)}</b></div>` +
       '</div>' +
       (weapons
-        ? '<div class="vr-res-section"><div class="vr-res-label">Waffen</div>' +
+        ? `<div class="vr-res-section"><div class="vr-res-label">${t('Waffen')}</div>` +
           `<ul class="vr-wlist">${weapons}</ul>` +
           (passives ? `<div class="vr-res-passives">${passives}</div>` : '') +
           '</div>'
         : '') +
       '</div>' +
       '<footer class="vr-res-foot">' +
-      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge" data-act="restart">${icon('restart')}<span>NOCHMAL</span></button>` +
-      (menu ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-menu" data-act="menu">${icon('home')}<span>MENÜ</span></button>` : '') +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge" data-act="restart">${icon('restart')}<span>${t('NOCHMAL')}</span></button>` +
+      (menu ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-menu" data-act="menu">${icon('home')}<span>${t('MENÜ')}</span></button>` : '') +
       '</footer>' +
       '</div>';
 

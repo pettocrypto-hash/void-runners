@@ -17,23 +17,24 @@ import { characterColor, characterName, zoneName } from '../data.js';
 import { checkName, NAME_MAX } from '../../meta/ranking.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { accentStyle, backHtml, backSquareHtml, createShell, sheetHtml } from './shell.js';
+import { t } from '../../core/i18n.js';
 
 const ACCENT = accentStyle('#3ef6ff', '62, 246, 255');
 const CHECK_MS = 400;
 const REASON = {
-  short: 'Mindestens 3 Zeichen',
-  long: 'Höchstens 16 Zeichen',
-  chars: 'Nur A–Z, a–z, 0–9 und _',
-  blocked: 'Dieser Name ist nicht erlaubt',
-  taken: 'Name ist schon vergeben',
+  short: t('Mindestens 3 Zeichen'),
+  long: t('Höchstens 16 Zeichen'),
+  chars: t('Nur A–Z, a–z, 0–9 und _'),
+  blocked: t('Dieser Name ist nicht erlaubt'),
+  taken: t('Name ist schon vergeben'),
 };
 const ERROR = {
-  network: 'Keine Verbindung – Prüfung später',
-  timeout: 'Server antwortet nicht – später nochmal',
-  rate: 'Zu viele Versuche – kurz warten',
-  off: 'Rangliste ist gerade nicht verfügbar',
+  network: t('Keine Verbindung – Prüfung später'),
+  timeout: t('Server antwortet nicht – später nochmal'),
+  rate: t('Zu viele Versuche – kurz warten'),
+  off: t('Rangliste ist gerade nicht verfügbar'),
 };
-const errText = (e) => ERROR[e] || (e ? 'Gerade nicht erreichbar – später nochmal' : '');
+const errText = (e) => ERROR[e] || (e ? t('Gerade nicht erreichbar – später nochmal') : '');
 
 function medal(rank) {
   return rank === 1 ? ' is-gold' : rank === 2 ? ' is-silver' : rank === 3 ? ' is-bronze' : '';
@@ -50,7 +51,7 @@ function rowHtml(e, mine) {
 }
 
 export function createRanking(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-rank', label: 'Rangliste' });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-rank', label: t('Rangliste') });
   const root = shell.root;
   let opts = {};
   let model = {};
@@ -63,27 +64,27 @@ export function createRanking(layer, ctx) {
     const name = typeof m.suggestion === 'string' ? m.suggestion : '';
     return sheetHtml({
       ico: 'podium',
-      title: 'RANGLISTE',
+      title: t('RANGLISTE'),
       accent: ACCENT,
-      sub: 'Weltweite Bestenliste – wähle deinen öffentlichen Namen.',
+      sub: t('Weltweite Bestenliste – wähle deinen öffentlichen Namen.'),
       body:
         '<div class="vr-rk-reg">' +
         `<div class="vr-rk-logo">${icon('podium')}</div>` +
-        '<label class="vr-rk-label" for="vr-rk-name">Spielername</label>' +
+        `<label class="vr-rk-label" for="vr-rk-name">${t('Spielername')}</label>` +
         `<input id="vr-rk-name" class="vr-name-in vr-rk-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="done">` +
         '<div class="vr-rk-check" role="status" aria-live="polite"></div>' +
-        '<p class="vr-rk-hint">3–16 Zeichen: A–Z, a–z, 0–9 und _. Groß- und Kleinschreibung zählt als derselbe Name.</p>' +
-        '<p class="vr-rk-hint is-small">Gespeichert werden dein Name, eine zufällige Spieler-ID und deine Ergebnisse – kein Konto, keine E-Mail. Löschen kannst du alles in den Einstellungen.</p>' +
+        `<p class="vr-rk-hint">${t('3–16 Zeichen: A–Z, a–z, 0–9 und _. Groß- und Kleinschreibung zählt als derselbe Name.')}</p>` +
+        `<p class="vr-rk-hint is-small">${t('Gespeichert werden dein Name, eine zufällige Spieler-ID und deine Ergebnisse – kein Konto, keine E-Mail. Löschen kannst du alles in den Einstellungen.')}</p>` +
         '</div>',
-      foot: backSquareHtml() + `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-rk-ok" data-act="register" disabled>${icon('check')}<span>BESTÄTIGEN</span></button>`,
+      foot: backSquareHtml() + `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-rk-ok" data-act="register" disabled>${icon('check')}<span>${t('BESTÄTIGEN')}</span></button>`,
     });
   }
 
   function listBody(m) {
-    if (m.loading && !(m.entries && m.entries.length)) return '<div class="vr-rk-load" role="status"><i class="vr-rk-spin" aria-hidden="true"></i><span>Lade Rangliste …</span></div>';
+    if (m.loading && !(m.entries && m.entries.length)) return `<div class="vr-rk-load" role="status"><i class="vr-rk-spin" aria-hidden="true"></i><span>${t('Lade Rangliste …')}</span></div>`;
     if (m.error && !(m.entries && m.entries.length)) return `<div class="vr-shop-empty">${esc(errText(m.error))}</div>`;
     const list = Array.isArray(m.entries) ? m.entries : [];
-    if (!list.length) return '<div class="vr-shop-empty">Noch keine Einträge – sei die oder der Erste!</div>';
+    if (!list.length) return `<div class="vr-shop-empty">${t('Noch keine Einträge – sei die oder der Erste!')}</div>`;
     const myName = m.me && m.me.name;
     return `<ol class="vr-rk-list">${list.map((e) => rowHtml(e, myName && e.name === myName)).join('')}</ol>`;
   }
@@ -92,10 +93,16 @@ export function createRanking(layer, ctx) {
     const me = m.me;
     if (!me) return '';
     let line;
-    if (!me.rank) line = 'Noch kein gewerteter Run';
-    else if (me.rank === 1) line = `Platz 1 von ${fmtInt(me.total)} · ${fmtInt(me.best)} Punkte`;
-    else line = `Platz ${fmtInt(me.rank)} von ${fmtInt(me.total)} · ${fmtInt(me.best)} Punkte${me.gapUp ? ` · noch ${fmtInt(me.gapUp)} bis Platz ${fmtInt(me.rank - 1)}` : ''}`;
-    const pend = m.pending > 0 ? `<small class="vr-rk-pend">${m.pending === 1 ? '1 Ergebnis wartet' : `${m.pending} Ergebnisse warten`} auf Verbindung</small>` : '';
+    if (!me.rank) line = t('Noch kein gewerteter Run');
+    else if (me.rank === 1) line = t('Platz 1 von {0} · {1} Punkte', fmtInt(me.total), fmtInt(me.best));
+    else {
+      line = t('Platz {0} von {1} · {2} Punkte', fmtInt(me.rank), fmtInt(me.total), fmtInt(me.best));
+      if (me.gapUp) line += ' · ' + t('noch {0} bis Platz {1}', fmtInt(me.gapUp), fmtInt(me.rank - 1));
+    }
+    const pend =
+      m.pending > 0
+        ? `<small class="vr-rk-pend">${m.pending === 1 ? t('1 Ergebnis wartet auf Verbindung') : t('{0} Ergebnisse warten auf Verbindung', m.pending)}</small>`
+        : '';
     return `<div class="vr-rk-me${me.rank && me.rank <= 3 ? medal(me.rank) : ''}">${icon('user', null, { glow: false })}<span><b>${esc(me.name || '')}</b><small>${esc(line)}</small>${pend}</span></div>`;
   }
 
@@ -108,9 +115,9 @@ export function createRanking(layer, ctx) {
       : '';
     return sheetHtml({
       ico: 'podium',
-      title: 'RANGLISTE',
+      title: t('RANGLISTE'),
       accent: ACCENT,
-      chip: `<button type="button" class="vr-sheet-chip vr-rk-refresh${m.loading ? ' is-busy' : ''}" data-act="refresh" aria-label="Aktualisieren">${icon('shuffle', null, { glow: false })}<span>AKTUALISIEREN</span></button>`,
+      chip: `<button type="button" class="vr-sheet-chip vr-rk-refresh${m.loading ? ' is-busy' : ''}" data-act="refresh" aria-label="${esc(t('Aktualisieren'))}">${icon('shuffle', null, { glow: false })}<span>${t('AKTUALISIEREN')}</span></button>`,
       sub:
         tabs +
         // 2.0: what the board compares – the daily is the fair one
@@ -153,10 +160,10 @@ export function createRanking(layer, ctx) {
     const local = checkName(name);
     setOk(false);
     if (!local.ok) {
-      checkLine(REASON[local.reason] || 'Ungültiger Name', 'bad');
+      checkLine(REASON[local.reason] || t('Ungültiger Name'), 'bad');
       return;
     }
-    checkLine('Prüfe …', 'wait');
+    checkLine(t('Prüfe …'), 'wait');
     checkTimer = setTimer(() => runCheck(name), ms);
   }
 
@@ -178,9 +185,9 @@ export function createRanking(layer, ctx) {
     }
     checked = { name, available: !!(r && r.available) };
     if (checked.available) {
-      checkLine('Name ist frei', 'ok');
+      checkLine(t('Name ist frei'), 'ok');
       setOk(true);
-    } else checkLine(REASON[r && r.reason] || 'Name nicht verfügbar', 'bad');
+    } else checkLine(REASON[r && r.reason] || t('Name nicht verfügbar'), 'bad');
   }
 
   async function register() {
@@ -190,7 +197,7 @@ export function createRanking(layer, ctx) {
     if (!(checked.name === name && checked.available)) return;
     registering = true;
     setOk(false);
-    checkLine('Wird gespeichert …', 'wait');
+    checkLine(t('Wird gespeichert …'), 'wait');
     let r;
     try {
       r = await opts.onRegister(name);
@@ -207,7 +214,7 @@ export function createRanking(layer, ctx) {
     if (r && r.error === 'taken') {
       checked = { name, available: false };
       checkLine(REASON.taken, 'bad');
-    } else if (r && r.error === 'name') checkLine(REASON[r.reason] || 'Ungültiger Name', 'bad');
+    } else if (r && r.error === 'name') checkLine(REASON[r.reason] || t('Ungültiger Name'), 'bad');
     else {
       checkLine(errText(r && r.error), 'wait');
       setOk(checked.name === name && checked.available);

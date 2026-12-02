@@ -24,6 +24,7 @@
 // abilities used over all runs), zoneExtract<i> = zoneBest[i].extractions, zoneHeat<i> =
 // zoneBest[i].extractHeat, skinsOwned = owned skins without the standard one (cosmetics.ownedSkins).
 import { CONFIG } from '../config.js';
+import { NUM } from '../core/i18n.js';
 import { collectionCount, collectionPct } from './collection.js';
 import { ownedSkins, rewardText } from './cosmetics.js';
 import { grantReward } from './rewards.js';
@@ -69,12 +70,12 @@ function num(v) {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(MAX_COUNT, v) : 0;
 }
 
-/** Whole number with German thousands dots: 12500 → '12.500'. */
+/** Whole number with the language's thousands separator: 12500 → '12.500' (English '12,500'). */
 function fmtInt(n) {
   const digits = String(Math.max(0, Math.floor(Number(n) || 0)));
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += NUM.thousands;
     out += digits[i];
   }
   return out;
@@ -246,7 +247,7 @@ export function achievementsView(profile) {
       progress,
       target: goal,
       pct,
-      progressText: fmtValue(a.stat, progress) + ' / ' + fmtValue(a.stat, goal) + (a.stat === 'collectionPct' ? ' %' : ''),
+      progressText: fmtValue(a.stat, progress) + ' / ' + fmtValue(a.stat, goal) + (a.stat === 'collectionPct' ? NUM.pct : ''),
       reward,
       rewardText: rewardText(reward),
     };

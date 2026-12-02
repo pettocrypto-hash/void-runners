@@ -76,8 +76,10 @@ export { icon } from './icons.js';
 // out once at boot (main.js forces a layout before loop.start()), so the first level-up /
 // results / pause screen no longer instantiates font faces inside its own layout (a one-time
 // stall of ~60–75 ms at 4x CPU throttle). It stays for the session: invisible (CSS
-// .vr-font-warm), never dirtied or painted, and it keeps the faces in the font cache.
-const FONT_WARM_TEXT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 ÄÖÜäöüß → × ★ · – … ’ % + - ‹ ›';
+// .vr-font-warm), never dirtied or painted, and it keeps the faces in the font cache. A glyph sample,
+// not a text (the same in every language): the umlauts are escapes, so the language check
+// (tools/i18n-scan.mjs) does not take it for German.
+const FONT_WARM_TEXT = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 \u00C4\u00D6\u00DC\u00E4\u00F6\u00FC\u00DF → × ★ · – … ’ % + - ‹ ›';
 const FONT_WARM_HTML = [
   ['var(--vr-font-head)', 600, 'normal'],
   ['var(--vr-font-head)', 700, 'normal'],

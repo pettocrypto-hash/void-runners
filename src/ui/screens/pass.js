@@ -24,6 +24,7 @@ import { esc, fmtCountdown, fmtInt, isFailure, isThenable, nudge } from '../dom.
 import { normPass } from '../models.js';
 import { duplicateCredits, passPrice, passXpPerTier, skinInfo } from '../data.js';
 import { accentStyle, backHtml, backSquareHtml, createShell, createSnack, sheetHtml } from './shell.js';
+import { t } from '../../core/i18n.js';
 
 const ACCENT = accentStyle('#c77dff', '199, 125, 255');
 const LOOKUPS = { xpPerTier: passXpPerTier, passPrice };
@@ -32,8 +33,8 @@ const LOOKUPS = { xpPerTier: passXpPerTier, passPrice };
  * An open skin reward the player owns already (the seasons repeat the same skins): claiming it pays
  * CONFIG.cosmetics.duplicateCredits instead – the cell says so before the claim.
  */
-function ownedOpen(t, track) {
-  return track === 'free' ? t.freeOwned && !t.freeClaimed : t.premiumOwned && !t.premiumClaimed;
+function ownedOpen(tier, track) {
+  return track === 'free' ? tier.freeOwned && !tier.freeClaimed : tier.premiumOwned && !tier.premiumClaimed;
 }
 
 function rewardInner(r, owned) {
@@ -41,13 +42,13 @@ function rewardInner(r, owned) {
   if (r.skin) {
     const sk = skinInfo(r.skin);
     const c = (sk && sk.color) || '#ffffff';
-    const t = (sk && sk.trail) || c;
+    const trail = (sk && sk.trail) || c;
     const name = esc(sk ? sk.name : r.skin);
     return (
-      `<span class="vr-ps-skin${owned ? ' is-owned' : ''}" style="--s:${c};--t:${t}"><span class="vr-swatch is-mini">${icon('ship', c)}<i></i></span>` +
+      `<span class="vr-ps-skin${owned ? ' is-owned' : ''}" style="--s:${c};--t:${trail}"><span class="vr-swatch is-mini">${icon('ship', c)}<i></i></span>` +
       (owned
-        ? `<span><small>BESITZT DU</small><b>${name}</b><em>+${fmtInt(duplicateCredits())}&nbsp;Credits</em></span></span>`
-        : `<span><small>Skin</small><b>${name}</b></span></span>`)
+        ? `<span><small>${t('BESITZT DU')}</small><b>${name}</b><em>+${fmtInt(duplicateCredits())}&nbsp;${t('Credits')}</em></span></span>`
+        : `<span><small>${t('Skin')}</small><b>${name}</b></span></span>`)
     );
   }
   let s = '';
@@ -57,34 +58,35 @@ function rewardInner(r, owned) {
 }
 
 function rewardLabel(r, owned) {
-  if (!r) return 'nichts';
+  if (!r) return t('nichts');
   if (r.skin) {
     const sk = skinInfo(r.skin);
     const name = sk ? sk.name : r.skin;
-    return owned ? `Skin ${name} – besitzt du, stattdessen ${fmtInt(duplicateCredits())} Credits` : `Skin ${name}`;
+    return owned ? t('Skin {0} – besitzt du, stattdessen {1} Credits', name, fmtInt(duplicateCredits())) : t('Skin {0}', name);
   }
-  return `${fmtInt(r.credits)} Credits`;
+  return t('{0} Credits', fmtInt(r.credits));
 }
 
-function cellState(t, track, premium) {
-  const r = track === 'free' ? t.free : t.premium;
-  const claimed = track === 'free' ? t.freeClaimed : t.premiumClaimed;
+function cellState(tier, track, premium) {
+  const r = track === 'free' ? tier.free : tier.premium;
+  const claimed = track === 'free' ? tier.freeClaimed : tier.premiumClaimed;
   if (!r) return 'empty';
   if (claimed) return 'claimed';
-  if (track === 'premium' && !premium) return t.reached ? 'locked-ready' : 'locked';
-  return t.reached ? 'claimable' : 'pending';
+  if (track === 'premium' && !premium) return tier.reached ? 'locked-ready' : 'locked';
+  return tier.reached ? 'claimable' : 'pending';
 }
 
-function cellHtml(t, track, premium) {
-  const r = track === 'free' ? t.free : t.premium;
-  const st = cellState(t, track, premium);
+function cellHtml(tier, track, premium) {
+  const r = track === 'free' ? tier.free : tier.premium;
+  const st = cellState(tier, track, premium);
   const cls = `vr-ps-cell is-${track} st-${st}`;
-  const owned = ownedOpen(t, track);
+  const owned = ownedOpen(tier, track);
   const inner = rewardInner(r, owned);
   if (st === 'claimable') {
+    const aria = t('Stufe {0}, {1}: {2} abholen', tier.tier, track === 'free' ? t('Gratis') : t('Premium'), rewardLabel(r, owned));
     return (
-      `<button type="button" class="${cls}" data-claim="${t.tier}:${track}" aria-label="Stufe ${t.tier}, ${track === 'free' ? 'Gratis' : 'Premium'}: ${esc(rewardLabel(r, owned))} abholen">` +
-      `${inner}<span class="vr-ps-take">ABHOLEN</span></button>`
+      `<button type="button" class="${cls}" data-claim="${tier.tier}:${track}" aria-label="${esc(aria)}">` +
+      `${inner}<span class="vr-ps-take">${t('ABHOLEN')}</span></button>`
     );
   }
   const badge =
@@ -96,12 +98,12 @@ function cellHtml(t, track, premium) {
   return `<div class="${cls}">${inner}${badge}</div>`;
 }
 
-function rowSig(t, premium, current) {
-  return `${t.tier}|${t.reached ? 1 : 0}|${current ? 1 : 0}|${cellState(t, 'free', premium)}|${cellState(t, 'premium', premium)}|${JSON.stringify(t.free)}|${JSON.stringify(t.premium)}|${t.freeOwned ? 1 : 0}${t.premiumOwned ? 1 : 0}`;
+function rowSig(tier, premium, current) {
+  return `${tier.tier}|${tier.reached ? 1 : 0}|${current ? 1 : 0}|${cellState(tier, 'free', premium)}|${cellState(tier, 'premium', premium)}|${JSON.stringify(tier.free)}|${JSON.stringify(tier.premium)}|${tier.freeOwned ? 1 : 0}${tier.premiumOwned ? 1 : 0}`;
 }
 
 export function createPass(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-pass', label: 'Battle Pass' });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-pass', label: t('Battle Pass') });
   const root = shell.root;
   let opts = {};
   let data = normPass(null);
@@ -115,13 +117,13 @@ export function createPass(layer, ctx) {
 
   const currentTier = () => Math.min(Math.max(1, data.tier + 1), Math.max(1, data.maxTier)); // the tier being worked on
 
-  function rowHtml(t) {
-    const current = !t.reached && t.tier === currentTier();
+  function rowHtml(tier) {
+    const current = !tier.reached && tier.tier === currentTier();
     return (
-      `<div class="vr-ps-row${t.reached ? ' is-reached' : ''}${current ? ' is-current' : ''}" data-tier="${t.tier}">` +
-      cellHtml(t, 'free', data.premium) +
-      `<div class="vr-ps-tier"><b>${t.tier}</b></div>` +
-      cellHtml(t, 'premium', data.premium) +
+      `<div class="vr-ps-row${tier.reached ? ' is-reached' : ''}${current ? ' is-current' : ''}" data-tier="${tier.tier}">` +
+      cellHtml(tier, 'free', data.premium) +
+      `<div class="vr-ps-tier"><b>${tier.tier}</b></div>` +
+      cellHtml(tier, 'premium', data.premium) +
       '</div>'
     );
   }
@@ -135,34 +137,38 @@ export function createPass(layer, ctx) {
     let n = data.premiumNewSkins;
     if (n === null) {
       const fresh = new Set();
-      for (const t of data.tiers) if (t.premium && t.premium.skin && !t.premiumOwned && !t.premiumClaimed) fresh.add(t.premium.skin);
+      for (const tier of data.tiers) if (tier.premium && tier.premium.skin && !tier.premiumOwned && !tier.premiumClaimed) fresh.add(tier.premium.skin);
       n = fresh.size;
     }
-    if (n > 1) return `${n} exklusive Skins + mehr Credits`;
-    if (n === 1) return '1 exklusiver Skin + mehr Credits';
-    return 'Mehr Credits pro Stufe';
+    if (n > 1) return t('{0} exklusive Skins + mehr Credits', n);
+    if (n === 1) return t('1 exklusiver Skin + mehr Credits');
+    return t('Mehr Credits pro Stufe');
   }
 
   function statusHtml() {
     const maxed = data.maxTier > 0 && data.tier >= data.maxTier;
     const frac = maxed ? 1 : data.xpPerTier > 0 ? data.xpInTier / data.xpPerTier : 0;
     const prem = data.premium
-      ? `<div class="vr-ps-prem is-on">${icon('crown', null, { glow: false })}<span><b>PREMIUM AKTIV</b><small>Saison ${data.season}</small></span></div>`
+      ? `<div class="vr-ps-prem is-on">${icon('crown', null, { glow: false })}<span><b>${t('PREMIUM AKTIV')}</b><small>${t('Saison {0}', data.season)}</small></span></div>`
       : typeof opts.onBuyPremium === 'function'
         ? `<button type="button" class="vr-ps-buy${buying ? ' is-busy' : ''}" data-act="premium">${icon('crown')}` +
-          `<span><b>PREMIUM FREISCHALTEN</b><small>${esc(premiumPitch())}</small></span>` +
+          `<span><b>${t('PREMIUM FREISCHALTEN')}</b><small>${esc(premiumPitch())}</small></span>` +
           (data.price ? `<em>${esc(data.price)}</em>` : '') +
           '</button>'
         : '';
     // with a theme line in the header the season number is said there already
-    const season = data.theme ? (data.maxTier ? `Stufe ${data.tier} von ${data.maxTier}` : `Stufe ${data.tier}`) : `Saison ${data.season}${data.maxTier ? ` · Stufe ${data.tier} von ${data.maxTier}` : ''}`;
+    const season = data.theme
+      ? data.maxTier
+        ? t('Stufe {0} von {1}', data.tier, data.maxTier)
+        : t('Stufe {0}', data.tier)
+      : t('Saison {0}', data.season) + (data.maxTier ? ' · ' + t('Stufe {0} von {1}', data.tier, data.maxTier) : '');
     return (
       '<div class="vr-ps-tierbox">' +
-      `<span class="vr-ps-big" aria-hidden="true"><small>STUFE</small><b>${data.tier}</b></span>` +
+      `<span class="vr-ps-big" aria-hidden="true"><small>${t('STUFE')}</small><b>${data.tier}</b></span>` +
       '<div class="vr-ps-xpbox">' +
       `<div class="vr-ps-season">${season}</div>` +
       `<span class="vr-ps-bar" aria-hidden="true"><i style="--v:${Math.round(frac * 1000) / 1000}"></i></span>` +
-      `<div class="vr-ps-xp">${maxed ? 'Alle Stufen erreicht!' : `${fmtInt(data.xpInTier)} / ${fmtInt(data.xpPerTier)} XP bis Stufe ${data.tier + 1}`}</div>` +
+      `<div class="vr-ps-xp">${maxed ? t('Alle Stufen erreicht!') : t('{0} / {1} XP bis Stufe {2}', fmtInt(data.xpInTier), fmtInt(data.xpPerTier), data.tier + 1)}</div>` +
       '</div>' +
       '</div>' +
       prem
@@ -173,25 +179,25 @@ export function createPass(layer, ctx) {
     if (data.claimable > 0 && typeof opts.onClaim === 'function') {
       return (
         backSquareHtml() +
-        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-ps-all" data-act="all">${icon('gift')}<span>ALLE ABHOLEN</span><i class="vr-ps-n">${data.claimable}</i></button>`
+        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-ps-all" data-act="all">${icon('gift')}<span>${t('ALLE ABHOLEN')}</span><i class="vr-ps-n">${data.claimable}</i></button>`
       );
     }
     return backHtml();
   }
 
   function chipHtml() {
-    const t = data.endsInMs == null ? '' : data.endsInMs > 0 ? fmtCountdown(data.endsInMs) : 'endet jetzt';
-    return t ? `<span class="vr-sheet-chip">${icon('clock', null, { glow: false })}${esc(t)}</span>` : '';
+    const text = data.endsInMs == null ? '' : data.endsInMs > 0 ? fmtCountdown(data.endsInMs) : t('endet jetzt');
+    return text ? `<span class="vr-sheet-chip">${icon('clock', null, { glow: false })}${esc(text)}</span>` : '';
   }
 
   /** Header line: the season's theme and, for a repeated theme, the honest duplicate note. */
   function themeHtml() {
     if (!data.theme) return '';
     return (
-      `<span class="vr-ps-theme">${icon('sparkle', null, { glow: false })}<span>Saison ${data.season} · <b>${esc(data.theme.name)}</b></span></span>` +
+      `<span class="vr-ps-theme">${icon('sparkle', null, { glow: false })}<span>${t('Saison {0}', data.season)} · <b>${esc(data.theme.name)}</b></span></span>` +
       (data.repeat
         ? `<span class="vr-ps-repeat">${icon('restart', null, { glow: false })}<span>${
-            data.repeatText ? esc(data.repeatText) : `Wiederholung – Skins, die du hast, werden zu +${fmtInt(duplicateCredits())}&nbsp;Credits`
+            data.repeatText ? esc(data.repeatText) : t('Wiederholung – Skins, die du hast, werden zu {0}', `+${fmtInt(duplicateCredits())}&nbsp;${t('Credits')}`)
           }</span></span>`
         : '')
     );
@@ -223,13 +229,13 @@ export function createPass(layer, ctx) {
     themeSig = themeSigOf();
     root.innerHTML = sheetHtml({
       ico: 'pass',
-      title: 'BATTLE PASS',
+      title: t('BATTLE PASS'),
       accent: ACCENT,
       chip: chipHtml(),
       sub: themeHtml(),
       body:
         `<section class="vr-ps-status">${statusHtml()}</section>` +
-        `<div class="vr-ps-head" aria-hidden="true"><span>GRATIS</span><span>STUFE</span><span>${icon('crown', null, { glow: false })}PREMIUM</span></div>` +
+        `<div class="vr-ps-head" aria-hidden="true"><span>${t('GRATIS')}</span><span>${t('STUFE')}</span><span>${icon('crown', null, { glow: false })}${t('PREMIUM')}</span></div>` +
         `<div class="vr-ps-track${data.premium ? ' is-premium' : ''}">${data.tiers.map(rowHtml).join('')}</div>`,
       foot: footHtml(),
       bodyCls: 'is-flat',
@@ -243,7 +249,7 @@ export function createPass(layer, ctx) {
     };
     sigs = new Map();
     const cur = currentTier();
-    for (const t of data.tiers) sigs.set(t.tier, rowSig(t, data.premium, !t.reached && t.tier === cur));
+    for (const tier of data.tiers) sigs.set(tier.tier, rowSig(tier, data.premium, !tier.reached && tier.tier === cur));
     statusSig = statusSigOf();
     footSig = footSigOf();
   }
@@ -292,24 +298,24 @@ export function createPass(layer, ctx) {
     const cur = currentTier();
     const rows = el.track.children;
     for (let i = 0; i < data.tiers.length; i++) {
-      const t = data.tiers[i];
-      const s = rowSig(t, data.premium, !t.reached && t.tier === cur);
-      if (s === sigs.get(t.tier)) continue;
-      sigs.set(t.tier, s);
+      const tier = data.tiers[i];
+      const s = rowSig(tier, data.premium, !tier.reached && tier.tier === cur);
+      if (s === sigs.get(tier.tier)) continue;
+      sigs.set(tier.tier, s);
       const p = prev.tiers[i];
       const holder = document.createElement('div');
-      holder.innerHTML = rowHtml(t);
+      holder.innerHTML = rowHtml(tier);
       const row = holder.firstElementChild;
       // dup: the skin was owned already (the cell said so) – it paid the duplicate credits
-      if (p && t.free && t.freeClaimed && !p.freeClaimed) {
+      if (p && tier.free && tier.freeClaimed && !p.freeClaimed) {
         row.querySelector('.is-free').classList.add('is-pop');
-        won.push({ r: t.free, dup: !!t.free.skin && p.freeOwned === true });
+        won.push({ r: tier.free, dup: !!tier.free.skin && p.freeOwned === true });
       }
-      if (p && t.premium && t.premiumClaimed && !p.premiumClaimed) {
+      if (p && tier.premium && tier.premiumClaimed && !p.premiumClaimed) {
         row.querySelector('.is-premium').classList.add('is-pop');
-        won.push({ r: t.premium, dup: !!t.premium.skin && p.premiumOwned === true });
+        won.push({ r: tier.premium, dup: !!tier.premium.skin && p.premiumOwned === true });
       }
-      if (p && !p.reached && t.reached) row.classList.add('is-up');
+      if (p && !p.reached && tier.reached) row.classList.add('is-up');
       if (rows[i]) rows[i].replaceWith(row);
     }
     el.track.classList.toggle('is-premium', data.premium);
@@ -329,16 +335,16 @@ export function createPass(layer, ctx) {
       el.chip.outerHTML = chip;
       el.chip = root.querySelector('.vr-sheet-chip');
     }
-    if (!prev.premium && data.premium) snack('Premium-Spur freigeschaltet!', 'good', 'crown');
+    if (!prev.premium && data.premium) snack(t('Premium-Spur freigeschaltet!'), 'good', 'crown');
     else if (won.length) {
       const dup = duplicateCredits();
       const credits = won.reduce((s, w) => s + (w.r.credits || 0) + (w.dup ? dup : 0), 0);
       const skins = won.filter((w) => w.r.skin && !w.dup);
       const parts = [];
-      if (credits) parts.push(`+${fmtInt(credits)} Credits`);
-      if (skins.length === 1) parts.push(`Skin ${skinInfo(skins[0].r.skin)?.name || skins[0].r.skin}`);
-      else if (skins.length > 1) parts.push(`${skins.length} Skins`);
-      snack(parts.length ? `${parts.join(' · ')} abgeholt` : 'Abgeholt', 'good', skins.length ? 'palette' : 'credits');
+      if (credits) parts.push(t('+{0} Credits', fmtInt(credits)));
+      if (skins.length === 1) parts.push(t('Skin {0}', skinInfo(skins[0].r.skin)?.name || skins[0].r.skin));
+      else if (skins.length > 1) parts.push(t('{0} Skins', skins.length));
+      snack(parts.length ? t('{0} abgeholt', parts.join(' · ')) : t('Abgeholt'), 'good', skins.length ? 'palette' : 'credits');
     }
   }
 

@@ -34,6 +34,7 @@
 //        owned: true (the skin is owned already, granting it pays duplicateCredits) →
 //        'Skin „Gold-Chrom“ – besitzt du (+300 Credits)'
 import { CONFIG } from '../config.js';
+import { NUM, t } from '../core/i18n.js';
 import { seasonInfo, seasonTheme, themeOfSkin } from './battlepass.js';
 import { grantReward } from './rewards.js';
 import { creditsOf } from './shop.js';
@@ -41,18 +42,18 @@ import { creditsOf } from './shop.js';
 export const SKIN_IDS = Object.freeze(Object.keys(CONFIG.cosmetics.skins));
 /** 2.0: trail styles of effect skins (the renderer draws each one). */
 export const SKIN_TRAILS = Object.freeze(['pulse', 'flame', 'glitch', 'bolt', 'prism']);
-const TRAIL_TEXT = { pulse: 'Puls-Spur', flame: 'Flammen-Spur', glitch: 'Glitch-Spur', bolt: 'Blitz-Spur', prism: 'Prisma-Spur' };
+const TRAIL_TEXT = { pulse: t('Puls-Spur'), flame: t('Flammen-Spur'), glitch: t('Glitch-Spur'), bolt: t('Blitz-Spur'), prism: t('Prisma-Spur') };
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const DEFAULT_SKIN = 'default';
 const SOURCE_TEXT = {
-  default: 'Standard',
-  starter: 'Starterpaket',
-  pass: 'Battle Pass',
-  premium: 'Premium-Pass',
-  achievement: 'Erfolg',
-  shop: 'Shop',
-  product: 'Exklusiv · Shop PREMIUM', // 2.0 real-money skins
+  default: t('Standard'),
+  starter: t('Starterpaket'),
+  pass: t('Battle Pass'),
+  premium: t('Premium-Pass'),
+  achievement: t('Erfolg'),
+  shop: t('Shop'),
+  product: t('Exklusiv · Shop PREMIUM'), // 2.0 real-money skins
 };
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -69,13 +70,13 @@ function skinDef(id) {
   return isSkin(id) ? CONFIG.cosmetics.skins[id] : null;
 }
 
-/** Whole number with German thousands dots: 12500 → '12.500'. */
+/** Whole number with the language's thousands separator: 12500 → '12.500' (English '12,500'). */
 function fmtInt(n) {
   const v = Math.trunc(Number(n) || 0);
   const digits = String(Math.abs(v));
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += NUM.thousands;
     out += digits[i];
   }
   return (v < 0 ? '-' : '') + out;
@@ -197,8 +198,8 @@ export function effectText(effect) {
   if (!isObj(effect)) return '';
   const parts = [];
   if (hasOwn(TRAIL_TEXT, effect.trail)) parts.push(TRAIL_TEXT[effect.trail]);
-  if (effect.aura) parts.push('Aura');
-  if (effect.sparks) parts.push('Funken');
+  if (effect.aura) parts.push(t('Aura'));
+  if (effect.sparks) parts.push(t('Funken'));
   return parts.join(' · ');
 }
 
@@ -214,18 +215,18 @@ function currentSeason(profile, now) {
 function sourceText(id, season) {
   const def = skinDef(id);
   const source = def ? def.source : '';
-  const base = hasOwn(SOURCE_TEXT, source) ? SOURCE_TEXT[source] : 'Spezial';
+  const base = hasOwn(SOURCE_TEXT, source) ? SOURCE_TEXT[source] : t('Spezial');
   if (source === 'pass' || source === 'premium') {
     const slot = themeOfSkin(id);
     if (!slot) return base;
     // this season's skins with their tier; another theme's skins name the theme (its tiers only
     // matter while it runs – and the line stays short enough for one row at 360 px)
-    if (slot.index === seasonTheme(season).index || !slot.name) return base + ' · Stufe ' + slot.tier;
-    return base + ' „' + slot.name + '“';
+    if (slot.index === seasonTheme(season).index || !slot.name) return t('{0} · Stufe {1}', base, slot.tier);
+    return t('{0} „{1}“', base, slot.name);
   }
   if (source === 'achievement') {
     const a = Array.isArray(CONFIG.achievements) ? CONFIG.achievements.find((x) => isObj(x) && isObj(x.reward) && x.reward.skin === id) : null;
-    return a ? base + ' „' + a.name + '“' : base;
+    return a ? t('{0} „{1}“', base, a.name) : base;
   }
   return base;
 }
@@ -272,17 +273,16 @@ export function rewardText(reward, opts) {
   if (!isObj(reward)) return '';
   const parts = [];
   const credits = Number(reward.credits);
-  if (Number.isFinite(credits) && credits > 0) parts.push(fmtInt(credits) + ' Credits');
+  if (Number.isFinite(credits) && credits > 0) parts.push(t('{0} Credits', fmtInt(credits)));
   const def = skinDef(reward.skin);
   if (def) {
-    let text = 'Skin „' + def.name + '“';
-    if (isObj(opts) && opts.owned === true) {
-      const dup = duplicateCredits();
-      text += dup > 0 ? ' – besitzt du (+' + fmtInt(dup) + ' Credits)' : ' – besitzt du';
-    }
-    parts.push(text);
+    const owned = isObj(opts) && opts.owned === true;
+    const dup = owned ? duplicateCredits() : 0;
+    if (!owned) parts.push(t('Skin „{0}“', def.name));
+    else if (dup > 0) parts.push(t('Skin „{0}“ – besitzt du (+{1} Credits)', def.name, fmtInt(dup)));
+    else parts.push(t('Skin „{0}“ – besitzt du', def.name));
   }
   const xp = Number(reward.passXp);
-  if (Number.isFinite(xp) && xp > 0) parts.push(fmtInt(xp) + ' Pass-XP');
+  if (Number.isFinite(xp) && xp > 0) parts.push(t('{0} Pass-XP', fmtInt(xp)));
   return parts.join(' + ');
 }

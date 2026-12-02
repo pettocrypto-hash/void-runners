@@ -1,5 +1,7 @@
 // Google Play graphics from the running dev server (node tools/serve.mjs 5173 first):
 //   node tools/store-shots.mjs [--base http://localhost:5173] [--only 4,5,feature]  (file name prefixes)
+//                              [--lang en]  (2.0: the English listing's pictures → store/screenshots-en/,
+//                                            store/feature-1024x500-en.jpg; the scene behind it is shared)
 //   ->  store/feature-1024x500.jpg              feature graphic (store/feature.html)
 //       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1440 × 2880 (360 × 720 at DPR 4:
 //                                                 the 2:1 maximum Google Play takes, a modern tall phone)
@@ -19,7 +21,9 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const i = process.argv.indexOf('--base');
 const base = (i > 0 ? process.argv[i + 1] : 'http://localhost:5173').replace(/\/$/, '');
 const outDir = join(root, 'store');
-const shotsDir = join(outDir, 'screenshots');
+const li = process.argv.indexOf('--lang');
+const SHOT_LANG = li > 0 && process.argv[li + 1] === 'en' ? 'en' : 'de';
+const shotsDir = join(outDir, SHOT_LANG === 'en' ? 'screenshots-en' : 'screenshots');
 mkdirSync(shotsDir, { recursive: true });
 
 const PHONE = ['--width', '360', '--height', '720', '--dpr', '4'];
@@ -41,6 +45,13 @@ const SHOTS = [
 const j = process.argv.indexOf('--only');
 const only = j > 0 ? process.argv[j + 1].split(',').filter(Boolean) : null;
 for (const s of SHOTS.filter((x) => !only || only.some((o) => x.file.startsWith(o)))) {
+  // 2.0: the listing's language – German even when this machine's browser speaks English
+  if (s.url.startsWith('/?')) s.url += '&lang=' + SHOT_LANG;
+  if (SHOT_LANG === 'en' && s.file === 'feature-scene.jpg') continue; // shared: no text in it
+  if (SHOT_LANG === 'en' && s.file === 'feature-1024x500.jpg') {
+    s.file = 'feature-1024x500-en.jpg';
+    s.url = '/store/feature.html?lang=en';
+  }
   const tmp = join(tmpdir(), 'vr-store-' + s.file.replace(/\W/g, '_'));
   rmSync(tmp, { recursive: true, force: true });
   const args = [

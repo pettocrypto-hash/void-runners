@@ -16,6 +16,7 @@ import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtHeat, fmtInt, fmtPct, h, isPrimaryPress, nbsp, now, pointInside } from '../dom.js';
 import { dailyExtractPoints, deathRetention } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { NUM, t } from '../../core/i18n.js';
 
 const ARM_MS = 450;
 const KEY_ARM_MS = 220;
@@ -26,14 +27,14 @@ const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** "Heat 2 → 3" chip; direction class: up (amber: risk and reward) / down (red) / same. */
 function heatHtml(before, after, daily) {
-  if (daily) return `<span class="vr-stake-heat is-same">${icon('heat', null, { glow: false })}<span>Heat bleibt</span></span>`;
+  if (daily) return `<span class="vr-stake-heat is-same">${icon('heat', null, { glow: false })}<span>${t('Heat bleibt')}</span></span>`;
   const b = num(before);
   const a = num(after, b);
   const dir = a > b ? 'is-up' : a < b ? 'is-down' : 'is-same';
   const arrow = a > b ? 'arrowUp' : a < b ? 'arrowDown' : '';
   return (
     `<span class="vr-stake-heat ${dir}">${icon('heat', null, { glow: false })}` +
-    `<span>Heat ${esc(fmtHeat(b))}${a !== b ? ` → <b>${esc(fmtHeat(a))}</b>` : ''}</span>` +
+    `<span>${a !== b ? t('Heat {0} → {1}', esc(fmtHeat(b)), `<b>${esc(fmtHeat(a))}</b>`) : t('Heat {0}', esc(fmtHeat(b)))}</span>` +
     (arrow ? icon(arrow, null, { glow: false, cls: 'vr-heat-dir' }) : '') +
     '</span>'
   );
@@ -46,7 +47,7 @@ function heatHtml(before, after, daily) {
 function heatNoteHtml(step) {
   if (!step || typeof step !== 'object' || typeof step.riskText !== 'string' || !step.riskText) return '';
   const d = num(step.to) - num(step.from);
-  const label = d > 0 ? `Heat +${d}` : d < 0 ? `Heat ${d}` : 'Heat';
+  const label = d > 0 ? t('Heat +{0}', d) : d < 0 ? t('Heat {0}', d) : t('Heat');
   const reward = typeof step.rewardText === 'string' && step.rewardText ? ` · ${esc(nbsp(step.rewardText))}` : '';
   return (
     '<p class="vr-heat-note">' +
@@ -64,19 +65,23 @@ function dailyNoteHtml() {
   if (!pts) return '';
   return (
     '<p class="vr-heat-note is-daily">' +
-    `${icon('daily', null, { glow: false })}<span><b>Extrahieren: +${fmtInt(pts)} Punkte</b> · bei einem Tod entfallen sie</span>` +
+    `${icon('daily', null, { glow: false })}<span><b>${t('Extrahieren: +{0} Punkte', fmtInt(pts))}</b> · ${t('bei einem Tod entfallen sie')}</span>` +
     '</p>'
   );
 }
 
-function threatHtml(t) {
-  if (!t || typeof t !== 'object' || !t.name) return '';
-  const zone = t.kind === 'zone';
-  const secs = num(t.inSeconds, -1);
+function threatHtml(th) {
+  if (!th || typeof th !== 'object' || !th.name) return '';
+  const zone = th.kind === 'zone';
+  const secs = num(th.inSeconds, -1);
+  const name = `<b>${esc(th.name)}</b>`;
+  let text;
+  if (secs >= 0) text = zone ? t('Zonen-Boss {0} in {1}', name, fmtClock(secs)) : t('Mini-Boss {0} in {1}', name, fmtClock(secs));
+  else text = zone ? t('Zonen-Boss {0} im Anmarsch', name) : t('Mini-Boss {0} im Anmarsch', name);
   return (
     `<div class="vr-threat${zone ? ' is-zone' : ''}">` +
     `${icon(zone ? 'boss' : 'hunter', null, { glow: false })}` +
-    `<span>${zone ? 'Zonen-Boss' : 'Mini-Boss'} <b>${esc(t.name)}</b>${secs >= 0 ? ` in ${fmtClock(secs)}` : ' im Anmarsch'}</span>` +
+    `<span>${text}</span>` +
     '</div>'
   );
 }
@@ -85,7 +90,7 @@ export function createPortal(layer, ctx) {
   const root = h('div', 'vr-screen vr-portal');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Noch eine Minute?');
+  root.setAttribute('aria-label', t('Noch eine Minute?'));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -117,32 +122,32 @@ export function createPortal(layer, ctx) {
     const heat = num(m.heat);
     const index = num(m.index) | 0;
     const kicker = final
-      ? `${icon('check', null, { glow: false })}<span>ZONE GESCHAFFT</span>`
-      : `${icon('portal', null, { glow: false })}<span>${index > 0 ? `PORTAL ${index}` : 'PORTAL'}` +
+      ? `${icon('check', null, { glow: false })}<span>${t('ZONE GESCHAFFT')}</span>`
+      : `${icon('portal', null, { glow: false })}<span>${index > 0 ? t('PORTAL {0}', index) : t('PORTAL')}` +
         `${Number.isFinite(Number(m.time)) && m.time > 0 ? ` · ${fmtClock(m.time)}` : ''}</span>`;
     const sub = final
-      ? 'Der Boss ist besiegt. Sichere deine Beute – oder hol dir noch mehr.'
-      : 'Jetzt sichern – oder weiterkämpfen für mehr Beute.'; // not "alles riskieren": a death keeps a share (card below)
+      ? t('Der Boss ist besiegt. Sichere deine Beute – oder hol dir noch mehr.')
+      : t('Jetzt sichern – oder weiterkämpfen für mehr Beute.'); // not "alles riskieren": a death keeps a share (card below)
 
     root.className = 'vr-screen vr-portal' + (final ? ' is-final' : '');
     root.innerHTML =
       '<div class="vr-backdrop" aria-hidden="true"><span class="vr-portal-swirl"></span></div>' +
       '<div class="vr-portal-in">' +
       '<header class="vr-portal-head">' +
-      `<div class="vr-portal-kicker">${kicker}${daily ? '<i class="vr-daily-tag">TAGES-CHALLENGE</i>' : ''}</div>` +
-      '<h2 class="vr-portal-title">NOCH EINE MINUTE?</h2>' +
+      `<div class="vr-portal-kicker">${kicker}${daily ? `<i class="vr-daily-tag">${t('TAGES-CHALLENGE')}</i>` : ''}</div>` +
+      `<h2 class="vr-portal-title">${t('NOCH EINE MINUTE?')}</h2>` +
       `<p class="vr-portal-sub">${sub}</p>` +
       '</header>' +
       '<div class="vr-stakes">' +
-      `<div class="vr-stake is-safe" aria-label="Sichern: ${fmtInt(keepExtract)} Credits (100 %)">` +
-      `<div class="vr-stake-top">${icon('portal', null, { glow: false })}<span>Sichern</span></div>` +
+      `<div class="vr-stake is-safe" aria-label="${t('Sichern: {0} Credits (100 %)', fmtInt(keepExtract))}">` +
+      `<div class="vr-stake-top">${icon('portal', null, { glow: false })}<span>${t('Sichern')}</span></div>` +
       `<div class="vr-stake-val">${icon('credits')}<b class="vr-stake-a">0</b></div>` +
-      '<div class="vr-stake-pct">(100 %)</div>' +
+      `<div class="vr-stake-pct">(100${NUM.pct})</div>` +
       heatHtml(heat, m.heatAfterExtract, daily) +
       '</div>' +
-      '<div class="vr-stakes-or" aria-hidden="true"><span>ODER</span></div>' +
-      `<div class="vr-stake is-risk" aria-label="Bei Tod: ${fmtInt(keepDeath)} Credits (${fmtPct(share)})">` +
-      `<div class="vr-stake-top">${icon('skull', null, { glow: false })}<span>Bei Tod</span></div>` +
+      `<div class="vr-stakes-or" aria-hidden="true"><span>${t('ODER')}</span></div>` +
+      `<div class="vr-stake is-risk" aria-label="${t('Bei Tod: {0} Credits ({1})', fmtInt(keepDeath), fmtPct(share))}">` +
+      `<div class="vr-stake-top">${icon('skull', null, { glow: false })}<span>${t('Bei Tod')}</span></div>` +
       `<div class="vr-stake-val">${icon('credits', null, { glow: false })}<b class="vr-stake-b">0</b></div>` +
       `<div class="vr-stake-pct">(${fmtPct(share)})</div>` +
       heatHtml(heat, m.heatAfterDeath, daily) +
@@ -151,8 +156,8 @@ export function createPortal(layer, ctx) {
       (daily ? dailyNoteHtml() : heatNoteHtml(m.heatStep)) +
       threatHtml(m.nextThreat) +
       '<footer class="vr-portal-foot">' +
-      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-extract" data-pick="extract">${icon('portal')}<span>EXTRAHIEREN</span><span class="vr-key" aria-hidden="true">1</span></button>` +
-      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-fight" data-pick="continue">${icon('fight')}<span>WEITERKÄMPFEN</span><span class="vr-key" aria-hidden="true">2</span></button>` +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-extract" data-pick="extract">${icon('portal')}<span>${t('EXTRAHIEREN')}</span><span class="vr-key" aria-hidden="true">1</span></button>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-btn-fight" data-pick="continue">${icon('fight')}<span>${t('WEITERKÄMPFEN')}</span><span class="vr-key" aria-hidden="true">2</span></button>` +
       '</footer>' +
       '</div>';
 

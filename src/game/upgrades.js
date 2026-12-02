@@ -3,7 +3,7 @@
 // evolution, prefers owned items and raises them by CONFIG.chest.levels at once (rarity one tier up).
 // Chests take precedence over pending level-ups.
 import { CONFIG } from '../config.js';
-import { NUM } from '../core/i18n.js';
+import { NUM, t } from '../core/i18n.js';
 import { createWeapon, refreshWeapon } from './weapons.js';
 import { recomputeStats } from './stats.js';
 import { healPlayer } from './player.js';
@@ -100,8 +100,8 @@ function healCard() {
     id: 'heal',
     level: 0,
     maxLevel: 0,
-    name: 'Reparatur',
-    desc: `Stellt ${pct} % deiner HP wieder her.`,
+    name: t('Reparatur'),
+    desc: t('Stellt {0} % deiner HP wieder her.', pct),
     icon: 'heal',
     color: CONFIG.colors.heal,
     rarity: 'common',
@@ -115,8 +115,8 @@ function creditsCard(world, mul = 1) {
     id: 'credits',
     level: 0,
     maxLevel: 0,
-    name: 'Datencache',
-    desc: `+${v} Credits.`,
+    name: t('Datencache'),
+    desc: t('+{0} Credits.', v),
     icon: 'credits',
     color: CONFIG.colors.credit,
     rarity: 'common',

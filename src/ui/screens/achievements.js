@@ -11,8 +11,11 @@ import { esc, fmtBig, fmtDur, fmtInt } from '../dom.js';
 import { normAchievements } from '../models.js';
 import { achievementStat, skinInfo } from '../data.js';
 import { accentStyle, backHtml, createShell, sheetHtml } from './shell.js';
+import { NUM, t } from '../../core/i18n.js';
 
 const ACCENT = accentStyle('#ffd23f', '255, 210, 63');
+// the percent sign of the language, kept on one line with its number ('&nbsp;%' German, '%' English)
+const PCT = NUM.pct.replace(' ', '&nbsp;');
 
 /** "+500" credits chip, "Skin: Veteran" … from the reward (rewardText wins). */
 export function rewardChips(reward, rewardText) {
@@ -44,7 +47,7 @@ function rowHtml(a, i) {
       ? `${fmt(Math.min(a.progress, a.target))} / ${fmt(a.target)}`
       : a.unlocked
         ? ''
-        : `${Math.round(a.pct * 100)}&nbsp;%`;
+        : `${Math.round(a.pct * 100)}${PCT}`;
   return (
     `<div class="vr-ac${a.unlocked ? ' is-done' : ''}" style="--v:${Math.round(a.pct * 1000) / 1000};--i:${i}" data-id="${esc(a.id)}">` +
     `<span class="vr-ac-ico">${icon(a.icon && hasIcon(a.icon) ? a.icon : a.unlocked ? 'trophy' : 'medal')}${a.unlocked ? `<i class="vr-ac-check">${icon('check', null, { glow: false })}</i>` : ''}</span>` +
@@ -52,7 +55,7 @@ function rowHtml(a, i) {
     `<div class="vr-ac-top"><b class="vr-ac-name">${esc(a.name)}</b><span class="vr-ac-rw">${rewardChips(a.reward, a.rewardText)}</span></div>` +
     (a.desc ? `<div class="vr-ac-desc">${esc(a.desc)}</div>` : '') +
     (a.unlocked
-      ? `<div class="vr-ac-state">${icon('check', null, { glow: false })}ERHALTEN</div>`
+      ? `<div class="vr-ac-state">${icon('check', null, { glow: false })}${t('ERHALTEN')}</div>`
       : `<div class="vr-ac-prog"><span class="vr-ac-bar" aria-hidden="true"><i></i></span><small>${prog}</small></div>`) +
     '</div>' +
     '</div>'
@@ -60,7 +63,7 @@ function rowHtml(a, i) {
 }
 
 export function createAchievements(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-achieve', label: 'Erfolge' });
+  const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-achieve', label: t('Erfolge') });
   const root = shell.root;
   let opts = {};
 
@@ -71,13 +74,13 @@ export function createAchievements(layer, ctx) {
     root.className = 'vr-screen vr-sheet vr-achieve';
     root.innerHTML = sheetHtml({
       ico: 'trophy',
-      title: 'ERFOLGE',
+      title: t('ERFOLGE'),
       accent: ACCENT,
       chip: `<span class="vr-sheet-chip${total && done === total ? ' is-done' : ''}">${icon('trophy', null, { glow: false })}${done}/${total}</span>`,
       sub:
         `<span class="vr-cb-sum"><span class="vr-cb-bar is-gold" aria-hidden="true"><i style="--v:${Math.round(pct * 1000) / 1000}"></i></span>` +
-        `<span>${done} von ${total} freigeschaltet</span></span>`,
-      body: total ? sortList(list).map(rowHtml).join('') : '<div class="vr-shop-empty">Noch keine Erfolge.</div>',
+        `<span>${t('{0} von {1} freigeschaltet', done, total)}</span></span>`,
+      body: total ? sortList(list).map(rowHtml).join('') : `<div class="vr-shop-empty">${t('Noch keine Erfolge.')}</div>`,
       foot: backHtml(),
     });
   }

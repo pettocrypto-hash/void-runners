@@ -106,7 +106,7 @@ import { createRenderer } from './render/renderer.js';
 import { createFx } from './render/fx.js';
 import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
-import { LANG, t } from './core/i18n.js';
+import { LANG, NUM, t } from './core/i18n.js';
 import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
@@ -189,7 +189,7 @@ const AUTO_POPUP_DELAY = 0.45; // s after entering the menu before an auto popup
 const REVIVE_GRACE = 1.5; // s past the offer's countdown before main.js declines it itself
 const REVIVE_HP = 0.5; // HP share after a rewarded revive (revivePlayer's default)
 const HINT_MOVE_TIME = 0.4; // s of actual movement until the drag hint disappears
-const PORTAL_HINT_TEXT = 'Flieg ins Portal – Credits sichern';
+const PORTAL_HINT_TEXT = t('Flieg ins Portal – Credits sichern');
 const PORTAL_HINT_MS = 7000;
 const PORTAL_HINT_MAX = 2; // portals the hint is shown for if the player never flies in
 const NAME_MAX = 16; // characters of the leaderboard name
@@ -216,17 +216,17 @@ const ZONE_BOSS_AT = CONFIG.bosses && Number(CONFIG.bosses.zoneAt) > 0 ? Number(
 // close / toggle): plain presses – tabs, the carousel, arming a price – are frequent, and a buzz on
 // every one tires; confirmations, picks, errors and celebrations vibrate.
 const HAPTIC_UI = new Set(['pick', 'buy', 'error', 'start', 'claim', 'mission', 'achievement', 'tierUp', 'reward', 'purchase', 'combo']);
-const UPDATE_TOAST = 'Update geladen – aktiv beim nächsten Start';
+const UPDATE_TOAST = t('Update geladen – aktiv beim nächsten Start');
 // iPhone / iPad in a Safari tab: WebKit deletes a site's storage (the save and its .bak) after 7 days
 // of Safari use without a visit; a Home Screen app is exempt but has its own storage (it starts
 // fresh – the tab's save does not move over). Results note, once per profile (homescreenTipDue).
-const HOMESCREEN_TIP = 'Tipp: Teilen → „Zum Home-Bildschirm“ – Safari löscht Spielstände nach 7 Tagen ohne Besuch, die App nicht (eigener Spielstand).';
+const HOMESCREEN_TIP = t('Tipp: Teilen → „Zum Home-Bildschirm“ – Safari löscht Spielstände nach 7 Tagen ohne Besuch, die App nicht (eigener Spielstand).');
 const media = (q) => (typeof matchMedia === 'function' ? matchMedia(q) : null);
 // Mouse + keyboard devices also learn about WASD / arrow keys; phones only see the drag hint.
 const FINE_MQ = media('(hover: hover) and (pointer: fine)');
 const FINE_POINTER = !!(FINE_MQ && FINE_MQ.matches);
-const HINT_MOVE_TEXT = FINE_POINTER ? 'Ziehen oder WASD zum Bewegen' : 'Ziehen zum Bewegen';
-const HINT_STICK_TEXT = FINE_POINTER ? 'Joystick ziehen oder WASD' : 'Joystick ziehen';
+const HINT_MOVE_TEXT = FINE_POINTER ? t('Ziehen oder WASD zum Bewegen') : t('Ziehen zum Bewegen');
+const HINT_STICK_TEXT = FINE_POINTER ? t('Joystick ziehen oder WASD') : t('Joystick ziehen');
 // Phone held sideways (keep in sync with .rotate-hint in css/style.css): the portrait column would
 // be narrower than the 320 px UI minimum, so the run pauses and the CSS hint asks to rotate back.
 const ROTATE_MQ = media('(orientation: landscape) and (pointer: coarse) and (max-height: 540px)');
@@ -454,7 +454,7 @@ function reportError(err, where = 'error') {
 window.addEventListener('error', (e) => {
   if (!debug || !debugEnabled) return;
   const file = e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : '';
-  debug.showError(`${e.message || 'Fehler'}${file}`);
+  debug.showError(`${e.message || t('Fehler')}${file}`);
 });
 window.addEventListener('unhandledrejection', (e) => {
   if (!debug || !debugEnabled) return;
@@ -1271,7 +1271,7 @@ function onSaveError(err) {
   if (err) console.warn('[VOID RUNNERS] save:', err.code || '', err.message || err);
   if (saveErrorShown) return;
   saveErrorShown = true;
-  ui.toast('Speichern nicht möglich', 'warn');
+  ui.toast(t('Speichern nicht möglich'), 'warn');
 }
 
 /** Minimal in-memory profile when the meta layer is missing (nothing persists then). */
@@ -1315,7 +1315,7 @@ function initProfile() {
       loadIssue = !!(res && (res.error || res.source === 'backup'));
       if (res && res.error) console.warn('[VOID RUNNERS] save loaded with problems:', res.error);
       // the main key was unreadable: the last good state (backup) was restored
-      if (res && res.source === 'backup') ui.toast('Spielstand wiederhergestellt', 'warn', { icon: 'check' });
+      if (res && res.source === 'backup') ui.toast(t('Spielstand wiederhergestellt'), 'warn', { icon: 'check' });
     } catch (err) {
       reportError(err, 'storage');
       store = null;
@@ -1431,7 +1431,7 @@ function isNoAds() {
   return !!(profile && profile.purchases && profile.purchases.noads === true);
 }
 
-/** German integer ('1.234'), via meta/views when present. */
+/** Integer in the page's language ('1.234', English '1,234'), via meta/views when present. */
 function fmtInt(n) {
   const f = metaFn('views', 'fmtInt');
   if (f) {
@@ -1439,7 +1439,7 @@ function fmtInt(n) {
     if (typeof s === 'string') return s;
   }
   const v = Math.floor(Number(n) || 0);
-  return v.toLocaleString('de-DE');
+  return v.toLocaleString(NUM.locale);
 }
 
 /** Local calendar day 'YYYY-MM-DD' (core/time.js; a small fallback keeps the popups working). */
@@ -1535,8 +1535,8 @@ function announceSeason(res) {
   const season = Number(res.season) > 0 ? res.season : profile && isObj(profile.pass) ? profile.pass.season : 0;
   const theme = Number(season) > 0 ? metaCall('battlepass', 'seasonTheme', season) : null;
   const name = isObj(theme) && typeof theme.name === 'string' ? theme.name : '';
-  ui.toast(name ? (name.length <= 13 ? `Saison ${name}` : name) : 'Neue Pass-Saison', 'epic', { icon: 'pass' });
-  if (n > 0) ui.toast(`${n} offene Pass-Belohnung${n === 1 ? '' : 'en'} erhalten`, 'good', { icon: 'gift' });
+  ui.toast(name ? (name.length <= 13 ? t('Saison {0}', name) : name) : t('Neue Pass-Saison'), 'epic', { icon: 'pass' });
+  if (n > 0) ui.toast(n === 1 ? t('{0} offene Pass-Belohnung erhalten', n) : t('{0} offene Pass-Belohnungen erhalten', n), 'good', { icon: 'gift' });
 }
 
 /**
@@ -1550,11 +1550,12 @@ function announceAchievements(list) {
   // One line of big capitals (≈ 20 characters at 360 px): 'Erfolg: <Name>' when it fits, else the
   // name alone (the trophy says the rest); the credits show in the wallet / the Erfolge list.
   const shown = items.length > 2 ? items.slice(0, 1) : items;
+  const nameMax = 20 - t('Erfolg: {0}', '').length; // German 12; a longer prefix of the language leaves less
   for (const a of shown) {
     const name = String(a.name || a.id);
-    ui.toast(name.length <= 12 ? `Erfolg: ${name}` : name, 'epic', { icon: 'trophy' });
+    ui.toast(name.length <= nameMax ? t('Erfolg: {0}', name) : name, 'epic', { icon: 'trophy' });
   }
-  if (items.length > 2) ui.toast(`+${items.length - 1} weitere Erfolge`, 'epic', { icon: 'trophy' });
+  if (items.length > 2) ui.toast(t('+{0} weitere Erfolge', items.length - 1), 'epic', { icon: 'trophy' });
   saveSoon();
   return items.length;
 }
@@ -1778,19 +1779,19 @@ function passBuyInfo(season) {
 }
 
 function purchaseFeedback(base) {
-  if (base === 'noads') return 'Werbefrei aktiv – danke!';
-  if (base === 'pass') return 'Premium-Pass aktiv';
-  if (base === 'bundle') return 'Werbefrei aktiv und Starterpaket erhalten – danke!'; // 2.0
-  if (base === 'booster7') return 'Credit-Booster aktiv – doppelte Credits aus jedem Run'; // 2.0
+  if (base === 'noads') return t('Werbefrei aktiv – danke!');
+  if (base === 'pass') return t('Premium-Pass aktiv');
+  if (base === 'bundle') return t('Werbefrei aktiv und Starterpaket erhalten – danke!'); // 2.0
+  if (base === 'booster7') return t('Credit-Booster aktiv – doppelte Credits aus jedem Run'); // 2.0
   {
     const d = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
     const sk = d && d.type === 'nonconsumable' && isObj(d.grants) && typeof d.grants.skin === 'string' ? CONFIG.cosmetics.skins[d.grants.skin] : null;
-    if (sk) return `Skin „${sk.name}“ freigeschaltet`; // 2.0 real-money skin
+    if (sk) return t('Skin „{0}“ freigeschaltet', sk.name); // 2.0 real-money skin
   }
   const def = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
-  if (def && def.type === 'consumable') return `+${fmtInt(isObj(def.grants) ? def.grants.credits : 0)} Credits`; // 2.0 credit pack
+  if (def && def.type === 'consumable') return t('+{0} Credits', fmtInt(isObj(def.grants) ? def.grants.credits : 0)); // 2.0 credit pack
   const grants = isObj(STARTER_CFG.grants) ? STARTER_CFG.grants : {};
-  return Number(grants.credits) > 0 ? `Starterpaket: +${fmtInt(grants.credits)} Credits` : 'Starterpaket erhalten';
+  return Number(grants.credits) > 0 ? t('Starterpaket: +{0} Credits', fmtInt(grants.credits)) : t('Starterpaket erhalten');
 }
 
 /**
@@ -1854,7 +1855,7 @@ function applyPurchase(id, info) {
 function purchaseProduct(id, source) {
   const pid = typeof id === 'string' ? id : '';
   if (!pid || !purchases || typeof purchases.purchase !== 'function') {
-    ui.toast('Käufe sind gerade nicht verfügbar', 'warn');
+    ui.toast(t('Käufe sind gerade nicht verfügbar'), 'warn');
     return Promise.resolve({ ok: false, id: pid, error: 'unavailable' });
   }
   if (purchaseBusy || overlayDepth > 0) return Promise.resolve({ ok: false, id: pid, error: 'busy' });
@@ -1870,7 +1871,7 @@ function purchaseProduct(id, source) {
     if (ok) playUiSound('purchase'); // test purchase granted
     pendingPassSeason = 0;
     // Google Play: the payment is not confirmed yet (e.g. cash at a shop) – it arrives by itself later
-    if (res && res.error === 'pending') ui.toast('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist', 'info', { icon: 'gift' });
+    if (res && res.error === 'pending') ui.toast(t('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist'), 'info', { icon: 'gift' });
     // shop, pass sheet and offer card show the new state themselves; elsewhere a toast confirms it
     const pack = isObj(PRODUCTS_CFG[pid]) && PRODUCTS_CFG[pid].type === 'consumable'; // 2.0 credit pack
     if (ok && purchaseText && (pack || (source !== 'shop' && source !== 'pass' && source !== 'offer'))) {
@@ -1884,7 +1885,7 @@ function purchaseProduct(id, source) {
 /** Einstellungen → „Käufe wiederherstellen": the store's purchases back into the profile. */
 function restorePurchases() {
   if (!purchases || typeof purchases.restore !== 'function') {
-    ui.toast('Wiederherstellen nicht möglich', 'warn');
+    ui.toast(t('Wiederherstellen nicht möglich'), 'warn');
     return Promise.resolve([]);
   }
   if (purchaseBusy || overlayDepth > 0) return Promise.resolve([]);
@@ -1895,7 +1896,7 @@ function restorePurchases() {
     // onGrant already applied every restored product (the pass with its season); this only
     // repeats the season-less ones in case a store adapter reports them without onGrant
     for (const id of list) if (isObj(PRODUCTS_CFG[id]) && PRODUCTS_CFG[id].type === 'nonconsumable') applyPurchase(id, null); // 2.0: bundle, skins too
-    ui.toast(list.length ? 'Käufe wiederhergestellt' : 'Keine Käufe gefunden', list.length ? 'good' : 'info', { icon: 'restore' });
+    ui.toast(list.length ? t('Käufe wiederhergestellt') : t('Keine Käufe gefunden'), list.length ? 'good' : 'info', { icon: 'restore' });
     refreshProducts();
     if (settingsOpen) showSettingsScreen(); // Werbefrei status
     return list;
@@ -2183,7 +2184,7 @@ function onOnlineResult(res) {
   const a = res && res.boards ? res.boards.alltime : null;
   if (!a || res.duplicate || res.flagged || !a.rank) return;
   lbRank = a.rank;
-  if (a.improved) ui.toast(`Neuer Rang ${fmtInt(a.rank)} weltweit`, 'epic', { icon: 'podium' });
+  if (a.improved) ui.toast(t('Neuer Rang {0} weltweit', fmtInt(a.rank)), 'epic', { icon: 'podium' });
   refreshMenus();
 }
 
@@ -2205,8 +2206,8 @@ function rankTileModel(mm) {
 function rankingBoards() {
   return [
     // 2.0: what each board compares – the daily is the fair one (same world, no shop bonuses)
-    { id: 'alltime', label: 'ALLZEIT', note: 'Mit deinen Upgrades, Runnern und Waffen' },
-    { id: 'daily-' + dayOf(Date.now()), label: 'DAILY HEUTE', note: 'Fair: gleiche Welt für alle, ohne Shop-Boni' },
+    { id: 'alltime', label: t('ALLZEIT'), note: t('Mit deinen Upgrades, Runnern und Waffen') },
+    { id: 'daily-' + dayOf(Date.now()), label: t('DAILY HEUTE'), note: t('Fair: gleiche Welt für alle, ohne Shop-Boni') },
   ];
 }
 
@@ -2233,7 +2234,7 @@ function rankingHandlers() {
     onRegister: (name) =>
       onlineBoard.register(name).then((r) => {
         if (r && r.ok) {
-          ui.toast(`Willkommen in der Rangliste, ${r.name}!`, 'good', { icon: 'podium' });
+          ui.toast(t('Willkommen in der Rangliste, {0}!', r.name), 'good', { icon: 'podium' });
           flushOnline(); // the runs that waited for an account
           if (popup === 'ranking') {
             pushRanking();
@@ -2296,7 +2297,7 @@ function deleteOnlineProfile() {
       lbView.entries = [];
       lbView.loaded = null;
       lbView.me = null;
-      ui.toast('Online-Profil gelöscht', 'info', { icon: 'check' });
+      ui.toast(t('Online-Profil gelöscht'), 'info', { icon: 'check' });
       if (settingsOpen) showSettingsScreen();
       refreshMenus();
     }
@@ -2389,7 +2390,7 @@ function shopItemName(kind, id) {
     const s = CONFIG.cosmetics && CONFIG.cosmetics.skins && CONFIG.cosmetics.skins[id];
     return (s && s.name) || id;
   }
-  if (kind === 'overclock') return overclockCfg().name || 'Kernboost';
+  if (kind === 'overclock') return overclockCfg().name || t('Kernboost');
   if (kind === 'ability') {
     const ab = CONFIG.abilities && CONFIG.abilities[id];
     return (ab && ab.name) || id;
@@ -2425,10 +2426,10 @@ function buy(kind, id) {
     refreshMenus();
     const name = shopItemName(kind, id);
     let text;
-    if (kind === 'upgrade' || kind === 'overclock' || kind === 'ability') text = res.level > 0 ? `${name} – Stufe ${res.level}` : `${name} gekauft`;
-    else if (kind === 'character') text = `${name} freigeschaltet`;
-    else if (kind === 'skin') text = `Skin „${name}“ freigeschaltet`;
-    else text = `${name} freigeschaltet – kommt jetzt als Karte`;
+    if (kind === 'upgrade' || kind === 'overclock' || kind === 'ability') text = res.level > 0 ? t('{0} – Stufe {1}', name, res.level) : t('{0} gekauft', name);
+    else if (kind === 'character') text = t('{0} freigeschaltet', name);
+    else if (kind === 'skin') text = t('Skin „{0}“ freigeschaltet', name);
+    else text = t('{0} freigeschaltet – kommt jetzt als Karte', name);
     const up = kind === 'upgrade' && CONFIG.shop && CONFIG.shop.upgrades ? CONFIG.shop.upgrades[id] : kind === 'overclock' ? overclockCfg() : null;
     const ab = kind === 'ability' && CONFIG.abilities ? CONFIG.abilities[id] : null; // 2.0
     const icon = kind === 'character' ? 'ship' : kind === 'skin' ? 'palette' : kind === 'weapon' ? id : ab ? ab.icon : (up && up.icon) || 'shop';
@@ -2630,7 +2631,7 @@ function claimLoginNow() {
       const r = isObj(res.reward) ? res.reward : {};
       const credits = Number(r.credits) > 0 ? Number(r.credits) : 0;
       const xp = Number(r.passXp) > 0 ? Number(r.passXp) : 0;
-      ui.toast(`Tagesbonus: +${fmtInt(credits)} Credits${xp > 0 ? ` · +${fmtInt(xp)} XP` : ''}`, 'good', { icon: 'gift' });
+      ui.toast(xp > 0 ? t('Tagesbonus: +{0} Credits · +{1} XP', fmtInt(credits), fmtInt(xp)) : t('Tagesbonus: +{0} Credits', fmtInt(credits)), 'good', { icon: 'gift' });
     }
   }
   refreshMenus();
@@ -2668,8 +2669,8 @@ function claimPassNow(tier, track) {
   // A season may have ended since the sheet was drawn (UTC midnight): roll it over with its
   // announcement first – claimPass would otherwise pay the ended season silently.
   if (utcDayKey(now()) !== lastUtcDay && dayCheck()) saveSoon();
-  const t = now();
-  const list = tier === undefined || tier === null ? metaCall('battlepass', 'claimPass', profile, t) : metaCall('battlepass', 'claimPass', profile, t, tier, track);
+  const nowMs = now();
+  const list = tier === undefined || tier === null ? metaCall('battlepass', 'claimPass', profile, nowMs) : metaCall('battlepass', 'claimPass', profile, nowMs, tier, track);
   const rewards = Array.isArray(list) ? list.filter(isObj) : [];
   if (rewards.length) {
     checkAchievementsNow();
@@ -2681,7 +2682,7 @@ function claimPassNow(tier, track) {
         const paid = isObj(r.result) ? Number(r.result.credits) : Number(r.credits);
         credits += paid > 0 ? paid : 0;
       }
-      ui.toast(credits > 0 ? `Pass: +${fmtInt(credits)} Credits` : 'Pass-Belohnung erhalten', 'good', { icon: 'pass' });
+      ui.toast(credits > 0 ? t('Pass: +{0} Credits', fmtInt(credits)) : t('Pass-Belohnung erhalten'), 'good', { icon: 'pass' });
     }
   }
   refreshMenus(); // also updates the open pass sheet
@@ -2739,11 +2740,11 @@ function claimMiningNow() {
   // a toast only where that animation is not visible.
   const strip = scene === 'menu' && !popup && !shopOpen && !settingsOpen;
   if (n > 0) {
-    if (!strip) ui.toast(`Mining-Bot: +${fmtInt(n)} Credits`, 'good', { icon: 'mining' });
+    if (!strip) ui.toast(t('Mining-Bot: +{0} Credits', fmtInt(n)), 'good', { icon: 'mining' });
     checkAchievementsNow();
     saveSoon();
   } else if (!strip) {
-    ui.toast('Der Mining-Bot sammelt noch', 'info', { icon: 'mining' });
+    ui.toast(t('Der Mining-Bot sammelt noch'), 'info', { icon: 'mining' });
   }
   refreshMenus();
   return n;
@@ -3013,7 +3014,7 @@ function bookLostRun(rec) {
   syncProfile();
   const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
   saveNow();
-  if (reward && !reward.duplicate) ui.toast('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet', 'warn');
+  if (reward && !reward.duplicate) ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
 }
 
 /**
@@ -3045,7 +3046,7 @@ function resumeSavedRun() {
   life.note('run-restored', Math.round(w.time) + ' s ' + w.state);
   restoredNote = w.runId;
   if (w.state === 'playing') openPause();
-  else ui.toast('Run wiederhergestellt', 'restore'); // the level-up cards / the portal decision come first
+  else ui.toast(t('Run wiederhergestellt'), 'restore'); // the level-up cards / the portal decision come first
   return true;
 }
 
@@ -3053,7 +3054,7 @@ function resumeSavedRun() {
 function startDailyRun() {
   const info = metaCall('daily', 'dailyInfo', now());
   if (!isObj(info) || info.seed == null) {
-    ui.toast('Daily Challenge gerade nicht verfügbar', 'warn');
+    ui.toast(t('Daily Challenge gerade nicht verfügbar'), 'warn');
     return null;
   }
   return startRun({
@@ -3178,7 +3179,7 @@ function levelUpOptions() {
     reportError(err, 'canReroll');
   }
   const o = { onPick, rerolls: canReroll ? world.rerolls | 0 : 0, onReroll };
-  if (world.choiceSource === 'chest') o.title = 'TRUHE';
+  if (world.choiceSource === 'chest') o.title = t('TRUHE');
   if (!canReroll && adRerollOffered()) {
     o.onAdReroll = onAdReroll;
     o.adRerollsLeft = adRerollsLeftNow();
@@ -3578,9 +3579,12 @@ function buildNotes(summary, reward) {
   if (ps && Number(ps.endedSeason) > 0 && !botEnabled) {
     const n = Array.isArray(ps.granted) ? ps.granted.length : 0;
     const theme = metaCall('battlepass', 'seasonTheme', ps.season);
-    const name = isObj(theme) && typeof theme.name === 'string' && theme.name ? ` „${theme.name}“` : '';
+    const name = isObj(theme) && typeof theme.name === 'string' && theme.name ? theme.name : '';
+    let text;
+    if (n > 0) text = n === 1 ? t('Saison {0} vorbei: {1} Pass-Belohnung erhalten', ps.endedSeason | 0, n) : t('Saison {0} vorbei: {1} Pass-Belohnungen erhalten', ps.endedSeason | 0, n);
+    else text = name ? t('Pass-Saison {0} „{1}“ gestartet', ps.season | 0, name) : t('Pass-Saison {0} gestartet', ps.season | 0);
     notes.push({
-      text: n > 0 ? `Saison ${ps.endedSeason | 0} vorbei: ${n} Pass-Belohnung${n === 1 ? '' : 'en'} erhalten` : `Pass-Saison ${ps.season | 0}${name} gestartet`,
+      text,
       kind: 'good',
       icon: 'pass',
     });
@@ -3589,7 +3593,7 @@ function buildNotes(summary, reward) {
   if (!explained && summary && summary.outcome !== 'extracted' && !summary.daily && profile && profile.hints && !profile.hints.death && !botEnabled) {
     const share = Number.isFinite(summary.retention) && summary.retention > 0 ? summary.retention : (CONFIG.run && CONFIG.run.deathRetention) || 0.3;
     const pct = Math.round(clamp(share, 0, 1) * 100);
-    notes.push({ text: `Nur ${pct} % behalten – extrahiere für 100 %`, kind: 'explain', icon: 'portal' });
+    notes.push({ text: t('Nur {0} % behalten – extrahiere für 100 %', pct), kind: 'explain', icon: 'portal' });
   }
   if (profile && profile.hints && !botEnabled && notes.some((n) => n.kind === 'explain')) profile.hints.death = true;
   // iPhone / iPad Safari tab: the save may vanish after 7 days without a visit (once per profile;
@@ -3663,20 +3667,20 @@ function commitRun() {
   }
   let reward = null;
   syncProfile(); // credit this run on top of whatever another window banked meanwhile
-  const t = now();
+  const nowMs = now();
   if (real && profile && metaFn('progression', 'applyRunResult')) {
     // stage 3 inside: season, today's missions (a run across midnight counts for the new day),
     // daily board, collection, pass XP, achievements, ads.runsSinceInterstitial + 1, near-miss notes
     // and – hints: true – the first-death explanation (never for the bot)
-    reward = metaCall('progression', 'applyRunResult', profile, summary, { now: t, hints: !botEnabled }) || null;
+    reward = metaCall('progression', 'applyRunResult', profile, summary, { now: nowMs, hints: !botEnabled }) || null;
   }
-  if (reward && !reward.duplicate && summary.daily) submitDaily(summary, reward, t);
+  if (reward && !reward.duplicate && summary.daily) submitDaily(summary, reward, nowMs);
   if (real && reward && !reward.duplicate) queueOnline(summary); // 2.0 global leaderboard (async, never blocks)
   const notes = buildNotes(summary, reward);
   saveNow();
   // ui.showResults() drops the run's toasts – the „Speichern nicht möglich" a failed save just
   // raised included – so the results screen says it itself (a 'warn' note under the title).
-  if (!store || !store.available) notes.push({ text: 'Speichern nicht möglich – Fortschritt geht beim Schließen verloren', kind: 'warn' });
+  if (!store || !store.available) notes.push({ text: t('Speichern nicht möglich – Fortschritt geht beim Schließen verloren'), kind: 'warn' });
   ended = { world: w, revives, summary, reward, notes };
   clearRunSnapshot(); // booked: a kept snapshot of this run must never continue it
   qualityRunEnd(); // 2.0 Phase 8
@@ -3817,7 +3821,7 @@ function menuFromResults() {
 function pauseOptions() {
   const o = { onResume: resume, onRestart: restartFromPause, onSetting, onDebug: toggleDebug };
   if (typeof sim.abandonRun === 'function') o.onQuit = quitFromPause;
-  if (restoredNote && world && world.runId === restoredNote) o.note = 'Run wiederhergestellt';
+  if (restoredNote && world && world.runId === restoredNote) o.note = t('Run wiederhergestellt');
   if (world && world.daily) {
     // stage 4: „Bestwert heute 23.456" (null before the first finished attempt of the day) + the live score
     o.dailyBest = dailyBestNow();
@@ -4242,13 +4246,13 @@ function bossTitleOf(name, kind) {
     const b = bosses[key];
     if (b && typeof b === 'object' && b.name === name && b.title) return b.title;
   }
-  return kind === 2 ? 'Zonen-Boss' : 'Mini-Boss';
+  return kind === 2 ? t('Zonen-Boss') : t('Mini-Boss');
 }
 
 function onBossSpawned(e) {
   const kind = e.a === 2 ? 2 : 1;
   const bb = world && world.bossBar;
-  const name = typeof e.ref === 'string' && e.ref ? e.ref : (bb && bb.name) || 'BOSS';
+  const name = typeof e.ref === 'string' && e.ref ? e.ref : (bb && bb.name) || t('BOSS');
   // stage 4: the zone boss brings its song from the start (2.0: its zone's own, e.g. TEMPEST's);
   // a mini-boss's song follows in syncAudio (2.0 Phase 7, from its start; without the file the zone song)
   if (kind === 2) setMusic(zoneBossSong(world), true);
@@ -4276,7 +4280,7 @@ function announceEvolution(weaponId) {
       toIcon: evo.icon || evo.id,
     });
   } else {
-    ui.toast(`Evolution: ${evo.name}`, 'epic');
+    ui.toast(t('Evolution: {0}', evo.name), 'epic');
   }
 }
 
@@ -4675,8 +4679,8 @@ function lifeReport() {
     `audio: ${JSON.stringify(audioBrief())}\n` +
     `ua: ${navigator.userAgent}`;
   const now = life.log.map(line).join('\n');
-  const before = prevLifeLog.length ? '\n--- Sitzung davor ---\n' + prevLifeLog.map(line).join('\n') : '';
-  return head + '\n--- diese Sitzung ---\n' + now + before;
+  const before = prevLifeLog.length ? '\n--- ' + t('Sitzung davor') + ' ---\n' + prevLifeLog.map(line).join('\n') : '';
+  return head + '\n--- ' + t('diese Sitzung') + ' ---\n' + now + before;
 }
 
 /** The few audio facts that matter for the diagnosis (context state, song, suspended). */
@@ -4728,9 +4732,9 @@ function fmtShift(ms) {
   let h = Math.round(Math.abs(ms) / HOUR_MS);
   const d = Math.floor(h / 24);
   h -= d * 24;
-  if (d > 0 && h > 0) return `${sign}${d} T ${h} h`;
-  if (d > 0) return `${sign}${d} T`;
-  return `${sign}${h} h`;
+  if (d > 0 && h > 0) return t('{0}{1} T {2} h', sign, d, h);
+  if (d > 0) return t('{0}{1} T', sign, d);
+  return t('{0}{1} h', sign, h);
 }
 
 /** Shifts the debug clock (D +1 day, N +8 h, __vr.timeShift): day bookkeeping, menus, login popup. */
@@ -4747,7 +4751,7 @@ function debugTimeShift(ms) {
       refreshMenus();
     }
   }
-  return `Zeitversatz ${fmtShift(timeShift)} · ${localDayKey(now())}`;
+  return t('Zeitversatz {0} · {1}', fmtShift(timeShift), localDayKey(now()));
 }
 
 /** P: +n pass XP (development hosts only). */
@@ -4759,7 +4763,7 @@ function debugPassXp(n) {
   if (!isObj(res)) return false;
   saveSoon();
   refreshMenus();
-  return `Pass +${fmtInt(n)} XP · Stufe ${res.tier}`;
+  return t('Pass +{0} XP · Stufe {1}', fmtInt(n), res.tier);
 }
 
 const COMBO_STEPS = [25, 50, 100, 200, 300, 500, 1000]; // the HUD's combo milestones (§15.4)
@@ -4777,7 +4781,7 @@ function debugCombo(n) {
   const win = CONFIG.combo && Number(CONFIG.combo.window) > 0 ? Number(CONFIG.combo.window) : 2;
   c.timer = win; // full bar: the combo stays alive for a moment
   if (!(c.best >= target)) c.best = target;
-  return `Combo ×${fmtInt(target)}`;
+  return t('Combo ×{0}', fmtInt(target));
 }
 
 /** V / __vr.maxUpgrades(): every shop upgrade on max (development hosts) – unlocks „Kernboost". */
@@ -4797,7 +4801,7 @@ function debugMaxUpgrades() {
   checkAchievementsNow();
   saveSoon();
   refreshMenus();
-  return `Upgrades maximiert (${n} geändert)`;
+  return t('Upgrades maximiert ({0} geändert)', n);
 }
 
 // ---------------------------------------------------------------------------------------------

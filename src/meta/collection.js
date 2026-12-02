@@ -26,16 +26,17 @@
 //   enemies: { type: kills }, abilities: { id: true } } – readers also accept a positive number as
 //   "unlocked".
 import { CONFIG } from '../config.js';
+import { NUM, t } from '../core/i18n.js';
 
 export const COLLECTION_CATEGORIES = Object.freeze(['weapons', 'evolutions', 'passives', 'enemies', 'abilities']);
 export const STAR_KILLS = Object.freeze([1, 100, 1000]);
 
 const CATEGORY_INFO = {
-  weapons: { name: 'Waffen', icon: 'plasma' },
-  evolutions: { name: 'Evolutionen', icon: 'evolve' },
-  passives: { name: 'Passive', icon: 'cell' },
-  enemies: { name: 'Gegner', icon: 'skull' },
-  abilities: { name: 'Spezial', icon: 'nova' }, // 2.0 Phase 6 (the shop's SPEZIAL tab)
+  weapons: { name: t('Waffen'), icon: 'plasma' },
+  evolutions: { name: t('Evolutionen'), icon: 'evolve' },
+  passives: { name: t('Passive'), icon: 'cell' },
+  enemies: { name: t('Gegner'), icon: 'skull' },
+  abilities: { name: t('Spezial'), icon: 'nova' }, // 2.0 Phase 6 (the shop's SPEZIAL tab)
 };
 // 2.0: derived from CONFIG.bosses (every entry with hp), config order – a new boss joins on its own
 const BOSS_IDS = Object.keys(CONFIG.bosses).filter((k) => isObj(CONFIG.bosses[k]) && typeof CONFIG.bosses[k].hp === 'number');
@@ -54,12 +55,12 @@ function count(v) {
   return (typeof v === 'number' || typeof v === 'string') && Number.isFinite(n) && n > 0 ? Math.min(MAX_COUNT, Math.floor(n)) : 0;
 }
 
-/** Whole number with German thousands dots: 12500 → '12.500'. */
+/** Whole number with the language's thousands separator: 12500 → '12.500' (English '12,500'). */
 function fmtInt(n) {
   const digits = String(Math.max(0, Math.trunc(Number(n) || 0)));
   let out = '';
   for (let i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 === 0) out += '.';
+    if (i > 0 && (digits.length - i) % 3 === 0) out += NUM.thousands;
     out += digits[i];
   }
   return out;
@@ -92,27 +93,27 @@ function abilityIds() {
   return A.order.filter((id, i) => typeof id === 'string' && hasOwn(A, id) && isObj(A[id]) && A.order.indexOf(id) === i);
 }
 
-/** How a locked entry is unlocked (German, without naming the entry itself). */
+/** How a locked entry is unlocked (without naming the entry itself). */
 function hintFor(category, id) {
   if (category === 'weapons') {
     const cost = Number(CONFIG.weapons[id].unlock);
-    return cost > 0 ? 'Im Shop-Arsenal kaufen (' + fmtInt(cost) + ' Credits)' : 'Wähle die Waffe in einem Run';
+    return cost > 0 ? t('Im Shop-Arsenal kaufen ({0} Credits)', fmtInt(cost)) : t('Wähle die Waffe in einem Run');
   }
   if (category === 'evolutions') {
     const evo = CONFIG.evolutions[id];
-    return weaponName(evo.weapon) + ' Stufe ' + (CONFIG.weapons[evo.weapon].maxLevel || 5) + ' + ' + passiveName(evo.requires);
+    return t('{0} Stufe {1} + {2}', weaponName(evo.weapon), CONFIG.weapons[evo.weapon].maxLevel || 5, passiveName(evo.requires));
   }
-  if (category === 'passives') return 'Wähle das Passiv in einem Run';
-  if (category === 'abilities') return 'Setze die Spezialattacke in einem Run ein';
-  if (MINI_IDS.includes(id)) return 'Besiege den Mini-Boss';
+  if (category === 'passives') return t('Wähle das Passiv in einem Run');
+  if (category === 'abilities') return t('Setze die Spezialattacke in einem Run ein');
+  if (MINI_IDS.includes(id)) return t('Besiege den Mini-Boss');
   if (isBoss(id)) {
     const zone = CONFIG.zones.find((z) => z.boss === id);
-    return zone ? 'Zonen-Boss von ' + zone.name : 'Besiege den Zonen-Boss';
+    return zone ? t('Zonen-Boss von {0}', zone.name) : t('Besiege den Zonen-Boss');
   }
   // 2.0: a type only one zone brings (its mixAs / eventTypes) says where to find it
   const home = CONFIG.zones.find((z) => (isObj(z.mixAs) && hasOwn(z.mixAs, id)) || (isObj(z.eventTypes) && Object.values(z.eventTypes).includes(id)));
-  if (home) return 'Besiege ihn im ' + home.name;
-  return 'Besiege ihn einmal';
+  if (home) return t('Besiege ihn im {0}', home.name);
+  return t('Besiege ihn einmal');
 }
 
 let entryCache = null;
@@ -142,9 +143,9 @@ export function collectionEntries() {
     // enemies have no icon in CONFIG: the base types use their own id (ui/icons.js may draw the
     // shape), JÄGER 'hunter', the zone bosses 'boss'
     const icon = boss ? (MINI_IDS.includes(id) ? id : 'boss') : id; // mini-bosses: their own icon
-    add('enemies', id, { name: def.name, desc: def.desc, color: def.color, icon }, { title: boss ? def.title || null : 'Gegner', shape: def.shape || null });
+    add('enemies', id, { name: def.name, desc: def.desc, color: def.color, icon }, { title: boss ? def.title || null : t('Gegner'), shape: def.shape || null });
   }
-  for (const id of abilityIds()) add('abilities', id, CONFIG.abilities[id], { title: 'Spezialattacke' });
+  for (const id of abilityIds()) add('abilities', id, CONFIG.abilities[id], { title: t('Spezialattacke') });
   entryCache = Object.freeze(out);
   return entryCache;
 }

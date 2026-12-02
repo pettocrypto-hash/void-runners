@@ -2,7 +2,7 @@
 // The string builders here are meant for show()/change paths, never for per-frame code.
 
 import { clearTimer, setTimer } from '../core/timers.js';
-import { NUM } from '../core/i18n.js';
+import { NUM, t } from '../core/i18n.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
@@ -105,27 +105,28 @@ export function fmtDur(seconds) {
 
 /**
  * Countdown in ms → "12 Tage" (≥ 48 h), "3:12 h", "12:05 min", "45 s" (core/time.formatCountdown
- * format below two days). Rounds up, so it never shows 0 while time is left.
+ * format below two days; the units in the page's language). Rounds up, so it never shows 0 while
+ * time is left.
  */
 export function fmtCountdown(ms) {
-  const t = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
-  if (t >= 172800) return Math.floor(t / 86400) + ' Tage';
-  if (t >= 3600) {
-    const m = Math.floor((t % 3600) / 60);
-    return Math.floor(t / 3600) + ':' + (m < 10 ? '0' + m : String(m)) + ' h';
+  const sec = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  if (sec >= 172800) return t('{0} Tage', Math.floor(sec / 86400));
+  if (sec >= 3600) {
+    const m = Math.floor((sec % 3600) / 60);
+    return t('{0} h', Math.floor(sec / 3600) + ':' + (m < 10 ? '0' + m : String(m)));
   }
-  if (t >= 60) {
-    const s = t % 60;
-    return Math.floor(t / 60) + ':' + (s < 10 ? '0' + s : String(s)) + ' min';
+  if (sec >= 60) {
+    const s = sec % 60;
+    return t('{0} min', Math.floor(sec / 60) + ':' + (s < 10 ? '0' + s : String(s)));
   }
-  return t + ' s';
+  return t('{0} s', sec);
 }
 
-/** 'YYYY-MM-DD' → '03.11.' (withYear: '03.11.2026'); anything else → ''. */
+/** 'YYYY-MM-DD' → '03.11.' (withYear: '03.11.2026'; English '11/03', '11/03/2026'); anything else → ''. */
 export function fmtDay(key, withYear = false) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key ?? ''));
   if (!m) return '';
-  return `${m[3]}.${m[2]}.` + (withYear ? m[1] : '');
+  return withYear ? t('{0}.{1}.{2}', m[3], m[2], m[1]) : t('{0}.{1}.', m[3], m[2]);
 }
 
 /**
@@ -146,10 +147,13 @@ export function sanitizeName(value) {
   return s.length >= NAME_MIN ? s : '';
 }
 
-/** Share → German percent string: 0.3 → "30 %" (non-breaking space); values above 1 are taken as percent already. */
+// the percent sign of the language: German "30 %" (non-breaking space), English "30%" (core/i18n.js NUM)
+const PCT_SIGN = NUM.pct === '%' ? '%' : '\u00A0%';
+
+/** Share → percent string: 0.3 → "30 %" (non-breaking space; English "30%"); values above 1 are taken as percent already. */
 export function fmtPct(value) {
   const n = Number(value) || 0;
-  return Math.round(n > 1 ? n : n * 100) + '\u00A0%'; // non-breaking: the number never wraps away from %
+  return Math.round(n > 1 ? n : n * 100) + PCT_SIGN; // non-breaking: the number never wraps away from %
 }
 
 /** Heat values are integers in practice; fractions get one decimal. */

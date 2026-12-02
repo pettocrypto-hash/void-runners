@@ -15,11 +15,12 @@ import { normReward } from '../models.js';
 import { productInfo, skinInfo } from '../data.js';
 import { createShell } from './shell.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const DONE_MS = 1100;
 
 export function createOffer(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-offer', label: 'Starterpaket', armMs: 400 });
+  const shell = createShell(layer, ctx, { cls: 'vr-offer', label: t('Starterpaket'), armMs: 400 });
   const root = shell.root;
   let opts = {};
   let busy = false;
@@ -29,15 +30,15 @@ export function createOffer(layer, ctx) {
     const grants = normReward(p.grants) || normReward(productInfo(p.id || 'starter')?.grants) || null;
     let items = '';
     if (grants && grants.credits) {
-      items += `<li class="vr-of-item is-cr">${icon('credits')}<span><b>${fmtInt(grants.credits)}</b><small>Credits</small></span></li>`;
+      items += `<li class="vr-of-item is-cr">${icon('credits')}<span><b>${fmtInt(grants.credits)}</b><small>${t('Credits')}</small></span></li>`;
     }
     if (grants && grants.skin) {
       const sk = skinInfo(grants.skin);
       const c = (sk && sk.color) || '#dfe8ff';
-      const t = (sk && sk.trail) || c;
+      const trail = (sk && sk.trail) || c;
       items +=
-        `<li class="vr-of-item is-skin" style="--s:${c};--t:${t}"><span class="vr-swatch">${icon('ship', c)}<i></i></span>` +
-        `<span><b>${esc(sk ? sk.name : grants.skin)}</b><small>Skin – rein optisch</small></span></li>`;
+        `<li class="vr-of-item is-skin" style="--s:${c};--t:${trail}"><span class="vr-swatch">${icon('ship', c)}<i></i></span>` +
+        `<span><b>${esc(sk ? sk.name : grants.skin)}</b><small>${t('Skin – rein optisch')}</small></span></li>`;
     }
     return items ? `<ul class="vr-of-items">${items}</ul>` : '';
   }
@@ -50,20 +51,20 @@ export function createOffer(layer, ctx) {
       '<div class="vr-scroll"><div class="vr-panel vr-of-panel">' +
       `<div class="vr-of-ico" aria-hidden="true">${icon('gift')}</div>` +
       `<h2 class="vr-of-title">${esc(p.name)}</h2>` +
-      '<div class="vr-of-once">Einmalig · nur einmal kaufbar</div>' +
+      `<div class="vr-of-once">${t('Einmalig · nur einmal kaufbar')}</div>` +
       content +
       // the cards already say what is inside; the store text only shows when there are none
       (!content && p.desc ? `<p class="vr-of-desc">${esc(p.desc)}</p>` : '') +
       // 2.0: "Testkauf" only in the web demo (opts.demo); the app sells through Google Play
       (opts.demo === false
-        ? `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>Preis inkl. MwSt. · bezahlt wird über Google Play.</span></p>`
-        : `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>Demo-Version: Testkauf – es wird nichts berechnet.</span></p>`) +
+        ? `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>${t('Preis inkl. MwSt. · bezahlt wird über Google Play.')}</span></p>`
+        : `<p class="vr-of-demo">${icon('info', null, { glow: false })}<span>${t('Demo-Version: Testkauf – es wird nichts berechnet.')}</span></p>`) +
       '</div>' +
       '<div class="vr-of-foot">' +
-      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-of-buy" data-act="buy">${icon('premium')}<span class="vr-of-buy-t">KAUFEN</span>` +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-of-buy" data-act="buy">${icon('premium')}<span class="vr-of-buy-t">${t('KAUFEN')}</span>` +
       (p.price ? `<em>${esc(p.price)}</em>` : '') +
       '</button>' +
-      '<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-of-later" data-act="close">SPÄTER</button>' +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-of-later" data-act="close">${t('SPÄTER')}</button>` +
       '</div></div>';
   }
 
@@ -73,7 +74,7 @@ export function createOffer(layer, ctx) {
     const info = productInfo(typeof src.id === 'string' && src.id ? src.id : 'starter') || {};
     const p = {
       id: typeof src.id === 'string' && src.id ? src.id : 'starter',
-      name: (typeof src.name === 'string' && src.name) || info.name || 'Starterpaket',
+      name: (typeof src.name === 'string' && src.name) || info.name || t('Starterpaket'),
       desc: (typeof src.desc === 'string' && src.desc) || info.desc || '',
       price: (typeof src.price === 'string' && src.price) || info.price || '',
       grants: src.grants || info.grants || null,
@@ -96,8 +97,8 @@ export function createOffer(layer, ctx) {
 
   function bought() {
     root.classList.add('is-bought');
-    const t = root.querySelector('.vr-of-buy-t');
-    if (t) t.textContent = 'GEKAUFT';
+    const label = root.querySelector('.vr-of-buy-t');
+    if (label) label.textContent = t('GEKAUFT');
     const ic = root.querySelector('.vr-of-buy .vr-icon');
     if (ic) ic.outerHTML = icon('check');
     clearTimer(doneTimer);

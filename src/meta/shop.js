@@ -60,6 +60,7 @@
 //   unlock lapses: bought levels keep working, only buying waits). Never in the daily: createWorld
 //   ({ daily: true }) drops every MetaBonus.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import { buySkin } from './cosmetics.js';
 import { MAX_CREDITS, defaultCharacterId, isFreeCharacter } from './profile.js';
 
@@ -359,7 +360,7 @@ export function abilityUnlockText(profile, id) {
   if (!isAbility(id) || abilityUnlocked(profile, id)) return null;
   const z = abilitiesDef()[id].unlockZone;
   const zone = Array.isArray(CONFIG.zones) ? CONFIG.zones[z] : null;
-  return 'Besiege den Boss von ' + (zone && zone.name ? String(zone.name) : 'Zone ' + (z + 1));
+  return t('Besiege den Boss von {0}', zone && zone.name ? String(zone.name) : t('Zone {0}', z + 1));
 }
 
 export function abilityCost(profile, id) {

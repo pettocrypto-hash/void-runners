@@ -36,6 +36,7 @@ import {
   passiveSlots,
 } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const ARM_MS = 450;
 const KEY_ARM_MS = 220;
@@ -55,14 +56,14 @@ function cardDelay(i, n) {
 }
 
 const TYPE_LABEL = {
-  weapon: 'NEUE WAFFE',
-  upgrade: 'UPGRADE',
-  passive: 'PASSIV',
-  evolution: 'EVOLUTION',
-  heal: 'BONUS',
-  credits: 'BONUS',
+  weapon: t('NEUE WAFFE'),
+  upgrade: t('UPGRADE'),
+  passive: t('PASSIV'),
+  evolution: t('EVOLUTION'),
+  heal: t('BONUS'),
+  credits: t('BONUS'),
 };
-const RARITY_LABEL = { rare: 'SELTEN', epic: 'EPISCH', legendary: 'LEGENDÄR' };
+const RARITY_LABEL = { rare: t('SELTEN'), epic: t('EPISCH'), legendary: t('LEGENDÄR') };
 const RARITIES = new Set(['common', 'rare', 'epic', 'legendary']);
 
 function signature(list) {
@@ -86,7 +87,7 @@ function levelHtml(c, kind) {
   if (kind === 'evolution') {
     const base = (c && typeof c.weaponId === 'string' && c.weaponId) || evolutionBase(c && c.id);
     const req = base ? evolutionOf(base)?.requires : '';
-    if (!base) return '<span class="vr-card-lvl is-evo"><span class="vr-lvtext">MAX-STUFE · ENTWICKELT</span></span>';
+    if (!base) return `<span class="vr-card-lvl is-evo"><span class="vr-lvtext">${t('MAX-STUFE · ENTWICKELT')}</span></span>`;
     let mix = `${icon(itemIcon(base), itemColor(base), { glow: false })}<span>${esc(itemName(base))}</span>`;
     if (req) mix += `<i>+</i>${icon(itemIcon(req), itemColor(req), { glow: false })}<span>${esc(itemName(req))}</span>`;
     return `<span class="vr-card-lvl is-evo">${mix}</span>`;
@@ -99,10 +100,10 @@ function levelHtml(c, kind) {
   const text =
     from <= 0
       ? level <= 1
-        ? '<span class="vr-new">NEU</span>'
-        : `<span class="vr-new">NEU</span> <i>→</i> Stufe <b>${level}</b>`
-      : `Stufe ${from} <i>→</i> <b>${level}</b>`;
-  const maxTag = max > 1 && level >= max ? '<span class="vr-max">MAX</span>' : '';
+        ? `<span class="vr-new">${t('NEU')}</span>`
+        : `<span class="vr-new">${t('NEU')}</span> <i>→</i> ${t('Stufe {0}', `<b>${level}</b>`)}`
+      : t('Stufe {0}', `${from} <i>→</i> <b>${level}</b>`);
+  const maxTag = max > 1 && level >= max ? `<span class="vr-max">${t('MAX')}</span>` : '';
   return `<span class="vr-card-lvl">${pips}<span class="vr-lvtext">${text}</span>${maxTag}</span>`;
 }
 
@@ -127,7 +128,7 @@ function evoHint(c, kind, world) {
       const w = ws[i];
       if (!w || w.evolved) continue;
       const evo = evolutionOf(w.id);
-      if (evo && evo.requires === c.id) return { cls: '', text: `Evo-Partner: ${itemName(w.id)}` };
+      if (evo && evo.requires === c.id) return { cls: '', text: t('Evo-Partner: {0}', itemName(w.id)) };
     }
     if ((c.level | 0) === 1 && owned === slots - 1) {
       for (let i = 0; i < ws.length; i++) {
@@ -135,7 +136,7 @@ function evoHint(c, kind, world) {
         if (!w || w.evolved) continue;
         const evo = evolutionOf(w.id);
         if (evo && evo.requires && !(ps[evo.requires] > 0)) {
-          return { cls: ' is-warn', text: `Letzter Slot – ${itemName(evo.requires)} fehlt` };
+          return { cls: ' is-warn', text: t('Letzter Slot – {0} fehlt', itemName(evo.requires)) };
         }
       }
     }
@@ -144,11 +145,11 @@ function evoHint(c, kind, world) {
     if (!evo || !evo.requires) return null;
     if (ps[evo.requires] > 0) {
       const ready = (c.level | 0) >= ((c.maxLevel | 0) || maxLevelOf(c.id));
-      return { cls: '', text: ready ? 'Evolution bereit!' : `Evo-Partner: ${itemName(evo.requires)}` };
+      return { cls: '', text: ready ? t('Evolution bereit!') : t('Evo-Partner: {0}', itemName(evo.requires)) };
     }
     return owned >= slots
-      ? { cls: ' is-warn', text: 'Keine Evo – Passiv-Slots voll' }
-      : { cls: ' is-dim', text: `Evo braucht: ${itemName(evo.requires)}` };
+      ? { cls: ' is-warn', text: t('Keine Evo – Passiv-Slots voll') }
+      : { cls: ' is-dim', text: t('Evo braucht: {0}', itemName(evo.requires)) };
   }
   return null;
 }
@@ -177,7 +178,7 @@ function statsHtml(lines) {
 /** The numbers for assistive tech: "Schaden 15 auf 20, Durchschlag 0 auf 1." */
 function statsLabel(lines) {
   if (!lines.length) return '';
-  return ' ' + lines.map((l) => (l.from !== null ? `${l.label} ${l.from} auf ${l.to}` : `${l.label} ${l.to}`)).join(', ') + '.';
+  return ' ' + lines.map((l) => (l.from !== null ? t('{0} {1} auf {2}', l.label, l.from, l.to) : `${l.label} ${l.to}`)).join(', ') + '.';
 }
 
 function cardHtml(c, i, world, n) {
@@ -187,7 +188,7 @@ function cardHtml(c, i, world, n) {
   const evo = kind === 'evolution';
   const color = safeColor(card.color) || itemColor(card.id) || kindColor(kind);
   const accent = evo ? GOLD : color;
-  const name = card.name || itemName(card.id) || 'Unbekannt';
+  const name = card.name || itemName(card.id) || t('Unbekannt');
   const stats = cardStats(card, world);
   // A passive's level text only repeats its numbers ("+10 % Schaden."): with the chips the card says
   // what the passive does instead (CONFIG.passives[id].desc). Every other card keeps its text.
@@ -244,7 +245,7 @@ function inventoryHtml(world) {
   }
   if (!weapons && !passives) return '';
   return (
-    '<div class="vr-inv" aria-label="Ausrüstung">' +
+    `<div class="vr-inv" aria-label="${t('Ausrüstung')}">` +
     weapons +
     (weapons && passives ? '<span class="vr-inv-sep" aria-hidden="true"></span>' : '') +
     passives +
@@ -256,7 +257,7 @@ export function createLevelUp(layer, ctx) {
   const root = h('div', 'vr-screen vr-levelup');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Level up – wähle eine Karte');
+  root.setAttribute('aria-label', t('{0} – wähle eine Karte', t('Level up')));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -297,8 +298,8 @@ export function createLevelUp(layer, ctx) {
       const noAds = opts.noAds === true;
       return (
         `<button type="button" class="vr-btn vr-btn-ghost vr-reroll is-ad${adBusy ? ' is-busy' : ''}" data-act="adreroll"` +
-        ` aria-label="${noAds ? 'Gratis neu mischen' : 'Gratis neu mischen mit Werbevideo'}">` +
-        `${icon('reroll')}<span>GRATIS NEU MISCHEN</span>` +
+        ` aria-label="${noAds ? t('Gratis neu mischen') : t('Gratis neu mischen mit Werbevideo')}">` +
+        `${icon('reroll')}<span>${t('GRATIS NEU MISCHEN')}</span>` +
         (noAds ? '' : `<span class="vr-ad-tag">${icon('ad', null, { glow: false })}</span>`) +
         '</button>'
       );
@@ -306,7 +307,7 @@ export function createLevelUp(layer, ctx) {
     if (!canReroll()) return '';
     return (
       '<button type="button" class="vr-btn vr-btn-ghost vr-reroll" data-act="reroll">' +
-      `${icon('reroll')}<span>NEU MISCHEN (${rerolls})</span></button>`
+      `${icon('reroll')}<span>${t('NEU MISCHEN ({0})', rerolls)}</span></button>`
     );
   }
 
@@ -335,30 +336,30 @@ export function createLevelUp(layer, ctx) {
         '<button type="button" class="vr-card k-heal r-common" data-pick="0" style="--c:#3ef6ff;--c-rgb:62, 246, 255;--ic:#3ef6ff">' +
         '<span class="vr-card-bg" aria-hidden="true"></span>' +
         `<span class="vr-card-ico">${icon('play', '#3ef6ff')}</span>` +
-        '<span class="vr-card-main"><span class="vr-card-name">Weiter</span>' +
-        '<span class="vr-card-desc">Keine Upgrades mehr verfügbar.</span></span></button></span>';
+        `<span class="vr-card-main"><span class="vr-card-name">${t('Weiter')}</span>` +
+        `<span class="vr-card-desc">${t('Keine Upgrades mehr verfügbar.')}</span></span></button></span>`;
     }
 
     let head;
     if (title) {
       const ic = typeof opts.icon === 'string' && opts.icon ? opts.icon : 'chest';
-      const sub = typeof opts.subtitle === 'string' && opts.subtitle ? opts.subtitle : 'Wähle deine Beute';
+      const sub = typeof opts.subtitle === 'string' && opts.subtitle ? opts.subtitle : t('Wähle deine Beute');
       head =
         `<div class="vr-loot-ico" aria-hidden="true">${icon(ic, '#ffd23f')}</div>` +
         `<h2 class="vr-lu-title">${esc(title)}</h2>` +
         `<div class="vr-lu-sub">${esc(sub)}</div>`;
     } else {
       head =
-        '<h2 class="vr-lu-title">LEVEL UP</h2>' +
+        `<h2 class="vr-lu-title">${t('LEVEL UP')}</h2>` +
         '<div class="vr-lu-sub">' +
-        (level > 0 ? `Stufe <b>${level}</b>` : 'Wähle ein Upgrade') +
-        (more ? `<span class="vr-lu-more">+${more} WEITERE</span>` : '') +
+        (level > 0 ? t('Stufe {0}', `<b>${level}</b>`) : t('Wähle ein Upgrade')) +
+        (more ? `<span class="vr-lu-more">${t('+{0} WEITERE', more)}</span>` : '') +
         '</div>';
     }
 
     root.className =
       'vr-screen vr-levelup' + (title ? ' is-loot' : '') + (refresh ? ' is-refresh' : '') + (hasEvo ? ' has-evo' : '');
-    root.setAttribute('aria-label', `${title || 'Level up'} – wähle eine Karte`);
+    root.setAttribute('aria-label', t('{0} – wähle eine Karte', title || t('Level up')));
     root.innerHTML =
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-scroll"><div class="vr-lu">' +

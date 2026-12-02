@@ -77,6 +77,7 @@
 //   ads.runsSinceInterstitial + 1 → notes.
 // - lastRunId = summary.runId, updatedAt = now, lastSeenAt follows.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { achievementCounts, checkAchievements } from './achievements.js';
 import { addPassXp, runPassXp, syncSeason, tierForXp } from './battlepass.js';
@@ -191,7 +192,7 @@ function deathExplanation(profile, summary) {
   const share = typeof summary.retention === 'number' && r > 0 && r <= 1 ? r : deathRetention();
   if (!isObj(profile.hints)) profile.hints = {};
   profile.hints.death = true;
-  return { text: 'Nur ' + Math.round(share * 100) + ' % behalten – extrahiere für 100 %', kind: 'explain', icon: 'portal' };
+  return { text: t('Nur {0} % behalten – extrahiere für 100 %', Math.round(share * 100)), kind: 'explain', icon: 'portal' };
 }
 
 export function applyRunResult(profile, summary, opts) {

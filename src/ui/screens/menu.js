@@ -50,20 +50,23 @@ import { heatLabel, normChar, normMenuExtras, normMenuSkin, normZone, num } from
 import { createBuyControl, priceHtml } from '../buy.js';
 import { miningCapHours } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { IS_EN, NUM, t } from '../../core/i18n.js';
 
 const ARM_MS = 250;
+const PCT = NUM.pct.replace(' ', ' '); // "42 %" (German, non-breaking) / "42%" (English)
 const FLY_MS = 900;
 const TIP_MS = 3000;
 
 /** Hub tiles in display order: id, callback name, label, icon, accent colour. */
 const HUB = [
-  { id: 'daily', cb: 'onDaily', label: 'DAILY', icon: 'daily', color: '#ff9f1c' },
-  { id: 'missions', cb: 'onMissions', label: 'MISSIONEN', icon: 'missions', color: '#4dff88' },
-  { id: 'pass', cb: 'onPass', label: 'PASS', icon: 'pass', color: '#c77dff' },
-  { id: 'collection', cb: 'onCollection', label: 'SAMMELBUCH', short: 'BUCH', icon: 'book', color: '#3ef6ff' },
-  { id: 'achievements', cb: 'onAchievements', label: 'ERFOLGE', icon: 'trophy', color: '#ffd23f' },
+  { id: 'daily', cb: 'onDaily', label: t('DAILY'), icon: 'daily', color: '#ff9f1c' },
+  { id: 'missions', cb: 'onMissions', label: t('MISSIONEN'), icon: 'missions', color: '#4dff88' },
+  { id: 'pass', cb: 'onPass', label: t('PASS'), icon: 'pass', color: '#c77dff' },
+  { id: 'collection', cb: 'onCollection', label: t('SAMMELBUCH'), short: t('BUCH'), icon: 'book', color: '#3ef6ff' },
+  // English ACHIEVEMENTS clips in a tile: it falls back to TROPHIES (German ERFOLGE always fits – no short form)
+  { id: 'achievements', cb: 'onAchievements', label: t('ERFOLGE'), short: IS_EN ? 'TROPHIES' : undefined, icon: 'trophy', color: '#ffd23f' },
   // 2.0 global leaderboard: only while it is on (main.js passes onRanking only then)
-  { id: 'ranking', cb: 'onRanking', label: 'RANGLISTE', short: 'TOP', icon: 'podium', color: '#3ef6ff' },
+  { id: 'ranking', cb: 'onRanking', label: t('RANGLISTE'), short: t('TOP'), icon: 'podium', color: '#3ef6ff' },
 ];
 const LEAVE_MS = 240;
 export const LAUNCH_MS = 180; // css .vr-menu.is-launch: START → run (≤ 200 ms, never delays the start)
@@ -95,7 +98,7 @@ function barHtml(label, v) {
 export function createMenu(layer, ctx) {
   const root = h('div', 'vr-screen vr-menu');
   root.setAttribute('role', 'dialog');
-  root.setAttribute('aria-label', 'Hauptmenü');
+  root.setAttribute('aria-label', t('Hauptmenü'));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -164,14 +167,14 @@ export function createMenu(layer, ctx) {
   function topHtml() {
     const heat = num(model.heat);
     // heat 0: 'Credits ×1 · Gegner +0 %' explains nothing – say how heat rises instead
-    const label = heat > 0 ? heatLabel(model.heatInfo) : 'Extrahieren erhöht Heat';
+    const label = heat > 0 ? heatLabel(model.heatInfo) : t('Extrahieren erhöht Heat');
     const best = num(model.bestHeat);
     const info = model.heatInfo && typeof model.heatInfo === 'object' ? model.heatInfo : null;
-    const detail = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : 'Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.';
+    const detail = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');
     return (
-      `<div class="vr-heatchip${heat > 0 ? '' : ' is-zero'}" title="${esc(detail)}" aria-label="Heat ${esc(fmtHeat(heat))} – ${esc(detail)}">` +
+      `<div class="vr-heatchip${heat > 0 ? '' : ' is-zero'}" title="${esc(detail)}" aria-label="${t('Heat {0} – {1}', esc(fmtHeat(heat)), esc(detail))}">` +
       `${icon('heat', null, { glow: heat > 0 })}` +
-      `<span class="vr-heatchip-txt"><b>HEAT ${esc(fmtHeat(heat))}${best > heat ? `<small> · max ${esc(fmtHeat(best))}</small>` : ''}</b>` +
+      `<span class="vr-heatchip-txt"><b>${t('HEAT {0}', esc(fmtHeat(heat)))}${best > heat ? `<small> · ${t('max {0}', esc(fmtHeat(best)))}</small>` : ''}</b>` +
       (label ? `<small>${esc(label)}</small>` : '') +
       '</span></div>'
     );
@@ -214,12 +217,12 @@ export function createMenu(layer, ctx) {
       '<div class="vr-char-row">' +
       // locked: the price takes the start weapon's place (every description names the weapon)
       (locked
-        ? `<span class="vr-char-buy">${priceHtml('character:' + c.id, { cost: c.cost, affordable: c.affordable, label: 'KAUFEN' })}</span>`
+        ? `<span class="vr-char-buy">${priceHtml('character:' + c.id, { cost: c.cost, affordable: c.affordable, label: t('KAUFEN') })}</span>`
         : sw
         ? `<span class="vr-char-weapon" style="--w:${sw.color};--w-rgb:${hexToRgb(sw.color)}">${icon(sw.icon, sw.color, { glow: false })}` +
-          `<span><small>Startwaffe</small><b>${esc(sw.name)}</b></span></span>`
+          `<span><small>${t('Startwaffe')}</small><b>${esc(sw.name)}</b></span></span>`
         : '') +
-      `<div class="vr-char-bars">${barHtml('HP', c.bars.hp)}${barHtml('Tempo', c.bars.speed)}${barHtml('Kraft', c.bars.power)}</div>` +
+      `<div class="vr-char-bars">${barHtml(t('HP'), c.bars.hp)}${barHtml(t('Tempo'), c.bars.speed)}${barHtml(t('Kraft'), c.bars.power)}</div>` +
       '</div>' +
       '</div>'
     );
@@ -231,7 +234,7 @@ export function createMenu(layer, ctx) {
     const color = k.color || runner;
     const trail = k.trail || color;
     const cls = `vr-skin-chip${k.selected ? ' is-selected' : ''}${k.fx ? ' has-fx fx-' + k.fx : ''}${k.aura ? ' has-aura' : ''}`;
-    const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.selected ? ', ausgewählt' : '');
+    const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.selected ? ', ' + t('ausgewählt') : '');
     return (
       `<button type="button" class="${cls}" data-skin="${esc(k.id)}" aria-pressed="${k.selected}" aria-label="${esc(label)}"` +
       ` style="--s:${color};--t:${trail}${k.aura ? ';--a:' + k.aura : ''}">` +
@@ -250,10 +253,10 @@ export function createMenu(layer, ctx) {
     let chips = '';
     for (const k of skins) chips += skinChipHtml(k, runner);
     if (typeof opts.onSkinShop === 'function') {
-      chips += `<button type="button" class="vr-skin-chip is-more" data-act="skinshop" aria-label="Mehr Skins im Shop">${icon('plus', null, { glow: false })}</button>`;
+      chips += `<button type="button" class="vr-skin-chip is-more" data-act="skinshop" aria-label="${t('Mehr Skins im Shop')}">${icon('plus', null, { glow: false })}</button>`;
     }
     el.skins.innerHTML =
-      `<div class="vr-skinbar-head"><span class="vr-skinbar-label">SKIN</span><b>${esc(sel ? sel.name : '')}</b>` +
+      `<div class="vr-skinbar-head"><span class="vr-skinbar-label">${t('SKIN')}</span><b>${esc(sel ? sel.name : '')}</b>` +
       (sel && sel.effectText ? `<small>${icon('sparkle', null, { glow: false })}${esc(sel.effectText)}</small>` : '') +
       '</div>' +
       `<div class="vr-skinbar-list">${chips}</div>`;
@@ -293,15 +296,15 @@ export function createMenu(layer, ctx) {
         (z.bestCredits > 0 ? `<span class="is-cr">${icon('credits', null, { glow: false })}${fmtInt(z.bestCredits)}</span>` : '') +
         '</span>';
     } else if (z.isNew) {
-      meta = '<span class="vr-zone-best is-new">Neu</span>'; // 2.0: only the newest zone (CONFIG zone.isNew)
+      meta = `<span class="vr-zone-best is-new">${t('Neu')}</span>`; // 2.0: only the newest zone (CONFIG zone.isNew)
     } else {
-      meta = '<span class="vr-zone-best">Noch nicht gespielt</span>';
+      meta = `<span class="vr-zone-best">${t('Noch nicht gespielt')}</span>`;
     }
-    const label = `Zone ${z.index + 1}: ${z.name}${z.unlocked ? (z.cleared ? ', geschafft' : '') : ', gesperrt – ' + z.lockText}`;
+    const label = t('Zone {0}: {1}', z.index + 1, z.name) + (z.unlocked ? (z.cleared ? ', ' + t('geschafft') : '') : ', ' + t('gesperrt – {0}', z.lockText));
     return (
       `<button type="button" class="${cls}" data-zone="${z.index}" aria-pressed="${z.selected}" aria-label="${esc(label)}"` +
       ` style="--z:${z.pal.accent};--z-rgb:${hexToRgb(z.pal.accent)};--z2:${z.pal.accent2};--z2-rgb:${hexToRgb(z.pal.accent2)}">` +
-      `<span class="vr-zone-n">ZONE ${z.index + 1}${z.cleared ? icon('check', null, { glow: false, cls: 'vr-zone-check' }) : ''}</span>` +
+      `<span class="vr-zone-n">${t('ZONE {0}', z.index + 1)}${z.cleared ? icon('check', null, { glow: false, cls: 'vr-zone-check' }) : ''}</span>` +
       `<span class="vr-zone-name">${esc(z.name)}</span>` +
       meta +
       '</button>'
@@ -313,32 +316,32 @@ export function createMenu(layer, ctx) {
   const hubTiles = () => HUB.filter((t) => typeof opts[t.cb] === 'function');
 
   /** Value line + badge of one hub tile from the model extras. */
-  function hubState(t) {
+  function hubState(tile) {
     const x = extras;
     let value = '';
     let badge = 0;
     let dot = false;
     let done = false;
     let ring = -1;
-    if (t.id === 'daily' && x.daily) {
-      value = x.daily.endsInText || (x.daily.played ? 'gespielt' : 'heute');
+    if (tile.id === 'daily' && x.daily) {
+      value = x.daily.endsInText || (x.daily.played ? t('gespielt') : t('heute'));
       dot = !x.daily.played;
-    } else if (t.id === 'missions' && x.missions) {
+    } else if (tile.id === 'missions' && x.missions) {
       value = x.missions.total ? `${x.missions.done}/${x.missions.total}` : '';
       done = x.missions.total > 0 && x.missions.done >= x.missions.total;
       badge = x.missions.badge;
-    } else if (t.id === 'pass' && x.pass) {
-      value = `Stufe ${x.pass.tier}`;
+    } else if (tile.id === 'pass' && x.pass) {
+      value = t('Stufe {tier}').replace('{tier}', x.pass.tier); // a pass tier (English "Tier"; 'Stufe {0}' is a level)
       badge = x.pass.claimable;
       ring = x.pass.pct;
-    } else if (t.id === 'collection' && x.collectionPct != null) {
-      value = `${x.collectionPct} %`;
+    } else if (tile.id === 'collection' && x.collectionPct != null) {
+      value = `${x.collectionPct}${PCT}`;
       done = x.collectionPct >= 100;
       badge = x.collectionBadge; // entries unlocked since the book was last opened
-    } else if (t.id === 'ranking') {
-      value = x.ranking && x.ranking.rank ? `Platz ${x.ranking.rank}` : x.ranking && x.ranking.registered ? '–' : 'NEU';
+    } else if (tile.id === 'ranking') {
+      value = x.ranking && x.ranking.rank ? t('Platz {0}', x.ranking.rank) : x.ranking && x.ranking.registered ? '–' : t('NEU');
       dot = !(x.ranking && x.ranking.registered);
-    } else if (t.id === 'achievements' && x.achievements) {
+    } else if (tile.id === 'achievements' && x.achievements) {
       value = x.achievements.total ? `${x.achievements.unlocked}/${x.achievements.total}` : '';
       done = x.achievements.total > 0 && x.achievements.unlocked >= x.achievements.total;
       badge = x.achievements.badge;
@@ -347,7 +350,7 @@ export function createMenu(layer, ctx) {
   }
 
   /** Accessible name of a hub tile: "PASS: Stufe 7, 2 neu". */
-  const hubLabel = (t, s) => `${t.label}${s.value ? ': ' + s.value : ''}${s.badge > 0 ? `, ${s.badge} neu` : s.dot ? ', neu' : ''}`;
+  const hubLabel = (tile, s) => `${tile.label}${s.value ? ': ' + s.value : ''}${s.badge > 0 ? ', ' + t('{0} neu', s.badge) : s.dot ? ', ' + t('neu') : ''}`;
   const ringVal = (s) => String(Math.round(s.ring * 1000) / 1000);
 
   function hubTileHtml(t) {
@@ -451,11 +454,11 @@ export function createMenu(layer, ctx) {
   }
 
   /** "Sammelt auch offline – voll nach 8 h": the strip never says it, a tap on the empty one does. */
-  const mineInfo = () => `Sammelt auch offline – voll nach ${Math.round(miningCapHours())} h`;
+  const mineInfo = () => t('Sammelt auch offline – voll nach {0} h', Math.round(miningCapHours()));
   const mineLabel = (m, amount) =>
     m.amount > 0
-      ? `Mining-Bot: ${amount} Credits abholen${m.full ? ' – Speicher voll' : ''}`
-      : `Mining-Bot${m.rateText ? ' ' + m.rateText : ''}. ${mineInfo()}`;
+      ? t('Mining-Bot: {0} Credits abholen', amount) + (m.full ? ' – ' + t('Speicher voll') : '')
+      : `${t('Mining-Bot')}${m.rateText ? ' ' + m.rateText : ''}. ${mineInfo()}`;
   const mineVal = (m) => String(Math.round(m.pct * 1000) / 1000);
 
   function mineHtml() {
@@ -464,16 +467,16 @@ export function createMenu(layer, ctx) {
     const amount = m.amountText || fmtInt(m.amount);
     const ready = m.amount > 0;
     // compact rate ("50/h"); the full text ("50 Credits/h") is in the label
-    const rate = m.rate > 0 ? `${fmtInt(m.rate)}/h` : m.rateText;
+    const rate = m.rate > 0 ? t('{0}/h', fmtInt(m.rate)) : m.rateText;
     return (
       `<button type="button" class="vr-mine${ready ? ' is-ready' : ' is-empty'}${m.full ? ' is-full' : ''}" data-act="mining" aria-label="${esc(mineLabel(m, amount))}"${ready ? '' : ' aria-disabled="true"'}>` +
       `<span class="vr-mine-ico">${icon('mining')}</span>` +
       '<span class="vr-mine-main">' +
-      `<span class="vr-mine-top"><b>MINING-BOT</b>${m.full ? '<em>VOLL</em>' : rate ? `<small>${esc(rate)}</small>` : ''}</span>` +
+      `<span class="vr-mine-top"><b>${t('MINING-BOT')}</b>${m.full ? `<em>${t('VOLL')}</em>` : rate ? `<small>${esc(rate)}</small>` : ''}</span>` +
       `<span class="vr-mine-bar" aria-hidden="true"><i style="--v:${mineVal(m)}"></i></span>` +
       '</span>' +
       `<span class="vr-mine-amt">${icon('credits', null, { glow: false })}<b>${esc(amount)}</b></span>` +
-      (ready ? '<span class="vr-mine-cta">ABHOLEN</span>' : '') +
+      (ready ? `<span class="vr-mine-cta">${t('ABHOLEN')}</span>` : '') +
       '</button>'
     );
   }
@@ -512,12 +515,12 @@ export function createMenu(layer, ctx) {
   function extraHtml() {
     let s = '';
     if (extras.login.claimable && typeof opts.onLogin === 'function') {
-      s += `<button type="button" class="vr-btn vr-btn-ghost vr-btn-sq vr-btn-gift" data-act="login" aria-label="Tagesbonus abholen">${icon('gift')}<i class="vr-badge">!</i></button>`;
+      s += `<button type="button" class="vr-btn vr-btn-ghost vr-btn-sq vr-btn-gift" data-act="login" aria-label="${t('Tagesbonus abholen')}">${icon('gift')}<i class="vr-badge">!</i></button>`;
     }
     if (extras.offer && typeof opts.onOffer === 'function') {
       s +=
-        `<button type="button" class="vr-btn vr-btn-ghost vr-btn-sq vr-btn-offer" data-act="offer" aria-label="Angebot: ${esc(extras.offer.name)}">` +
-        `${icon('premium')}<small>ANGEBOT</small></button>`;
+        `<button type="button" class="vr-btn vr-btn-ghost vr-btn-sq vr-btn-offer" data-act="offer" aria-label="${t('Angebot: {0}', esc(extras.offer.name))}">` +
+        `${icon('premium')}<small>${t('ANGEBOT')}</small></button>`;
     }
     return s;
   }
@@ -553,9 +556,9 @@ export function createMenu(layer, ctx) {
 
   function startState() {
     const c = chars[viewIdx];
-    if (c && !c.owned) return { ok: false, reason: `${c.name} gesperrt` };
+    if (c && !c.owned) return { ok: false, reason: t('{0} gesperrt', c.name) };
     const z = zones.find((x) => x.selected);
-    if (z && !z.unlocked) return { ok: false, reason: 'Zone gesperrt' };
+    if (z && !z.unlocked) return { ok: false, reason: t('Zone gesperrt') };
     return { ok: true, reason: '' };
   }
 
@@ -564,9 +567,9 @@ export function createMenu(layer, ctx) {
     if (!el || !el.wallet) return;
     // 2.0 credit booster: a "×2" badge on the wallet, the time left in title / aria-label
     const b = extras && extras.boost;
-    const t = `${fmtInt(credits)} Credits` + (b ? ' · ' + b.text : '');
-    el.wallet.title = t;
-    el.wallet.setAttribute('aria-label', t);
+    const label = t('{0} Credits', fmtInt(credits)) + (b ? ' · ' + b.text : '');
+    el.wallet.title = label;
+    el.wallet.setAttribute('aria-label', label);
     el.wallet.classList.toggle('is-boost', !!b);
     if (b) el.wallet.setAttribute('data-boost', '×' + b.multiplier);
     else el.wallet.removeAttribute('data-boost');
@@ -599,7 +602,7 @@ export function createMenu(layer, ctx) {
     sig.foot = s;
     el.badge.textContent = badge > 9 ? '9+' : String(badge);
     el.badge.hidden = badge <= 0;
-    el.shop.setAttribute('aria-label', badge > 0 ? `Shop – ${badge} Käufe möglich` : 'Shop');
+    el.shop.setAttribute('aria-label', badge > 0 ? t('Shop – {0} Käufe möglich', badge) : t('Shop'));
     el.start.classList.toggle('is-disabled', !st.ok);
     el.start.setAttribute('aria-disabled', String(!st.ok));
     el.startIco.innerHTML = icon(st.ok ? 'play' : 'lock');
@@ -613,27 +616,27 @@ export function createMenu(layer, ctx) {
       '<div class="vr-backdrop vr-menu-bg" aria-hidden="true"></div>' +
       '<div class="vr-scroll vr-menu-scroll"><div class="vr-menu-in">' +
       '<header class="vr-menu-top">' +
-      `<div class="vr-wallet" title="Credits">${icon('credits')}<b></b></div>` +
+      `<div class="vr-wallet" title="${t('Credits')}">${icon('credits')}<b></b></div>` +
       '<div class="vr-menu-heat"></div>' +
       '</header>' +
       '<div class="vr-menu-mine" hidden></div>' +
       '<h1 class="vr-logo" aria-label="VOID RUNNERS"><span class="vr-logo-a" data-text="VOID">VOID</span><span class="vr-logo-b" data-text="RUNNERS">RUNNERS</span></h1>' +
-      '<section class="vr-hero" aria-label="Runner">' +
-      `<button type="button" class="vr-car-nav is-prev" data-act="prev" aria-label="Vorheriger Runner">${icon('chevLeft')}</button>` +
+      `<section class="vr-hero" aria-label="${t('Runner')}">` +
+      `<button type="button" class="vr-car-nav is-prev" data-act="prev" aria-label="${t('Vorheriger Runner')}">${icon('chevLeft')}</button>` +
       '<div class="vr-car-view"></div>' +
-      `<button type="button" class="vr-car-nav is-next" data-act="next" aria-label="Nächster Runner">${icon('chevRight')}</button>` +
+      `<button type="button" class="vr-car-nav is-next" data-act="next" aria-label="${t('Nächster Runner')}">${icon('chevRight')}</button>` +
       '</section>' +
-      '<section class="vr-skinbar" aria-label="Skin" hidden></section>' +
-      '<section class="vr-zones" aria-label="Zone"></section>' +
+      `<section class="vr-skinbar" aria-label="${t('Skin')}" hidden></section>` +
+      `<section class="vr-zones" aria-label="${t('Zone')}"></section>` +
       '<footer class="vr-menu-foot">' +
-      '<nav class="vr-hub" aria-label="Fortschritt" hidden></nav>' +
+      `<nav class="vr-hub" aria-label="${t('Fortschritt')}" hidden></nav>` +
       '<div class="vr-menu-row">' +
-      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-shop" data-act="shop">${icon('shop')}<span>SHOP</span><i class="vr-badge" hidden></i></button>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-shop" data-act="shop">${icon('shop')}<span>${t('SHOP')}</span><i class="vr-badge" hidden></i></button>` +
       '<span class="vr-menu-extra" hidden></span>' +
-      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-gear" data-act="settings" aria-label="Einstellungen">${icon('gear')}</button>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-gear" data-act="settings" aria-label="${t('Einstellungen')}">${icon('gear')}</button>` +
       '</div>' +
       '<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-start" data-act="start">' +
-      '<span class="vr-start-ico"></span><span class="vr-start-txt"><span>START</span><small class="vr-start-why" hidden></small></span></button>' +
+      `<span class="vr-start-ico"></span><span class="vr-start-txt"><span>${t('START')}</span><small class="vr-start-why" hidden></small></span></button>` +
       '</footer>' +
       '</div></div>';
     const $ = (s) => root.querySelector(s);

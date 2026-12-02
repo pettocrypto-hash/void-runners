@@ -18,6 +18,9 @@
 //   formatCountdown(ms) → '45 s' | '12:05 min' | '3:12 h' | '3 Tage'
 //        whole seconds rounded up (a running countdown never shows 0 too early); 'm:ss min' below
 //        one hour, 'h:mm h' below 48 hours, whole days above; ≤ 0 or invalid → '0 s'
+//        (the units in the page's language, core/i18n.js: English '3 days')
+import { t } from './i18n.js';
+
 export const MINUTE_MS = 60000;
 export const HOUR_MS = 3600000;
 export const DAY_MS = 86400000;
@@ -99,8 +102,8 @@ export function msUntilNextDay(ms, opts) {
 export function formatCountdown(ms) {
   const n = Number(ms);
   const s = Number.isFinite(n) && n > 0 ? Math.ceil(n / 1000) : 0;
-  if (s < 60) return s + ' s';
-  if (s < 3600) return Math.floor(s / 60) + ':' + pad2(s % 60) + ' min';
-  if (s < 48 * 3600) return Math.floor(s / 3600) + ':' + pad2(Math.floor((s % 3600) / 60)) + ' h';
-  return Math.floor(s / 86400) + ' Tage';
+  if (s < 60) return t('{0} s', s);
+  if (s < 3600) return t('{0} min', Math.floor(s / 60) + ':' + pad2(s % 60));
+  if (s < 48 * 3600) return t('{0} h', Math.floor(s / 3600) + ':' + pad2(Math.floor((s % 3600) / 60)));
+  return t('{0} Tage', Math.floor(s / 86400));
 }

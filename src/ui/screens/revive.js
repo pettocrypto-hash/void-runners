@@ -17,12 +17,13 @@ import { isPrimaryPress, now, pointInside } from '../dom.js';
 import { reviveSeconds } from '../data.js';
 import { createShell } from './shell.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const ARM_MS = 550;
 const KEY_ARM_MS = 300;
 
 export function createRevive(layer, ctx) {
-  const shell = createShell(layer, ctx, { cls: 'vr-revive', label: 'Wiederbeleben?', armMs: ARM_MS, leaveMs: 200 });
+  const shell = createShell(layer, ctx, { cls: 'vr-revive', label: t('Wiederbeleben?'), armMs: ARM_MS, leaveMs: 200 });
   const root = shell.root;
   let opts = {};
   let total = 5;
@@ -34,35 +35,35 @@ export function createRevive(layer, ctx) {
   let down = null; // { el, id }
 
   function render(seconds, noAds, hpPct) {
-    const hp = Number.isFinite(hpPct) && hpPct > 0 ? `Weiter mit ${Math.round(hpPct > 1 ? hpPct : hpPct * 100)}&nbsp;% HP` : 'Weiterspielen, wo du warst';
+    const hp = Number.isFinite(hpPct) && hpPct > 0 ? t('Weiter mit {0}&nbsp;% HP', Math.round(hpPct > 1 ? hpPct : hpPct * 100)) : t('Weiterspielen, wo du warst');
     root.className = 'vr-screen vr-revive';
     root.innerHTML =
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-rv-in">' +
       '<header class="vr-rv-head">' +
-      '<div class="vr-rv-kicker">SIGNAL KRITISCH</div>' +
-      '<h2 class="vr-rv-title">WIEDERBELEBEN?</h2>' +
+      `<div class="vr-rv-kicker">${t('SIGNAL KRITISCH')}</div>` +
+      `<h2 class="vr-rv-title">${t('WIEDERBELEBEN?')}</h2>` +
       '</header>' +
-      `<div class="vr-rv-ring" style="--d:${seconds}s" role="timer" aria-label="Noch ${seconds} Sekunden">` +
+      `<div class="vr-rv-ring" style="--d:${seconds}s" role="timer" aria-label="${t('Noch {0} Sekunden', seconds)}">` +
       '<span class="vr-rv-track" aria-hidden="true"></span>' +
       '<span class="vr-rv-half is-r" aria-hidden="true"><i></i></span>' +
       '<span class="vr-rv-half is-l" aria-hidden="true"><i></i></span>' +
       `<span class="vr-rv-core">${icon('revive')}<b class="vr-rv-sec"></b></span>` +
       '</div>' +
-      `<p class="vr-rv-info">${hp} · <b>1×</b> pro Run</p>` +
+      `<p class="vr-rv-info">${hp} · ${t('{0} pro Run', '<b>1×</b>')}</p>` +
       '<footer class="vr-rv-foot">' +
-      `<button type="button" class="vr-btn vr-btn-primary vr-btn-big vr-rv-yes" data-pick="accept">${icon('revive')}<span>WIEDERBELEBEN</span>` +
-      (noAds ? '' : `<span class="vr-ad-tag" aria-label="mit Werbevideo">${icon('ad', null, { glow: false })}</span>`) +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-big vr-rv-yes" data-pick="accept">${icon('revive')}<span>${t('WIEDERBELEBEN')}</span>` +
+      (noAds ? '' : `<span class="vr-ad-tag" aria-label="${t('mit Werbevideo')}">${icon('ad', null, { glow: false })}</span>`) +
       // keyboard hints (mouse + keyboard only, css): 1 / 2 – Enter alone does nothing here
       '<span class="vr-key" aria-hidden="true">1</span></button>' +
-      '<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-rv-no" data-pick="decline"><span>NEIN, DANKE</span><span class="vr-key" aria-hidden="true">2</span></button>' +
-      `<p class="vr-rv-fine">${noAds ? `${icon('check', null, { glow: false })}<span>Werbefrei: sofort, ohne Video</span>` : `${icon('ad', null, { glow: false })}<span>Freiwilliges Werbevideo (Demo)</span>`}</p>` +
+      `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-rv-no" data-pick="decline"><span>${t('NEIN, DANKE')}</span><span class="vr-key" aria-hidden="true">2</span></button>` +
+      `<p class="vr-rv-fine">${noAds ? `${icon('check', null, { glow: false })}<span>${t('Werbefrei: sofort, ohne Video')}</span>` : `${icon('ad', null, { glow: false })}<span>${t('Freiwilliges Werbevideo (Demo)')}</span>`}</p>` +
       '</footer>' +
       '</div>';
     const s = root.querySelector('.vr-rv-sec');
     secNode = s.appendChild(document.createTextNode(String(seconds)));
     lastSec = seconds;
-    root.querySelector('.vr-rv-yes').setAttribute('aria-label', noAds ? 'Wiederbeleben' : 'Wiederbeleben mit Werbevideo');
+    root.querySelector('.vr-rv-yes').setAttribute('aria-label', noAds ? t('Wiederbeleben') : t('Wiederbeleben mit Werbevideo'));
     root.querySelector('.vr-rv-in').setAttribute('data-noads', noAds ? '1' : '0');
   }
 
@@ -73,7 +74,7 @@ export function createRevive(layer, ctx) {
     if (sec !== lastSec && secNode) {
       lastSec = sec;
       secNode.data = String(sec);
-      root.querySelector('.vr-rv-ring').setAttribute('aria-label', `Noch ${sec} Sekunden`);
+      root.querySelector('.vr-rv-ring').setAttribute('aria-label', t('Noch {0} Sekunden', sec));
       if (sec <= 2) root.classList.add('is-late');
     }
     if (left <= 0) {

@@ -13,8 +13,10 @@
 //   tests/i18n.test.mjs keeps the dictionary complete and finds texts that skip t().
 // - NUM: number format of the language (thousands / decimal separator, the percent sign's spacing).
 // - Outside a browser (node tests and tools, the leaderboard worker) the language is German unless
-//   VR_LANG=en is set (the English checks of tests/i18n.test.mjs).
+//   VR_LANG=en is set (the English checks of tests/i18n.test.mjs). A development host may force it
+//   with ?lang=de / ?lang=en (the German store screenshots: tools/store-shots.mjs).
 import EN from '../i18n/en.js';
+import { isDevHost } from './host.js';
 
 export const LANGS = Object.freeze(['de', 'en']);
 const SAVE_KEYS = ['voidrunners.save', 'voidrunners.save.bak']; // = meta/profile.js SAVE_KEY (+ backup)
@@ -58,6 +60,15 @@ function detect() {
   if (typeof globalThis.window === 'undefined') {
     const env = typeof process !== 'undefined' && process && process.env ? process.env.VR_LANG : undefined;
     return env === 'en' ? 'en' : 'de';
+  }
+  // a development host may force the language with ?lang=de / ?lang=en (store screenshots, checks)
+  try {
+    if (isDevHost()) {
+      const q = new URLSearchParams(globalThis.location.search).get('lang');
+      if (q === 'de' || q === 'en') return q;
+    }
+  } catch {
+    // no location: the profile or the device decides
   }
   return savedChoice() || deviceLang();
 }

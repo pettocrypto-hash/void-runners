@@ -1,0 +1,82 @@
+# Google Play – store listing (English)
+
+English translation of `eintrag.md` for the Play Console (Grow → Store presence → Main store listing →
+Manage translations → English (United States) – en-US). Same graphics as the German listing; English
+screenshots can be made with `node tools/store-shots.mjs --lang en` (into `store/screenshots-en/`).
+
+## App name (max. 30 characters)
+
+VOID RUNNERS
+
+## Short description (max. 80 characters)
+
+One-handed neon roguelite: fight, extract or risk it all!
+
+## Full description (max. 4000 characters)
+
+One more minute – or get out?
+
+VOID RUNNERS is a fast survivor roguelite in neon style, made for one hand. You steer with your thumb, your
+weapons fire on their own. A run lasts three to five minutes – perfect for a quick break.
+
+EXTRACTION WITH A RISK
+Every minute a portal opens. Jump out and take all the credits you collected – or keep fighting for more
+loot. Die, and you keep only 30%. Every extraction raises the Heat: more enemies, bigger rewards, more thrill.
+
+BUILD YOUR RUNNER
+• 6 weapons with 5 levels each – and every one can evolve into a powerful Evolution
+• 8 passives that change your build
+• 3 special attacks: NEON NOVA, PHANTOM DASH and VOID STORM – each with its own button and master level
+• Chests, combos and slow-motion moments
+• 3 runners with their own play style: VEX, NOVA and KRAIT
+
+FOUR ZONES, NEW BOSSES
+Fight your way through the Neon District, the Synth Desert and the Void Core – and survive the ION STORM
+with lightning strikes and new enemies. The mini-bosses HUNTER and PHALANX hunt you, every zone ends with its
+own boss, and TEMPEST waits in the storm.
+
+WORTH COMING BACK
+• Global leaderboard (optional, no email) with all-time and daily lists
+• Shop with 19 permanent upgrades, special attack levels and Core Boost for pros
+• Daily Challenge with the same start for everyone and live scores
+• Daily missions, 7-day login bonus and a mining bot that collects even offline
+• Codex and 40 achievements
+• Skins with their own effects and a Battle Pass with seasons
+
+FAIR
+You only watch ads when you want to: for a revive, double credits or new cards. At most after every third
+run a short ad may play. With “No Ads” they are gone completely. Purchases bring skins and credits – in the
+Daily Challenge they never count.
+
+Plus: its own soundtrack, vibration, offline play, portrait or landscape, in English or German.
+
+## What's new in version 2.0 (max. 500 characters)
+
+VOID RUNNERS 2.0 is here!
+• New zone ION STORM with lightning and new enemies
+• New bosses: TEMPEST and the mini-boss PHALANX
+• Special attacks NEON NOVA, PHANTOM DASH and VOID STORM
+• Global leaderboard (optional)
+• New skins with effects, missions, achievements and upgrades
+• New music and volume sliders
+• English, landscape mode and left-handed controls
+• More stable with notifications and app switching
+Your progress is kept.
+
+## In-app products (names and descriptions in English)
+
+The product ids and prices are those of `eintrag.md`. In the Play Console every product can carry an English
+name and description next to the German one:
+
+| Product id | Name | Description |
+|---|---|---|
+| `noads` | No Ads | No more ad breaks – rewards come instantly, without a video. |
+| `starter` | Starter Pack | 10,000 credits and the skin “Starter Chrome”. One time only. |
+| `bundle` | No Ads + Starter Pack | No ads, 10,000 credits and the skin “Starter Chrome” – cheaper together. One time only. |
+| `pass` | Premium Pass | Unlocks the premium track of the current season. |
+| `credits5k` | 5,000 Credits | For upgrades, runners, weapons and skins. |
+| `credits15k` | 15,000 Credits | More credits per euro. |
+| `credits35k` | 35,000 Credits | Popular – far more credits per euro. |
+| `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days. |
+| `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
+| `skinsolar` | Skin “Solar Storm” | Exclusive: light-gold core, blazing trail and solar sparks. Cosmetic only. |

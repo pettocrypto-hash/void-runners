@@ -23,6 +23,7 @@
 //   6. info    something became affordable with this run: 'Jetzt bezahlbar: Schubdüsen II'
 // Daily runs compare the day's score instead of the records; skins (cosmetic) never count as purchases.
 import { CONFIG } from '../config.js';
+import { t } from '../core/i18n.js';
 import {
   arsenalWeaponIds,
   characterCost,
@@ -98,7 +99,7 @@ function openPurchases(profile) {
     const level = overclockLevel(profile);
     const cost = overclockCost(level);
     const def = CONFIG.shop.overclock;
-    if (cost !== null && cost > 0) out.push({ name: (def.name || 'Kernboost') + ' Stufe ' + (level + 1), cost, icon: def.icon || 'turbo' });
+    if (cost !== null && cost > 0) out.push({ name: t('{0} Stufe {1}', def.name || t('Kernboost'), level + 1), cost, icon: def.icon || 'turbo' });
   }
   return out;
 }
@@ -110,17 +111,17 @@ function bossNote(summary) {
   const frac = Number(boss.hpFrac);
   if (!(frac > 0 && frac <= BOSS_NEAR)) return null;
   const pct = Math.max(1, Math.ceil(frac * 100 - 1e-9));
-  const name = typeof boss.name === 'string' && boss.name ? boss.name : 'Der Boss';
-  return { text: name + ' hatte nur noch ' + pct + ' % HP', kind: 'near', icon: boss.kind === 1 ? 'hunter' : 'boss' };
+  const name = typeof boss.name === 'string' && boss.name ? boss.name : t('Der Boss');
+  return { text: t('{0} hatte nur noch {1} % HP', name, pct), kind: 'near', icon: boss.kind === 1 ? 'hunter' : 'boss' };
 }
 
 function portalNote(summary) {
   const ctx = isObj(summary.deathContext) ? summary.deathContext : null;
   if (!ctx) return null;
-  if (ctx.portalOpen === true) return { text: 'Das Portal war offen – du hättest alles behalten', kind: 'near', icon: 'portal' };
+  if (ctx.portalOpen === true) return { text: t('Das Portal war offen – du hättest alles behalten'), kind: 'near', icon: 'portal' };
   const next = ctx.nextPortalIn;
   if (typeof next !== 'number' || !Number.isFinite(next) || next < 0 || next > PORTAL_NEAR) return null;
-  return { text: 'Das nächste Portal war nur ' + Math.max(1, Math.ceil(next - 1e-9)) + ' s entfernt', kind: 'near', icon: 'portal' };
+  return { text: t('Das nächste Portal war nur {0} s entfernt', Math.max(1, Math.ceil(next - 1e-9))), kind: 'near', icon: 'portal' };
 }
 
 function recordNote(profile, summary, reward) {
@@ -131,7 +132,7 @@ function recordNote(profile, summary, reward) {
     const score = num(d.score);
     const diff = Math.ceil(best - score);
     if (!(best > 0 && score >= RECORD_NEAR * best && diff >= 1)) return null;
-    return { text: 'Nur ' + fmtInt(diff) + ' Punkte bis zu deinem Tagesrekord', kind: 'near', icon: 'trophy' };
+    return { text: t('Nur {0} Punkte bis zu deinem Tagesrekord', fmtInt(diff)), kind: 'near', icon: 'trophy' };
   }
   const best = isObj(profile.best) ? profile.best : {};
   const broken = new Set(Array.isArray(reward.records) ? reward.records.map((r) => (isObj(r) ? r.key : null)) : []);
@@ -149,10 +150,10 @@ function recordNote(profile, summary, reward) {
   }
   if (!pick) return null;
   let text;
-  if (pick.key === 'time') text = pick.diff < 60 ? 'Nur ' + pick.diff + ' s bis zu deinem Zeitrekord' : 'Nur ' + fmtTime(pick.diff) + ' min bis zu deinem Zeitrekord';
-  else if (pick.key === 'kills') text = 'Nur ' + fmtInt(pick.diff) + ' Gegner bis zu deinem Kill-Rekord';
-  else if (pick.key === 'level') text = 'Nur ' + fmtInt(pick.diff) + ' Level bis zu deinem Level-Rekord';
-  else text = 'Combo ×' + fmtInt(pick.value) + ' – nur ' + fmtInt(pick.diff) + ' unter deinem Rekord';
+  if (pick.key === 'time') text = pick.diff < 60 ? t('Nur {0} s bis zu deinem Zeitrekord', pick.diff) : t('Nur {0} min bis zu deinem Zeitrekord', fmtTime(pick.diff));
+  else if (pick.key === 'kills') text = t('Nur {0} Gegner bis zu deinem Kill-Rekord', fmtInt(pick.diff));
+  else if (pick.key === 'level') text = t('Nur {0} Level bis zu deinem Level-Rekord', fmtInt(pick.diff));
+  else text = t('Combo ×{0} – nur {1} unter deinem Rekord', fmtInt(pick.value), fmtInt(pick.diff));
   return { text, kind: 'near', icon: 'trophy' };
 }
 
@@ -172,9 +173,9 @@ function purchaseNotes(profile, reward) {
   const out = [];
   if (near && balance >= BUY_NEAR * near.cost && near.cost - balance <= BUY_RUNS * runCredits(profile, reward)) {
     const n = near.cost - balance;
-    out.push({ text: 'Noch ' + fmtInt(n) + (n === 1 ? ' Credit bis ' : ' Credits bis ') + near.name, kind: 'near', icon: near.icon });
+    out.push({ text: n === 1 ? t('Noch {0} Credit bis {1}', fmtInt(n), near.name) : t('Noch {0} Credits bis {1}', fmtInt(n), near.name), kind: 'near', icon: near.icon });
   }
-  if (fresh) out.push({ text: 'Jetzt bezahlbar: ' + fresh.name, kind: 'info', icon: 'shop' });
+  if (fresh) out.push({ text: t('Jetzt bezahlbar: {0}', fresh.name), kind: 'info', icon: 'shop' });
   return out;
 }
 
@@ -184,7 +185,7 @@ export function nearMissNotes(profile, summary, reward) {
   const notes = [];
   const d = isObj(r.daily) ? r.daily : null;
   if (summary.daily === true && d && d.isBest && num(d.prevBest) > 0) {
-    notes.push({ text: 'Neuer Tagesrekord: ' + fmtInt(d.score) + ' Punkte', kind: 'record', icon: 'trophy' });
+    notes.push({ text: t('Neuer Tagesrekord: {0} Punkte', fmtInt(d.score)), kind: 'record', icon: 'trophy' });
   }
   if (summary.outcome !== 'extracted' && summary.abandoned !== true) {
     const boss = bossNote(summary);

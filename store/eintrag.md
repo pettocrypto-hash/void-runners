@@ -51,7 +51,7 @@ Werbung schaust du nur, wenn du willst: für eine Wiederbelebung, doppelte Credi
 nach jedem dritten Run kann eine kurze Werbung kommen. Mit „Werbefrei“ ist sie ganz weg. Käufe bringen
 Skins und Credits – in der Daily zählen sie nie.
 
-Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet und Hochformat für eine Hand.
+Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Hoch- oder Querformat, auf Deutsch oder Englisch.
 
 ## Neuigkeiten in Version 2.0 (max. 500 Zeichen)
 
@@ -62,7 +62,7 @@ VOID RUNNERS 2.0 ist da!
 • Weltweite Rangliste (freiwillig)
 • Neue Skins mit Effekten, Missionen, Erfolge und Upgrades
 • Neue Musik und Lautstärkeregler
-• Querformat und Linkshänder-Steuerung in den Einstellungen
+• Englisch, Querformat und Linkshänder-Steuerung
 • Stabiler bei Benachrichtigungen und App-Wechsel
 Dein Spielstand bleibt erhalten.
 

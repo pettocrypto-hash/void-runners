@@ -21,6 +21,7 @@ import { createArmer, esc, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.
 import { retentionShare } from '../data.js';
 import { applySettingClick, applyVolumeInput, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
+import { t } from '../../core/i18n.js';
 
 const ARM_MS = 200;
 const REARM_MS = 600;
@@ -28,8 +29,8 @@ const LEAVE_MS = 200;
 const CONFIRM_WINDOW_MS = 3000;
 
 const LABEL = {
-  restart: ['NEUSTART', 'WIRKLICH NEUSTARTEN?'],
-  quit: ['RUN AUFGEBEN', 'WIRKLICH AUFGEBEN?'],
+  restart: [t('NEUSTART'), t('WIRKLICH NEUSTARTEN?')],
+  quit: [t('RUN AUFGEBEN'), t('WIRKLICH AUFGEBEN?')],
 };
 
 function retentionOf(settings, opts, world) {
@@ -40,7 +41,7 @@ export function createPause(layer, ctx) {
   const root = h('div', 'vr-screen vr-pause');
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Pause');
+  root.setAttribute('aria-label', t('Pause'));
   root.hidden = true;
   layer.appendChild(root);
 
@@ -64,7 +65,7 @@ export function createPause(layer, ctx) {
     const parts = [
       `${icon('clock', null, { glow: false })}${fmtDur(w.time)}`,
       `${icon('skull', null, { glow: false })}${fmtInt(w.kills)}`,
-      `${icon('star', null, { glow: false })}Stufe ${w.level | 0}`,
+      `${icon('star', null, { glow: false })}${t('Stufe {0}', w.level | 0)}`,
     ];
     let html = parts.map((p) => `<span>${p}</span>`).join('');
     if (Number(w.credits) > 0) html += `<span class="is-cr">${icon('credits', null, { glow: false })}${fmtInt(w.credits)}</span>`;
@@ -80,8 +81,8 @@ export function createPause(layer, ctx) {
     const ahead = cur !== null && cur > best;
     return (
       `<div class="vr-pause-daily${ahead ? ' is-ahead' : ''}">${icon('star', null, { glow: false })}` +
-      (cur !== null ? `<span>Punkte <b>${fmtInt(cur)}</b></span><i aria-hidden="true">·</i>` : '') +
-      `<span>Bestwert heute <b>${fmtInt(best)}</b></span></div>`
+      (cur !== null ? `<span>${t('Punkte {0}', `<b>${fmtInt(cur)}</b>`)}</span><i aria-hidden="true">·</i>` : '') +
+      `<span>${t('Bestwert heute {0}', `<b>${fmtInt(best)}</b>`)}</span></div>`
     );
   }
 
@@ -99,7 +100,7 @@ export function createPause(layer, ctx) {
     root.innerHTML =
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-scroll"><div class="vr-panel vr-pause-panel">' +
-      '<header class="vr-pause-head"><h2 class="vr-pause-title">PAUSE</h2>' +
+      `<header class="vr-pause-head"><h2 class="vr-pause-title">${t('PAUSE')}</h2>` +
       runLine() +
       dailyLine() +
       noteLine() +
@@ -108,22 +109,22 @@ export function createPause(layer, ctx) {
       (restart || quit
         ? '<div class="vr-pause-actions">' +
           (restart
-            ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-restart" data-act="restart">${icon('restart')}<span class="vr-confirm-label">NEUSTART</span></button>`
+            ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-restart" data-act="restart">${icon('restart')}<span class="vr-confirm-label">${LABEL.restart[0]}</span></button>`
             : '') +
           (quit
             ? `<button type="button" class="vr-btn vr-btn-ghost vr-btn-quit" data-act="quit">${icon('flag')}` +
-              '<span class="vr-btn-stack"><span class="vr-confirm-label">RUN AUFGEBEN</span>' +
-              `<small class="vr-quit-keep">Du behältst nur ${keep} deiner Credits</small></span></button>`
+              `<span class="vr-btn-stack"><span class="vr-confirm-label">${LABEL.quit[0]}</span>` +
+              `<small class="vr-quit-keep">${t('Du behältst nur {0} deiner Credits', keep)}</small></span></button>`
             : '') +
           '</div>'
         : '') +
-      '<div class="vr-set-label">Einstellungen</div>' +
+      `<div class="vr-set-label">${t('Einstellungen')}</div>` +
       settingsRowsHtml(state) +
       `<footer class="vr-pause-foot"><button type="button" class="vr-ver" data-act="version">${versionLabel(root, () => open)}</button></footer>` +
       '</div>' +
       // thumb zone (like START, NOCHMAL, EXTRAHIEREN, ZURÜCK): the most common action, sticky at the bottom
       '<div class="vr-pause-go">' +
-      `<button type="button" class="vr-btn vr-btn-primary vr-btn-big vr-btn-resume" data-act="resume">${icon('play')}<span>WEITER</span></button>` +
+      `<button type="button" class="vr-btn vr-btn-primary vr-btn-big vr-btn-resume" data-act="resume">${icon('play')}<span>${t('WEITER')}</span></button>` +
       '</div></div>';
   }
 

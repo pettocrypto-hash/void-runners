@@ -1,35 +1,37 @@
 // Read-only names and colours for the UI. Prefers src/config.js (loaded lazily, every access
-// guarded, so a missing file or key never throws) and falls back to built-in German defaults
-// that mirror the shipped config. Nothing here is called per frame except comboWindow().
+// guarded, so a missing file or key never throws) and falls back to built-in defaults that mirror
+// the shipped config (German names through t(), core/i18n.js). Nothing here is called per frame
+// except comboWindow().
 
 import { safeColor } from './dom.js';
+import { NUM, t } from '../core/i18n.js';
 
 const FALLBACK = {
   weapons: {
-    plasma: { name: 'Plasma-Bolzen', color: '#3ef6ff', evolution: { id: 'plasmaStorm', requires: 'overclock' } },
-    drones: { name: 'Drohnen-Orbit', color: '#5effa8', evolution: { id: 'droneHalo', requires: 'lens' } },
-    chain: { name: 'Blitzkette', color: '#9ad8ff', evolution: { id: 'stormNet', requires: 'sensor' } },
-    wave: { name: 'Schockwelle', color: '#ff7ad9', evolution: { id: 'novaBastion', requires: 'plating' } },
+    plasma: { name: t('Plasma-Bolzen'), color: '#3ef6ff', evolution: { id: 'plasmaStorm', requires: 'overclock' } },
+    drones: { name: t('Drohnen-Orbit'), color: '#5effa8', evolution: { id: 'droneHalo', requires: 'lens' } },
+    chain: { name: t('Blitzkette'), color: '#9ad8ff', evolution: { id: 'stormNet', requires: 'sensor' } },
+    wave: { name: t('Schockwelle'), color: '#ff7ad9', evolution: { id: 'novaBastion', requires: 'plating' } },
   },
   evolutions: {
-    plasmaStorm: { name: 'Plasma-Sturm', color: '#6b7bff', weapon: 'plasma', requires: 'overclock' },
-    droneHalo: { name: 'Orbital-Halo', color: '#ffd166', weapon: 'drones', requires: 'lens' },
-    stormNet: { name: 'Gewitter-Netz', color: '#c77dff', weapon: 'chain', requires: 'sensor' },
-    novaBastion: { name: 'Nova-Bastion', color: '#e8f7ff', weapon: 'wave', requires: 'plating' },
+    plasmaStorm: { name: t('Plasma-Sturm'), color: '#6b7bff', weapon: 'plasma', requires: 'overclock' },
+    droneHalo: { name: t('Orbital-Halo'), color: '#ffd166', weapon: 'drones', requires: 'lens' },
+    stormNet: { name: t('Gewitter-Netz'), color: '#c77dff', weapon: 'chain', requires: 'sensor' },
+    novaBastion: { name: t('Nova-Bastion'), color: '#e8f7ff', weapon: 'wave', requires: 'plating' },
   },
   passives: {
-    servo: { name: 'Servo-Antrieb', color: '#5effd2' },
-    overclock: { name: 'Übertakter', color: '#ff9f1c' },
-    lens: { name: 'Fokuslinse', color: '#8fb8ff' },
-    magnet: { name: 'Magnetfeld', color: '#c77dff' },
-    plating: { name: 'Panzerplatten', color: '#9aa7c7' },
-    sensor: { name: 'Zielsensor', color: '#ff4d6d' },
-    cell: { name: 'Energiezelle', color: '#ffd23f' },
-    nanobots: { name: 'Nanobots', color: '#4dff88' },
+    servo: { name: t('Servo-Antrieb'), color: '#5effd2' },
+    overclock: { name: t('Übertakter'), color: '#ff9f1c' },
+    lens: { name: t('Fokuslinse'), color: '#8fb8ff' },
+    magnet: { name: t('Magnetfeld'), color: '#c77dff' },
+    plating: { name: t('Panzerplatten'), color: '#9aa7c7' },
+    sensor: { name: t('Zielsensor'), color: '#ff4d6d' },
+    cell: { name: t('Energiezelle'), color: '#ffd23f' },
+    nanobots: { name: t('Nanobots'), color: '#4dff88' },
   },
   other: {
-    heal: { name: 'Reparatur', color: '#ff4d79' },
-    credits: { name: 'Datencache', color: '#ffd23f' },
+    heal: { name: t('Reparatur'), color: '#ff4d79' },
+    credits: { name: t('Datencache'), color: '#ffd23f' },
   },
   kindColor: {
     weapon: '#3ef6ff',
@@ -103,7 +105,7 @@ export function itemKind(id) {
   return '';
 }
 
-/** German display name for a weapon / evolution / passive / filler id. */
+/** Display name (the page's language) for a weapon / evolution / passive / filler id. */
 export function itemName(id) {
   if (!id) return '';
   const w = cfgGroup('weapons')?.[id];
@@ -199,7 +201,7 @@ export function zoneName(index) {
   const zones = cfg && Array.isArray(cfg.zones) ? cfg.zones : null;
   const z = zones ? zones[index | 0] : null;
   if (isObj(z) && str(z.name)) return z.name;
-  return 'ZONE ' + ((index | 0) + 1);
+  return t('ZONE {0}', (index | 0) + 1);
 }
 
 /** CONFIG.portal.warnAt: seconds before a portal closes in which the HUD timer turns red (5). */
@@ -286,20 +288,20 @@ export function heatMax() {
 // --- Stage 3 lookups (all guarded; the view models from src/meta win wherever they carry a value) ---
 
 const ENEMY_FALLBACK = {
-  glitch: { name: 'Glitch', color: '#ff3df2' },
-  brute: { name: 'Koloss', color: '#ff8a2a' },
-  dasher: { name: 'Sprinter', color: '#ffe23d' },
-  shooter: { name: 'Schütze', color: '#9dff3a' },
-  splitter: { name: 'Teiler', color: '#a66bff' },
-  hunter: { name: 'JÄGER', color: '#ff2d55' },
-  boss1: { name: 'OVERSEER', color: '#ff3df2' },
-  boss2: { name: 'SANDWURM', color: '#ff9a3c' },
-  boss3: { name: 'VOID-HERZ', color: '#4dff88' },
+  glitch: { name: t('Glitch'), color: '#ff3df2' },
+  brute: { name: t('Koloss'), color: '#ff8a2a' },
+  dasher: { name: t('Sprinter'), color: '#ffe23d' },
+  shooter: { name: t('Schütze'), color: '#9dff3a' },
+  splitter: { name: t('Teiler'), color: '#a66bff' },
+  hunter: { name: t('JÄGER'), color: '#ff2d55' },
+  boss1: { name: t('OVERSEER'), color: '#ff3df2' },
+  boss2: { name: t('SANDWURM'), color: '#ff9a3c' },
+  boss3: { name: t('VOID-HERZ'), color: '#4dff88' },
   // 2.0
-  funke: { name: 'Funke', color: '#f4ff6b' },
-  weber: { name: 'Weber', color: '#c9a7ff' },
-  boss4: { name: 'TEMPEST', color: '#6fb6ff' },
-  phalanx: { name: 'PHALANX', color: '#8fa8ff' },
+  funke: { name: t('Funke'), color: '#f4ff6b' },
+  weber: { name: t('Weber'), color: '#c9a7ff' },
+  boss4: { name: t('TEMPEST'), color: '#6fb6ff' },
+  phalanx: { name: t('PHALANX'), color: '#8fa8ff' },
 };
 
 /** { name, color } of an enemy type or boss key ('glitch', 'hunter', 'boss2' …), or null. */
@@ -323,7 +325,7 @@ export function entryInfo(id) {
   return { name: itemName(id), color: itemColor(id), icon: itemIcon(id) };
 }
 
-const SKIN_FALLBACK = { name: 'Skin', desc: '', color: null, trail: null, source: 'shop', cost: null };
+const SKIN_FALLBACK = { name: t('Skin'), desc: '', color: null, trail: null, source: 'shop', cost: null };
 
 /** CONFIG.cosmetics.skins[id] → { name, desc, color, trail, source, cost } (colours validated), or null. */
 export function skinInfo(id) {
@@ -383,12 +385,12 @@ export function dailyScoring() {
   const s = cfg?.daily?.score;
   if (!isObj(s)) return [];
   const rows = [
-    ['kill', 'Kill'],
-    ['second', 'Sekunde'],
-    ['level', 'Level'],
-    ['miniBoss', 'Mini-Boss'],
-    ['boss', 'Zonen-Boss'],
-    ['extract', 'Extraktion'],
+    ['kill', t('Kill')],
+    ['second', t('Sekunde')],
+    ['level', t('Level')],
+    ['miniBoss', t('Mini-Boss')],
+    ['boss', t('Zonen-Boss')],
+    ['extract', t('Extraktion')],
   ];
   const out = [];
   for (const [key, label] of rows) {
@@ -429,14 +431,14 @@ export function passXpPerTier() {
 }
 
 /**
- * Stage 4: CONFIG.shop.overclock (the endless credit sink) → { name, desc, icon, color }, German
- * defaults when the config has none yet.
+ * Stage 4: CONFIG.shop.overclock (the endless credit sink) → { name, desc, icon, color }, defaults
+ * (through t()) when the config has none yet.
  */
 export function overclockInfo() {
   const o = isObj(cfg?.shop?.overclock) ? cfg.shop.overclock : {};
   return {
-    name: str(o.name) || 'Kernboost',
-    desc: str(o.desc) || '+2 % Schaden je Stufe',
+    name: str(o.name) || t('Kernboost'),
+    desc: str(o.desc) || t('+2 % Schaden je Stufe'),
     icon: str(o.icon) || 'turbo',
     color: safeColor(o.color) || '#ff5ec4',
   };
@@ -465,19 +467,27 @@ export function applyTheme(root) {
 // The weapon's own values, before the player's stats multiply them – like the level texts
 // ("Schaden +5."). Unknown parameters are left out; an id or level the config lacks yields [].
 
-/** German number: at most `dec` decimals, no trailing zeros, decimal comma, "1.234" grouping. */
+/**
+ * Number in the page's language (core/i18n.js NUM): at most `dec` decimals, no trailing zeros –
+ * German decimal comma and "1.234" grouping, English "1,234.5".
+ */
 export function deNum(v, dec = 1) {
   const f = 10 ** dec;
   const r = Math.round((Number(v) || 0) * f) / f;
   const [int, frac] = Math.abs(r).toFixed(dec).split('.');
   let s = int;
-  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + '.' + s.slice(i);
+  for (let i = s.length - 3; i > 0; i -= 3) s = s.slice(0, i) + NUM.thousands + s.slice(i);
   const tail = frac ? frac.replace(/0+$/, '') : '';
-  return (r < 0 ? '-' : '') + s + (tail ? ',' + tail : '');
+  return (r < 0 ? '-' : '') + s + (tail ? NUM.decimal + tail : '');
 }
 
 const signed = (s) => (s.charAt(0) === '-' ? s : '+' + s);
 const NB = ' ';
+
+// units of the card chips: German "15 %" / "1,4 s" (non-breaking space), English "15%" / "1.4 s"
+const PCT = NUM.pct === '%' ? '%' : NB + '%';
+const SEC = NB + t('s');
+const HPS = NB + t('HP/s');
 
 /**
  * Weapon parameters in display priority (the first changed ones make the card's lines). label: text
@@ -486,30 +496,30 @@ const NB = ' ';
  * weapon's kind is skipped.
  */
 const WEAPON_PARAMS = [
-  ['dmg', 'Schaden', 'num'],
-  ['count', { bolt: 'Bolzen', orbit: 'Drohnen', beam: 'Strahlen', mine: 'Minen je Wurf', '': 'Anzahl' }, 'int'],
-  ['strikes', 'Blitze', 'int'],
-  ['burst', 'Salve', 'int'],
-  ['pulses', 'Wellen', 'int'],
-  ['pierce', 'Durchschlag', 'int'],
-  ['jumps', 'Sprünge', 'int'],
-  ['fork', 'Verzweigung', 'int'],
-  ['cd', 'Abklingzeit', 's'],
-  ['radius', { orbit: 'Orbit-Radius', '': 'Radius' }, 'int'],
-  ['range', 'Reichweite', 'int'],
-  ['width', 'Strahlbreite', 'int'],
-  ['needleDmg', 'Nadel-Schaden', 'num'],
-  ['stun', 'Lähmung', 's'],
-  ['slow', 'Verlangsamung', 'pct'],
-  ['pull', 'Sog', 'int'],
-  ['max', { mine: 'Minen max.' }, 'int'],
-  ['jumpRange', 'Sprungweite', 'int'],
-  ['kb', 'Rückstoß', 'int'],
-  ['falloff', 'Durchschlagkraft', 'pct'],
-  ['speed', { orbit: 'Rotation' }, 'rel'],
-  ['critArcs', 'Krit-Bögen', 'int'],
-  ['shield', 'Schild', 's'],
-  ['size', 'Größe', 'int'],
+  ['dmg', t('Schaden'), 'num'],
+  ['count', { bolt: t('Bolzen'), orbit: t('Drohnen'), beam: t('Strahlen'), mine: t('Minen je Wurf'), '': t('Anzahl') }, 'int'],
+  ['strikes', t('Blitze'), 'int'],
+  ['burst', t('Salve'), 'int'],
+  ['pulses', t('Wellen'), 'int'],
+  ['pierce', t('Durchschlag'), 'int'],
+  ['jumps', t('Sprünge'), 'int'],
+  ['fork', t('Verzweigung'), 'int'],
+  ['cd', t('Abklingzeit'), 's'],
+  ['radius', { orbit: t('Orbit-Radius'), '': t('Radius') }, 'int'],
+  ['range', t('Reichweite'), 'int'],
+  ['width', t('Strahlbreite'), 'int'],
+  ['needleDmg', t('Nadel-Schaden'), 'num'],
+  ['stun', t('Lähmung'), 's'],
+  ['slow', t('Verlangsamung'), 'pct'],
+  ['pull', t('Sog'), 'int'],
+  ['max', { mine: t('Minen max.') }, 'int'],
+  ['jumpRange', t('Sprungweite'), 'int'],
+  ['kb', t('Rückstoß'), 'int'],
+  ['falloff', t('Durchschlagkraft'), 'pct'],
+  ['speed', { orbit: t('Rotation') }, 'rel'],
+  ['critArcs', t('Krit-Bögen'), 'int'],
+  ['shield', t('Schild'), 's'],
+  ['size', t('Größe'), 'int'],
 ];
 const WEAPON_PARAM = new Map(WEAPON_PARAMS.map((p, i) => [p[0], { label: p[1], fmt: p[2], rank: i }]));
 
@@ -526,25 +536,25 @@ const WEAPON_HEADLINE = {
 
 /** Passive bonuses 'group:stat' → [label, format] ('pct': signed share in %, 'int', 'hps': HP/s). */
 const PASSIVE_STAT = {
-  'pct:moveSpeed': ['Tempo', 'pct'],
-  'pct:cooldown': ['Abklingzeit', 'pct'],
-  'pct:area': ['Fläche', 'pct'],
-  'pct:duration': ['Reichweite', 'pct'],
-  'pct:magnet': ['Sammelradius', 'pct'],
-  'pct:maxHp': ['max. HP', 'pct'],
-  'pct:damage': ['Schaden', 'pct'],
-  'pct:xpGain': ['XP', 'pct'],
-  'pct:creditGain': ['Credits', 'pct'],
-  'pct:luck': ['Glück', 'pct'],
-  'pct:projSpeed': ['Geschosstempo', 'pct'],
-  'pct:knockback': ['Rückstoß', 'pct'],
-  'add:armor': ['Panzerung', 'int'],
-  'add:regen': ['Reparatur', 'hps'],
-  'add:crit': ['Krit-Chance', 'pct'],
-  'add:critMult': ['Krit-Schaden', 'pct'],
-  'add:amount': ['Geschosse', 'int'],
-  'add:maxHp': ['max. HP', 'int'],
-  'add:moveSpeed': ['Tempo', 'int'],
+  'pct:moveSpeed': [t('Tempo'), 'pct'],
+  'pct:cooldown': [t('Abklingzeit'), 'pct'],
+  'pct:area': [t('Fläche'), 'pct'],
+  'pct:duration': [t('Reichweite'), 'pct'],
+  'pct:magnet': [t('Sammelradius'), 'pct'],
+  'pct:maxHp': [t('max. HP'), 'pct'],
+  'pct:damage': [t('Schaden'), 'pct'],
+  'pct:xpGain': [t('XP'), 'pct'],
+  'pct:creditGain': [t('Credits'), 'pct'],
+  'pct:luck': [t('Glück'), 'pct'],
+  'pct:projSpeed': [t('Geschosstempo'), 'pct'],
+  'pct:knockback': [t('Rückstoß'), 'pct'],
+  'add:armor': [t('Panzerung'), 'int'],
+  'add:regen': [t('Reparatur'), 'hps'],
+  'add:crit': [t('Krit-Chance'), 'pct'],
+  'add:critMult': [t('Krit-Schaden'), 'pct'],
+  'add:amount': [t('Geschosse'), 'int'],
+  'add:maxHp': [t('max. HP'), 'int'],
+  'add:moveSpeed': [t('Tempo'), 'int'],
 };
 
 function weaponDef(id) {
@@ -568,9 +578,9 @@ export function weaponParams(id, level, evolved = false) {
 }
 
 function weaponValue(fmt, v, base) {
-  if (fmt === 's') return deNum(v, 2) + NB + 's';
-  if (fmt === 'pct') return deNum(v * 100, 1) + NB + '%';
-  if (fmt === 'rel') return deNum(base > 0 ? (v / base) * 100 : 100, 0) + NB + '%';
+  if (fmt === 's') return deNum(v, 2) + SEC;
+  if (fmt === 'pct') return deNum(v * 100, 1) + PCT;
+  if (fmt === 'rel') return deNum(base > 0 ? (v / base) * 100 : 100, 0) + PCT;
   if (fmt === 'int') return deNum(v, 0);
   return deNum(v, 1);
 }
@@ -641,8 +651,8 @@ function passiveBonus(id, level) {
 }
 
 function passiveValue(fmt, v) {
-  if (fmt === 'pct') return signed(deNum(v * 100, 1)) + NB + '%';
-  if (fmt === 'hps') return signed(deNum(v, 1)) + NB + 'HP/s';
+  if (fmt === 'pct') return signed(deNum(v * 100, 1)) + PCT;
+  if (fmt === 'hps') return signed(deNum(v, 1)) + HPS;
   return signed(deNum(v, 1));
 }
 
@@ -693,13 +703,13 @@ export function cardStats(card, world) {
       if (!p || !(Number(p.maxHp) > 0) || !(share > 0)) return [];
       const hp = Math.max(0, Number(p.hp) || 0);
       const after = Math.min(p.maxHp, hp + p.maxHp * share);
-      return [{ label: 'HP', from: deNum(Math.ceil(hp), 0), to: deNum(Math.ceil(after), 0) }];
+      return [{ label: t('HP'), from: deNum(Math.ceil(hp), 0), to: deNum(Math.ceil(after), 0) }];
     }
     case 'credits': {
       const v = Number(card.value);
       const have = world ? Number(world.credits) : NaN;
       if (!(v > 0) || !Number.isFinite(have)) return [];
-      return [{ label: 'Credits', from: deNum(have, 0), to: deNum(have + v, 0) }];
+      return [{ label: t('Credits'), from: deNum(have, 0), to: deNum(have + v, 0) }];
     }
     default:
       return [];

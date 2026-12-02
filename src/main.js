@@ -158,7 +158,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
 const QUALITY_SETTINGS = ['auto', 'high', 'medium', 'low'];
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
@@ -229,6 +229,9 @@ const HINT_STICK_TEXT = FINE_POINTER ? 'Joystick ziehen oder WASD' : 'Joystick z
 // Phone held sideways (keep in sync with .rotate-hint in css/style.css): the portrait column would
 // be narrower than the 320 px UI minimum, so the run pauses and the CSS hint asks to rotate back.
 const ROTATE_MQ = media('(orientation: landscape) and (pointer: coarse) and (max-height: 540px)');
+// 2.0: with "Ausrichtung: Querformat" the other way round – a touch device held upright (css/style.css
+// html.vr-landscape .rotate-hint); the installed app is locked and never shows it
+const PORTRAIT_MQ = media('(orientation: portrait) and (pointer: coarse)');
 const REDUCED_MOTION_MQ = media('(prefers-reduced-motion: reduce)');
 
 const ADS_CFG = CONFIG.ads || {};
@@ -310,6 +313,7 @@ function sanitizeSetting(key, value) {
   if (key === 'control') return CONTROL_MODES.includes(value) ? value : 'fixed';
   if (key === 'musicVol' || key === 'sfxVol') return volumeSetting(value); // 2.0 Phase 7 sliders
   if (key === 'quality') return QUALITY_SETTINGS.includes(value) ? value : 'auto'; // 2.0 Phase 8
+  if (key === 'orientation') return value === 'landscape' ? 'landscape' : 'portrait'; // 2.0: Ausrichtung
   return value === true;
 }
 
@@ -753,6 +757,7 @@ if (NATIVE_APP) {
     .then((m) =>
       m.loadPlugins().then((p) => {
         nativePlugins = p;
+        applyOrientation(); // 2.0: the lock from the settings (the app also opens in it: MainActivity)
         m.installNativeVibrate(p);
         m.bindNativeLifecycle(p, life);
       }),
@@ -761,11 +766,11 @@ if (NATIVE_APP) {
 }
 
 /** Calls the app's own native plugin (android: VrSystemPlugin); nothing happens on the web. */
-function nativeCall(name) {
+function nativeCall(name, args) {
   const sys = nativePlugins && nativePlugins.VrSystem;
   if (!sys || typeof sys[name] !== 'function') return;
   Promise.resolve()
-    .then(() => sys[name]())
+    .then(() => sys[name](args))
     .catch((err) => console.warn('[VOID RUNNERS] native ' + name + ':', err && err.message ? err.message : err));
 }
 const pwaPromise = import('./core/pwa.js').then(
@@ -2853,6 +2858,8 @@ function startRun(opts = {}) {
     skin: skinNow(), // cosmetic only (also in the daily)
     // 2.0: abilities unlock through progress (also in the daily: only what the player has unlocked)
     lockedAbilities: profile ? metaCall('shop', 'lockedAbilities', profile) || [] : [],
+    // 2.0: the run's fixed frame turns with "Ausrichtung: Querformat" (world.frame; set in the menu only)
+    landscape: landscapeOn(),
   };
   for (const k of ['characterId', 'zoneIndex', 'heat', 'meta', 'daily', 'skin']) {
     if (opts[k] !== undefined) wopts[k] = opts[k];
@@ -3808,9 +3815,38 @@ function openPause() {
   return true;
 }
 
-/** Phone held sideways (ROTATE_MQ): the run stays paused. The bot plays on regardless. */
+/**
+ * Phone held the other way than the settings say (portrait: sideways, ROTATE_MQ; 2.0 landscape:
+ * upright, PORTRAIT_MQ): the run stays paused under the CSS hint. The bot plays on regardless.
+ */
 function rotateBlocked() {
-  return ROTATE_MQ !== null && ROTATE_MQ.matches && !botEnabled;
+  if (botEnabled) return false;
+  const mq = landscapeOn() ? PORTRAIT_MQ : ROTATE_MQ;
+  return mq !== null && mq.matches;
+}
+
+/** 2.0: "Ausrichtung: Querformat" is set. */
+function landscapeOn() {
+  return settingsNow().orientation === 'landscape';
+}
+
+let orientationShown = null;
+/**
+ * 2.0: applies "Ausrichtung": the landscape layout (html.vr-landscape: full-width app, the
+ * landscape arrangement of HUD and screens), the lock (app: VrSystemPlugin; web: fullscreen or an
+ * installed app only) and a fresh layout. The setting lives in the menu only: a run keeps its frame.
+ */
+function applyOrientation() {
+  const land = landscapeOn();
+  document.documentElement.classList.toggle('vr-landscape', land);
+  if (typeof renderer.setLandscape === 'function') renderer.setLandscape(land); // the off-screen arrows under the compact HUD
+  nativeCall('setOrientation', { landscape: land });
+  if (pwa && typeof pwa.setOrientation === 'function') pwa.setOrientation(land);
+  if (orientationShown !== land) {
+    const first = orientationShown === null;
+    orientationShown = land;
+    if (!first) setTimer(() => layout(true), 0); // the app's box changes with the class
+  }
 }
 
 /**
@@ -3893,6 +3929,7 @@ function applySettings() {
   const right = s.stickRight === true;
   if (typeof input.setSide === 'function') input.setSide(right ? 'right' : 'left');
   uiRoot.classList.toggle('vr-stick-right', right);
+  applyOrientation(); // 2.0: "Ausrichtung"
   // 2.0 Phase 8: „Grafik" – Auto keeps the device's level, a fixed choice sets it
   const qs = QUALITY_SETTINGS.includes(s.quality) ? s.quality : 'auto';
   const before = quality.level;
@@ -4623,6 +4660,13 @@ window.addEventListener('popstate', onPopState);
 // Turned sideways: pause (the CSS hint covers the game); turned upright again: the pause stays
 // until WEITER, and a pause still pending from the level-up cards is dropped.
 onMediaChange(ROTATE_MQ, () => (rotateBlocked() ? autoPause() : clearAutoPause()));
+onMediaChange(PORTRAIT_MQ, () => (rotateBlocked() ? autoPause() : clearAutoPause())); // 2.0: landscape setting
+// 2.0: the landscape rotate hint offers the way back ("Hochformat verwenden") for a browser tab that
+// cannot lock: the menu's settings are under the hint while the phone is upright
+{
+  const back = document.querySelector('.rotate-hint-back');
+  if (back) back.addEventListener('click', () => onSetting('orientation', 'portrait'));
+}
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 // ---------------------------------------------------------------------------------------------

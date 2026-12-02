@@ -1,5 +1,6 @@
 package io.github.pettocrypto_hash.voidrunners;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
@@ -41,7 +42,19 @@ public class MainActivity extends BridgeActivity {
             }
         );
         super.onCreate(savedInstanceState);
+        applySavedOrientation();
         hideSystemBars(true);
+    }
+
+    /** 2.0: opens in the orientation chosen in the settings (VrSystemPlugin.setOrientation); portrait by default. */
+    private void applySavedOrientation() {
+        try {
+            boolean landscape = getSharedPreferences(VrSystemPlugin.PREFS, Context.MODE_PRIVATE).getBoolean(VrSystemPlugin.KEY_LANDSCAPE, false);
+            int want = VrSystemPlugin.orientationFor(landscape);
+            if (getRequestedOrientation() != want) setRequestedOrientation(want);
+        } catch (Exception ignored) {
+            // the manifest's portrait stays
+        }
     }
 
     @Override

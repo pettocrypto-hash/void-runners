@@ -59,7 +59,13 @@ function setAimBox(world) {
     aimHY = Infinity;
     return;
   }
-  const v = world.daily && t.dailyView ? t.dailyView : world.view;
+  if (world.daily && t.dailyView) {
+    // the fixed daily box, turned with the run's frame in landscape (world.frame.aimW × aimH)
+    aimHX = world.frame.aimW * 0.5 - inset;
+    aimHY = world.frame.aimH * 0.5 - inset;
+    return;
+  }
+  const v = world.view;
   aimHX = v.w * 0.5 - inset;
   aimHY = v.h * 0.5 - inset;
 }

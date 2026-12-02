@@ -63,6 +63,13 @@ const QUALITIES = [
   { value: 'low', label: 'Sparsam', note: 'Für ältere Geräte: flüssig vor schön' },
 ];
 const qualityOf = (v) => (QUALITIES.some((c) => c.value === v) ? v : 'auto');
+// 2.0: "Ausrichtung" – only in the menu's settings (never in the pause: a run keeps its orientation)
+const ORIENTATIONS = [
+  { value: 'portrait', label: 'Hochformat', note: 'Das Handy aufrecht halten' },
+  { value: 'landscape', label: 'Querformat', note: 'Das Handy quer halten – Menüs und Anzeigen ordnen sich neu' },
+];
+const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
+const orientationNote = (v) => (ORIENTATIONS.find((c) => c.value === v) || ORIENTATIONS[0]).note;
 const qualityNote = (v, now) => {
   const q = QUALITIES.find((c) => c.value === v) || QUALITIES[0];
   return q.value === 'auto' && now ? `${q.note} · gerade: ${now}` : q.note;
@@ -82,6 +89,7 @@ export function normalizeSettings(s) {
     autoAbility: src.autoAbility === true, // 2.0 Phase 5: NOVA / STORM fire on their own
     stickRight: src.stickRight === true, // 2.0: the stick bottom right, the ability buttons bottom left
     quality: qualityOf(src.quality), // 2.0 Phase 8
+    orientation: orientationOf(src.orientation), // 2.0: Hochformat | Querformat
     musicVol: volOf(src.musicVol), // 2.0 Phase 7
     sfxVol: volOf(src.sfxVol),
   };
@@ -146,7 +154,8 @@ export function fullscreenRowHtml(fullscreen) {
 
 /**
  * The settings rows (switches + control segment) for `state` (normalized). `extra.fullscreen`
- * (boolean) adds the "Vollbild" row after Vibration.
+ * (boolean) adds the "Vollbild" row after Vibration; `extra.orientation` (true: the menu's settings
+ * only) adds "Ausrichtung".
  */
 export function settingsRowsHtml(state, extra) {
   const fs = extra && typeof extra === 'object' ? extra.fullscreen : undefined;
@@ -173,6 +182,18 @@ export function settingsRowsHtml(state, extra) {
     '</div>' +
     `<div class="vr-seg-note" data-note="quality">${esc(qualityNote(state.quality, extra && extra.qualityNow))}</div>` +
     '</div>' +
+    (extra && extra.orientation === true
+      ? '<div class="vr-row vr-row-seg">' +
+        `<div class="vr-row-head">${icon('phone', null, { glow: false })}<span class="vr-row-label">Ausrichtung</span></div>` +
+        '<div class="vr-seg is-2" role="radiogroup" aria-label="Ausrichtung">' +
+        ORIENTATIONS.map(
+          (c) =>
+            `<button type="button" role="radio" aria-checked="${state.orientation === c.value}" data-key="orientation" data-value="${c.value}">${c.label}</button>`,
+        ).join('') +
+        '</div>' +
+        `<div class="vr-seg-note" data-note="orientation">${esc(orientationNote(state.orientation))}</div>` +
+        '</div>'
+      : '') +
     switchRow({ key: 'stickRight', label: 'Joystick rechts, Spezial links', icon: 'swap' }, state.stickRight) +
     switchRow({ key: 'autoAbility', label: 'Spezial automatisch', icon: 'sparkle' }, state.autoAbility) +
     switchRow({ key: 'showFps', label: 'FPS anzeigen', icon: 'fps' }, state.showFps) +
@@ -187,16 +208,16 @@ export function settingsRowsHtml(state, extra) {
 export function applySettingClick(root, btn, state) {
   const key = btn.getAttribute('data-key');
   if (!key || !(key in state)) return null;
-  const value =
-    key === 'control' ? controlOf(btn.getAttribute('data-value')) : key === 'quality' ? qualityOf(btn.getAttribute('data-value')) : !state[key];
+  const dv = btn.getAttribute('data-value');
+  const value = key === 'control' ? controlOf(dv) : key === 'quality' ? qualityOf(dv) : key === 'orientation' ? orientationOf(dv) : !state[key];
   if (state[key] === value) return null;
   state[key] = value;
-  if (key === 'control' || key === 'quality') {
+  if (key === 'control' || key === 'quality' || key === 'orientation') {
     root.querySelectorAll(`[data-key="${key}"]`).forEach((b) => {
       b.setAttribute('aria-checked', String(b.getAttribute('data-value') === value));
     });
-    const note = root.querySelector(key === 'quality' ? '.vr-seg-note[data-note="quality"]' : '.vr-seg-note:not([data-note])');
-    if (note) note.textContent = key === 'quality' ? qualityNote(value, null) : controlNote(value);
+    const note = root.querySelector(key === 'control' ? '.vr-seg-note:not([data-note])' : `.vr-seg-note[data-note="${key}"]`);
+    if (note) note.textContent = key === 'quality' ? qualityNote(value, null) : key === 'orientation' ? orientationNote(value) : controlNote(value);
   } else {
     const row = root.querySelector(`.vr-row[data-key="${key}"]`);
     if (row) row.setAttribute('aria-checked', String(value));
@@ -446,7 +467,7 @@ export function createSettings(layer, ctx) {
       '<div class="vr-scroll"><div class="vr-panel vr-settings-panel">' +
       `<header class="vr-settings-head">${icon('gear')}<h2 class="vr-settings-title">EINSTELLUNGEN</h2></header>` +
       nameHtml() +
-      settingsRowsHtml(state, { fullscreen, qualityNow: opts.qualityNow }) +
+      settingsRowsHtml(state, { fullscreen, qualityNow: opts.qualityNow, orientation: true }) +
       purchasesHtml() +
       onlineHtml() +
       legalShown +
@@ -477,6 +498,9 @@ export function createSettings(layer, ctx) {
       }
       root.querySelectorAll('[data-key="control"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.control)));
       root.querySelectorAll('[data-key="quality"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.quality)));
+      root.querySelectorAll('[data-key="orientation"]').forEach((b) => b.setAttribute('aria-checked', String(b.getAttribute('data-value') === state.orientation)));
+      const on = root.querySelector('.vr-seg-note[data-note="orientation"]');
+      if (on) on.textContent = orientationNote(state.orientation);
       const qn = root.querySelector('.vr-seg-note[data-note="quality"]');
       if (qn) qn.textContent = qualityNote(state.quality, opts.qualityNow);
       patchVolumes(root, state);

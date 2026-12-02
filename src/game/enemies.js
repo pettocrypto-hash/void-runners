@@ -298,10 +298,10 @@ export function updateEnemies(world, dt) {
   // Fixed simulation frame (not world.view): the same seed plays the same on every screen. Attacks
   // only start inside the attack frame simWidth × [−safeUp, +safeDown] around the player, which every
   // supported phone shows clear of the top HUD (CONFIG.view).
-  const V = CONFIG.view;
-  const halfW = V.simWidth * 0.5;
-  const safeUp = V.safeUp;
-  const safeDown = V.safeDown;
+  const F = world.frame; // 2.0: the run's frame (portrait = CONFIG.view, landscape turned)
+  const halfW = F.attackHW;
+  const safeUp = F.up;
+  const safeDown = F.down;
   const tg = CONFIG.targeting;
   const aimInset = tg && typeof tg.viewInset === 'number' ? tg.viewInset : 0; // auto-aim box inset
   const playing = p.alive;
@@ -450,7 +450,7 @@ export function updateEnemies(world, dt) {
       // view and fires only from inside the auto-aim box (whole body visible), so it is never a
       // sniper the player's weapons are not allowed to answer.
       const edge = aimInset + e.r;
-      const keep = Math.max(80, Math.min(c.keepDist, halfW - edge - 12));
+      const keep = Math.max(80, Math.min(c.keepDist, F.orbit - edge - 12));
       let radial = (d - keep) / 60;
       if (radial > 1) radial = 1;
       else if (radial < -1) radial = -1;

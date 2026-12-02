@@ -3,6 +3,8 @@
 // scene resolves when the picture is ready; store-shots takes it right after. Dev host only (__vr).
 //   await import('/tools/store-scenes.js'); await storeScenes.tempest()
 window.storeScenes = {
+  // 2.0: true = every scene in "Ausrichtung: Querformat" (landscape checks and landscape store shots)
+  landscape: new URLSearchParams(location.search).get('land') === '1',
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   async ready() {
     for (let i = 0; i < 100 && !(window.__vrBooted && window.__vr); i++) await this.sleep(100);
@@ -28,8 +30,10 @@ window.storeScenes = {
     // the menu screens (ranking, collection) on the standard background – not the ION-STURM rain
     // (user request 02.12.2026); a run picks its zone in startRun anyway
     p.selected.zone = 0;
+    if (this.landscape) p.settings.orientation = 'landscape';
     vr.store.save(p);
     vr.openMenu();
+    if (this.landscape) vr.setting('orientation', 'landscape');
     await this.sleep(400);
     return vr;
   },

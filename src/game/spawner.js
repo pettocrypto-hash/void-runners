@@ -86,8 +86,8 @@ export function updateDirectorValues(world) {
  */
 export function spawnPointAt(world, angle, extra, out) {
   const p = world.player;
-  const hw = CONFIG.view.simWidth * 0.5 + CONFIG.spawner.margin + extra;
-  const hh = CONFIG.view.simHeight * 0.5 + CONFIG.spawner.margin + extra;
+  const hw = world.frame.spawnHW + CONFIG.spawner.margin + extra;
+  const hh = world.frame.spawnHH + CONFIG.spawner.margin + extra;
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const tx = Math.abs(c) > 1e-6 ? hw / Math.abs(c) : Infinity;
@@ -149,8 +149,8 @@ export function spawnEvent(world, ev) {
   const swap = world.zone.eventTypes; // 2.0: the zone's own types for the scripted events
   const type = (swap && swap[ev.type]) || ev.type;
   if (ev.kind === 'ring') {
-    const V = CONFIG.view;
-    const R = Math.sqrt(V.simWidth * V.simWidth + V.simHeight * V.simHeight) * 0.5 + CONFIG.spawner.margin;
+    const F = world.frame;
+    const R = Math.sqrt(F.spawnHW * F.spawnHW + F.spawnHH * F.spawnHH) + CONFIG.spawner.margin;
     const a0 = rng.angle();
     for (let i = 0; i < n; i++) {
       const a = a0 + (i * TAU) / n;
@@ -176,8 +176,8 @@ export function spawnEvent(world, ev) {
 function recycleFarEnemies(world) {
   const p = world.player;
   const m = CONFIG.spawner.recycleMargin;
-  const hw = CONFIG.view.simWidth * 0.5 + m;
-  const hh = CONFIG.view.simHeight * 0.5 + m;
+  const hw = world.frame.spawnHW + m;
+  const hh = world.frame.spawnHH + m;
   const pool = world.enemies;
   for (let i = 0; i < pool.count; i++) {
     const e = pool.items[i];

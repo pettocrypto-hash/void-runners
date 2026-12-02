@@ -372,13 +372,23 @@ export function fullscreenState() {
   }
 }
 
-function lockPortrait() {
+// 2.0: the orientation the settings ask for ("Ausrichtung"); the browser allows the lock only in
+// fullscreen or an installed app – elsewhere main.js shows the rotate hint for the other orientation
+let wantLandscape = false;
+
+function lockOrientation() {
   try {
     const o = typeof screen !== 'undefined' ? screen.orientation : null;
-    if (o && typeof o.lock === 'function') Promise.resolve(o.lock('portrait')).catch(() => {});
+    if (o && typeof o.lock === 'function') Promise.resolve(o.lock(wantLandscape ? 'landscape' : 'portrait')).catch(() => {});
   } catch {
     // not supported (desktop) – ignored
   }
+}
+
+/** 2.0: sets the wanted orientation and tries to lock it (fullscreen / installed app only). */
+export function setOrientation(landscape) {
+  wantLandscape = landscape === true;
+  lockOrientation();
 }
 
 /** Enters / leaves fullscreen (call from the settings toggle: needs the user's gesture). */
@@ -393,7 +403,7 @@ export function setFullscreen(on) {
       if (ua && ua.isActive === false) return Promise.resolve(false);
       return Promise.resolve(d.documentElement.requestFullscreen({ navigationUI: 'hide' })).then(
         () => {
-          lockPortrait();
+          lockOrientation();
           return true;
         },
         () => !!d.fullscreenElement,

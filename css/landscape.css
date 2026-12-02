@@ -1,0 +1,550 @@
+/* VOID RUNNERS 2.0 – "Ausrichtung: Querformat" (settings, menu only; user request 02.12.2026).
+   Every rule here is scoped to html.vr-landscape (main.js applyOrientation), so portrait is never
+   touched. The app fills the whole screen (css/style.css), the renderer shows 400 units on the short
+   side, the run's simulation frame is turned (world.frame). The screens keep their parts but arrange
+   them for a wide, short screen: two columns, lists in a grid, compact headers. */
+
+/* ------------------------------------------------------------------------------------------------
+   HUD: one compact block on top – row 1 level + XP bar, row 2 HP, counters, timer, portal, heat;
+   the pause button spans both rows on the right. The boss bar sits under it in the middle.
+   Its bottom edge (≈ 64 CSS px, ≈ 96 with the boss bar) is what CONFIG.view.landscape.safeUp keeps
+   clear above the player. */
+
+html.vr-landscape .vr-hud {
+  display: grid;
+  grid-template-columns: auto minmax(150px, 230px) auto auto minmax(0, 1fr) auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    'lv xp xp xp xp xp xp xp xp pause'
+    'hp hp kills credits . time . portal heat pause'
+    'boss boss boss boss boss boss boss boss boss boss';
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  padding: calc(var(--vr-sat) + 6px) calc(var(--vr-sar) + 14px) 0 calc(var(--vr-sal) + 14px);
+}
+
+html.vr-landscape .vr-hud-xp,
+html.vr-landscape .vr-hud-row,
+html.vr-landscape .vr-hud-row2 {
+  display: contents;
+}
+
+html.vr-landscape .vr-hud-shade {
+  height: calc(var(--vr-sat) + 92px);
+}
+
+html.vr-landscape .vr-lv {
+  grid-area: lv;
+  min-width: 50px;
+  height: 22px;
+}
+
+html.vr-landscape .vr-lv b {
+  font-size: 15px;
+}
+
+html.vr-landscape .vr-xpbar {
+  grid-area: xp;
+  height: 8px;
+}
+
+html.vr-landscape .vr-hp {
+  grid-area: hp;
+}
+
+html.vr-landscape .vr-chip-kills {
+  grid-area: kills;
+}
+
+html.vr-landscape .vr-chip-credits {
+  grid-area: credits;
+}
+
+html.vr-landscape .vr-pchip {
+  grid-area: portal;
+}
+
+html.vr-landscape .vr-heat {
+  grid-area: heat;
+}
+
+html.vr-landscape .vr-timebox {
+  grid-area: time;
+  flex-direction: row;
+  gap: 8px;
+}
+
+html.vr-landscape .vr-timer {
+  font-size: 23px;
+}
+
+html.vr-landscape .vr-pause-btn {
+  grid-area: pause;
+  align-self: start;
+  width: 44px;
+  height: 44px;
+  margin-left: 4px;
+}
+
+html.vr-landscape .vr-bossbar {
+  grid-area: boss;
+  width: min(440px, 52vw);
+  max-width: none;
+  margin: 2px auto 0;
+}
+
+/* the combo sits under the pause button on the right, like in portrait */
+html.vr-landscape .vr-combo {
+  top: calc(var(--vr-sat) + 64px);
+}
+
+/* Special abilities: an arc around the bottom-right corner, where the right thumb rests (portrait:
+   a column). With "Joystick rechts, Spezial links" the arc mirrors to the bottom-left corner. */
+html.vr-landscape .vr-abil {
+  width: 176px;
+  height: 176px;
+  right: calc(var(--vr-sar, 0px) + 14px);
+  bottom: calc(var(--vr-sab, 0px) + 14px);
+  display: block;
+}
+
+html.vr-landscape .vr-abil .vr-ab {
+  position: absolute;
+}
+
+html.vr-landscape .vr-abil .vr-ab[data-ab='1'] {
+  right: 118px;
+  bottom: 0;
+}
+
+html.vr-landscape .vr-abil .vr-ab[data-ab='2'] {
+  right: 84px;
+  bottom: 84px;
+}
+
+html.vr-landscape .vr-abil .vr-ab[data-ab='3'] {
+  right: 0;
+  bottom: 118px;
+}
+
+html.vr-landscape .vr-stick-right .vr-abil {
+  right: auto;
+  left: calc(var(--vr-sal, 0px) + 14px);
+}
+
+html.vr-landscape .vr-stick-right .vr-abil .vr-ab[data-ab='1'] {
+  right: auto;
+  left: 118px;
+}
+
+html.vr-landscape .vr-stick-right .vr-abil .vr-ab[data-ab='2'] {
+  right: auto;
+  left: 84px;
+}
+
+html.vr-landscape .vr-stick-right .vr-abil .vr-ab[data-ab='3'] {
+  right: auto;
+  left: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Main menu: two halves – left the runner (top bar, runner card, skins), right the run (mining,
+   zones, progress hub, SHOP · settings · START in one row). Nothing needs scrolling at 844 × 390. */
+
+html.vr-landscape .vr-menu-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top   mine'
+    'hero  zones'
+    'hero  foot'
+    'skin  foot';
+  column-gap: 18px;
+  row-gap: 8px;
+  max-width: 1040px;
+  align-content: center;
+}
+
+html.vr-landscape .vr-menu-top {
+  grid-area: top;
+}
+
+html.vr-landscape .vr-menu-mine {
+  grid-area: mine;
+}
+
+html.vr-landscape .vr-menu-mine[hidden] {
+  display: none;
+}
+
+html.vr-landscape .vr-logo {
+  display: none;
+}
+
+html.vr-landscape .vr-hero {
+  grid-area: hero;
+  align-self: stretch;
+}
+
+html.vr-landscape .vr-skinbar {
+  grid-area: skin;
+  align-self: end;
+}
+
+html.vr-landscape .vr-zones {
+  grid-area: zones;
+}
+
+/* the foot: the progress hub on top, SHOP · extra · settings and START in one row under it */
+html.vr-landscape .vr-menu-foot {
+  grid-area: foot;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'hub hub'
+    'row start';
+  align-content: end;
+  gap: 8px 10px;
+  margin: 0;
+}
+
+html.vr-landscape .vr-hub {
+  grid-area: hub;
+}
+
+html.vr-landscape .vr-menu-foot > .vr-menu-row {
+  grid-area: row;
+  width: auto;
+  margin: 0;
+}
+
+html.vr-landscape .vr-menu-row .vr-btn-shop {
+  min-height: 52px;
+  padding: 0 16px;
+  font-size: 18px;
+}
+
+html.vr-landscape .vr-menu-row .vr-btn-gear,
+html.vr-landscape .vr-menu-row .vr-menu-extra .vr-btn {
+  min-height: 52px;
+}
+
+html.vr-landscape .vr-menu-foot > .vr-btn-start {
+  grid-area: start;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Level-up: the cards side by side, each a column (icon and tags on top). */
+
+html.vr-landscape .vr-lu {
+  max-width: min(1060px, 100%);
+  gap: 10px;
+}
+
+html.vr-landscape .vr-lu-title {
+  font-size: 34px;
+}
+
+html.vr-landscape .vr-lu-sub {
+  margin-top: 2px;
+}
+
+html.vr-landscape .vr-rays {
+  width: 420px;
+  height: 420px;
+  margin: -210px 0 0 -210px;
+}
+
+html.vr-landscape .vr-cards {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+}
+
+html.vr-landscape .vr-cards > .vr-card {
+  flex: 1 1 0;
+  min-width: 0;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
+  min-height: 0;
+  padding: 12px;
+}
+
+html.vr-landscape .vr-card-ico {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  font-size: 28px;
+}
+
+html.vr-landscape .vr-card-name {
+  font-size: 21px;
+}
+
+html.vr-landscape .vr-lu-foot {
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Results: left the verdict and the buttons, right everything that scrolls (credits, rewards,
+   stats, weapons). */
+
+html.vr-landscape .vr-res {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.25fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'head body'
+    'foot body';
+  column-gap: 22px;
+  max-width: 1040px;
+  padding-top: calc(var(--vr-sat) + 12px);
+  padding-bottom: calc(var(--vr-sab) + 12px);
+}
+
+html.vr-landscape .vr-res-head {
+  grid-area: head;
+  align-self: center;
+}
+
+html.vr-landscape .vr-res-title {
+  font-size: 38px;
+}
+
+html.vr-landscape .vr-res-body {
+  grid-area: body;
+  margin-top: 0;
+}
+
+html.vr-landscape .vr-res-foot {
+  grid-area: foot;
+  padding-top: 8px;
+}
+
+html.vr-landscape .vr-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+html.vr-landscape .vr-stats > .vr-stat.is-wide {
+  grid-column: auto;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Pause and settings: wider panels, the setting rows in two columns. */
+
+html.vr-landscape .vr-pause-panel,
+html.vr-landscape .vr-pause-go {
+  max-width: 820px;
+}
+
+html.vr-landscape .vr-pause-panel {
+  margin: auto auto 0;
+  padding: 14px 16px 6px;
+}
+
+html.vr-landscape .vr-set {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+  align-items: start;
+}
+
+html.vr-landscape .vr-settings-panel,
+html.vr-landscape .vr-settings-foot {
+  max-width: 860px;
+}
+
+html.vr-landscape .vr-settings-title {
+  font-size: 24px;
+}
+
+html.vr-landscape .vr-settings-head .vr-icon {
+  font-size: 24px;
+}
+
+/* the back buttons of settings, shop and sheets: a slim one, not the portrait thumb bar */
+html.vr-landscape .vr-settings-foot .vr-btn-back,
+html.vr-landscape .vr-shop-foot .vr-btn-back,
+html.vr-landscape .vr-sheet-foot .vr-btn-back {
+  width: min(320px, 100%);
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Shop: the full width, the rows in two columns (hints over both). */
+
+html.vr-landscape .vr-shop-in {
+  max-width: 1040px;
+}
+
+html.vr-landscape .vr-shop-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px 12px;
+}
+
+html.vr-landscape .vr-shop-list > .vr-shop-hint,
+html.vr-landscape .vr-shop-list > .vr-shop-empty {
+  grid-column: 1 / -1;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Sheets (missions, pass, daily, collection, achievements, ranking) and the other panels: wider,
+   a slimmer footer. Their lists get a grid below. */
+
+html.vr-landscape .vr-sheet-in {
+  max-width: 1040px;
+  padding-top: calc(var(--vr-sat) + 8px);
+  padding-bottom: calc(var(--vr-sab) + 8px);
+}
+
+html.vr-landscape .vr-sheet-foot {
+  padding-top: 6px;
+}
+
+html.vr-landscape .vr-sheet-foot .vr-btn-big,
+html.vr-landscape .vr-settings-foot .vr-btn-big,
+html.vr-landscape .vr-shop-in .vr-btn-back {
+  min-height: 46px;
+}
+
+html.vr-landscape .vr-portal-in,
+html.vr-landscape .vr-rv-in,
+html.vr-landscape .vr-lg-panel,
+html.vr-landscape .vr-of-panel {
+  max-width: 760px;
+}
+
+/* START and SHOP a little slimmer, so a fourth button (offer) still leaves START its word */
+html.vr-landscape .vr-menu-foot > .vr-btn-start {
+  font-size: 24px;
+  letter-spacing: 0.14em;
+  padding-left: calc(14px + 0.14em);
+  padding-right: 14px;
+}
+
+html.vr-landscape .vr-menu-row {
+  gap: 8px;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Sheet lists: missions and achievements in two columns, the collection book in six, the ranking
+   list in two (your own line stays under it). */
+
+html.vr-landscape .vr-missions .vr-sheet-body,
+html.vr-landscape .vr-achieve .vr-sheet-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px 12px;
+}
+
+html.vr-landscape .vr-missions .vr-sheet-body > :not(.vr-ms):not(.vr-ac),
+html.vr-landscape .vr-achieve .vr-sheet-body > :not(.vr-ms):not(.vr-ac) {
+  grid-column: 1 / -1;
+}
+
+html.vr-landscape .vr-ms {
+  padding: 9px 10px;
+}
+
+html.vr-landscape .vr-cb-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+html.vr-landscape .vr-cb-e {
+  min-height: 80px;
+}
+
+html.vr-landscape .vr-rk-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
+/* Battle pass: the status (level, XP, premium) on the left, the tier track scrolls on the right */
+html.vr-landscape .vr-pass .vr-sheet-body.is-flat {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.3fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'status head'
+    'status track';
+  column-gap: 16px;
+}
+
+html.vr-landscape .vr-ps-status {
+  grid-area: status;
+  align-self: start;
+}
+
+html.vr-landscape .vr-ps-head {
+  grid-area: head;
+  margin-top: 0;
+}
+
+html.vr-landscape .vr-ps-track {
+  grid-area: track;
+}
+
+/* Pause: NEUSTART and RUN AUFGEBEN side by side, a smaller title */
+html.vr-landscape .vr-pause-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html.vr-landscape .vr-pause-actions > .vr-btn {
+  width: 100%;
+  margin: 0;
+}
+
+html.vr-landscape .vr-pause-title {
+  font-size: 28px;
+}
+
+/* Daily login bonus, offers and the revive offer: compact heads, the buttons side by side, so the
+   whole panel fits a short screen */
+html.vr-landscape .vr-lg-panel,
+html.vr-landscape .vr-of-panel {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+html.vr-landscape .vr-lg-gift,
+html.vr-landscape .vr-of-ico {
+  display: none;
+}
+
+html.vr-landscape .vr-lg-title,
+html.vr-landscape .vr-of-title {
+  font-size: 26px;
+}
+
+html.vr-landscape .vr-lg-foot,
+html.vr-landscape .vr-of-foot,
+html.vr-landscape .vr-rv-foot {
+  flex-direction: row;
+  justify-content: center;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 760px;
+  margin-top: 8px;
+}
+
+html.vr-landscape .vr-lg-foot > .vr-btn,
+html.vr-landscape .vr-of-foot > .vr-btn,
+html.vr-landscape .vr-rv-foot > .vr-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  font-size: 22px;
+}

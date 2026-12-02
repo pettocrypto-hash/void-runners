@@ -43,7 +43,8 @@
 //             at; both 0 in an older save – they count from this version on),
 //   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
 //             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1),
-//             quality: 'auto' | 'high' | 'medium' | 'low' (2.0 Phase 8), stickRight (2.0: stick right, buttons left) },
+//             quality: 'auto' | 'high' | 'medium' | 'low' (2.0 Phase 8), stickRight (2.0: stick right, buttons left),
+//             orientation: 'portrait' | 'landscape' (2.0: "Ausrichtung", menu only) },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
 //   name: null | string (≤ NAME_MAX), lastSeenAt (ms, the largest time ever seen),
@@ -100,7 +101,9 @@ export const MAX_CREDITS = 999999999;
 export const NAME_MAX = 16;
 // 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
 // stickRight (2.0): „Joystick rechts" – the fixed stick bottom right, the ability buttons bottom left
-export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false });
+export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait' });
+// 2.0: "Ausrichtung" – the app's orientation, chosen in the settings only (never by turning the phone)
+const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
 // 2.0 Phase 8: „Grafik" – 'auto' follows the device (render/quality.js), the others fix a level
 export const QUALITY_SETTINGS = Object.freeze(['auto', 'high', 'medium', 'low']);
 const qualityOf = (v) => (QUALITY_SETTINGS.includes(v) ? v : 'auto');
@@ -706,6 +709,7 @@ export function normalizeProfile(p, opts) {
     if (k === 'control') out.settings.control = controlMode(s.control);
     else if (VOL_KEYS.has(k)) out.settings[k] = volumeOf(s[k]);
     else if (k === 'quality') out.settings.quality = qualityOf(s.quality);
+    else if (k === 'orientation') out.settings.orientation = orientationOf(s.orientation);
     else out.settings[k] = typeof s[k] === 'boolean' ? s[k] : DEFAULT_SETTINGS[k];
   }
   if (future) {
@@ -852,7 +856,8 @@ export function touchClock(profile, now) {
 export function setSetting(profile, key, value) {
   if (!isObj(profile) || typeof key !== 'string' || !hasOwn(DEFAULT_SETTINGS, key)) return false;
   if (!isObj(profile.settings)) profile.settings = { ...DEFAULT_SETTINGS };
-  const v = key === 'control' ? controlMode(value) : key === 'quality' ? qualityOf(value) : VOL_KEYS.has(key) ? volumeOf(value) : !!value;
+  const v =
+    key === 'control' ? controlMode(value) : key === 'quality' ? qualityOf(value) : key === 'orientation' ? orientationOf(value) : VOL_KEYS.has(key) ? volumeOf(value) : !!value;
   if (profile.settings[key] === v) return false;
   profile.settings[key] = v;
   return true;

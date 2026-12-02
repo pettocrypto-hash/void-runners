@@ -1279,7 +1279,7 @@ als Test beschriftet.
   Extraktion. Es erscheint beim Verlassen des Ergebnisses (NOCHMAL/MENÜ), nie darüber; ✕ jederzeit (nach
   300 ms). **Werbefrei:** keine Interstitials, Rewarded-Belohnungen sofort ohne Video (zählen nicht als
   gesehenes Video in `stats.adsWatched`).
-- **Käufe (Mock):** Werbefrei (einmalig), Starterpaket (einmalig: 2.000 Credits + Skin „Starter-Chrom“),
+- **Käufe (Mock):** Werbefrei (einmalig), Starterpaket (einmalig: 20.000 Credits + Skin „Starter-Chrom“; 2.0: vorher 2.000),
   Premium-Pass (je Saison). Der Demo-Dialog sagt „Testkauf – es wird nichts berechnet“; KAUFEN (TESTKAUF)
   wirkt erst 400 ms nach dem Öffnen, der Fokus startet auf ABBRECHEN; Enter startet nie einen Kauf. Beim
   Premium-Pass nennen Dialog und PREMIUM-Tab die Saison und ihre Restlaufzeit als feste Angabe („Saison 1 · noch
@@ -2641,6 +2641,22 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - HUD: Gesperrte Knöpfe sind versteckt, die Spalte erscheint erst ab der ersten Fähigkeit.
   - Shop-Reiter SPEZIAL: Gesperrte Zeilen zeigen Schloss und Bedingung statt Preis.
   - Ergebnis: `reward.abilitiesUnlocked` kündigt „Neue Spezialattacke“ an.
+- **Querformat** (Einstellung „Ausrichtung: Hochformat | Querformat“, Wunsch vom 02.12.2026):
+  - **Nur im Menü umstellbar:** Die Zeile steht nur in den Einstellungen des Hauptmenüs (`settingsRowsHtml(…, { orientation: true })`), nie in der Pause. Damit steht die Ausrichtung für einen ganzen Run fest. Das Drehen des Handys allein ändert nichts.
+  - **Sperre:** In der App setzt `VrSystemPlugin.setOrientation({ landscape })` die Activity auf PORTRAIT oder SENSOR_LANDSCAPE (beide Querseiten) und merkt sich die Wahl. `MainActivity.applySavedOrientation` öffnet beim nächsten Start gleich so. Im Web versucht `pwa.setOrientation` die Sperre (nur Vollbild oder installierte App). Sonst zeigt der Dreh-Hinweis „Bitte ins Querformat drehen“ mit dem Knopf „Hochformat verwenden“ (main.js `PORTRAIT_MQ`, `rotateBlocked`).
+  - **Renderer:** `CONFIG.view.width` (400) Einheiten auf der kurzen Seite. Im Hochformat ist das wie bisher die Breite. Im Querformat sieht man dieselbe Fläche gedreht (844 × 390 CSS px = 866 × 400 Einheiten). Die Pfeile für Gegner außerhalb des Bildes richten sich nach der flacheren Anzeige (`renderer.setLandscape`).
+  - **Simulation:** `world.frame` (`makeFrame`, world.js) ersetzt die festen `CONFIG.view`-Werte in Spawner, Gegnern, Bossen, Gefahren und dem Daily-Zielbereich. Hochformat = exakt die alten Werte (alle Seeds spielen gleich, Tests unverändert grün). Querformat dreht Spawn-Rahmen, Boss-Leine und Daily-Zielbereich um 90°. Der Angriffsrahmen ist eigen (`CONFIG.view.landscape`: ±340 × 110 oben / 170 unten, etwa dieselbe Fläche wie 400 × 480 im Hochformat). Der Rahmen reist mit der Run-Sicherung.
+  - **Oberfläche:** `css/landscape.css`; jede Regel steht unter `html.vr-landscape`, das Hochformat bleibt unberührt (Test). Die Anordnung:
+    - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“).
+    - **Hauptmenü:** zwei Hälften: links Runner und Skins, rechts Mining, Zonen, Hub sowie SHOP, Einstellungen und START in einer Zeile.
+    - **Level-up:** die Karten nebeneinander.
+    - **Ergebnis:** links das Urteil und die Knöpfe, rechts der Inhalt, der scrollt.
+    - **Listen:** Shop, Missionen, Erfolge und Rangliste zweispaltig, das Sammelbuch sechsspaltig.
+    - **Pass:** links der Stand, rechts der Stufen-Pfad.
+    - **Pause und Einstellungen:** zweispaltig.
+    - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander.
+  - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
+- **Starterpaket:** 20.000 statt 2.000 Credits (Wunsch vom 02.12.2026).
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):
   - Das Spielschiff ist in den Portal-Ring einbeschrieben. Der Umkreismittelpunkt der drei Spitzen liegt im Ringmittelpunkt, der Radius ist der Ring-Innenrand.

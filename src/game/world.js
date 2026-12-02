@@ -46,6 +46,48 @@ function heatMods(zone, heat) {
  * skin (stage 3, purely visual): { color, trail } | null → player.color / player.trailColor
  *   (default: the character colour for both; a skin without trail uses its ship colour).
  */
+/**
+ * 2.0: the run's fixed simulation frame (never world.view, so a seed plays the same on every screen
+ * of that orientation). Portrait = CONFIG.view as in 1.x; landscape turns it by 90° and uses its own
+ * attack frame (CONFIG.view.landscape). The orientation is set in the menu only, so it holds for a run.
+ *   spawnHW / spawnHH  half the spawn and recycling frame      leashHW / leashHH  boss leash
+ *   attackHW, up, down attacks, teleports, strikes             orbit  shooter keep-distance cap
+ *   aimW / aimH        daily auto-aim box (CONFIG.targeting.dailyView)
+ */
+export function makeFrame(landscape) {
+  const V = CONFIG.view;
+  const T = CONFIG.targeting && CONFIG.targeting.dailyView ? CONFIG.targeting.dailyView : { w: V.simWidth, h: V.safeHeight };
+  if (landscape !== true) {
+    return {
+      landscape: false,
+      spawnHW: V.simWidth * 0.5,
+      spawnHH: V.simHeight * 0.5,
+      leashHW: V.simWidth * 0.5,
+      leashHH: Math.min(V.simHeight, V.safeHeight) * 0.5,
+      attackHW: V.simWidth * 0.5,
+      up: V.safeUp,
+      down: V.safeDown,
+      orbit: V.simWidth * 0.5,
+      aimW: T.w,
+      aimH: T.h,
+    };
+  }
+  const L = V.landscape;
+  return {
+    landscape: true,
+    spawnHW: V.simHeight * 0.5,
+    spawnHH: V.simWidth * 0.5,
+    leashHW: Math.min(V.simHeight, V.safeHeight) * 0.5,
+    leashHH: V.simWidth * 0.5,
+    attackHW: L.attackHalfWidth,
+    up: L.safeUp,
+    down: L.safeDown,
+    orbit: Math.min(L.attackHalfWidth, (L.safeUp + L.safeDown) * 0.5),
+    aimW: T.h,
+    aimH: T.w,
+  };
+}
+
 export function createWorld(opts = {}) {
   const seed = opts.seed ?? 'dev';
   const characterId = CONFIG.characters[opts.characterId] ? opts.characterId : 'vex';
@@ -83,6 +125,7 @@ export function createWorld(opts = {}) {
       w: (opts.view && opts.view.w) || CONFIG.view.width,
       h: (opts.view && opts.view.h) || CONFIG.view.height,
     },
+    frame: makeFrame(opts.landscape === true), // 2.0: the fixed simulation frame of this run (portrait / landscape)
     zoneIndex,
     zone,
     heat,

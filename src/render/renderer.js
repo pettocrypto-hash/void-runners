@@ -10,7 +10,7 @@
 // drawMenu() paints the menu backdrop instead (zone background drifting, the selected ship idling).
 //
 // Device-pixel canvas (the caller caps DPR at 2). S = device px per world unit;
-// scale = cssWidth / CONFIG.view.width. Every sprite is drawn with setTransform + drawImage –
+// scale = min(cssWidth, cssHeight) / CONFIG.view.width (2.0: the short side, for landscape). Every sprite is drawn with setTransform + drawImage –
 // no save/restore and no allocation per entity. Moving entities are extrapolated by alpha·DT
 // along their velocity, so motion stays smooth on 90/120 Hz displays.
 //
@@ -43,6 +43,7 @@ const ORB_MAX = 24;
 const ORB_HIST = 5;
 const OFF_MAX = 10;
 const HUD_TOP_CSS = 118; // keep off-screen arrows below the HUD (level bar, HP, timer, chips)
+const HUD_TOP_LANDSCAPE_CSS = 70; // 2.0: the compact landscape HUD (css/landscape.css, two rows)
 const LOW_HP = 0.35;
 const DEATH_ZOOM = 1.14;
 // stage 2
@@ -315,9 +316,11 @@ export function createRenderer(canvas, opts = {}) {
     H = Math.max(1, Math.round(ch * dpr));
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
-    const cssPerUnit = cw / unitsWide;
+    // 2.0 landscape: CONFIG.view.width units on the SHORT side – portrait as before (the width),
+    // landscape shows the same view turned (e.g. 844 × 390 CSS px → 866 × 400 units)
+    const cssPerUnit = Math.min(cw, ch) / unitsWide;
     pxPerUnit = cssPerUnit * dpr;
-    viewW = unitsWide;
+    viewW = cw / cssPerUnit;
     viewH = ch / cssPerUnit;
     camera.viewW = viewW;
     camera.viewH = viewH;
@@ -347,6 +350,12 @@ export function createRenderer(canvas, opts = {}) {
   function setSafeArea(top, bottom) {
     safeTop = top > 0 ? top : 0;
     safeBottom = bottom > 0 ? bottom : 0;
+  }
+
+  let hudTopCss = HUD_TOP_CSS;
+  /** 2.0: the HUD's height for the off-screen arrows – the compact landscape HUD is lower. */
+  function setLandscape(on) {
+    hudTopCss = on === true ? HUD_TOP_LANDSCAPE_CSS : HUD_TOP_CSS;
   }
 
   function seedMotes() {
@@ -2526,7 +2535,7 @@ export function createRenderer(canvas, opts = {}) {
     drawBackground(paletteOf(world), step, camera.x + camera.shakeX, camera.y + camera.shakeY);
     offCount = 0;
     bossBarOn = !!world.bossBar;
-    hudTop = (HUD_TOP_CSS + (bossBarOn ? HUD_BOSS_CSS : 0) + safeTop) * dpr;
+    hudTop = (hudTopCss + (bossBarOn ? HUD_BOSS_CSS : 0) + safeTop) * dpr;
     if (world.portal) drawPortal(world.portal, step);
     else if (extracted && lastPortalLive) drawPortalCollapse(step);
     else {
@@ -2681,6 +2690,7 @@ export function createRenderer(canvas, opts = {}) {
     resize,
     setQuality,
     setSafeArea,
+    setLandscape, // 2.0
     reset,
     draw,
     drawMenu,

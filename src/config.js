@@ -35,6 +35,13 @@ export const CONFIG = {
     // are only partly covered; the installed app (standalone / fullscreen) covers them.
     safeUp: 180,
     safeDown: 300,
+    // 2.0 landscape (setting "Querformat"): the run's frame turns by 90° (world.frame, world.js
+    // makeFrame) – spawn frame simHeight × simWidth, leash safeHeight × simWidth, daily auto-aim
+    // dailyView h × w. The attack frame is its own: the narrowest supported landscape screen
+    // (640 × 360 CSS px = 711 × 400 units) shows ±355 units sideways; the compact landscape HUD plus
+    // boss bar ends at ≈ 84 CSS px ≈ 90 units, which leaves ≈ 110 units clear above the player,
+    // ≈ 170 below (the off-screen-arrow margin). 680 × 280 ≈ the portrait frame's 400 × 480 in area.
+    landscape: { attackHalfWidth: 340, safeUp: 110, safeDown: 170 },
   },
 
   colors: {
@@ -1479,7 +1486,7 @@ export const CONFIG = {
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).
   products: {
     noads: { name: 'Werbefrei', desc: 'Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.', price: '3,99 €', type: 'nonconsumable' },
-    starter: { name: 'Starterpaket', desc: '2.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 2000, skin: 'starter' }, offerAfterRuns: 3 },
+    starter: { name: 'Starterpaket', desc: '20.000 Credits und der Skin „Starter-Chrom“. Einmalig.', price: '2,99 €', type: 'nonconsumable', grants: { credits: 20000, skin: 'starter' }, offerAfterRuns: 3 },
     pass: { name: 'Premium-Pass', desc: 'Schaltet die Premium-Spur der aktuellen Saison frei.', price: '4,99 €', type: 'season' },
   },
 

@@ -372,6 +372,11 @@ const S = {
     '<path d="M8.2 2.8l3.2 6.2M15.8 2.8l-3.2 6.2"/>' +
     '<circle cx="12" cy="14.8" r="6"/>' +
     `<path d="${star(12, 15.1, 5, 3.1, 1.35)}"${F}/>`,
+  // 2.0: "Ausrichtung" – a phone with a turn arrow
+  phone:
+    '<rect x="7.2" y="3" width="9.6" height="18" rx="2.2"/>' +
+    '<path d="M10.6 18.2h2.8" opacity=".7"/>' +
+    '<path d="M19.8 7.6a7.6 7.6 0 0 1 0 8.8M18.2 15.2l1.6 1.4 1.4-1.6" opacity=".85"/>',
   swap:
     '<path d="M4.4 8.4h14.2M15.2 5l3.4 3.4-3.4 3.4"/>' +
     '<path d="M19.6 15.6H5.4M8.8 12.2l-3.4 3.4L8.8 19"/>',

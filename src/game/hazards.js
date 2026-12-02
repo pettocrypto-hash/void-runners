@@ -309,11 +309,11 @@ export function updateStorm(world, dt) {
   const dmg = cfg.dmg * d.dmgMul * m.damage;
   const edmg = cfg.enemyDmg * d.hpMul * m.hp;
   const p = world.player;
-  const V = CONFIG.view;
+  const F = world.frame;
   const r = cfg.radius;
-  const hx = V.simWidth * 0.5 - r - 6;
-  const up = V.safeUp - r - 6;
-  const down = V.safeDown - r - 6;
+  const hx = F.attackHW - r - 6;
+  const up = F.up - r - 6;
+  const down = F.down - r - 6;
   for (let i = 0; i < maxN; i++) {
     const a = rng.angle(); // fixed: two draws per possible strike
     const u = rng.next();

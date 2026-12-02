@@ -94,7 +94,7 @@ function edgeSpot(world, u, r, out) {
   const a = (right ? 0 : Math.PI) + k * B.spawnSpread;
   const c = Math.cos(a);
   const s = Math.sin(a);
-  let d = (CONFIG.view.simWidth * 0.5 + r + 12) / Math.max(0.2, Math.abs(c));
+  let d = (world.frame.spawnHW + r + 12) / Math.max(0.2, Math.abs(c));
   if (d < B.spawnDist) d = B.spawnDist;
   out.x = world.player.x + c * d;
   out.y = world.player.y + s * d;
@@ -225,14 +225,14 @@ function startAction(world, e, s, k, nx, ny) {
   if (pat.kind === 'teleport') {
     // target: pat.dist from the player in a random direction, inside the attack frame (clear of the
     // top HUD: view.safeUp above the player, view.safeDown below)
-    const V = CONFIG.view;
+    const F = world.frame;
     const p = world.player;
     const a = world.rngBoss.angle();
     let tx = Math.cos(a) * pat.dist;
     let ty = Math.sin(a) * pat.dist;
-    const hx = V.simWidth * 0.5 - e.r - 12;
-    const hyUp = V.safeUp - e.r - 12;
-    const hyDown = V.safeDown - e.r - 12;
+    const hx = F.attackHW - e.r - 12;
+    const hyUp = F.up - e.r - 12;
+    const hyDown = F.down - e.r - 12;
     if (tx > hx) tx = hx;
     else if (tx < -hx) tx = -hx;
     if (ty > hyDown) ty = hyDown;
@@ -405,11 +405,11 @@ function actStrikes(world, e, s, pat) {
     const n = Math.min(12, pat.count + Math.floor((pat.countPerPhase || 0) * s.phase));
     const p = world.player;
     const rng = world.rngBoss;
-    const V = CONFIG.view;
+    const F = world.frame;
     const r = pat.r;
-    const hx = V.simWidth * 0.5 - r - 6;
-    const up = V.safeUp - r - 6;
-    const down = V.safeDown - r - 6;
+    const hx = F.attackHW - r - 6;
+    const up = F.up - r - 6;
+    const down = F.down - r - 6;
     const dmg = pat.dmg * s.dmgMul;
     const edmg = (pat.enemyDmg || 0) * world.director.hpMul * world.mods.hp;
     for (let i = 0; i < n; i++) {
@@ -502,11 +502,11 @@ function actMines(world, e, s, pat) {
     const n = Math.min(12, pat.count + Math.floor((pat.countPerPhase || 0) * s.phase));
     const p = world.player;
     const rng = world.rngBoss;
-    const V = CONFIG.view;
+    const F = world.frame;
     const r = pat.r;
-    const hx = V.simWidth * 0.5 - r - 6;
-    const up = V.safeUp - r - 6;
-    const down = V.safeDown - r - 6;
+    const hx = F.attackHW - r - 6;
+    const up = F.up - r - 6;
+    const down = F.down - r - 6;
     const a0 = rng.angle();
     for (let i = 0; i < n; i++) {
       const a = a0 + (i * TAU) / n + (rng.next() - 0.5) * 0.5;
@@ -600,12 +600,12 @@ function updateBoss(world, s, dt) {
   const d = Math.sqrt(dx * dx + dy * dy) || 0.001;
   const nx = dx / d;
   const ny = dy / d;
-  const V = CONFIG.view;
-  const inX = Math.abs(dx) < V.simWidth * 0.5 - e.r * 0.5;
+  const F = world.frame;
+  const ax = Math.abs(dx);
   // leash frame (symmetric); a tighter frame here makes the leash flip at its edge (jittery turns)
-  const onScreen = inX && Math.abs(dy) < Math.min(V.simHeight, V.safeHeight) * 0.5 - e.r * 0.5;
+  const onScreen = ax < F.leashHW - e.r * 0.5 && Math.abs(dy) < F.leashHH - e.r * 0.5;
   // attack frame: patterns only start clear of the top HUD (dy > 0: the boss is above the player)
-  const canAttack = inX && dy < V.safeUp - e.r * 0.5 && -dy < V.safeDown - e.r * 0.5;
+  const canAttack = ax < F.attackHW - e.r * 0.5 && dy < F.up - e.r * 0.5 && -dy < F.down - e.r * 0.5;
 
   // movement intent: chase, or hover at keepDist circling the player; off screen or far behind it
   // catches up (leash), so kiting never parks a boss outside the guns' reach

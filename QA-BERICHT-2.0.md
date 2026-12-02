@@ -6,7 +6,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus
 
 ## Wie getestet wurde
 
-- **Automatische Tests:** `npm test`, 317 Tests in 18 Dateien, alle grün (Stand Phase 12). Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
+- **Automatische Tests:** `npm test`, 324 Tests in 19 Dateien, alle grün (Stand Phase 12). Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
 - **Browser im Handy-Format** (Headless-Chrome, 390 × 844 bei DPR 3, Touch-Emulation): echte Runs mit Renderer, Ton und Oberfläche. Die Szenarien liegen in `tools/qa-flows.js`, damit man sie wiederholen kann.
 - **Gegenproben:**
   - zwei unabhängige Prüfungen aller Pflichtpunkte deines Auftrags gegen den Code

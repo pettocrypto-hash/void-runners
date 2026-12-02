@@ -25,6 +25,7 @@
     <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="./css/style.css" />
     <link rel="stylesheet" href="./css/ui.css" />
+    <link rel="stylesheet" href="./css/landscape.css" />
     <!-- main.js imports the meta layer dynamically (a broken module degrades instead of blocking the
          boot); preloading it here keeps that from costing an extra round trip on the first start. -->
     <link rel="modulepreload" href="./src/core/storage.js" />
@@ -63,7 +64,9 @@
     <!-- Shown by css/style.css only while a phone is held sideways (main.js pauses the run). -->
     <div class="rotate-hint" role="status">
       <span class="rotate-hint-icon" aria-hidden="true"></span>
-      <span>Bitte ins Hochformat drehen</span>
+      <span class="rotate-hint-portrait">Bitte ins Hochformat drehen</span>
+      <span class="rotate-hint-landscape">Bitte ins Querformat drehen</span>
+      <button type="button" class="rotate-hint-back">Hochformat verwenden</button>
     </div>
     <noscript><p class="boot-error">VOID RUNNERS braucht JavaScript.</p></noscript>
     <script>

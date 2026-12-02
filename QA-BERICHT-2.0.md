@@ -109,5 +109,5 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 2. ~~**Neue Suno-Songs für Menü und Zonen 1–3?**~~ – **entschieden am 02.12.2026:** Die Suno-Songs vom November bleiben für Hauptmenü, Zonen 1–3 und den Boss der Zonen 1–3. Neu für 2.0 sind Zone 4, TEMPEST, Mini-Boss, Extraktion, Ergebnis und vier Akzente.
 3. ~~**Rangliste:** mit 2.0 oder als 2.1?~~ – **entschieden am 02.12.2026: erst mit 2.1.** 2.0 zeigt nichts davon und stellt keine Anfrage an einen fremden Server (im Browser geprüft). Für 2.1 braucht Schritt L6 dein kostenloses Cloudflare-Konto.
 4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.
-5. **Name in Tests:** Der Name „Neo Runner“ steht in zwei Ranglisten-Tests als Beispiel. Soll ich ihn vor dem Push neutralisieren?
+5. ~~**Name in Tests**~~ – **erledigt am 02.12.2026:** Der persönlich wirkende Beispielname in zwei Ranglisten-Tests ist durch „Neo Runner“ ersetzt.
 6. **Phase 11:** Push von `feature/v2.0` (nie `main`) und danach dein Handy-Test. Beides braucht dein OK.

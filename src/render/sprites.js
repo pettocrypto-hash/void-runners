@@ -302,10 +302,11 @@ export function createSprites() {
   const mineMap = new Map();
   const plateMap = new Map();
   const targetMap = new Map();
+  const coronaMap = new Map(); // 2.0.1: the exclusive skin Sonnensturm
   const all = [
     enemyMap, flashMap, eliteMap, shipMap, droneMap, projMap, ebulletMap, pickupMap,
     dotMap, glowMap, ringMap, beamMap, arrowMap, vignetteMap, digitMap,
-    vortexMap, dashMap, holeMap, pillarMap, chestMap, cacheMap, mineMap, plateMap, targetMap,
+    vortexMap, dashMap, holeMap, pillarMap, chestMap, cacheMap, mineMap, plateMap, targetMap, coronaMap,
   ];
 
   function metrics(shape, size, glowMul) {
@@ -818,6 +819,54 @@ export function createSprites() {
   }
 
   /** Ring of `dashes` glowing arcs (portal rim, golden halo, off-screen portal marker). */
+  /**
+   * 2.0.1 – the sun corona of the exclusive skin Sonnensturm: `rays` tapered flames (long and short in
+   * turn) around an open centre, white-hot at the root, fading out in `color`; radius = the long rays'
+   * tip in device px. The renderer turns and pulses two of them.
+   */
+  function buildCorona(color, rays, radius) {
+    const R = Math.max(6 * dpr, radius);
+    const glow = Math.max(4 * dpr, R * 0.14);
+    const half = Math.ceil(R + glow * 1.5 + 3);
+    const cv = newCanvas(half * 2, half * 2);
+    const c = cv.getContext('2d');
+    c.translate(half, half);
+    const n = rays > 0 ? rays : 12;
+    const r0 = R * 0.4; // the rays start outside the hull
+    const g = c.createRadialGradient(0, 0, r0 * 0.85, 0, 0, R);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.3, rgba(color, 0.95));
+    g.addColorStop(0.75, rgba(color, 0.4));
+    g.addColorStop(1, rgba(color, 0));
+    c.shadowColor = color;
+    c.shadowBlur = glow;
+    c.fillStyle = g;
+    for (let i = 0; i < n; i++) {
+      const long = i % 2 === 0;
+      const len = long ? R : R * 0.68;
+      const hw = r0 * (long ? 0.36 : 0.27); // half width at the root
+      const a = (i * TAU) / n;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // the ray along +x, turned by a (no save/restore: points are rotated by hand)
+      const px = (x, y) => x * ca - y * sa;
+      const py = (x, y) => x * sa + y * ca;
+      c.beginPath();
+      c.moveTo(px(r0 * 0.9, -hw), py(r0 * 0.9, -hw));
+      c.quadraticCurveTo(px(len * 0.62, -hw * 0.38), py(len * 0.62, -hw * 0.38), px(len, 0), py(len, 0));
+      c.quadraticCurveTo(px(len * 0.62, hw * 0.38), py(len * 0.62, hw * 0.38), px(r0 * 0.9, hw), py(r0 * 0.9, hw));
+      c.closePath();
+      c.fill();
+    }
+    noShadow(c);
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = Math.max(1, R * 0.03);
+    c.beginPath();
+    c.arc(0, 0, r0 * 0.92, 0, TAU);
+    c.stroke();
+    return sprite(cv, half, half);
+  }
+
   function buildDashRing(color, dashes, radius) {
     const R = Math.max(4 * dpr, radius);
     const lw = Math.max(2 * dpr, R * 0.075);
@@ -1243,6 +1292,8 @@ export function createSprites() {
     vortex: (color, color2, size) => get3(vortexMap, color, color2, size, buildVortex),
     /** Ring of `dashes` glowing arcs at radius px (portal rim, boss rings, telegraphs, markers). */
     dashRing: (color, dashes, radiusPx) => get3(dashMap, color, dashes, radiusPx, buildDashRing),
+    /** 2.0.1: sun corona of `rays` flames, tips at radius px (exclusive skin Sonnensturm). */
+    corona: (color, rays, radiusPx) => get3(coronaMap, color, rays, radiusPx, buildCorona),
     /** Soft black disc (source-over): portal hole, ground shadows. Unit-quad friendly. */
     hole: () => get2(holeMap, 0, 0, buildHole),
     /** Vertical light pillar, anchor = bottom centre (chest beacon). */

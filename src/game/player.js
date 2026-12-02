@@ -9,17 +9,23 @@ function colorOr(value, fallback) {
 }
 
 const FX_TRAILS = ['pulse', 'flame', 'glitch', 'bolt', 'prism']; // = meta/cosmetics SKIN_TRAILS
+const FX_SIGNATURES = ['ghost', 'corona']; // = meta/cosmetics SKIN_SIGNATURES (2.0.1, exclusive skins)
 
 function fxTrailOf(skin) {
   const t = skin && skin.effect ? skin.effect.trail : '';
   return typeof t === 'string' && FX_TRAILS.includes(t) ? t : '';
 }
 
+function fxSignatureOf(skin) {
+  const s = skin && skin.effect ? skin.effect.signature : '';
+  return typeof s === 'string' && FX_SIGNATURES.includes(s) ? s : '';
+}
+
 /**
  * skin (stage 3, cosmetic only): { color, trail, effect? } | null. Ship colour and trail colour default
  * to the character colour; a skin without a valid trail colour uses its ship colour for the trail.
- * 2.0 effect (meta/cosmetics.skinEffect): { trail, aura, sparks } → fxTrail / fxAura / fxSparks
- * (strings, '' = none) – read by the renderer only, never by the simulation.
+ * 2.0 effect (meta/cosmetics.skinEffect): { trail, aura, sparks, signature? } → fxTrail / fxAura /
+ * fxSparks / fxSignature (strings, '' = none) – read by the renderer only, never by the simulation.
  */
 export function createPlayer(characterId, skin = null) {
   const ch = CONFIG.characters[characterId];
@@ -42,6 +48,7 @@ export function createPlayer(characterId, skin = null) {
     fxTrail: fxTrailOf(skin), // 2.0 skin effect: trail style ('' plain)
     fxAura: colorOr(skin && skin.effect && skin.effect.aura, ''), // aura colour ('' none)
     fxSparks: colorOr(skin && skin.effect && skin.effect.sparks, ''), // engine spark colour ('' none)
+    fxSignature: fxSignatureOf(skin), // 2.0.1: an exclusive skin's own effect ('ghost' | 'corona' | '')
     alive: true,
   };
 }

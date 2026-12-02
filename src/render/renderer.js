@@ -92,6 +92,13 @@ const FX_MENU_SPARKS = 24;
 const FX_MENU_TRAIL = 12; // samples of the menu ship's preview trail
 const PRISM = ['#ff3d6e', '#ffb02e', '#f4ff6b', '#4dff88', '#3ef6ff', '#9a5cff'];
 const FLAME_HOT = '#ffd23f';
+// 2.0.1: signature effects of the exclusive real-money skins (skins[].effect.signature; purely visual)
+const GHOST_ECHOES = 3; // Neon-Geist: afterimages of the hull …
+const GHOST_GAP = 5; // … every 5 trail samples back
+const FLARE_EVERY = 1.5; // s – Sonnensturm: a solar flare …
+const FLARE_SPARKS = 14; // … of 14 sparks in one direction …
+const FLARE_FLASH = 0.42; // … with a flash ring for 0.42 s
+const FX_FLARES = 32;
 
 function makeSparkBuf(n) {
   return { n, head: 0, x: new Float32Array(n), y: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), life: new Float32Array(n), max: new Float32Array(n), acc: 0 };
@@ -192,6 +199,14 @@ export function createRenderer(canvas, opts = {}) {
   const fxSY = new Float32Array(Math.max(TRAIL, FX_MENU_TRAIL));
   const runSparks = makeSparkBuf(FX_SPARKS);
   const menuSparks = makeSparkBuf(FX_MENU_SPARKS);
+  // 2.0.1: Sonnensturm's flare sparks and flare clocks (run and menu); the skin effects in use, so a
+  // sprite flush (resize) builds their sprites again right away
+  const runFlares = makeSparkBuf(FX_FLARES);
+  const menuFlares = makeSparkBuf(FX_FLARES);
+  const runFlare = { t: 0, flash: 9, ang: 0 };
+  const menuFlare = { t: 0, flash: 9, ang: 0 };
+  let runFx = null;
+  let menuFx = null;
 
   const trailX = new Float32Array(TRAIL);
   const trailY = new Float32Array(TRAIL);
@@ -590,6 +605,8 @@ export function createRenderer(canvas, opts = {}) {
     // stage 3: the skin colours in use (run ship and menu ship) after a sprite flush
     if (runShipColor) prewarmRunShip(runShipColor, runTrailColor);
     if (menuShipColor) prewarmMenuShip(menuShipColor, menuTrailColor);
+    if (runFx) prewarmFx(runFx, runShipColor, runTrailColor); // 2.0.1: effect skins too
+    if (menuFx) prewarmFx(menuFx, menuShipColor, menuTrailColor);
   }
 
   /**
@@ -627,12 +644,38 @@ export function createRenderer(canvas, opts = {}) {
     menuTrailColor = t;
     prewarmMenuShip(color, t);
     prewarmRunShip(color, t);
-    prewarmFx(fx);
+    menuFx = fx && typeof fx === 'object' ? fx : null;
+    prewarmFx(fx, color, t);
   }
 
-  /** 2.0: the sprites a skin effect needs (aura rings at run and menu size, spark and prism dots). */
-  function prewarmFx(fx) {
+  /**
+   * 2.0: the sprites a skin effect needs (aura rings at run and menu size, spark and prism dots);
+   * 2.0.1: the exclusive skins' signature effects (afterimage hulls, wisps, corona, flare ring).
+   */
+  function prewarmFx(fx, color, trail) {
     if (!fx || typeof fx !== 'object') return;
+    if (fx.signature === 'ghost' && typeof color === 'string' && color) {
+      const t = typeof trail === 'string' && trail ? trail : color;
+      sprites.ship(t, quantize(playerR * pxPerUnit * 1.05));
+      sprites.ship(color, shipMenuSize());
+      sprites.ship(t, shipMenuSize());
+      sprites.glow(color);
+      sprites.glow(t);
+      sprites.dot(color);
+      sprites.dot(t);
+    } else if (fx.signature === 'corona') {
+      const a = fx.aura || FLAME_HOT;
+      const h = fx.sparks || COL.white;
+      for (const menu of [false, true]) {
+        const base = coronaBase(menu);
+        sprites.corona(a, 12, base);
+        sprites.corona(h, 8, quantize(base * 0.7));
+        sprites.ring(a, flareRingBase(menu));
+      }
+      sprites.glow(a);
+      sprites.glow(COL.white);
+      sprites.dot(h);
+    }
     if (fx.aura) {
       sprites.dashRing(fx.aura, 10, auraBase(false));
       sprites.dashRing(fx.aura, 10, auraBase(true));
@@ -646,6 +689,15 @@ export function createRenderer(canvas, opts = {}) {
   /** Aura sprite radius in device px (run: around the ship; menu: around the big idle hull). */
   function auraBase(menu) {
     return quantize(playerR * pxPerUnit * (menu ? MENU_SHIP_SCALE : 1) * 1.9);
+  }
+
+  /** 2.0.1: corona radius (tips of the long rays) and the flare ring's start radius, device px. */
+  function coronaBase(menu) {
+    return quantize(playerR * pxPerUnit * (menu ? MENU_SHIP_SCALE : 1) * 2.5);
+  }
+
+  function flareRingBase(menu) {
+    return quantize(playerR * pxPerUnit * (menu ? MENU_SHIP_SCALE : 1) * 1.5);
   }
 
   // --- 2.0 skin effects ---------------------------------------------------------------------------
@@ -743,6 +795,125 @@ export function createRenderer(canvas, opts = {}) {
     blit(g);
   }
 
+  // --- 2.0.1 signature effects of the exclusive skins ----------------------------------------------
+
+  /** Neon-Geist: how see-through the hull is right now – breathing, with a short fade every 2.6 s. */
+  function ghostAlpha() {
+    const a = 0.6 + 0.12 * Math.sin(time * 2.4);
+    return time % 2.6 < 0.14 ? a * 0.45 : a;
+  }
+
+  /** Neon-Geist: a breathing halo in the ship colour with a core in the trail colour (instead of the aura ring). */
+  function drawGhostHalo(color, trail, sx, sy, rs) {
+    ctx.globalCompositeOperation = 'lighter';
+    const g = sprites.glow(color);
+    const k = (rs * (5.6 + 0.7 * Math.sin(time * 2.4))) / g.w;
+    ctx.globalAlpha = 0.21 + 0.08 * Math.sin(time * 2.4);
+    ctx.setTransform(k, 0, 0, k, sx, sy);
+    blit(g);
+    const g2 = sprites.glow(trail);
+    const k2 = (rs * 2.8) / g2.w;
+    ctx.globalAlpha = 0.12 + 0.06 * Math.sin(time * 3.1 + 1);
+    ctx.setTransform(k2, 0, 0, k2, sx, sy);
+    blit(g2);
+  }
+
+  /** Neon-Geist: two wisps (ship and trail colour) circling the hull, each with a short tail. */
+  function drawWisps(color, trail, sx, sy, rs) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (let w = 0; w < 2; w++) {
+      const c = w === 0 ? color : trail;
+      const dot = sprites.dot(c);
+      const base = time * 2.6 + w * Math.PI;
+      const R = rs * (1.9 + 0.2 * Math.sin(time * 1.7 + w * 2));
+      for (let j = 3; j >= 0; j--) {
+        const a = base - j * 0.24;
+        const px = sx + Math.cos(a) * R;
+        const py = sy + Math.sin(a) * R * 0.86;
+        const f = 1 - j / 4;
+        const sz = rs * (0.3 + 0.44 * f);
+        ctx.globalAlpha = 0.95 * f;
+        ctx.setTransform(sz, 0, 0, sz, px, py);
+        blitUnit(dot);
+        if (j === 0) {
+          const g = sprites.glow(c);
+          const gk = (rs * 2) / g.w;
+          ctx.globalAlpha = 0.5;
+          ctx.setTransform(gk, 0, 0, gk, px, py);
+          blit(g);
+        }
+      }
+    }
+  }
+
+  /** Sonnensturm: two counter-turning, breathing ray rings around the hull (base = coronaBase(), k = zoom). */
+  function drawCorona(outer, inner, sx, sy, k, base) {
+    ctx.globalCompositeOperation = 'lighter';
+    const pulse = 1 + 0.07 * Math.sin(time * 4.2);
+    ctx.globalAlpha = 0.56 + 0.12 * Math.sin(time * 2.9);
+    spin(time * 0.45, k * pulse, sx, sy);
+    blit(sprites.corona(outer, 12, base));
+    ctx.globalAlpha = 0.36 + 0.14 * Math.sin(time * 5.3 + 1);
+    spin(-time * 0.8, k * (2 - pulse), sx, sy);
+    blit(sprites.corona(inner, 8, quantize(base * 0.7)));
+    const g = sprites.glow(outer);
+    const gk = (base * k * 2.6) / g.w;
+    ctx.globalAlpha = 0.14;
+    ctx.setTransform(gk, 0, 0, gk, sx, sy);
+    blit(g);
+  }
+
+  /** Sonnensturm: the white-hot core, drawn under the hull (the hull stays readable on top). */
+  function drawSunCore(sx, sy, rs) {
+    ctx.globalCompositeOperation = 'lighter';
+    const g = sprites.glow(COL.white);
+    const k = (rs * (1.7 + 0.25 * Math.sin(time * 7))) / g.w;
+    ctx.globalAlpha = 0.26;
+    ctx.setTransform(k, 0, 0, k, sx, sy);
+    blit(g);
+  }
+
+  /** Writes n sparks at (x, y) into buf, flying out in direction ang ± cone / 2 (a solar flare). */
+  function sparkBurst(buf, n, x, y, ang, cone, speed, life) {
+    for (let k = 0; k < n; k++) {
+      const i = buf.head;
+      buf.head = (buf.head + 1) % buf.n;
+      const a = ang + (Math.random() - 0.5) * cone;
+      const v = speed * (0.55 + 0.7 * Math.random());
+      buf.x[i] = x;
+      buf.y[i] = y;
+      buf.vx[i] = Math.cos(a) * v;
+      buf.vy[i] = Math.sin(a) * v;
+      const l = life * (0.6 + 0.6 * Math.random());
+      buf.life[i] = l;
+      buf.max[i] = l;
+    }
+  }
+
+  /**
+   * Sonnensturm: every FLARE_EVERY s a flare – sparks burst out in a random direction (in the space of
+   * buf: world units in the run, device px in the menu) and a flash ring opens around the hull.
+   */
+  function drawFlares(st, buf, dt, x, y, speed, life, S, ox, oy, size, sx, sy, k, menu, hot, ring) {
+    st.t += dt;
+    if (st.t >= FLARE_EVERY) {
+      st.t -= FLARE_EVERY;
+      st.ang = Math.random() * TAU;
+      st.flash = 0;
+      sparkBurst(buf, FLARE_SPARKS, x, y, st.ang, 1.4, speed, life);
+    }
+    sparksStep(buf, dt, 0, 0, 0, 0, 0, 0, 0, hot, S, ox, oy, size);
+    if (st.flash < FLARE_FLASH) {
+      st.flash += dt;
+      const u = st.flash / FLARE_FLASH;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.7 * (1 - u) * (1 - u);
+      const sc = k * (0.8 + 1.5 * u);
+      ctx.setTransform(sc, 0, 0, sc, sx, sy);
+      blit(sprites.ring(ring, flareRingBase(menu)));
+    }
+  }
+
   /** Engine sparks: emits `rate` per s at (x, y) moving (vx, vy) ± spread, then moves and draws the buffer. */
   function sparksStep(buf, dt, rate, x, y, vx, vy, spread, life, color, S, ox, oy, size) {
     if (rate > 0 && dt > 0) {
@@ -793,9 +964,14 @@ export function createRenderer(canvas, opts = {}) {
       runShipColor = typeof p.color === 'string' && p.color ? p.color : COL.player;
       runTrailColor = typeof p.trailColor === 'string' && p.trailColor ? p.trailColor : runShipColor;
       prewarmRunShip(runShipColor, runTrailColor);
-      prewarmFx({ trail: p.fxTrail || '', aura: p.fxAura || '', sparks: p.fxSparks || '' }); // 2.0 effect skins
+      // 2.0 effect skins (2.0.1: + the exclusive skins' signature effect)
+      runFx = { trail: p.fxTrail || '', aura: p.fxAura || '', sparks: p.fxSparks || '', signature: p.fxSignature || '' };
+      prewarmFx(runFx, runShipColor, runTrailColor);
     }
     clearSparks(runSparks);
+    clearSparks(runFlares);
+    runFlare.t = 0;
+    runFlare.flash = 9;
     camera.targetZoom = 1;
     camera.snap(x, y);
     shipAng = p && Number.isFinite(p.facing) ? p.facing : -Math.PI / 2;
@@ -2282,20 +2458,50 @@ export function createRenderer(canvas, opts = {}) {
       ctx.setTransform(s, 0, 0, s, sx - fc * rs * 0.85, sy - fs * rs * 0.85);
       blitUnit(dot);
     }
-    // 2.0 effect skin: aura around the hull, sparks from the engine (world space: they stay behind)
-    if (p.fxAura) drawAura(p.fxAura, sx, sy, zoom, auraBase(false));
+    // 2.0 effect skin: aura around the hull, sparks from the engine (world space: they stay behind);
+    // 2.0.1: the exclusive skins have their own aura – Neon-Geist a halo, Sonnensturm the sun corona
+    const sig = p.fxSignature || '';
+    if (sig === 'corona') drawCorona(p.fxAura || FLAME_HOT, p.fxSparks || COL.white, sx, sy, zoom, coronaBase(false));
+    else if (sig === 'ghost') drawGhostHalo(color, trailColor, sx, sy, rs);
+    else if (p.fxAura) drawAura(p.fxAura, sx, sy, zoom, auraBase(false));
     if (p.fxSparks) {
       const er = r * 0.9;
       sparksStep(runSparks, dt, p.moving ? 34 : 0, x - fc * er, y - fs * er, -fc * 70 + (p.vx || 0) * 0.2, -fs * 70 + (p.vy || 0) * 0.2, 90, 0.42, p.fxSparks, S, view.ox, view.oy, Math.max(2, rs * 0.32));
     }
 
-    ctx.globalCompositeOperation = 'source-over';
     const inv = p.iframes > 0;
     const blink = inv && ((time * 18) | 0) % 2 === 0;
-    const ship = sprites.ship(color, quantize(r * pxPerUnit * 1.05));
-    ctx.globalAlpha = blink ? 0.3 : 1;
+    const shipSize = quantize(r * pxPerUnit * 1.05);
+    const ship = sprites.ship(color, shipSize);
+    if (sig === 'ghost') {
+      // 2.0.1 Neon-Geist: afterimages of the hull along the trail, trail and ship colour in turn
+      const echo = sprites.ship(trailColor, shipSize);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 1; k <= GHOST_ECHOES; k++) {
+        const back = k * GHOST_GAP;
+        if (back >= trailCount) break;
+        const idx = (trailHead - 1 - back + TRAIL * 2) % TRAIL;
+        const f = 1 - k / (GHOST_ECHOES + 1);
+        ctx.globalAlpha = (0.14 + 0.34 * f) * (0.8 + 0.2 * Math.sin(time * 7 + k));
+        ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, trailX[idx] * S + view.ox, trailY[idx] * S + view.oy);
+        blit(k % 2 === 1 ? echo : ship);
+      }
+    }
+    if (sig === 'corona') drawSunCore(sx, sy, rs);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = blink ? 0.3 : sig === 'ghost' ? ghostAlpha() : 1;
     ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy);
     blit(ship);
+    if (sig === 'ghost') {
+      // see-through, but lit from inside: the hull once more, additive – then the two wisps
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = blink ? 0.12 : 0.3;
+      blit(ship);
+      drawWisps(color, trailColor, sx, sy, rs);
+    } else if (sig === 'corona') {
+      drawFlares(runFlare, runFlares, dt, x, y, 170, 0.55, S, view.ox, view.oy, Math.max(2, rs * 0.36), sx, sy, zoom, false, p.fxSparks || COL.white, p.fxAura || FLAME_HOT);
+    }
+    ctx.globalCompositeOperation = 'source-over';
 
     const shielded = p.shield > 0;
     if (inv || shielded) {
@@ -2647,7 +2853,12 @@ export function createRenderer(canvas, opts = {}) {
     if (fx && fx.sparks) {
       sparksStep(menuSparks, menuStep, 26, ax - Math.sin(sway) * rs * 1.25, y + Math.cos(sway) * rs * 1.25, 0, 150 * dpr, 110 * dpr, 0.5, fx.sparks, 1, 0, 0, Math.max(2, rs * 0.14));
     } else if (menuSparks.acc !== 0 || menuSparks.life[menuSparks.head] > 0) clearSparks(menuSparks);
-    if (fx && fx.aura) drawAura(fx.aura, ax, y, rs / (playerR * pxPerUnit * MENU_SHIP_SCALE), auraBase(true));
+    // 2.0.1: the exclusive skins have their own aura (halo / sun corona) instead of the ring
+    const sig = fx && fx.signature ? fx.signature : '';
+    const mk = rs / (playerR * pxPerUnit * MENU_SHIP_SCALE);
+    if (sig === 'corona') drawCorona(fx.aura || FLAME_HOT, fx.sparks || COL.white, ax, y, mk, coronaBase(true));
+    else if (sig === 'ghost') drawGhostHalo(color, trail, ax, y, rs);
+    else if (fx && fx.aura) drawAura(fx.aura, ax, y, mk, auraBase(true));
     ctx.globalCompositeOperation = 'lighter';
     // engine flame (deterministic flicker)
     const dot = sprites.dot(trail);
@@ -2657,10 +2868,38 @@ export function createRenderer(canvas, opts = {}) {
     ctx.globalAlpha = 0.85;
     ctx.setTransform(rs * 0.75 * fc, rs * 0.75 * fs, -rs * 1.6 * flick * fs, rs * 1.6 * flick * fc, ax - fs * rs * 1.2, y + fc * rs * 1.2);
     blitUnit(dot);
+    const hull = sprites.ship(color, shipMenuSize());
+    if (sig === 'ghost') {
+      // 2.0.1 Neon-Geist: afterimages stream down behind the ship (it seems to fly up)
+      const echo = sprites.ship(trail, shipMenuSize());
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 1; k <= GHOST_ECHOES; k++) {
+        const d = rs * (0.75 + 0.85 * k + 0.08 * Math.sin(menuT * 2 + k));
+        const f = 1 - k / (GHOST_ECHOES + 1);
+        ctx.globalAlpha = (0.14 + 0.34 * f) * (0.8 + 0.2 * Math.sin(time * 7 + k));
+        spin(-Math.PI / 2 + sway, 1, ax - Math.sin(sway) * d, y + Math.cos(sway) * d);
+        blit(k % 2 === 1 ? echo : hull);
+      }
+    }
+    if (sig === 'corona') drawSunCore(ax, y, rs);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = sig === 'ghost' ? ghostAlpha() : 1;
+    spin(-Math.PI / 2 + sway, 1, ax, y);
+    blit(hull);
+    if (sig === 'ghost') {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.3;
+      blit(hull);
+      drawWisps(color, trail, ax, y, rs);
+    } else if (sig === 'corona') {
+      drawFlares(menuFlare, menuFlares, menuStep, ax, y, 300 * dpr, 0.6, 1, 0, 0, Math.max(2, rs * 0.16), ax, y, mk, true, fx.sparks || COL.white, fx.aura || FLAME_HOT);
+    } else if (menuFlare.flash < 9) {
+      clearSparks(menuFlares); // another skin: no flare sparks left over for the next Sonnensturm preview
+      menuFlare.t = 0;
+      menuFlare.flash = 9;
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
-    spin(-Math.PI / 2 + sway, 1, ax, y);
-    blit(sprites.ship(color, shipMenuSize()));
   }
 
   /** prefers-reduced-motion (main.js follows the media query live). */

@@ -81,6 +81,7 @@ export default {
   'PREMIUM': 'PREMIUM',
   'AKTIV': 'ACTIVE',
   'WÄHLEN': 'SELECT',
+  'EXKLUSIV': 'EXCLUSIVE', // 2.0.1: ribbon of the real-money skins
   'Evolution: {0} mit {1}': 'Evolution: {0} with {1}',
   'Evolution: {0}': 'Evolution: {0}',
   'GEKAUFT': 'OWNED',

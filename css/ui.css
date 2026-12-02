@@ -4652,6 +4652,11 @@
   font-size: 11px;
 }
 
+.vr-srow-fx .vr-nobr {
+  font-style: normal;
+  white-space: nowrap;
+}
+
 .vr-skin-chip.is-more {
   font-size: 17px;
   color: #aeb7d8;
@@ -4686,6 +4691,120 @@
   .vr-skin-chip.has-aura::after,
   .vr-swatch > i,
   .vr-swatch.has-aura::after {
+    animation: none;
+  }
+}
+
+/* 2.0.1: the exclusive real-money skins stand out (user request 03.12.2026) – in the shop a gold /
+   magenta / cyan frame runs around the row and an EXKLUSIV ribbon sits next to the name; swatch and
+   menu chip preview the signature effect: Neon-Geist a see-through ship with two afterimages and a
+   breathing halo, Sonnensturm a turning sun corona */
+.vr-srow.k-skin.is-exclusive {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(100deg, rgba(var(--c-rgb), 0.18), rgba(var(--c-rgb), 0) 60%) padding-box,
+    linear-gradient(#0c0a22, #0c0a22) padding-box,
+    linear-gradient(90deg, #ffd23f, #ff3df2, #7df9ff, #ffd23f, #ff3df2) border-box;
+  background-size: 100% 100%, 100% 100%, 300% 100%;
+  box-shadow:
+    0 0 16px rgba(255, 61, 242, 0.24),
+    0 0 30px rgba(255, 210, 63, 0.12);
+  animation: vrExclFrame 5s linear infinite;
+}
+
+@keyframes vrExclFrame {
+  from {
+    background-position: 0 0, 0 0, 0% 0;
+  }
+  to {
+    background-position: 0 0, 0 0, 150% 0;
+  }
+}
+
+.vr-excl {
+  flex: none;
+  padding: 3px 7px 2px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  color: #1a0b1f;
+  background: linear-gradient(90deg, #ffd23f, #ff8ad8);
+  box-shadow: 0 0 10px rgba(255, 61, 242, 0.45);
+}
+
+.vr-skin-chip.is-exclusive {
+  border-color: rgba(255, 210, 63, 0.75);
+  box-shadow: 0 0 10px rgba(255, 61, 242, 0.35);
+}
+
+.vr-skin-chip.is-exclusive.is-selected {
+  border-color: #ffd23f;
+  box-shadow:
+    0 0 0 1px #ffd23f,
+    0 0 14px rgba(255, 61, 242, 0.5);
+}
+
+.vr-swatch.sig-ghost > .vr-icon,
+.vr-skin-chip.sig-ghost .vr-skin-ship {
+  filter: drop-shadow(0 7px 0 rgba(125, 249, 255, 0.34)) drop-shadow(0 7px 0 rgba(255, 61, 242, 0.24));
+  animation: vrGhostFade 2.6s ease-in-out infinite;
+}
+
+.vr-swatch.sig-ghost::after,
+.vr-skin-chip.sig-ghost::after {
+  inset: 4px;
+  border: 0;
+  background: radial-gradient(circle, rgba(125, 249, 255, 0.38), rgba(255, 61, 242, 0.14) 55%, rgba(0, 0, 0, 0) 70%);
+  opacity: 1;
+  animation: vrGhostHalo 2.6s ease-in-out infinite;
+}
+
+.vr-swatch.sig-corona::after,
+.vr-skin-chip.sig-corona::after {
+  inset: 2px;
+  border: 0;
+  background: repeating-conic-gradient(rgba(255, 176, 46, 0.95) 0deg 8deg, rgba(255, 176, 46, 0) 8deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 30%, #000 33% 56%, transparent 72%);
+  mask: radial-gradient(circle, transparent 0 30%, #000 33% 56%, transparent 72%);
+  opacity: 0.95;
+  animation: vrSpin 7s linear infinite;
+}
+
+.vr-swatch.sig-corona > .vr-icon,
+.vr-skin-chip.sig-corona .vr-skin-ship {
+  filter: drop-shadow(0 0 5px #fff1b8);
+}
+
+@keyframes vrGhostFade {
+  0%,
+  44%,
+  56%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 0.32;
+  }
+}
+
+@keyframes vrGhostHalo {
+  50% {
+    opacity: 0.55;
+    transform: scale(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-srow.k-skin.is-exclusive,
+  .vr-swatch.sig-ghost > .vr-icon,
+  .vr-skin-chip.sig-ghost .vr-skin-ship,
+  .vr-swatch.sig-ghost::after,
+  .vr-skin-chip.sig-ghost::after,
+  .vr-swatch.sig-corona::after,
+  .vr-skin-chip.sig-corona::after {
     animation: none;
   }
 }
@@ -4808,10 +4927,93 @@
   }
 }
 
+/* 2.0.1: the exclusive skins on the runner card – Neon-Geist: a see-through ship with two afterimages
+   and two circling wisps; Sonnensturm: a turning sun corona and a flare ring every 1.5 s */
+.vr-char-ship.sig-ghost .vr-char-ico {
+  filter: drop-shadow(0 9px 0 rgba(125, 249, 255, 0.32)) drop-shadow(0 9px 0 rgba(255, 61, 242, 0.22));
+  animation: vrGhostFade 2.6s ease-in-out infinite;
+}
+
+.vr-char-wisps {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  animation: vrSpin 2.4s linear infinite;
+}
+
+.vr-char-wisps i {
+  position: absolute;
+  left: -3.5px;
+  top: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px 3px var(--a, #7df9ff);
+  transform: translateX(48px);
+}
+
+.vr-char-wisps i:nth-child(2) {
+  box-shadow: 0 0 8px 3px var(--t);
+  transform: translateX(-48px);
+}
+
+.vr-char-corona {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 136px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--a) 0deg 7deg, rgba(0, 0, 0, 0) 7deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 0 27%, #000 30% 50%, transparent 70%);
+  mask: radial-gradient(circle, transparent 0 27%, #000 30% 50%, transparent 70%);
+  filter: drop-shadow(0 0 8px var(--a));
+  opacity: 0.9;
+  animation: vrSpinCentered 9s linear infinite;
+}
+
+.vr-char-flare {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 62px;
+  aspect-ratio: 1;
+  border: 2px solid var(--a);
+  border-radius: 50%;
+  box-shadow: 0 0 12px var(--a);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.6);
+  animation: vrSunFlare 1.5s ease-out infinite;
+}
+
+.vr-char-ship.sig-corona .vr-char-ico {
+  filter: drop-shadow(0 0 8px #fff1b8) drop-shadow(0 0 14px var(--a));
+}
+
+@keyframes vrSunFlare {
+  0% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  40%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vr-char-trail,
   .vr-char-aura,
-  .vr-char-sparks i {
+  .vr-char-sparks i,
+  .vr-char-ship.sig-ghost .vr-char-ico,
+  .vr-char-wisps,
+  .vr-char-corona,
+  .vr-char-flare {
     animation: none;
   }
 }

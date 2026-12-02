@@ -191,14 +191,17 @@ function skinRow(s, fallbackColor, productPrice = '') {
       ? `<div class="vr-srow-src">${icon(SOURCE_ICON[s.source] || 'star', null, { glow: false })}<span>${esc(s.sourceText)}</span></div>`
       : '';
   // 2.0: effect skins – the swatch hints the trail style / aura, a gold line names the effect
-  const fxCls = s.fx || s.aura ? `has-fx${s.fx ? ' fx-' + s.fx : ''}${s.aura ? ' has-aura' : ''}` : '';
+  const fxCls = s.fx || s.aura ? `has-fx${s.fx ? ' fx-' + s.fx : ''}${s.aura ? ' has-aura' : ''}${s.sig ? ' sig-' + s.sig : ''}` : '';
+  // 2.0.1: a real-money skin stands out – a running gold frame and the EXKLUSIV ribbon
+  const excl = s.exclusive ? `<span class="vr-excl">${t('EXKLUSIV')}</span>` : '';
   return (
-    `<div class="vr-srow k-skin${s.owned ? '' : ' is-locked'}${s.selected ? ' is-active' : ''}" data-key="${esc(key)}" style="--c:${color};--c-rgb:${hexToRgb(color)}${s.aura ? ';--a:' + s.aura : ''}">` +
+    `<div class="vr-srow k-skin${s.owned ? '' : ' is-locked'}${s.selected ? ' is-active' : ''}${s.exclusive ? ' is-exclusive' : ''}" data-key="${esc(key)}" style="--c:${color};--c-rgb:${hexToRgb(color)}${s.aura ? ';--a:' + s.aura : ''}">` +
     swatchHtml(color, trail, fxCls) +
     '<div class="vr-srow-main">' +
-    `<div class="vr-srow-top"><b class="vr-srow-name">${esc(s.name)}</b></div>` +
+    `<div class="vr-srow-top"><b class="vr-srow-name">${esc(s.name)}</b>${excl}</div>` +
     (s.desc ? `<div class="vr-srow-desc">${esc(s.desc)}</div>` : '') +
-    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText)}</span></div>` : '') +
+    // 2.0.1: a hyphenated effect name ("Puls-Spur") never breaks at its hyphen
+    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText).replace(/[^s·]+-[^s·]+/g, '<i class="vr-nobr">    (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText)}</span></div>` : '') +</i>')}</span></div>` : '') +
     src +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +

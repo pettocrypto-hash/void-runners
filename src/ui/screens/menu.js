@@ -192,11 +192,14 @@ export function createMenu(layer, ctx) {
     }
     // 2.0: the selected runner previews the selected skin's effect (trail style, aura, sparks)
     const fk = !locked && c.selected ? skins.find((k) => k.selected && (k.fx || k.aura || k.sparks)) : null;
-    const fxCls = fk ? ` has-fx${fk.fx && fk.fx !== 'fx' ? ' fx-' + fk.fx : ''}${fk.aura ? ' has-aura' : ''}${fk.sparks ? ' has-sparks' : ''}` : '';
+    const fxCls = fk ? ` has-fx${fk.fx && fk.fx !== 'fx' ? ' fx-' + fk.fx : ''}${fk.aura ? ' has-aura' : ''}${fk.sparks ? ' has-sparks' : ''}${fk.sig ? ' sig-' + fk.sig : ''}` : '';
     const fxStyle = fk ? ` style="--t:${fk.trail || c.color}${fk.aura ? ';--a:' + fk.aura : ''}${fk.sparks ? ';--k:' + fk.sparks : ''}"` : '';
     const fxHtml = fk
       ? (fk.fx && fk.fx !== 'fx' ? '<span class="vr-char-trail" aria-hidden="true"></span>' : '') +
-        (fk.aura ? '<span class="vr-char-aura" aria-hidden="true"></span>' : '') +
+        // 2.0.1: an exclusive skin shows its signature effect instead of the aura ring
+        (fk.aura && !fk.sig ? '<span class="vr-char-aura" aria-hidden="true"></span>' : '') +
+        (fk.sig === 'ghost' ? '<span class="vr-char-wisps" aria-hidden="true"><i></i><i></i></span>' : '') +
+        (fk.sig === 'corona' ? '<span class="vr-char-corona" aria-hidden="true"></span><span class="vr-char-flare" aria-hidden="true"></span>' : '') +
         (fk.sparks ? '<span class="vr-char-sparks" aria-hidden="true"><i></i><i></i><i></i></span>' : '')
       : '';
     return (
@@ -233,7 +236,7 @@ export function createMenu(layer, ctx) {
   function skinChipHtml(k, runner) {
     const color = k.color || runner;
     const trail = k.trail || color;
-    const cls = `vr-skin-chip${k.selected ? ' is-selected' : ''}${k.fx ? ' has-fx fx-' + k.fx : ''}${k.aura ? ' has-aura' : ''}`;
+    const cls = `vr-skin-chip${k.selected ? ' is-selected' : ''}${k.fx ? ' has-fx fx-' + k.fx : ''}${k.aura ? ' has-aura' : ''}${k.sig ? ' sig-' + k.sig : ''}${k.exclusive ? ' is-exclusive' : ''}`;
     const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.selected ? ', ' + t('ausgewählt') : '');
     return (
       `<button type="button" class="${cls}" data-skin="${esc(k.id)}" aria-pressed="${k.selected}" aria-label="${esc(label)}"` +

@@ -161,3 +161,25 @@ test('effects are purely visual: the same seed and inputs play the same with and
   const p = sim.createWorld({ seed: 'x' }).player;
   assert.deepEqual([p.fxTrail, p.fxAura, p.fxSparks], ['', '', '']);
 });
+
+test('2.0.1: only the two exclusive real-money skins have a signature effect, validated and visual only', () => {
+  const withSig = Object.keys(CONFIG.cosmetics.skins).filter((id) => skinEffect(id) && skinEffect(id).signature);
+  assert.deepEqual(withSig.sort(), ['neonghost', 'solarflare']);
+  for (const id of withSig) assert.equal(CONFIG.cosmetics.skins[id].source, 'product', `${id} is sold for money`);
+  assert.deepEqual(skinEffect('neonghost'), { trail: 'pulse', aura: '#7df9ff', sparks: '', signature: 'ghost' });
+  assert.deepEqual(skinEffect('solarflare'), { trail: 'flame', aura: '#ffb02e', sparks: '#fff1b8', signature: 'corona' });
+  // the signature stands first and replaces the plain "Aura" in the effect line
+  assert.equal(effectText(skinEffect('neonghost')), 'Nachbilder & Irrlichter · Puls-Spur');
+  assert.equal(effectText(skinEffect('solarflare')), 'Korona & Sonnenausbrüche · Flammen-Spur · Funken');
+  // the player carries it for the renderer; an unknown signature is dropped
+  assert.equal(sim.createWorld({ seed: 'x', skin: skinFor({ ...defaultProfile(NOW), cosmetics: { owned: ['default', 'neonghost'], selected: 'neonghost' } }) }).player.fxSignature, 'ghost');
+  assert.equal(sim.createWorld({ seed: 'x', skin: { color: '#ffec7a', trail: '#ff5a1f', effect: { trail: 'flame', signature: 'nova' } } }).player.fxSignature, '');
+  assert.equal(sim.createWorld({ seed: 'x' }).player.fxSignature, '');
+  // the shop and the menu mark them as exclusive
+  const p = defaultProfile(NOW);
+  p.cosmetics.owned.push('solarflare');
+  const view = skinsView(p, NOW);
+  assert.ok(view.find((s) => s.id === 'neonghost').effect.signature === 'ghost');
+  const chip = menuModel(p, NOW).skins.find((k) => k.id === 'solarflare');
+  assert.deepEqual([chip.sig, chip.exclusive], ['corona', true]);
+});

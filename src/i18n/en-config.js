@@ -309,9 +309,9 @@ export default {
   'Sturmläufer': 'Storm Runner',
   'Elektroblau, Blitzspur, knisternde Funken.': 'Electric blue, bolt trail, crackling sparks.',
   'Neon-Geist': 'Neon Ghost',
-  'Durchscheinendes Cyan mit pulsierender Spur und Aura.': 'Translucent cyan with a pulsing trail and aura.',
+  'Durchscheinend, mit Nachbildern und kreisenden Irrlichtern.': 'See-through, with afterimages and circling wisps.',
   'Sonnensturm': 'Solar Flare',
-  'Hellgoldener Kern, lodernde Spur und Sonnenfunken.': 'Bright gold core, a blazing trail and solar sparks.',
+  'Glühender Kern, drehende Korona und Sonnenausbrüche.': 'Blazing core, a turning corona and solar flares.',
   'Weltenbrecher': 'Worldbreaker',
   'Gold mit violetter Aura – für alle vier Zonen-Bosse.': 'Gold with a violet aura – for all four zone bosses.',
   // achievements

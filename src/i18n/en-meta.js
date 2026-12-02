@@ -121,6 +121,8 @@ export default {
   'Prisma-Spur': 'Prism trail',
   'Aura': 'Aura',
   'Funken': 'Sparks',
+  'Nachbilder & Irrlichter': 'Afterimages & wisps',
+  'Korona & Sonnenausbrüche': 'Corona & solar flares',
   'Standard': 'Default',
   'Starterpaket': 'Starter Pack',
   'Battle Pass': 'Battle Pass',

@@ -1427,9 +1427,12 @@ export const CONFIG = {
       prismatic: { name: t('Prismenbruch'), desc: t('Kristall, der das Licht in alle Farben bricht.'), color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 150000, effect: { trail: 'prism', aura: '#ffffff' } },
       glitch: { name: t('Störsignal'), desc: t('Mint und Magenta, flackernd wie ein kaputter Bildschirm.'), color: '#4ee6af', trail: '#ff3df2', source: 'achievement', effect: { trail: 'glitch' } },
       stormrunner: { name: t('Sturmläufer'), desc: t('Elektroblau, Blitzspur, knisternde Funken.'), color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' } },
-      // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only
-      neonghost: { name: t('Neon-Geist'), desc: t('Durchscheinendes Cyan mit pulsierender Spur und Aura.'), color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff' } },
-      solarflare: { name: t('Sonnensturm'), desc: t('Hellgoldener Kern, lodernde Spur und Sonnenfunken.'), color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e' } },
+      // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only. 2.0.1 (user request
+      // 03.12.2026: bought skins must stand out clearly): each has a signature effect no other skin has
+      // (effect.signature, drawn by src/render/renderer.js) – Neon-Geist a see-through hull with afterimages
+      // and two circling wisps, Sonnensturm a white-hot core in a turning sun corona with solar flares
+      neonghost: { name: t('Neon-Geist'), desc: t('Durchscheinend, mit Nachbildern und kreisenden Irrlichtern.'), color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff', signature: 'ghost' } },
+      solarflare: { name: t('Sonnensturm'), desc: t('Glühender Kern, drehende Korona und Sonnenausbrüche.'), color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e', signature: 'corona' } },
       worldbreaker: { name: t('Weltenbrecher'), desc: t('Gold mit violetter Aura – für alle vier Zonen-Bosse.'), color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' } },
     },
   },

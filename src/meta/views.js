@@ -656,6 +656,8 @@ function menuSkins(p, ms) {
       fx: s.effect ? s.effect.trail || 'fx' : '',
       aura: s.effect && s.effect.aura ? s.effect.aura : '',
       sparks: s.effect && s.effect.sparks ? s.effect.sparks : '',
+      sig: s.effect && s.effect.signature ? s.effect.signature : '', // 2.0.1: exclusive skins' own effect
+      exclusive: s.source === 'product', // 2.0.1: bought with real money – marked everywhere
       effectText: s.effectText || '',
       selected: s.selected,
     }));

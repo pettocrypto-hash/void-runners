@@ -190,6 +190,8 @@ export function normMenuSkin(s, i = 0) {
     fx: typeof src.fx === 'string' && /^[a-z]{0,12}$/.test(src.fx) ? src.fx : '',
     aura: safeColor(src.aura) || '',
     sparks: safeColor(src.sparks) || '',
+    sig: typeof src.sig === 'string' && /^[a-z]{1,12}$/.test(src.sig) ? src.sig : '', // 2.0.1: exclusive skins
+    exclusive: src.exclusive === true,
     effectText: str(src.effectText),
     selected: src.selected === true,
   };
@@ -626,6 +628,9 @@ export function normSkin(s, i = 0) {
     aura: obj(src.effect) ? safeColor(src.effect.aura) || '' : '',
     effectText: nbsp(str(src.effectText)),
     product: typeof src.product === 'string' && /^[a-z0-9_.]{1,40}$/.test(src.product) ? src.product : '', // 2.0 real-money skin
+    // 2.0.1: the exclusive skins' signature effect ('ghost' | 'corona') and their EXKLUSIV look
+    sig: obj(src.effect) && typeof src.effect.signature === 'string' && /^[a-z]{1,12}$/.test(src.effect.signature) ? src.effect.signature : '',
+    exclusive: str(src.source) === 'product',
   };
 }
 

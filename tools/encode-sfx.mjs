@@ -25,7 +25,7 @@ for (let i = 0; i < args.length; i++) {
   else positional.push(args[i]);
 }
 const [input, name] = positional;
-const NAMES = ['levelup', 'evolve', 'victory', 'gameover'];
+const NAMES = ['evolve', 'victory', 'gameover']; // 2.0.1: the level-up is synthetic again
 if (!input || !NAMES.includes(name) || Object.values(opt).some((v) => !Number.isFinite(v) || v < 0) || (opt.cut > 0 && opt.fade >= opt.cut)) {
   console.error(`usage: node tools/encode-sfx.mjs <input.wav|mp3> <${NAMES.join('|')}> [--start <s>] [--cut <s>] [--fade <s>]`);
   process.exit(2);

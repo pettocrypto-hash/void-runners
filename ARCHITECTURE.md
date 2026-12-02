@@ -2400,7 +2400,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - ~~Kampfszene „Mitte“ 3,9 LU über dem Scharmützel~~ – in Phase 8 behoben (§25).
 
 **Akzent-Samples** (`tracks.json` → `samples`: id → Hash; Dateien `assets/music/fx-<id>.mp3`, kodiert mit `tools/encode-sfx.mjs`):
-- `levelup`, `evolve`, `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf.
+- `evolve` und `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf. 2.0.1: Der Level-up spielt wieder sein Arpeggio aus 1.x, der Suno-Akzent `levelup` ist entfernt (Wunsch vom 03.12.2026).
 - **Laden:** Die Samples (je ≤ 50 KB) laden, sobald `tracks.json` da ist und Effekte an sind. Entpackt werden sie, sobald der AudioContext existiert, und bleiben für die Sitzung (≈ 1 MB je Sample).
 - **Abspielen:** `sample(id, t, vol)` geht über den Trim-Bus des Effekts (`LEVEL_DB`). Pegel in `SAMPLE_VOL`. Es spielt je Sample eine Instanz; ein neuer Auslöser blendet die alte in ≈ 30 ms aus.
 - Fehlt die Datei, spielt das Rezept seine Synth-Stimmen.

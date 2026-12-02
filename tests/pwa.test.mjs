@@ -460,8 +460,8 @@ test('sw.js install: stores tracks.json and copies the songs and accents the bro
   const tracks = JSON.parse(readText('assets/music/tracks.json'));
   const song = (id) => new URL(`assets/music/${id}.mp3?v=${tracks.versions[id]}`, SUB).href;
   const sample = (id) => new URL(`assets/music/fx-${id}.mp3?v=${tracks.samples[id]}`, SUB).href;
-  assert.ok(Object.keys(tracks.samples).length >= 4, '2.0 Phase 7: the accent samples are listed');
-  const inHttpCache = new Set([song('menu'), song('zone1'), sample('levelup')]); // what the first visit downloaded
+  assert.ok(Object.keys(tracks.samples).length >= 3, '2.0 Phase 7: the accent samples are listed (2.0.1: the level-up is synthetic again)');
+  const inHttpCache = new Set([song('menu'), song('zone1'), sample('evolve')]); // what the first visit downloaded
   const env = createSwEnv({
     httpCache: (req) => (inHttpCache.has(req.url) ? new Response('mp3:' + req.url, { status: 200, headers: { 'content-type': 'audio/mpeg' } }) : null),
   });
@@ -474,7 +474,7 @@ test('sw.js install: stores tracks.json and copies the songs and accents the bro
     tracks.tracks.map(song).concat(Object.keys(tracks.samples).map(sample)).sort(),
     'every listed song and accent looked up in the HTTP cache',
   );
-  assert.deepEqual(env.cacheUrls(MUSIC_CACHE).sort(), [list, song('menu'), song('zone1'), sample('levelup')].sort(), 'the list + the files found');
+  assert.deepEqual(env.cacheUrls(MUSIC_CACHE).sort(), [list, song('menu'), song('zone1'), sample('evolve')].sort(), 'the list + the files found');
   // offline right after: the list names exactly the songs and accents this device holds – the page
   // never requests a file that must fail (QA 2.0: the cold offline start requested all four accents)
   env.network = () => {
@@ -483,7 +483,7 @@ test('sw.js install: stores tracks.json and copies the songs and accents the bro
   const r = env.get('assets/music/tracks.json');
   const body = await (await r.response).json();
   assert.deepEqual(body.tracks.sort(), ['menu', 'zone1']);
-  assert.deepEqual(body.samples, { levelup: tracks.samples.levelup }, 'only the accent this device holds');
+  assert.deepEqual(body.samples, { evolve: tracks.samples.evolve }, 'only the accent this device holds');
   assert.deepEqual(body.versions, tracks.versions, 'versions and mix stay as listed');
   assert.deepEqual(body.mix, tracks.mix);
   // no list on the network (offline install, a release without music): the install still succeeds

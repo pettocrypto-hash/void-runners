@@ -13,7 +13,7 @@ Instrumentale Tracks, erzeugt mit **Suno (v6)** im Konto des Rechteinhabers.
   - Wasserzeichen und Metadaten nicht entfernen.
 - Den Nachweis aufbewahren: Abo-Rechnungen November und Dezember 2026 sowie die WAV-Downloads.
 
-Alle zehn Songs sind eingebunden (Stand 01.12.2026). Hauptmenü, Zonen 1–3 und der Boss der Zonen 1–3 behalten für 2.0 ihre Songs vom November (Entscheidung vom 02.12.2026); neu sind die fünf Songs für 2.0 und vier Akzente.
+Alle zehn Songs sind eingebunden (Stand 01.12.2026). Hauptmenü, Zonen 1–3 und der Boss der Zonen 1–3 behalten für 2.0 ihre Songs vom November (Entscheidung vom 02.12.2026); neu sind die fünf Songs für 2.0 und drei Akzente (der vierte, Level-up, ist seit 2.0.1 wieder entfernt).
 
 | Datei (Spiel) | Einsatz | Suno-Titel | Suno-Song | Quelle | Länge im Spiel | Mix | Schleife |
 |---|---|---|---|---|---|---|---|
@@ -40,18 +40,18 @@ Die Auswahl ist nach Messwerten getroffen: Einsatz, Länge, Hörbarkeit am Handy
 
 | Datei | Ersetzt | Suno-Sound | Gekürzt | Warum diese Variante |
 |---|---|---|---|---|
-| `fx-levelup.mp3` | Level-up-Klang | https://suno.com/song/d6172ba4-59e4-447c-8729-8ff5351e5214 (A) | 1,6 s, Ausblendung 0,45 s | kurz, sofort da, 39 % im Handy-Band; B steht 4,7 s lang |
 | `fx-evolve.mp3` | Evolution | https://suno.com/song/6b6cdded-1fbd-43bb-8b9d-88e61e5bf0c1 (B) | 1,9 s, 0,6 s | Treffer nach 0,46 s; A baut 1,9 s auf |
 | `fx-victory.mp3` | erfolgreiche Extraktion | https://suno.com/song/3afe55fe-54bb-4842-9a71-93a21b729804 (B) | 3,0 s, 0,8 s | Fanfare ab 0,09 s, hellste Variante (49 % Handy-Band) |
 | `fx-gameover.mp3` | zusätzlich zur Explosion beim Tod | https://suno.com/song/dabeda30-7d77-42c0-98c0-a03e009be71c (B) | 2,6 s, 0,8 s | tonal, Höhepunkt nach 1,7 s; A schlägt erst nach 5,2 s zu |
 
+- **2.0.1:** Der Level-up-Akzent (`fx-levelup.mp3`, Suno A) ist wieder entfernt. Er passte nicht zu den einfliegenden Karten, der Level-up spielt wieder sein Synth-Arpeggio aus 1.x (Wunsch vom 03.12.2026).
 - **Nicht genommen:**
   - *Freischalten*: beide Varianten zu 2/3 Tiefbass und 3–4 s lang, für Erfolge in Serie zu schwer.
   - *Spezialattacke*: A zu 82 % Tiefbass, B erreicht seine Spitze erst nach 2,8 s; die Attacke löst sofort aus.
   - Dort bleiben die Synth-Klänge.
 - Kodieren mit `tools/encode-sfx.mjs`: kürzen, ausblenden, Spitze auf −1 dBFS, Eintrag `tracks.json` → `samples`. Die Pegel stehen in `SAMPLE_VOL` (`src/services/audio.js`).
   ```bash
-  node tools/encode-sfx.mjs "<Ordner>/levelup-A.wav" levelup --cut 1.6 --fade 0.45
+  node tools/encode-sfx.mjs "<Ordner>/evolve-B.wav" evolve --cut 1.9 --fade 0.6
   ```
   ```bash
   node tools/encode-sfx.mjs "<Ordner>/evolve-B.wav" evolve --cut 1.9 --fade 0.6

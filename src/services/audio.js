@@ -33,8 +33,9 @@
 //                                      // (perceptual: gain = v², 0.5 ≈ −12 dB); also options.settings
 //                                      // { musicVolume, sfxVolume }
 //   audio.samplesReady() → Promise     // 2.0 Phase 7: tracks.json "samples" (Suno accents for
-//                                      // levelup, evolve, extract and – on top – death) loaded and
-//                                      // decoded (tests, audio lab); without them the synth plays
+//                                      // evolve, extract and – on top – death) loaded and decoded
+//                                      // (tests, audio lab); without them the synth plays. 2.0.1: the
+//                                      // level-up plays its 1.x synth arpeggio again (user, 03.12.2026)
 //   audio.duck(on)                     // overlays (level-up, pause, portal): music dips
 //   audio.suspend(); audio.resume()    // app hidden / visible (saves battery)
 //   audio.idle(on)                     // the screen idles (battery, main.js): after IDLE_SLEEP s of
@@ -113,7 +114,7 @@ const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // 2.0 Phase 7: level of each accent sample (files are peak-normalised to −1 dBFS; the effect's
 // LEVEL_DB trim applies on top) – set with tools/audio-lab.html like the synth recipes
-const SAMPLE_VOL = { levelup: 0.36, evolve: 0.13, victory: 0.37, gameover: 0.28 };
+const SAMPLE_VOL = { evolve: 0.13, victory: 0.37, gameover: 0.28 };
 
 /** True when the run's weapon `id` (base id, as in the 'fire' event) has evolved. */
 function weaponEvolved(world, id) {
@@ -623,7 +624,8 @@ export function createAudio(options = {}) {
       tone(t + 0.5, 'sine', 1760, 2637, 0.16, 0.025, { glide: 0.06, send: 0.3 });
     },
     levelup(t) {
-      if (sample('levelup', t, SAMPLE_VOL.levelup)) return; // 2.0 Phase 7: Suno accent
+      // the 1.x arpeggio: 2.0.1 dropped the Phase 7 Suno accent here – it did not fit the cards
+      // appearing (user, 03.12.2026: "das was wir zuvor hatten war eigentlich ganz ok")
       const n = [60, 64, 67, 72, 76, 79, 84];
       for (let i = 0; i < n.length; i++) tone(t + i * 0.045, 'square', mtof(n[i]), mtof(n[i]), 0.22, 0.035, { filter: 'lowpass', ff0: 6000, send: 0.3 });
       tone(t, 'sine', 130, 60, 0.35, 0.18);

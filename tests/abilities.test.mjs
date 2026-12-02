@@ -397,6 +397,110 @@ async function mainTests() {
     assert.ok(Math.abs(w.abilities.storm.max - A.storm.cooldown * (1 + A.storm.cooldownPerLevel * 3)) < 1e-9);
   });
 
+  test('master level (2.0 QA, plan Phase 5 "Zusatzeffekt"): NOVA Nachbeben, DASH Phantomschlag, STORM Kollaps – only at maxLevel, never in the daily', () => {
+    const M = A.maxLevel;
+    const meta = (l) => ({ abilities: { nova: l, dash: l, storm: l } });
+    const raw = (w, key, level) => A[key].damage * (1 + A[key].damagePerLevel * (level - 1)) * w.director.hpMul * w.mods.hp * w.stats.damage;
+    const run = (w, secs) => {
+      let out = [];
+      for (let t = 0; t < secs; t += DT) {
+        updateAbilities(w, DT, null);
+        out = out.concat(events(w, 'abilityMaster'));
+        w.events.clear();
+      }
+      return out;
+    };
+    for (const key of ['nova', 'dash', 'storm']) {
+      const m = A[key].master;
+      assert.ok(m && typeof m.name === 'string' && m.name && typeof m.text === 'string' && m.text && m.damage > 0 && m.radius > 0, key + ': master in the config');
+    }
+    // NOVA: a second wave master.delay s later at the cast spot (the player has moved on)
+    {
+      const w = bare({ meta: meta(M) });
+      const p = w.player;
+      const cx = p.x;
+      const cy = p.y;
+      const e = dummy(w, 60, 0);
+      assert.equal(sim.useAbility(w, 'nova'), true);
+      assert.ok(Math.abs(w.abilities.novaEchoT - A.nova.master.delay) < 1e-9);
+      e.x = cx + 60;
+      e.y = cy;
+      const h1 = e.hp;
+      p.x += 400;
+      w.events.clear();
+      const early = run(w, A.nova.master.delay - 0.05);
+      assert.equal(early.length, 0, 'not before its delay');
+      const ev = run(w, 0.1);
+      assert.equal(ev.length, 1);
+      assert.deepEqual([ev[0].x, ev[0].y, ev[0].a, ev[0].b], [cx, cy, 1, 1]);
+      assert.ok(Math.abs(ev[0].v - A.nova.radius * A.nova.master.radius) < 1e-9);
+      assert.ok(Math.abs(h1 - e.hp - raw(w, 'nova', M) * A.nova.master.damage) < 1, 'master.damage × the nova damage');
+      assert.equal(w.abilities.novaEchoT, 0);
+    }
+    // below the master level: nothing extra
+    {
+      const w = bare({ meta: meta(M - 1) });
+      dummy(w, 60, 0);
+      sim.useAbility(w, 'nova');
+      w.player.facing = 0;
+      sim.useAbility(w, 'dash');
+      sim.useAbility(w, 'storm');
+      w.events.clear();
+      assert.equal(run(w, A.storm.duration + 0.5).length, 0, 'level ' + (M - 1) + ': no master effect');
+    }
+    // DASH: a shock wave of master.radius where the dash ends – hits what the path missed
+    {
+      const w = bare({ meta: meta(M) });
+      const p = w.player;
+      p.facing = 0;
+      const x0 = p.x;
+      const y0 = p.y;
+      const beside = dummy(w, A.dash.distance + 45, 0);
+      const h0 = beside.hp;
+      assert.equal(sim.useAbility(w, 'dash'), true);
+      w.events.clear();
+      const ev = run(w, A.dash.time + 0.1);
+      assert.equal(ev.length, 1);
+      assert.equal(ev[0].a, 2);
+      assert.ok(Math.abs(ev[0].x - (x0 + A.dash.distance)) < 1e-6 && Math.abs(ev[0].y - y0) < 1e-6, 'where the dash ends');
+      assert.equal(ev[0].v, A.dash.master.radius);
+      assert.ok(Math.abs(h0 - beside.hp - raw(w, 'dash', M) * A.dash.master.damage) < 1, 'only the shock wave hit it');
+    }
+    // STORM: one heavy hit at its end, at the cast spot, master.damage × the tick damage
+    {
+      const w = bare({ meta: meta(M) });
+      const p = w.player;
+      const cx = p.x;
+      const cy = p.y;
+      const e = dummy(w, 100, 0);
+      const h0 = e.hp;
+      assert.equal(sim.useAbility(w, 'storm'), true);
+      let ticks = 0;
+      let ev = [];
+      while (w.abilities.stormT > 0) {
+        updateAbilities(w, DT, null);
+        ticks += events(w, 'voidTick').length;
+        ev = ev.concat(events(w, 'abilityMaster'));
+        w.events.clear();
+      }
+      assert.equal(ev.length, 1);
+      assert.deepEqual([ev[0].x, ev[0].y, ev[0].a], [cx, cy, 3]);
+      assert.ok(Math.abs(ev[0].v - A.storm.radius * A.storm.master.radius) < 1e-9);
+      const tick = raw(w, 'storm', M);
+      assert.ok(Math.abs(h0 - e.hp - tick * (ticks + A.storm.master.damage)) < 2, 'the ticks plus the collapse');
+    }
+    // the daily plays level 1: no master effect even with maxed meta
+    {
+      const w = bare({ meta: meta(M), daily: true });
+      assert.deepEqual([w.abilities.nova.level, w.abilities.dash.level, w.abilities.storm.level], [1, 1, 1]);
+      dummy(w, 60, 0);
+      sim.useAbility(w, 'nova');
+      sim.useAbility(w, 'storm');
+      w.events.clear();
+      assert.equal(run(w, A.storm.duration + 0.5).length, 0);
+    }
+  });
+
   test('cooldowns: no use before ready, ready exactly after the cooldown with an abilityReady event, one use per request', () => {
     const w = bare();
     w.debug.god = true;

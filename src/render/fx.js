@@ -1025,6 +1025,30 @@ export function createFx(opts = {}) {
     }
   }
 
+  /** 2.0 QA: the master effects – NOVA's Nachbeben, DASH's Phantomschlag, STORM's Kollaps. */
+  function onAbilityMaster(e) {
+    const R = e.v > 0 ? e.v : 120;
+    if (e.a === 1) {
+      addRing(e.x, e.y, R * 0.3, R, 0.38, 6, COL.abNova, 0);
+      addRing(e.x, e.y, R * 0.2, R * 0.85, 0.3, 3, COL.white, 0.04);
+      burst(e.x, e.y, 18, COL.abNova, 120, 380, 0.25, 0.55, 3, 6, 0.6);
+      shake(0.14);
+    } else if (e.a === 2) {
+      addRing(e.x, e.y, 6, R, 0.26, 5, COL.abDash, 0);
+      burst(e.x, e.y, 14, COL.abDash, 120, 360, 0.18, 0.4, 3, 6, 0.8);
+      flashAt(e.x, e.y, COL.abDash, R * 1.6, 0.14, 0.8, true);
+      shake(0.1);
+    } else if (e.a === 3) {
+      addRing(e.x, e.y, R * 1.25, 8, 0.28, 7, COL.abStorm, 0); // the vortex falls in …
+      addRing(e.x, e.y, 10, R * 1.2, 0.45, 5, COL.white, 0.26); // … and bursts
+      burst(e.x, e.y, 30, COL.abStorm, 160, 520, 0.3, 0.7, 4, 8, 0.6);
+      flashAt(e.x, e.y, COL.abStorm, R * 2, 0.3, 0.7, true);
+      screenFlash(COL.abStorm, 0.2);
+      shake(0.24);
+      onHitStop(0.04);
+    }
+  }
+
   /** 2.0 PHALANX mine goes off: an orange blast (no bolt), shake when it hit the player. */
   function onBossMine(e, world) {
     const R = e.v > 0 ? e.v : 34;
@@ -1186,6 +1210,9 @@ export function createFx(opts = {}) {
           break;
         case 'dashHit':
           burst(e.x, e.y, 5, COL.abDash, 80, 220, 0.12, 0.3, 2, 4, 0.8);
+          break;
+        case 'abilityMaster':
+          onAbilityMaster(e);
           break;
         case 'block':
           // 2.0 PHALANX shield: a spark burst where the hit glanced off

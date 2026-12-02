@@ -6,6 +6,8 @@ www/
 *.jks
 *.keystore
 keystore.properties
+.env
+.env.*
 google-services.json
 GoogleService-Info.plist
 # the original design prompt – a private working document, not part of the game

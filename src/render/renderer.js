@@ -505,13 +505,18 @@ export function createRenderer(canvas, opts = {}) {
    * Every sprite one boss type needs (body, hit flash, crown, core, phase ring, aura). Boss volleys
    * use the shared enemy-bullet sprite (the sim colours every enemy bullet colors.enemyBullet).
    */
+  /** Plates of a boss crown: 8 for the classic zone-boss star, 6 for TEMPEST's arms, else 5. */
+  function plateCount(shape) {
+    return shape === 'boss' ? 8 : shape === 'tempest' ? 6 : 5;
+  }
+
   function prewarmBoss(b) {
     if (!b || typeof b !== 'object' || !b.color || !b.shape || !(b.radius > 0)) return;
     const accent = b.accent || COL.white;
     const size = quantize(b.radius * pxPerUnit);
     sprites.enemy(b.shape, b.color, size);
     sprites.flash(b.shape, size);
-    sprites.plates(accent, b.shape === 'boss' ? 8 : 5, quantize(b.radius * PLATE_R * pxPerUnit));
+    sprites.plates(accent, plateCount(b.shape), quantize(b.radius * PLATE_R * pxPerUnit));
     sprites.dashRing(accent, 6, quantize(b.radius * CORE_R * pxPerUnit));
     sprites.dashRing(b.color, 16, outerRingPx(b.radius));
     sprites.glow(b.color);
@@ -1617,7 +1622,7 @@ export function createRenderer(canvas, opts = {}) {
       spin(-time * speed * 0.8, k * 2, sx, sy);
       blit(outer);
     }
-    const plates = sprites.plates(accent, shape === 'boss' ? 8 : 5, quantize(baseR * PLATE_R * pxPerUnit));
+    const plates = sprites.plates(accent, plateCount(shape), quantize(baseR * PLATE_R * pxPerUnit));
     let pa = 0.85;
     if (phase >= 2) pa = ((time * 7) | 0) % 5 === 0 ? 0.45 : 0.95; // damaged crown stutters
     ctx.globalAlpha = pa * a;

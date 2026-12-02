@@ -294,16 +294,18 @@ function expectedEffects(id, level) {
   const d = A[id];
   const cd = (l) => fmtNum(d.cooldown * (1 + d.cooldownPerLevel * (l - 1)), 1) + ' s';
   const dmg = (l) => '+' + Math.round(d.damagePerLevel * (l - 1) * 100) + ' %';
-  if (level >= A.maxLevel) return ['Abklingzeit ' + cd(level), 'Schaden ' + dmg(level)];
-  return ['Abklingzeit ' + cd(level) + ' → ' + cd(level + 1), 'Schaden ' + (level > 1 ? dmg(level) + ' → ' : '') + dmg(level + 1)];
+  if (level >= A.maxLevel) return ['Abklingzeit ' + cd(level), 'Schaden ' + dmg(level), d.master.name + ': ' + d.master.text];
+  const base = ['Abklingzeit ' + cd(level) + ' → ' + cd(level + 1), 'Schaden ' + (level > 1 ? dmg(level) + ' → ' : '') + dmg(level + 1)];
+  return level + 1 === A.maxLevel ? base.concat('Stufe ' + A.maxLevel + ': ' + d.master.name) : base; // 2.0 QA: the master effect
 }
 
 test('views: abilityEffects compares this level with the next one, German number format', () => {
   assert.deepEqual(abilityEffects('nova', 1), ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %']);
   assert.deepEqual(abilityEffects('nova', 2), ['Abklingzeit 12,9 s → 11,8 s', 'Schaden +20 % → +40 %']);
-  assert.deepEqual(abilityEffects('nova', 5), ['Abklingzeit 9,5 s', 'Schaden +80 %'], 'at max: what this level does');
+  assert.deepEqual(abilityEffects('nova', 5), ['Abklingzeit 9,5 s', 'Schaden +80 %', 'Nachbeben: eine zweite Druckwelle folgt'], 'at max: what this level does, with its master effect');
   assert.deepEqual(abilityEffects('dash', 1), ['Abklingzeit 6 s → 5,6 s', 'Schaden +20 %']);
-  assert.deepEqual(abilityEffects('storm', 4), ['Abklingzeit 25,3 s → 23 s', 'Schaden +60 % → +80 %']);
+  assert.deepEqual(abilityEffects('storm', 4), ['Abklingzeit 25,3 s → 23 s', 'Schaden +60 % → +80 %', 'Stufe 5: Kollaps'], 'the level before announces the master effect');
+  assert.deepEqual(abilityEffects('dash', 5).slice(-1), ['Phantomschlag: Schockwelle am Ziel']);
   for (const id of IDS) {
     for (let l = 1; l <= A.maxLevel; l++) {
       assert.deepEqual(abilityEffects(id, l), expectedEffects(id, l), `${id} level ${l}`);
@@ -342,7 +344,7 @@ test('views: shopModel.abilities – the SPEZIAL tab entries in config order', (
   p.abilities = { nova: 5, dash: 3, storm: 4 };
   const t = shopModel(p, null, NOW).abilities;
   assert.deepEqual([t[0].level, t[0].cost, t[0].costText, t[0].affordable, t[0].missing], [5, null, 'MAX', false, 0], 'MAX');
-  assert.deepEqual(t[0].effects, ['Abklingzeit 9,5 s', 'Schaden +80 %']);
+  assert.deepEqual(t[0].effects, ['Abklingzeit 9,5 s', 'Schaden +80 %', 'Nachbeben: eine zweite Druckwelle folgt']);
   assert.deepEqual([t[1].level, t[1].cost, t[1].affordable], [3, A.dash.costs[3], true]);
   assert.deepEqual(t[1].effects, ['Abklingzeit 5,3 s → 4,9 s', 'Schaden +40 % → +60 %']);
   assert.deepEqual([t[2].level, t[2].cost, t[2].costText, t[2].affordable, t[2].missing, t[2].missingText], [4, 70000, '70.000', false, 40000, '40.000']);

@@ -18,16 +18,17 @@
 // loop.stats       { fps, frameMs, simMs, steps, peakMs } – frameMs/simMs are smoothed CPU
 //                  milliseconds per rendered frame, peakMs the worst frame of the last 0.5 s;
 //                  fps = frame callbacks per second (also while throttled)
-// loop.throttle(fps)  battery saver for idle screens (stage 4): at most `fps` frame callbacks per
-//                  second (a timer waits, then the next display frame runs); 0 = every display
-//                  frame again – applied at once (a pending timer is cancelled), so input that
-//                  wakes an idle menu is answered on the very next display frame.
+// loop.throttle(fps)  battery saver for idle screens (stage 4): at most `fps` rendered frames per
+//                  second – the display frames in between return at once (2.0: frames, never a timer,
+//                  so Android's WebView.pauseTimers() cannot stop the loop; plan Phase 1.3); 0 = every
+//                  display frame again, applied at once, so input that wakes an idle menu is answered
+//                  on the very next display frame.
 // loop.throttled   the current cap (0 = none)
 // loop.kick()      back from an interruption (hidden page, lost focus, a stalled timer): makes sure
 //                  exactly one frame is on its way and forgets the time that passed – the next
 //                  frame starts from now with an empty accumulator, so no burst of catch-up steps
-//                  follows and a frame that waited on a dead timer comes at once. Safe to call at
-//                  any time; it never starts a second chain of frames.
+//                  follows, and a throttled loop renders that very next frame. Safe to call at any
+//                  time; it never starts a second chain of frames.
 
 export const DT = 1 / 60;
 export const MAX_FRAME_DT = 0.25;
@@ -35,7 +36,7 @@ export const MAX_STEPS = 5;
 const MAX_HIT_STOP = 0.25;
 const STATS_WINDOW = 0.5;
 const SMOOTH = 0.1;
-const TIMER_LEAD_MS = 10; // a throttled frame's timer fires this early: the display frame after it is on time
+const SKIP_SLACK_MS = 4; // a throttled frame this close to its slot runs (60 Hz at a 20 fps cap: every third)
 
 export function createLoop({ step, frame, onError = null } = {}) {
   if (typeof step !== 'function' || typeof frame !== 'function') {
@@ -43,15 +44,15 @@ export function createLoop({ step, frame, onError = null } = {}) {
   }
 
   let rafId = 0;
-  let timerId = 0;
   let running = false;
+  let forceNext = false; // kick(): the next display frame runs even when throttled
   let last = 0;
   let acc = 0;
   let hitStopLeft = 0;
   let windowFrames = 0;
   let windowTime = 0;
   let windowPeak = 0;
-  let minFrameMs = 0; // throttle: least ms between two frame callbacks (0 = every display frame)
+  let minFrameMs = 0; // throttle: least ms between two rendered frames (0 = every display frame)
   let capFps = 0;
 
   const stats = { fps: 0, frameMs: 0, simMs: 0, steps: 0, peakMs: 0 };
@@ -77,19 +78,9 @@ export function createLoop({ step, frame, onError = null } = {}) {
     },
   };
 
-  /** Next frame: the next display frame, or (throttled) the first display frame after a timer. */
+  /** Next frame: always the next display frame (throttled ones return early in tick). */
   function schedule() {
-    if (minFrameMs > 0) {
-      const wait = minFrameMs - TIMER_LEAD_MS;
-      timerId = setTimeout(onTimer, wait > 0 ? wait : 0);
-    } else {
-      rafId = requestAnimationFrame(tick);
-    }
-  }
-
-  function onTimer() {
-    timerId = 0;
-    if (running && rafId === 0) rafId = requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
   }
 
   function fail(err, phase) {
@@ -108,6 +99,9 @@ export function createLoop({ step, frame, onError = null } = {}) {
     // Schedule first: an exception further down must never kill the loop.
     rafId = 0;
     schedule();
+    // throttled: skip this display frame until the cap's slot has come (a returning frame costs nothing)
+    if (minFrameMs > 0 && !forceNext && now - last < minFrameMs - SKIP_SLACK_MS) return;
+    forceNext = false;
 
     let realDt = (now - last) / 1000;
     last = now;
@@ -177,26 +171,20 @@ export function createLoop({ step, frame, onError = null } = {}) {
     running = false;
     cancelAnimationFrame(rafId);
     rafId = 0;
-    if (timerId) clearTimeout(timerId);
-    timerId = 0;
+    forceNext = false;
     return loop;
   }
 
   /**
-   * Caps frame callbacks at `fps` per second (idle screens: the menu backdrop at ~10 fps saves
-   * battery); 0 (or ≥ 60) lifts the cap at once – a frame waiting on its timer runs on the next
-   * display frame instead.
+   * Caps rendered frames at `fps` per second (idle screens: the menu backdrop at ~10 fps saves
+   * battery); 0 (or ≥ 60) lifts the cap at once – the very next display frame renders.
    */
   function throttle(fps) {
     const f = fps > 0 && fps < 60 ? fps : 0;
     if (f === capFps) return loop;
     capFps = f;
     minFrameMs = f > 0 ? 1000 / f : 0;
-    if (f === 0 && timerId) {
-      clearTimeout(timerId);
-      timerId = 0;
-      if (running && rafId === 0) rafId = requestAnimationFrame(tick);
-    }
+    if (running && rafId === 0) rafId = requestAnimationFrame(tick);
     return loop;
   }
 
@@ -205,10 +193,7 @@ export function createLoop({ step, frame, onError = null } = {}) {
     if (!running) return loop;
     last = performance.now();
     acc = 0;
-    if (timerId) {
-      clearTimeout(timerId);
-      timerId = 0;
-    }
+    forceNext = true;
     if (rafId === 0) rafId = requestAnimationFrame(tick);
     return loop;
   }

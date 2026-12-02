@@ -141,6 +141,9 @@ export function createHaptics(options = {}) {
         case 'ability': // 2.0 Phase 5: an ability fires – the big ones like an evolution, the dash short
           name = e.a === 2 ? 'eliteKill' : 'evolve';
           break;
+        case 'abilityMaster': // 2.0 QA: a master effect (Nachbeben, Phantomschlag, Kollaps) – a short pulse
+          name = 'eliteKill';
+          break;
         case 'evolve':
           name = 'evolve';
           break;

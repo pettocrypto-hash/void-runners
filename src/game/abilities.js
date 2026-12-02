@@ -16,7 +16,12 @@
 // (× director.hpMul × mods.hp) and with the build (× stats.damage). Every hit goes through damageEnemy
 // (crits, PHALANX shield: the knockback direction points away from the source).
 // Events: 'ability' (player, v radius | distance, a id 1…3, b level), 'abilityReady' (player, a id,
-// b level), 'voidTick' (centre, v radius, a enemies hit), 'dashHit' (enemy, v damage dealt, ref colour).
+// b level), 'voidTick' (centre, v radius, a enemies hit), 'dashHit' (enemy, v damage dealt, ref colour),
+// 'abilityMaster' (centre, v radius, a id, b enemies hit).
+// Master level (maxLevel, CONFIG.abilities[id].master – plan Phase 5 "Zusatzeffekt"): NOVA Nachbeben
+// (a second wave master.delay s later at the cast spot, novaEchoT / novaX / novaY), DASH Phantomschlag
+// (a shock wave where the dash ends), STORM Kollaps (one heavy hit at the vortex's end that throws the
+// gathered horde out). The daily plays at level 1, so never there.
 // Pure: no Math.random/Date/DOM. No grid queries either: useAbility may run between steps, and a restored
 // world rebuilds the grid only inside stepWorld.
 import { CONFIG } from '../config.js';
@@ -67,8 +72,39 @@ export function createAbilities(meta) {
     stormX: 0,
     stormY: 0,
     stormAcc: 0,
+    novaEchoT: 0, // 2.0 QA: s until NOVA's Nachbeben (master level), at novaX / novaY
+    novaX: 0,
+    novaY: 0,
     used: { nova: 0, dash: 0, storm: 0 },
   };
+}
+
+/** True when ability slot `s` of `key` is at the master level and the config has a master effect. */
+function master(key, s) {
+  return s.level >= AC.maxLevel && AC[key].master !== null && typeof AC[key].master === 'object';
+}
+
+/**
+ * One shock wave of a master effect: damage and knockback (away from the centre) on every enemy inside
+ * R; event 'abilityMaster'. Returns the enemies hit.
+ */
+function masterWave(world, id, x, y, R, dmg, knockback) {
+  const en = world.enemies;
+  const n = en.count;
+  let hits = 0;
+  for (let i = 0; i < n; i++) {
+    const e = en.items[i];
+    if (!e.alive) continue;
+    let dx = e.x - x;
+    const dy = e.y - y;
+    const rr = R + e.r;
+    if (dx * dx + dy * dy >= rr * rr) continue;
+    if (dx === 0 && dy === 0) dx = 1;
+    damageEnemy(world, e, dmg, dx, dy, knockback, null);
+    hits++;
+  }
+  world.events.emit('abilityMaster', x, y, R, id, hits, null);
+  return hits;
 }
 
 function known(key) {
@@ -97,6 +133,11 @@ export function useAbility(world, key) {
   if (key === 'nova') {
     world.events.emit('ability', p.x, p.y, AC.nova.radius, id, s.level, null);
     nova(world, s.level);
+    if (master('nova', s)) {
+      ab.novaEchoT = AC.nova.master.delay;
+      ab.novaX = p.x;
+      ab.novaY = p.y;
+    }
   } else if (key === 'dash') {
     const c = AC.dash;
     // the input direction: updatePlayer has just turned the ship there (standing still: the old facing)
@@ -151,9 +192,11 @@ function dashStep(world, ab, dt) {
   p.y += p.vy * t;
   p.moving = true;
   ab.dashT -= t;
+  let ended = false;
   if (ab.dashT <= EPS) {
     // dash over: the normal movement takes over at cruising speed
     ab.dashT = 0;
+    ended = true;
     const sp = world.stats.moveSpeed;
     p.vx = ab.dashX * sp;
     p.vy = ab.dashY * sp;
@@ -179,6 +222,10 @@ function dashStep(world, ab, dt) {
     const color = e.color;
     const dealt = damageEnemy(world, e, dmg, kx, ky, 0, null);
     world.events.emit('dashHit', ex, ey, dealt, 0, 0, color);
+  }
+  if (ended && master('dash', ab.dash)) {
+    const m = c.master;
+    masterWave(world, 2, p.x, p.y, m.radius, dmg * m.damage, m.knockback); // Phantomschlag
   }
 }
 
@@ -228,6 +275,10 @@ function stormStep(world, ab, dt) {
   if (ab.stormT <= EPS) {
     ab.stormT = 0;
     ab.stormAcc = 0;
+    if (master('storm', ab.storm)) {
+      const m = c.master;
+      masterWave(world, 3, cx, cy, R * m.radius, abilityDamage(world, 'storm', ab.storm.level) * m.damage, m.knockback); // Kollaps
+    }
   }
 }
 
@@ -247,6 +298,16 @@ export function updateAbilities(world, dt, input) {
         s.cd = 0;
         world.events.emit('abilityReady', p.x, p.y, 0, i + 1, s.level, null);
       }
+    }
+  }
+  if (ab.novaEchoT > 0) {
+    ab.novaEchoT -= dt;
+    if (ab.novaEchoT <= EPS) {
+      // NOVA's Nachbeben at the cast spot (master level)
+      ab.novaEchoT = 0;
+      const c = AC.nova;
+      const m = c.master;
+      masterWave(world, 1, ab.novaX, ab.novaY, c.radius * m.radius, abilityDamage(world, 'nova', ab.nova.level) * m.damage, c.knockback * m.knockback);
     }
   }
   const req = input ? input.ab | 0 : 0;

@@ -87,6 +87,29 @@ function regular(n, r, rot) {
   return out;
 }
 
+/**
+ * 2.0 QA: TEMPEST's body – n lightning arms, each with a jagged double tip (a bolt's kink) and a deep
+ * valley before the next arm; the angles only grow, so the outline never crosses itself.
+ */
+function tempestPoints(n) {
+  const out = [];
+  const step = TAU / n;
+  const arm = [
+    [-0.2, 0.56], // valley before the arm
+    [0, 1.2], // the tip
+    [0.14, 0.82], // the kink
+    [0.27, 1.0], // the second, shorter tip
+    [0.5, 0.6],
+  ];
+  for (let k = 0; k < n; k++) {
+    for (const [da, r] of arm) {
+      const a = k * step + da;
+      out.push(Math.cos(a) * r, Math.sin(a) * r);
+    }
+  }
+  return out;
+}
+
 function starPoints(n, ro, ri, rot) {
   const out = [];
   for (let i = 0; i < n * 2; i++) {
@@ -106,6 +129,10 @@ const POLYS = {
   diamond: [1.22, 0, 0, 0.8, -1.22, 0, 0, -0.8],
   star: starPoints(5, 1.2, 0.52, 0),
   boss: starPoints(9, 1.08, 0.8, 0),
+  // 2.0 QA: the 2.0 bosses get bodies of their own – TEMPEST a spinning lightning pinwheel, PHALANX a
+  // shield wall: a flat armoured front along its heading (the shield arc sits before it), rear spurs
+  tempest: tempestPoints(6),
+  bulwark: [1.0, -0.78, 1.0, 0.78, 0.35, 1.0, -0.45, 0.72, -0.95, 0.9, -0.7, 0.3, -1.0, 0, -0.7, -0.3, -0.95, -0.9, -0.45, -0.72, 0.35, -1.0],
   // 2.0: FUNKE – a four-point spark; WEBER – a swept double chevron (points along +x)
   spark: starPoints(4, 1.3, 0.36, 0),
   weaver: [1.2, 0, -0.35, 0.95, -0.95, 0.95, -0.25, 0, -0.95, -0.95, -0.35, -0.95],
@@ -311,8 +338,10 @@ export function createSprites() {
     c.stroke();
     noShadow(c);
 
-    if (shape === 'boss') {
-      trace(c, 'hex', size * 0.56);
+    if (shape === 'boss' || shape === 'tempest') {
+      // a zone boss: an inner plate (TEMPEST: the four-point spark of a storm eye) and a white core
+      if (shape === 'tempest') trace(c, 'spark', size * 0.5);
+      else trace(c, 'hex', size * 0.56);
       c.fillStyle = rgba(color, 0.35);
       c.fill();
       c.lineWidth = lw * 0.8;

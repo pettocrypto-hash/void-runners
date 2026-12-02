@@ -79,7 +79,7 @@ const LEVEL_DB = {
   plasma: 6, plasmaStorm: 9, needle: 10, hit: 15, crit: 0, kill: 1, xp: 5, credit: 11, cache: 17,
   chain: 5, enemyFire: 8, mine: 9, magnet: 11, heal: 10, hurt: 4, wave: -1, beam: -4, blast: -3,
   levelup: 4, evolve: 13, eliteKill: -5, bossKill: -1, death: 2, revive: 14, portalOpen: 12, portalWarn: 14,
-  portalEnter: 12, portalClose: 11, extract: 4.5, spawnBoss: 5, bossPhase: 1, chest: 15,
+  portalEnter: 12, portalClose: 11, extract: 4.5, spawnBoss: 5, bossPhase: 1, chest: 15, bossWheel: 11, // 2.0 QA: the wheel's charge (audio lab)
   tap: 4, pick: 10, reroll: 13, buy: 9, error: 9, open: 17, close: 10, toggle: 6.5, start: 0,
   swap: 10, claim: 8, mission: 6, achievement: 9, tierUp: 6, reward: 8, purchase: 9, count: -6, combo: 7.5,
 };
@@ -702,6 +702,25 @@ export function createAudio(options = {}) {
       tone(t, 'sine', 70, 45, 0.8, 0.12);
       tone(t, 'sawtooth', 330, 990, 0.85, 0.15, { filter: 'bandpass', ff0: 1100, q: 0.8, send: 0.4 }); // phone band
     },
+    // 2.0 QA master effects: NOVA's echo (a softer, lower boom), DASH's end blast (a short punch with a
+    // swish), STORM's collapse (an inward suck, then a heavy hit)
+    abNovaEcho(t) {
+      tone(t, 'sine', 95, 34, 0.45, 0.11);
+      tone(t, 'sawtooth', 190, 60, 0.3, 0.06, { filter: 'lowpass', ff0: 2200, ff1: 260 });
+      noise(t, 0.35, 0.08, { type: 'lowpass', f0: 2200, f1: 180, send: 0.35 });
+    },
+    abDashBlast(t) {
+      noise(t, 0.12, 0.12, { type: 'bandpass', f0: 3800, f1: 900, q: 1.6 });
+      tone(t, 'sine', 140, 52, 0.22, 0.12);
+      tone(t, 'triangle', 620, 240, 0.12, 0.06, { filter: 'lowpass', ff0: 3000 });
+    },
+    abStormCollapse(t) {
+      tone(t, 'sawtooth', 1400, 180, 0.28, 0.05, { filter: 'bandpass', ff0: 1200, q: 1.2, send: 0.3 });
+      noise(t, 0.28, 0.1, { type: 'bandpass', f0: 4200, f1: 400, q: 1.4 });
+      tone(t + 0.26, 'sine', 80, 30, 0.7, 0.16);
+      tone(t + 0.26, 'sawtooth', 240, 70, 0.45, 0.08, { filter: 'lowpass', ff0: 2400, ff1: 260 }); // phone body
+      noise(t + 0.26, 0.6, 0.12, { type: 'lowpass', f0: 2600, f1: 160, send: 0.45 });
+    },
     voidTick(t) {
       tone(t, 'sine', 160, 90, 0.18, 0.05, { filter: 'lowpass', ff0: 1200 });
       tone(t, 'triangle', 760, 520, 0.09, 0.05, { filter: 'lowpass', ff0: 2600 }); // phone band
@@ -719,6 +738,33 @@ export function createAudio(options = {}) {
     stormWarn(t) {
       noise(t, 0.32, 0.08, { type: 'bandpass', f0: 1800, f1: 5200, q: 2.5, attack: 0.08 });
       tone(t, 'square', 1240, 1660, 0.22, 0.02, { filter: 'lowpass', ff0: 5000 });
+    },
+    // 2.0 TEMPEST (zone-4 boss): its strikes crack deeper and roll longer than the zone's, under an ion
+    // whine; the lightning wheel charges with a rising buzz until its spokes go live; the storm eye
+    // closes with a sinking roar
+    bossStrike(t, close) {
+      tone(t, 'sawtooth', 3400, 900, 0.09, close ? 0.05 : 0.035, { filter: 'bandpass', ff0: 3600, q: 2 });
+      noise(t, 0.06, close ? 0.16 : 0.11, { type: 'highpass', f0: 2200 });
+      noise(t + 0.04, 1.1, close ? 0.17 : 0.11, { type: 'lowpass', f0: 1500, f1: 70, send: 0.45 });
+      tone(t + 0.04, 'sine', 74, 28, 0.8, close ? 0.15 : 0.1);
+      tone(t + 0.04, 'sawtooth', 148, 46, 0.5, 0.06, { filter: 'lowpass', ff0: 1300, ff1: 220 }); // phone body
+    },
+    bossWheel(t) {
+      tone(t, 'sawtooth', 110, 440, 0.55, 0.05, { filter: 'bandpass', ff0: 900, q: 2.5, attack: 0.15, send: 0.35 });
+      tone(t, 'square', 220, 880, 0.55, 0.018, { filter: 'lowpass', ff0: 3000, attack: 0.15 });
+      noise(t + 0.5, 0.25, 0.08, { type: 'bandpass', f0: 2800, q: 1.5 });
+    },
+    bossEye(t) {
+      noise(t, 1.4, 0.13, { type: 'lowpass', f0: 2400, f1: 160, attack: 0.3, send: 0.55 });
+      tone(t, 'sawtooth', 260, 65, 1.3, 0.07, { filter: 'lowpass', ff0: 1800, ff1: 200, attack: 0.25, send: 0.4 });
+      tone(t, 'sine', 58, 40, 1.2, 0.12, { attack: 0.3 });
+    },
+    // 2.0 PHALANX: its mines – a metallic arming click, then a hard, short detonation
+    bossMine(t) {
+      tone(t, 'square', 2600, 2600, 0.025, 0.02, { filter: 'lowpass', ff0: 6000 });
+      tone(t + 0.03, 'triangle', 900, 240, 0.12, 0.06, { filter: 'bandpass', ff0: 1200, q: 2 });
+      noise(t + 0.03, 0.28, 0.12, { type: 'bandpass', f0: 1400, f1: 300, q: 1.1 });
+      tone(t + 0.03, 'sine', 130, 48, 0.3, 0.12);
     },
     blast(t, evo) {
       if (evo) tone(t, 'sawtooth', 90, 900, 0.12, 0.04, { filter: 'lowpass', ff0: 400, ff1: 3000 });
@@ -957,6 +1003,8 @@ export function createAudio(options = {}) {
     let strike = -1; // 2.0: -1 none, 0 a strike, 1 one that hit the player
     let stormWarn = false;
     let block = false; // 2.0 PHALANX shield
+    let bossStrike = -1; // 2.0 QA: a TEMPEST strike (event 'strike' with b = 1), 1 = it hit the player
+    let bossMine = false; // 2.0 QA: a PHALANX mine went off
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
@@ -1000,13 +1048,20 @@ export function createAudio(options = {}) {
           blast = e.a === 1 ? 1 : blast < 0 ? 0 : blast;
           break;
         case 'strike':
-          strike = e.a === 1 ? 1 : strike < 0 ? 0 : strike;
+          if (e.b === 1) bossStrike = e.a === 1 ? 1 : bossStrike < 0 ? 0 : bossStrike; // TEMPEST's own strikes
+          else strike = e.a === 1 ? 1 : strike < 0 ? 0 : strike;
+          break;
+        case 'bossWheel':
+          if (gate('bossWheel', 0.5, t)) fire('bossWheel', t);
+          break;
+        case 'bossEye':
+          if (gate('bossEye', 1, t)) fire('bossEye', t);
           break;
         case 'stormWarn':
           stormWarn = true;
           break;
         case 'bossMine':
-          blast = blast < 0 ? 0 : blast; // the mine's explosion sounds like a blast
+          bossMine = true; // 2.0 QA: its own detonation (no longer the player's blast)
           break;
         case 'block':
           block = true;
@@ -1019,6 +1074,10 @@ export function createAudio(options = {}) {
           break;
         case 'voidTick':
           if (small('voidTick', 0.2, t)) fire('voidTick', t);
+          break;
+        case 'abilityMaster':
+          // 2.0 QA: the master effects (Nachbeben, Phantomschlag, Kollaps)
+          if (gate('abMaster' + (e.a | 0), 0.2, t)) fire(e.a === 1 ? 'abNovaEcho' : e.a === 2 ? 'abDashBlast' : 'abStormCollapse', t);
           break;
         case 'abilityReady':
           if (gate('abReady', 0.4, t)) fire('abReady', t);
@@ -1162,6 +1221,8 @@ export function createAudio(options = {}) {
     if (beam >= 0 && canPlay(1) && gate('beam', 0.06, t)) fire('beam', t, beam === 1);
     if (blast >= 0 && canPlay(1) && gate('blast', 0.07, t)) fire('blast', t, blast === 1);
     if (strike >= 0 && canPlay(1) && gate('strike', 0.09, t)) fire('strike', t, strike === 1);
+    if (bossStrike >= 0 && canPlay(1) && gate('bossStrike', 0.09, t)) fire('bossStrike', t, bossStrike === 1);
+    if (bossMine && canPlay(1) && gate('bossMine', 0.08, t)) fire('bossMine', t);
     if (stormWarn && gate('stormWarn', 0.4, t)) fire('stormWarn', t);
     if (block && small('block', 0.1, t)) fire('block', t);
     if (mine && small('mine', 0.1, t)) fire('mine', t);
@@ -1434,6 +1495,7 @@ export function createAudio(options = {}) {
           // NOCHMAL, the first tap on START, music switched off) – ~70 MB nobody hears would stay
           // until that song plays again. Its bytes stay, so a later want decodes it again.
           if (track !== pinned && (track !== wantTrack || !musicEnabled)) return null;
+          if (suspended) return null; // 2.0 QA: finished in the background – decoded again on return
           decoded.set(track, buf);
           return buf;
         },
@@ -1472,7 +1534,7 @@ export function createAudio(options = {}) {
       pinned = null;
       release(t);
     }
-    if (next === null || next === wantTrack || !ctx || !master || !musicEnabled || !unlocked || typeof fetch !== 'function') return;
+    if (next === null || next === wantTrack || !ctx || !master || !musicEnabled || !unlocked || suspended || typeof fetch !== 'function') return;
     pinned = next;
     const go = () => {
       if (pinned !== next || !manifest || !manifest.has(next)) return;
@@ -1987,7 +2049,46 @@ export function createAudio(options = {}) {
     if (suspended) return;
     suspended = true;
     stopTimer(); // the synth song waits without its timer
+    freeSongs();
     if (ctx && !external && typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
+  }
+
+  /**
+   * 2.0 QA (plan Phase 1.6): in the background the decoded songs are freed – about 70 MB each (two
+   * around a boss switch), which made the app a likely target of Android's memory reclaim. Their
+   * compressed bytes stay; on return (resume → applyMusic) the song is decoded again and continues
+   * where it stopped, with its usual fade-in. The synth song is not affected.
+   */
+  function freeSongs() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const stopVoice = (v) => {
+      v.src.onended = null;
+      try {
+        v.src.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        v.src.disconnect();
+        v.gain.disconnect();
+      } catch {
+        // already disconnected
+      }
+    };
+    if (curVoice) {
+      positions.set(curVoice.track, voicePos(curVoice, t));
+      stopVoice(curVoice);
+      curVoice = null;
+      if (curMode === 'file') {
+        curTrack = null; // applyMusic starts it again on return
+        curMode = null;
+      }
+    }
+    for (const v of fading) stopVoice(v);
+    fading.clear();
+    pinned = null;
+    decoded.clear();
   }
 
   function resume() {

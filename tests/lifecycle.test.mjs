@@ -501,23 +501,34 @@ test('loop: kick() forgets the time away – no burst of catch-up steps, one fra
   });
 });
 
-test('loop: kick() on a throttled loop cancels the waiting timer and takes the next display frame', () => {
+test('loop: a throttled loop skips display frames – no timer, so paused timers (WebView.pauseTimers) cannot stop it', () => {
   withFakeDom((env) => {
     let frames = 0;
     const loop = createLoop({ step: () => {}, frame: () => frames++ });
     loop.start();
     env.vsync();
     loop.throttle(10);
-    env.vsync(); // this frame schedules a timer instead of a frame
-    assert.equal(env.frames.size, 0);
-    assert.equal(env.timers.size, 1);
-    loop.kick();
-    assert.equal(env.timers.size, 0, 'the throttle timer is gone');
-    assert.equal(env.frames.size, 1, 'one frame requested');
+    frames = 0;
+    for (let i = 0; i < 120; i++) {
+      env.vsync(); // 2 s at 60 Hz; the fake timers never fire (like a WebView with paused timers)
+      assert.equal(env.frames.size, 1, 'always exactly one display frame on its way');
+    }
+    assert.equal(env.timers.size, 0, 'never a timer');
+    assert.ok(frames >= 18 && frames <= 21, `about 10 rendered frames per second (${frames} in 2 s)`);
+    // kick: the very next display frame renders, the cap itself stays (the idle logic lifts it)
+    env.vsync();
     const before = frames;
+    loop.kick();
+    loop.kick();
+    assert.equal(env.frames.size, 1, 'never a second chain');
     env.vsync();
     assert.equal(frames, before + 1);
-    assert.equal(loop.throttled, 10, 'the cap itself stays (the idle logic lifts it)');
+    assert.equal(loop.throttled, 10);
+    // lifting the cap: every display frame renders again at once
+    loop.throttle(0);
+    const b2 = frames;
+    for (let i = 0; i < 5; i++) env.vsync();
+    assert.equal(frames, b2 + 5);
     loop.stop();
     assert.equal(env.frames.size + env.timers.size, 0);
   });

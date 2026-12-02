@@ -456,10 +456,12 @@ test('sw.js update: a damaged or lost copy is downloaded; without crypto.subtle 
   assert.equal(plain.appFetches().length, FILES.length);
 });
 
-test('sw.js install: stores tracks.json and copies the songs the browser already has (never downloads one)', async () => {
+test('sw.js install: stores tracks.json and copies the songs and accents the browser already has (never downloads one)', async () => {
   const tracks = JSON.parse(readText('assets/music/tracks.json'));
   const song = (id) => new URL(`assets/music/${id}.mp3?v=${tracks.versions[id]}`, SUB).href;
-  const inHttpCache = new Set([song('menu'), song('zone1')]); // what the first visit downloaded
+  const sample = (id) => new URL(`assets/music/fx-${id}.mp3?v=${tracks.samples[id]}`, SUB).href;
+  assert.ok(Object.keys(tracks.samples).length >= 4, '2.0 Phase 7: the accent samples are listed');
+  const inHttpCache = new Set([song('menu'), song('zone1'), sample('levelup')]); // what the first visit downloaded
   const env = createSwEnv({
     httpCache: (req) => (inHttpCache.has(req.url) ? new Response('mp3:' + req.url, { status: 200, headers: { 'content-type': 'audio/mpeg' } }) : null),
   });
@@ -467,15 +469,21 @@ test('sw.js install: stores tracks.json and copies the songs the browser already
   const music = env.calls.fetched.filter((f) => f.url.includes('/assets/music/'));
   const list = new URL('assets/music/tracks.json', SUB).href;
   assert.deepEqual(music.filter((f) => f.cache !== 'only-if-cached').map((f) => f.url), [list], 'only the list from the network');
-  assert.deepEqual(music.filter((f) => f.cache === 'only-if-cached').map((f) => f.url).sort(), tracks.tracks.map(song).sort(), 'every listed song looked up in the HTTP cache');
-  assert.deepEqual(env.cacheUrls(MUSIC_CACHE).sort(), [list, song('menu'), song('zone1')].sort(), 'the list + the songs found');
-  // offline right after: the list names exactly the songs this device holds
+  assert.deepEqual(
+    music.filter((f) => f.cache === 'only-if-cached').map((f) => f.url).sort(),
+    tracks.tracks.map(song).concat(Object.keys(tracks.samples).map(sample)).sort(),
+    'every listed song and accent looked up in the HTTP cache',
+  );
+  assert.deepEqual(env.cacheUrls(MUSIC_CACHE).sort(), [list, song('menu'), song('zone1'), sample('levelup')].sort(), 'the list + the files found');
+  // offline right after: the list names exactly the songs and accents this device holds – the page
+  // never requests a file that must fail (QA 2.0: the cold offline start requested all four accents)
   env.network = () => {
     throw new TypeError('Failed to fetch');
   };
   const r = env.get('assets/music/tracks.json');
   const body = await (await r.response).json();
   assert.deepEqual(body.tracks.sort(), ['menu', 'zone1']);
+  assert.deepEqual(body.samples, { levelup: tracks.samples.levelup }, 'only the accent this device holds');
   assert.deepEqual(body.versions, tracks.versions, 'versions and mix stay as listed');
   assert.deepEqual(body.mix, tracks.mix);
   // no list on the network (offline install, a release without music): the install still succeeds

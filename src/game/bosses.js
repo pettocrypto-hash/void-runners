@@ -451,9 +451,12 @@ function actWheel(world, e, s, pat) {
       clearTele(e);
       const arms = Math.min(6, pat.arms + Math.floor((pat.armsPerPhase || 0) * s.phase));
       const a0 = world.rngBoss.angle();
+      let made = 0;
       for (let i = 0; i < arms; i++) {
         if (spawnBeam(world, e, e.bossSlot, a0 + (i * TAU) / arms, pat.turn * s.spin, pat.len, pat.width, pat.warn, pat.time, pat.dmg * s.dmgMul) === null) break;
+        made++;
       }
+      if (made > 0) world.events.emit('bossWheel', e.x, e.y, pat.len, made, 0, null); // its own sound (2.0 QA)
     }
     return 0.3;
   }
@@ -479,6 +482,7 @@ function actEye(world, e, s, pat) {
       if (h !== null) {
         h.slot = e.bossSlot;
         h.sid = e.id;
+        world.events.emit('bossEye', p.x, p.y, pat.r0, 0, 0, null); // its own sound (2.0 QA)
       }
     }
     return 0.3;

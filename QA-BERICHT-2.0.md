@@ -1,0 +1,114 @@
+# QA-Bericht VOID RUNNERS 2.0
+
+Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus `PLAN-2.0.md`
+
+**Ergebnis:** Kein kritischer Fehler ist offen. Der Push von `feature/v2.0` kann mit deiner Freigabe folgen (Phase 11). Zwei Dinge lassen sich nur auf deinem Handy beweisen: dass der Freeze bei Benachrichtigungen behoben ist, und wie Haptik, Ton und Leistung am Gerät wirken.
+
+## Wie getestet wurde
+
+- **Automatische Tests:** `npm test`, 315 Tests in 18 Dateien, alle grün. Simulation, Bosse, Zone 4, Fähigkeiten, Skins, Shop, Spielstände mit echten 1.1.2-Dateien, Rangliste, Lifecycle, Service Worker und Qualitätsstufen.
+- **Browser im Handy-Format** (Headless-Chrome, 390 × 844 bei DPR 3, Touch-Emulation): echte Runs mit Renderer, Ton und Oberfläche. Die Szenarien liegen in `tools/qa-flows.js`, damit man sie wiederholen kann.
+- **Gegenproben:**
+  - zwei unabhängige Prüfungen aller Pflichtpunkte deines Auftrags gegen den Code
+  - eine absichtlich eingebaute Migration, die Waffen verliert. Die Spielstand-Tests werden davon rot.
+- **Android:** Debug-APK mit Gradle gebaut, Capacitor 8, inklusive der neuen `MainActivity`.
+- **Schlusslauf mit dem endgültigen Code:** alle vier Zonen (je JÄGER, PHALANX und Zonen-Boss mit 3 Phasen, Extraktion, Ergebnis-Song), Unterbrechungen samt Neustart, Offline-Kalt- und -Warmstart, Menü-Szenario. Alles grün, ohne Fehler in der Konsole. Gespielt haben auch die neuen Klänge: PHALANX-Minen 5–10×, TEMPEST-Blitze 30×, Blitzrad 3×, Sturmauge 1× je Run.
+
+## Pflichttests aus deinem Auftrag
+
+| Pflichttest | Ergebnis | Wie geprüft |
+|---|---|---|
+| Alle bisherigen Level | bestanden | Zonen 1–3 im Browser: Mini-Boss JÄGER (2:00), PHALANX (4:00), Zonen-Boss mit 3 Phasen (OVERSEER, SANDWURM, VOID-HERZ), goldenes Portal, Extraktion, Ergebnis, Credits gebucht, nächste Zone frei. Dazu die Balance-Tests der Simulation. |
+| Neue vierte Zone | bestanden | ION-STURM mit JÄGER, PHALANX und TEMPEST, bis zu 48 Sturm-Gefahren gleichzeitig, eigene Musik (`zone4`, `boss4`). Ein später 1.1.2-Spielstand öffnet sie. |
+| Neue Bosse | bestanden, nachgebessert | TEMPEST: 3 Phasen, Blitzsalven, Blitzrad, Sturmauge. PHALANX: 2 Phasen, Frontschild, Sturmlauf, Minen. Erst in dieser Phase bekamen beide einen eigenen Körper und eigene Klänge (siehe Fehler 2 und 3). |
+| Spezialattacken | bestanden, nachgebessert | Alle drei im Browser vom Bot eingesetzt. 14 Tests, darunter die neue Meisterstufe (Fehler 4). Tasten 1/2/3 am PC. |
+| Skins und Freischaltungen | bestanden | 7 neue Skins mit Effekten, Kauf über Credits oder Erfolge, Skin-Leiste im Menü, Vorschau am Runner. Kein Spielvorteil (Test). Alle 51 alten Skins bleiben. |
+| Meta-Shop | bestanden | Alle Reiter öffnen, SPEZIAL mit Stufentexten, auf 5 Bildschirmgrößen ohne Überlauf. |
+| Speichern und Laden | bestanden | 14 Tests mit echten 1.1.2-Spielständen: Update, erneutes Speichern, Rückweg auf 1.1.2, beschädigte Daten, wartender Tod. Ein später 1.1.2-Spielstand startet im echten Spiel. |
+| Daily-System | bestanden | Der Daily-Run startet mit dem Tages-Seed, Heat 0 und ohne Shop-Boni. Bestenliste, Login und Missionen per Test. |
+| Offline-Fortschritt | bestanden | Der Mining-Bot ist auf 8 Stunden gedeckelt (9 h und 24 h zahlen 240 wie 8 h). Eine zurückgestellte Uhr bringt nichts. |
+| Mobile Touch-Steuerung | bestanden (Browser) | Emulierter Daumen: Stick 84 % der Zeit gehalten, Runner gesteuert, keine Fehler. Nach einer Unterbrechung ist der Stick wieder frei. Am Gerät noch zu prüfen. |
+| Push-Benachrichtigungen | bestanden (Browser) | Benachrichtigungsleiste simuliert (Fokus weg, Seite sichtbar): Das Spiel hält ohne Fenster an und läuft danach von selbst weiter. **Am Gerät noch zu prüfen.** |
+| App-Unterbrechungen | bestanden (Browser) | App-Wechsel: Pause-Fenster, WEITER in normalem Tempo, also keine doppelte Schleife. 12 s im Hintergrund ohne Zeitsprung. Wird die App beendet, setzt der Neustart den Run an derselben Stelle fort. Am Gerät noch zu prüfen. |
+| Audio und Musik | bestanden, nachgebessert | Audio-Labor ohne Befund (`problems: []`), auch für die 7 neuen Klänge. Musik je Lage geprüft: Zone, Mini-Boss, Boss, Extraktion, Ergebnis. Im Hintergrund werden die Songs freigegeben und laufen danach weiter. |
+| PWA-Offline-Verhalten | bestanden, nachgebessert | Offline-Kalt- und Warmstart booten ohne fehlgeschlagenen Request (Fehler 1). |
+| Android-Kompatibilität | bestanden (Build) | Debug-APK baut, App-ID und WebView-Herkunft sind unverändert, damit bleibt der Spielstand. Am Gerät noch zu prüfen. |
+
+## Messungen
+
+- **Bildschirmgrößen:** Menü, Shop und Run auf 320 × 568, 360 × 640, 393 × 873, 412 × 915, 768 × 1024 und 1280 × 800. Nirgends gibt es horizontalen Überlauf, kein Knopf liegt außerhalb. Die Skin-Leiste ist absichtlich seitlich scrollbar.
+- **Speicher (8 Runs hintereinander, alle Zonen, 7:00-Horde):**
+  - Der JS-Heap steigt, bis jede Zone einmal gebaut ist (20 → 33 MB), danach bleibt er über vier weitere Runs bei 33–34 MB. Es gibt kein Leck.
+  - DOM-Knoten bleiben bei 249, Sprites bei 36 MB.
+  - Entpackt sind höchstens zwei Songs (Zone und Boss).
+- **Ladezeit** (Browser-Version, erster Besuch):
+
+  | Bedingung | Seite fertig | Erstes Bild |
+  |---|---|---|
+  | 4-fach gedrosselte CPU | 1,3 s | 2,2 s |
+  | zusätzlich 8 Mbit/s mit 80 ms | 4,0 s | 4,8 s |
+
+  Die Android-App lädt aus lokalen Dateien.
+- **Leistung** (Phase 8, ARCHITECTURE §25): Unter 4-facher CPU-Drossel mit 4 Bossen und 336 Gegnern 58/60 FPS (p5/Median). Bei Partikel-Sättigung 45/58 FPS.
+- **Audio-Labor:** Alle Klänge liegen in ihren Zielbereichen. Kampfszenen ohne Übersteuerung (früh −29,7, Mitte −26,8, spät −31,5 LUFS Bett).
+
+## Fehlgeschlagen
+
+Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
+- Der Offline-Kaltstart, inzwischen behoben (Fehler 1).
+- Ein Zone-2-Lauf mit drei Browsern parallel kam nicht ins Ziel. Das war kein Spielfehler, sondern CPU-Konkurrenz: Einzeln läuft Zone 2 sauber durch.
+
+## Behobene Fehler (Phase 10)
+
+1. **Offline-Kaltstart:** Direkt nach dem ersten Besuch forderte das Spiel die vier Suno-Akzente an, die der Service Worker noch nicht hatte. Das ergab vier Netzfehler. Jetzt übernimmt der Service Worker sie bei der Installation, und offline wird nur angeboten, was da ist. Test ergänzt.
+2. **Boss-Klänge:** Blitzrad und Sturmauge von TEMPEST waren stumm, seine Blitze klangen wie die Zonenblitze, die PHALANX-Minen wie die Spielerwaffe. Jetzt hat jeder Angriff einen eigenen, im Audio-Labor eingepegelten Klang.
+3. **Boss-Aussehen:** TEMPEST war der umgefärbte Stern der alten Zonen-Bosse, PHALANX das Sechseck des Schützen. Jetzt hat TEMPEST einen eigenen Körper als Blitzrad mit Sturmauge, PHALANX einen als Schildwand.
+4. **Zusatzeffekt der Spezialattacken fehlte** (im Plan versprochen). Neu ist die Meisterstufe 5:
+   - NOVA „Nachbeben“: eine zweite Druckwelle folgt.
+   - DASH „Phantomschlag“: eine Schockwelle am Ziel.
+   - STORM „Kollaps“: zum Schluss ein schwerer Schlag.
+
+   Alle drei haben eigene Effekte, Klänge und Shop-Texte. In der Daily gilt weiter Stufe 1.
+5. **Menü konnte bis zur Berührung stehen bleiben:** Die Energiespar-Drosselung lief über einen Timer, und Android hält die Timer der WebView manchmal an. Jetzt überspringt sie Frames statt zu warten. Ein Kandidat für den Freeze. Test ergänzt.
+6. **Speicher im Hintergrund:** Entpackte Songs blieben im Hintergrund belegt, bis zu ~130 MB. Android beendet so speicherhungrige Apps eher. Jetzt werden sie freigegeben.
+7. **Android-Absturz bei beendetem Renderer:** Räumte Android den WebView-Prozess im Hintergrund weg, endete die ganze App. Jetzt startet sie neu und setzt den Run fort. Die Systemleisten werden nicht mehr bei jedem Fokuswechsel neu versteckt, das ersparte ein Neu-Layout nach jeder Benachrichtigungsleiste.
+8. **Run-Sicherung bei fehlendem Profil:** Startete die App ohne Profil (Meta-Schicht nicht geladen), wurde der gesicherte Run verworfen. Jetzt wartet er auf den nächsten Start.
+9. **Tastatur für Spezialattacken fehlte** (im Plan versprochen): jetzt 1, 2, 3.
+10. **Lizenzseite veraltet:** Sie nannte nur den Pro-Plan und alle Sounds „eigene Arbeit“. Jetzt stehen dort Pro- und Premier-Plan und die vier Suno-Akzente.
+11. **Kleinigkeiten:** `.gitignore` ohne `.env`-Muster, falsche Testzahl in der Doku.
+
+## Bekannte Einschränkungen
+
+- **Freeze (Phase 1):** Die Ursache ist nie auf deinem Gerät gemessen worden. Alles Bekannte ist abgesichert:
+  - Fokus-Halten ohne Fenster
+  - Timer-Wächter
+  - Frame-Drosselung ohne Timer
+  - Run-Sicherung
+  - Neustart bei Renderer-Ende
+
+  Den Beweis liefert erst dein Handy-Test.
+- **Nur am Gerät prüfbar:** Haptik-Gefühl, 60 FPS und Auto-Qualität auf echter GPU, Daumenwechsel zu den Fähigkeits-Knöpfen, Ton über den Handy-Lautsprecher, Rückkehr nach Push und Sperrbildschirm.
+- **Browser-Version:** Beim ersten Run lädt sie im Hintergrund nacheinander rund 13 MB Musik vor (Mini-Boss, Boss, Extraktion, Ergebnis), damit die Wechsel sofort klappen. Die Android-App hat die Dateien lokal.
+- **Rückweg auf 1.1.2** (nur im Notfall): Drei harmlose Werte setzt 1.1.2 zurück, nämlich den getragenen 2.0-Skin (er bleibt im Besitz), die gewählte Zone 4 und die Extraktionszähler der Zonen 1–3 (ARCHITECTURE §26).
+- **Effekte:**
+  - Die häufigen Kampfklänge bleiben bewusst synthetisch, denn sie reagieren ohne Verzögerung und variieren. Suno-Akzente gibt es für Level-up, Evolution, Sieg und Game Over.
+  - Für Freischaltung und Spezialattacke waren die Suno-Varianten ungeeignet, dort bleibt der Synthesizer (`assets/music/TRACKS.md`).
+- **Musik:**
+  - Extraktionsmusik spielt am goldenen End-Portal, nicht an den kurzen Minuten-Portalen.
+  - PHALANX teilt den Mini-Boss-Song mit JÄGER.
+- **Skin-Vorschau** im Menü: ein CSS-Abbild mit Spur, Aura und Funken, nicht der Spiel-Renderer.
+- **Nächstes Ziel:** Das Kaufziel erscheint erst, wenn der Shop in der Sitzung einmal offen war (seit Phase 6 bekannt).
+- **Uhr vorstellen:** Mining und Login lassen sich je Sprung einmal vorziehen. Offline ist das nicht zu verhindern, die 8-h-Grenze bleibt.
+- **Kleine Bedien-Details:** Ein Druck während der Abklingzeit gibt keine Rückmeldung, und die drei Fähigkeits-Symbole werden im Run nicht erklärt.
+- **Ohne Node-Tests:** Ton, Effekte, Kamera, Vibration und Eingabe. Sie sind über die Browser-Szenarien und das Audio-Labor abgedeckt.
+
+## Offen – deine Entscheidung
+
+1. **Kernboost für Max-Spieler:** Wer in 1.1.2 alle Upgrades auf Max hatte, kann Kernboost erst wieder kaufen, wenn die drei neuen Upgrades voll sind (≈ 108.000 Credits). Gekaufte Stufen wirken weiter.
+   - Das stand so im Plan, widerspricht aber deiner Regel „keine bestehenden Freischaltungen sperren“.
+   - Mein Vorschlag: Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten. Das ist eine kleine Änderung mit Test.
+2. **Neue Suno-Songs für Menü und Zonen 1–3?** Dein Auftrag nennt neue Musik für Hauptmenü und Gameplay. Dort laufen die Suno-Songs vom November. Neu für 2.0 sind Zone 4, TEMPEST, Mini-Boss, Extraktion, Ergebnis und vier Akzente. Es sind noch 40 Downloads übrig, das Abo endet am 15.12.
+3. **Rangliste:** mit 2.0 oder als 2.1 veröffentlichen (Entscheidung 6.3)? Schritt L6 braucht dein kostenloses Cloudflare-Konto.
+4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.
+5. **Name in Tests:** Der Name „Neo Runner“ steht in zwei Ranglisten-Tests als Beispiel. Soll ich ihn vor dem Push neutralisieren?
+6. **Phase 11:** Push von `feature/v2.0` (nie `main`) und danach dein Handy-Test. Beides braucht dein OK.

@@ -962,7 +962,7 @@ export const CONFIG = {
       desc: 'Frontschild, Sturmlauf, Schockwelle und Minen. Greif von der Seite an!',
       color: '#8fa8ff',
       accent: '#ffb02e',
-      shape: 'hex',
+      shape: 'bulwark', // 2.0 QA: its own shield hull (render/sprites.js)
       radius: 28,
       hp: 820, // the shield makes it last longer than its HP says: target 15–28 s at 4:00 (mid meta)
       hpRepeat: 3.2,
@@ -999,7 +999,7 @@ export const CONFIG = {
       desc: 'Ruft Blitze herab, dreht ein Blitzrad und schließt dich im Sturmauge ein.',
       color: '#6fb6ff',
       accent: '#f4ff6b',
-      shape: 'boss',
+      shape: 'tempest', // 2.0 QA: its own lightning pinwheel (render/sprites.js)
       radius: 50,
       hp: 26000,
       speed: 76,
@@ -1603,6 +1603,8 @@ export const CONFIG = {
   // cooldown × (1 + cooldownPerLevel × (L − 1)), damage × (1 + damagePerLevel × (L − 1)). Damage scales
   // with the director's enemy HP (× world.director.hpMul × world.mods.hp) like the storm's strikes, so an
   // ability stays worth its cooldown all run; bosses take it too. The daily plays at level 1.
+  // master (2.0 QA, plan Phase 5 "Zusatzeffekt"): what the ability adds at maxLevel – name and text for
+  // the shop; damage is × the ability's own damage at that level, radius × its radius (DASH: units).
   abilities: {
     order: ['nova', 'dash', 'storm'], // positional: HUD buttons top → bottom, input ids 1 / 2 / 3
     maxLevel: 5,
@@ -1620,6 +1622,7 @@ export const CONFIG = {
       knockback: 520,
       clearBullets: true,
       costs: [0, 3000, 8000, 20000, 45000],
+      master: { name: 'Nachbeben', text: 'eine zweite Druckwelle folgt', delay: 0.45, radius: 1.15, damage: 0.5, knockback: 0.5 },
     },
     dash: {
       name: 'PHANTOM DASH',
@@ -1635,6 +1638,7 @@ export const CONFIG = {
       damage: 30,
       damagePerLevel: 0.2,
       costs: [0, 2500, 7000, 18000, 40000],
+      master: { name: 'Phantomschlag', text: 'Schockwelle am Ziel', radius: 80, damage: 1, knockback: 320 },
     },
     storm: {
       name: 'VOID STORM',
@@ -1651,6 +1655,7 @@ export const CONFIG = {
       damagePerLevel: 0.2,
       pull: 60, // units/s towards the centre (bosses excepted)
       costs: [0, 5000, 14000, 32000, 70000],
+      master: { name: 'Kollaps', text: 'zum Schluss ein schwerer Schlag', radius: 0.7, damage: 3, knockback: 380 },
     },
   },
 

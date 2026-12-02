@@ -362,6 +362,12 @@ export function abilityEffects(id, level) {
       if (dmg !== 0) out.push('Schaden ' + pct(dmg));
     } else out.push('Schaden ' + (dmg === 0 ? '' : pct(dmg) + ' → ') + pct(dmgNext));
   }
+  // 2.0 QA: the master effect – announced on the level before, then named
+  const m = def.master && typeof def.master === 'object' && typeof def.master.name === 'string' ? def.master : null;
+  if (m !== null) {
+    if (l === max) out.push(m.name + ': ' + m.text);
+    else if (next === max) out.push('Stufe ' + max + ': ' + m.name);
+  }
   return out;
 }
 

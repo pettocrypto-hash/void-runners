@@ -21,7 +21,7 @@ nichts veröffentlicht, nichts auf `main` gepusht und nichts in der Play Console
 | Rangliste L1–L5 | fertig, im Spiel noch aus (L6 braucht dein Cloudflare-Konto) | ARCHITECTURE.md §24, `PLAN-LEADERBOARD.md` |
 | 8 Balancing und Performance | fertig | ARCHITECTURE.md §25 |
 | 9 Spielstände | fertig | ARCHITECTURE.md §26 |
-| 10 | offen | – |
+| 10 Qualitätssicherung | fertig | QA-BERICHT-2.0.md, ARCHITECTURE.md §27 |
 | 11 Push und Handy-Test | offen, nur mit deinem OK | – |
 | 12 Release | offen, nur nach deiner Freigabe | – |
 

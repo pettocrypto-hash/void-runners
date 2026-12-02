@@ -2354,7 +2354,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - Ergebnis-Bildschirm mit Zeile **NÄCHSTES ZIEL**: Bezahlbares im Shop, dann die nächste Zone, dann der nächste Kauf mit Balken.
   - Rekord-Kacheln mit „bisher …“, Hinweis „Neue Rekorde“, Erfolgs-Skin mit „NEU“.
   - Bekannte Lücke: Das Kaufziel kennt Preise nur aus der zuletzt gesehenen Shop-Ansicht. Ein `reward.nextGoal` aus `progression.js` würde das schließen.
-- **Tests:** `tests/progression2.test.mjs` (15); `MAX_META` in `tests/sim.test.mjs` enthält die drei neuen Upgrades. 280 Tests insgesamt.
+- **Tests:** `tests/progression2.test.mjs` (14); `MAX_META` in `tests/sim.test.mjs` enthält die drei neuen Upgrades. 280 Tests insgesamt.
 
 ## 23. Suno-Musik für 2.0 – 2.0, Phase 7
 
@@ -2567,3 +2567,41 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
   - Die gewählte Zone 4 wird zu Zone 3.
   - Die Extraktionszähler der Zonen 1–3 fallen auf 0.
 - **Warum das vertretbar ist:** Keiner dieser drei Werte zahlt oder schaltet etwas frei. Die Erfolge `ionExtract10` und `ionHeat5` lesen nur Zone 4, und die bleibt.
+
+## 27. Qualitätssicherung – 2.0, Phase 10
+
+Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was die Phase am Code geändert hat.
+
+**Browser-Szenarien** (`tools/qa-flows.js` für `tools/browser-check.mjs`, Handy-Format, Dev-Host mit `?debug=1`):
+
+| Szenario | Was es prüft |
+|---|---|
+| `qa.zone(z)` (mit `&bot=1`) | Ein echter Run in Zone z. Er prüft Mini-Bosse bei 2:00 und 4:00 und den Zonen-Boss bei 5:00 mit Phasen und Musik, die Spezialattacken des Bots, die Gefahren und das goldene Portal. Danach folgen Extraktion, Ergebnis-Bildschirm und gebuchte Credits. Gezählt wird außerdem, welche Boss- und Fähigkeits-Klänge wirklich gespielt wurden. |
+| `qa.interrupt()` + `qa.afterReload()` | Benachrichtigungsleiste (nur Fokus weg): Das Spiel hält ohne Fenster an und läuft danach von selbst weiter. App-Wechsel (Fokus weg, verborgen): Die Sim steht, der gedrückte Stick wird losgelassen, das Pause-Fenster erscheint, und mit WEITER läuft das Spiel einfach schnell weiter. Langer Hintergrund: kein Zeitsprung. Verborgen plus `pagehide`: Der Run wird gesichert und nach dem Neuladen an derselben Stelle fortgesetzt. |
+| `qa.audioBackground()` | Im Hintergrund werden die entpackten Songs freigegeben, danach läuft der Song weiter. |
+| `qa.memory(runs, secs)` | Mehrere Runs hintereinander. Gemessen werden JS-Heap, DOM-Knoten, Sprite-Speicher und entpackte Songs. |
+| `qa.meta()` | Alle Menü-Fenster, Lautstärke- und Grafik-Einstellung, Mining-Deckel und Daily-Start. |
+
+**Änderungen:**
+- **Offline-Kaltstart** (`sw.js`): Die Akzent-Sounds (`samples`, `fx-<id>.mp3`) behandelt der Service Worker wie Songs. Bei der Installation übernimmt er sie aus dem HTTP-Cache. Offline listet `tracks.json` nur die Akzente, die das Gerät hat; fehlende spielt der Synthesizer. Vorher forderte der erste Offline-Start alle vier an, und alle vier schlugen fehl. Dazu gibt es einen Test in `pwa.test`.
+- **Eigene Boss-Klänge:**
+  - TEMPEST bekommt eigene Blitze (`strike` mit `b = 1` → `bossStrike`). Für sein Blitzrad und sein Sturmauge sendet die Sim jetzt neue Ereignisse (`bossWheel`, `bossEye`) mit eigenem Klang; vorher blieben beide stumm.
+  - Die PHALANX-Minen klingen nicht mehr wie die Spielerwaffe Blast, sondern haben einen eigenen Klang (`bossMine`).
+  - Alle Pegel liegen im Audio-Labor in ihren Zielbereichen (`bossWheel` +11 dB in `LEVEL_DB`).
+- **Eigene Boss-Körper** (`render/sprites.js`):
+  - TEMPEST: `tempest`, ein Blitzrad mit 6 gezackten Armen und der Vierzack-Spitze eines Sturmauges als Kern, 6 Kronenplatten.
+  - PHALANX: `bulwark`, eine Schildwand mit flacher Front in Laufrichtung und hinteren Dornen.
+  - Vorher waren es der umgefärbte Stern der alten Zonen-Bosse und das Sechseck des Schützen.
+- **Meisterstufe der Spezialattacken** (Plan Phase 5 „Zusatzeffekt“, `CONFIG.abilities[id].master`, gilt nur auf `maxLevel` und nie in der Daily):
+  - NOVA **Nachbeben**: 0,45 s später eine zweite Welle am Auslöseort, Radius ×1,15, Schaden ×0,5.
+  - DASH **Phantomschlag**: am Ziel eine Schockwelle mit 80 Einheiten Radius und vollem Dash-Schaden.
+  - STORM **Kollaps**: am Ende ein Schlag mit dem 3-fachen Tick-Schaden im 0,7-fachen Radius, der die gesammelte Horde wegschleudert.
+  - Dazu gehören Ereignis `abilityMaster`, Effekte, Klänge, Vibration und Shop-Texte („Stufe 5: Nachbeben“).
+  - Tests: Fähigkeiten- und Shop-Tests.
+- **Leerlauf-Drosselung ohne Timer** (`core/loop.js`, Plan Phase 1.3): Die gedrosselte Schleife überspringt Display-Frames, statt auf `setTimeout` zu warten. Ein `WebView.pauseTimers()` von Android kann das Menü damit nicht mehr bis zur nächsten Berührung anhalten. Dazu gibt es einen Test.
+- **Songs im Hintergrund freigeben** (`services/audio.js` `freeSongs`, Plan Phase 1.6): Beim Verbergen gibt das Spiel die entpackten Songs frei, das sind rund 70 MB je Song. Die komprimierten Daten bleiben. Bei der Rückkehr wird der Song neu entpackt und läuft an seiner Stelle weiter.
+- **Android** (`MainActivity.java`, Plan Phase 1.5): Stirbt der WebView-Renderer im Hintergrund, startet die Activity neu (`onRenderProcessGone`), statt dass die App endet. Der gesicherte Run läuft danach weiter. Die Systemleisten werden beim Fokusgewinn nur noch versteckt, wenn sie zu sehen sind.
+- **Run-Sicherung:** Fehlt beim Start das Profil (die Meta-Schicht lädt nicht), bleibt die Sicherung für den nächsten Start liegen.
+- **Tastatur:** 1, 2 und 3 lösen die Spezialattacken aus (Plan Phase 5 „Tastatur zum Testen“).
+- **Lizenzseite:** nennt Pro- und Premier-Plan und die vier Suno-Akzente.
+- **`.gitignore`:** enthält `.env`.

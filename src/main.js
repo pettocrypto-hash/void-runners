@@ -2995,8 +2995,8 @@ function resumeSavedRun() {
     clearRunSnapshot(); // missing, or not ours to read
     return false;
   }
+  if (!profile) return false; // 2.0 QA: no profile this start (the meta layer failed) – the run waits for the next one
   clearRunSnapshot(); // consumed once, whatever happens below
-  if (!profile) return false;
   if (typeof rec.runId === 'string' && profile.lastRunId === rec.runId) return false; // already booked
   let w = null;
   if (rec.version === CONFIG.version && rec.world && typeof sim.restoreWorld === 'function') {
@@ -4428,8 +4428,20 @@ function frame(realDt, alpha) {
 // ---------------------------------------------------------------------------------------------
 // global input: pause keys, auto-pause when hidden / unfocused / sideways, Back, iOS gesture zoom
 
+// 2.0 QA (plan Phase 5 "Tastatur zum Testen"): 1 / 2 / 3 fire NEON NOVA / PHANTOM DASH / VOID STORM
+const ABILITY_KEYS = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 };
+
 window.addEventListener('keydown', (e) => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const abKey = ABILITY_KEYS[e.code];
+  if (abKey) {
+    // the level-up cards take 1 / 2 / 3 themselves (their screen is on top, overlayDepth > 0)
+    if (scene === 'run' && overlayDepth === 0 && !paused) {
+      e.preventDefault();
+      requestAbility(abKey);
+    }
+    return;
+  }
   if (e.code !== 'Escape' && e.code !== 'KeyP') return;
   if (scene !== 'run' || overlayDepth > 0) return;
   if (paused) {

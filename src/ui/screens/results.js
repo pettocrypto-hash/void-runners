@@ -625,9 +625,11 @@ export function createResults(layer, ctx) {
     const records = reward && Array.isArray(reward.records) ? reward.records : [];
     const beaten = new Map(records.filter((r) => r && r.key && num(r.prev) > 0).map((r) => [r.key, num(r.prev)]));
     const recordKeys = new Set(beaten.keys());
+    // the ribbon's word (css .is-record[data-rec]::after) – 2.0.1: from t(), css had German "REKORD"
+    const rec = ` data-rec="${esc(t('REKORD'))}"`;
     // 2.0 Phase 6: a beaten record also says what it was ("bisher 4:12")
     const tile = (i, label, value, key) =>
-      `<div class="vr-stat${beaten.has(key) ? ' is-record' : ''}" style="--i:${i}"><span>${label}</span><b>${value}</b>` +
+      `<div class="vr-stat${beaten.has(key) ? ' is-record' : ''}"${beaten.has(key) ? rec : ''} style="--i:${i}"><span>${label}</span><b>${value}</b>` +
       (beaten.has(key) ? `<small class="vr-stat-prev">${t('bisher {0}', recordText(key, beaten.get(key)))}</small>` : '') +
       '</div>';
 
@@ -653,7 +655,7 @@ export function createResults(layer, ctx) {
       '</header>' +
       '<div class="vr-res-body">' +
       unlockHtml(reward) +
-      `<div class="vr-credits${kept < collected ? ' is-loss' : ''}${recordKeys.has('credits') ? ' is-record' : ''}">` +
+      `<div class="vr-credits${kept < collected ? ' is-loss' : ''}${recordKeys.has('credits') ? ' is-record' : ''}"${recordKeys.has('credits') ? rec : ''}>` +
       `<div class="vr-cr-part"><small>${t('Gesammelt')}</small>` +
       `<b>${icon('credits', null, { glow: false })}<span class="vr-cr-a">0</span></b></div>` +
       `<div class="vr-cr-arrow" aria-hidden="true">${icon('arrowRight', null, { glow: false })}</div>` +

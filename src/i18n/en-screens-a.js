@@ -275,6 +275,7 @@ export default {
   'Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits': 'First extraction – Heat rises: more and tougher enemies, more Credits',
   'Bereits gutgeschrieben': 'Already credited',
   'bisher {0}': 'was {0}',
+  'REKORD': 'RECORD',
   'RUN BEENDET': 'RUN OVER',
   'Gesammelt': 'Collected',
   'Behalten': 'Kept',

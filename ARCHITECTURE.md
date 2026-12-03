@@ -78,6 +78,7 @@ tests/meta.test.mjs        2  node --test: Storage, Profil, Shop, Run-Ergebnis, 
 tests/rewards.test.mjs     3  node --test: Sammelbuch, Erfolge, Battle Pass, Skins
 tests/services.test.mjs    3  node --test: Werbe-/Kauf-Mock (Fake-DOM), Interstitial-Regeln, Bestenliste
 tests/pwa.test.mjs         4  node --test: Precache-Liste, sw.js-Protokoll im Fake-Worker, Manifest, Icons, index.html, core/pwa.js (Persistenz, App/iOS-Tab)
+tests/ui-screens.test.mjs  2.0.1  node --test: die echten Bildschirme im Test-DOM (fake-dom.mjs), CSS-Kaskade ohne Layout (css-cascade.mjs)
 tools/serve.mjs browser-check.mjs   Dev-Server (npm run serve → http://localhost:5173), Headless-Chrome-Check (§11; Stufe 4: --offline, --install …)
 tools/build-www.mjs        3  kopiert das Spiel nach www/ (Capacitor-webDir, sauberes Deploy)
 tools/build-sw.mjs         4  schreibt Precache-Liste + VERSION in sw.js (npm run build:sw, --check = npm run check:sw)
@@ -662,7 +663,8 @@ ui.destroy()
 - Ergebnis: NOCHMAL/Enter/Leertaste nach 520 ms; MENÜ nur mit `onMenu`. Mit `reward`: Gesammelt →
   Behalten (Prozent), Kontostand mit Gutschrift (zählt hoch), Heat vorher → nachher, „Neue Zone frei“,
   „Zonen-Boss besiegt!“, „Erste Extraktion …“; REKORD-Abzeichen auf den Kacheln aus `reward.records`
-  (nur geschlagene Rekorde, `prev > 0`). Erklärung beim ersten Tod mit `explainDeath`,
+  (nur geschlagene Rekorde, `prev > 0`; das Wort kommt aus `t('REKORD')` über `data-rec`, CSS `attr()` – 2.0.1, vorher
+  stand es deutsch im CSS). Erklärung beim ersten Tod mit `explainDeath`,
   `reward.firstDeath` oder einer Notiz `kind 'explain'`. Titel: EXTRAKTION ERFOLGREICH / SIGNAL VERLOREN /
   RUN AUFGEGEBEN (`summary.abandoned`).
 - Pause, von oben: „PAUSE“ + Run-Zeile, NEUSTART / RUN AUFGEBEN (weit weg vom Daumen), die
@@ -1812,6 +1814,12 @@ gilt dieser Abschnitt.
   (fullscreen, standalone), Hochformat, Farben `#07040f`, Icons 192/512 `any` + `maskable` + SVG, `categories`,
   `launch_handler` `focus-existing` (das Icon erneut antippen holt das laufende Spiel nach vorn, statt den Run neu zu
   laden), zwei Hochformat-Screenshots (`assets/screens/`, nicht im Precache).
+- **Sprachen (2.0.1):** Ein Manifest hat genau einen Satz Texte für jedes Gerät – Browser wählen keine Übersetzung
+  nach der Gerätesprache (lokalisierte Manifest-Felder sind nicht standardisiert), und ein zweites Manifest je
+  Sprache bräuchte einen Server, der nach `Accept-Language` ausliefert (GitHub Pages kann das nicht). Darum stehen
+  `description` und die Screenshot-Labels als „Deutsch · English“ darin (`lang: de`), ebenso die `meta description`
+  in `index.html`. Das `aria-label` des Canvas setzt `main.js` beim Start per `t('Spielfeld')`. Die Android-App
+  nutzt das Manifest nicht.
 - **Registrierung** (`core/pwa.js`): nur mit `serviceWorker` und `isSecureContext`, nie in Capacitor
   (`window.Capacitor`), auf Entwicklungs-Hosts nur mit `?sw=1` (ohne räumt der Entwicklungs-Host übrig gebliebene
   Worker ab, sie lieferten sonst alte Dateien); 1 s nach dem Boot im Leerlauf (`requestIdleCallback`, sonst 2 s),
@@ -1887,7 +1895,10 @@ gilt dieser Abschnitt.
   sehen Safe Areas und Plattform-Schriften nicht: vorher lag START bei 360 × 780/800, 375 × 812 und in der 800 px
   hohen Desktop-Spalte 10–39 px unter dem Rand.
 - **Hub-Beschriftungen** 10,5 px unter 700 px Höhe, 11 px darüber; bei 320 px Breite 10 px und SAMMELBUCH → BUCH;
-  ein Label, das trotzdem abschneidet, wechselt automatisch zur Kurzform.
+  ein Label, das trotzdem abschneidet, wechselt automatisch zur Kurzform. 2.0.1 (`menu.js fitHubLabels`): mit der
+  sechsten Kachel RANGLISTE bleiben auf 360 px rund 46 px je Label – eines ohne Kurzform (MISSIONEN, ERFOLGE,
+  TROPHIES) oder auch als Kurzform zu breit verliert den Zeichenabstand (`.is-fit`) und bekommt eine passende
+  Schrift (mindestens 9 px), erst darunter „…“; vorher war der letzte Buchstabe abgeschnitten.
 - **Wiederbeleben:** Wer die App in den 650 ms „Belohnung erhalten!“ verlässt, wird trotzdem wiederbelebt (50 % HP,
   der Run wartet in der Pause, kein Tod gebucht); wer mitten im Video geht, bucht den Tod (wie in Stufe 3).
 - **Version** `1.0.0` in `package.json` und `CONFIG.version`; `npm run build:sw` als letzter Schritt. Werkzeuge
@@ -2758,15 +2769,16 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Portale** (Audit 03.12.2026): Im Querformat gilt `CONFIG.portal.landscapeBox` (±290 × 80 oben / 100 unten), damit Portal und goldenes End-Portal ganz im Bild bleiben und nicht unter dem HUD liegen. Die Box ist oben und unten kürzer als `minDist`: Zu steile Richtungen klappen flacher (`fitDirection`, extraction.js), ein gekapptes End-Portal rückt seitlich auf `minDist`. Hochformat platziert genau wie vorher.
     - **VOID-HERZ-Teleport** (Audit 03.12.2026): Zu steile Richtungen klappen ebenso flacher (gleiche Seite, gleiche Hälfte), bevor x und y wie bisher gekappt werden. So liegt das Ziel in beiden Ausrichtungen mindestens 120 vom Spieler. Vorher landete es im Querformat bis auf 50 heran (Körperkontakt ab 61). Im Hochformat passt jede Richtung, die Ziele bleiben exakt wie vorher.
   - **Oberfläche:** `css/landscape.css`; jede Regel steht unter `html.vr-landscape`, das Hochformat bleibt unberührt (Test). Die Anordnung:
-    - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“).
-    - **Hauptmenü:** zwei Hälften: links Runner und Skins, rechts Mining, Zonen, Hub sowie SHOP, Einstellungen und START in einer Zeile.
+    - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“). 2.0.1: acht Spuren statt zehn (eine flexible zentriert den Timer, die XP-/HP-Spalte gibt zuerst nach), unter 760 px Portal- und Heat-Chip ohne Beschriftung – die zweite Zeile passt in 612 px, die Pause bleibt auch bei 640 px im Bild (vorher rechts hinausgeschoben). Der Schatten im Bosskampf ist der des Querformats (112 statt 162 px). Die Safe-Area-Sonde (`css/style.css .safe-probe`) misst auch den rechten Einzug: der feste Joystick rechts hält Abstand zu einer Kamera-Aussparung rechts (vorher immer 0).
+    - **Hauptmenü:** zwei Hälften: links Runner und Skins, rechts Mining, Zonen, Hub sowie SHOP, Einstellungen und START in einer Zeile. 2.0.1: START nie schmaler als sein Wort (`minmax(min-content, 1fr)`); mit Tagesbonus- oder Angebotsknopf und unter 720 px zeigt SHOP nur sein Symbol (Name bleibt „Shop“), unter 720 px verliert START dann das ▶; mit beiden Extraknöpfen unter ≈ 800 px bricht die Zeile notfalls um. 4 px zwischen den Hub-Kacheln.
     - **Level-up:** die Karten nebeneinander.
-    - **Ergebnis:** links das Urteil und die Knöpfe, rechts der Inhalt, der scrollt.
+    - **Ergebnis:** links das Urteil und die Knöpfe, rechts der Inhalt, der scrollt. 2.0.1: der Kopf (Titel, bis zu fünf Notizen) scrollt selbst, solange er passt bleibt er mittig – vorher ragte er über den oberen Rand und unter NOCHMAL.
+    - **Portal (2.0.1):** Titel oben, links die Einsätze, rechts Heat-Hinweis und nächste Bedrohung, EXTRAHIEREN und WEITERKÄMPFEN nebeneinander (≈ 300 px bei 640 × 360); zu hoch, scrollt die Tafel von oben. Vorher waren die Knöpfe abgeschnitten und der Run hing am Portal.
     - **Listen:** Shop, Missionen, Erfolge und Rangliste zweispaltig, das Sammelbuch sechsspaltig.
     - **Pass:** links der Stand, rechts der Stufen-Pfad.
     - **Pause und Einstellungen:** zweispaltig.
-    - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander.
-  - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, `fitDirection` (gleiche Seite und Hälfte, gleichmäßig verteilt), Portale (Zeitplan über 300 Seeds, jede Richtung, End-Portal; Hochformat wie in 1.x), VOID-HERZ-Teleport in beiden Ausrichtungen, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
+    - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander. 2.0.1: das Kleingedruckte der Wiederbelebung steht in einer eigenen Zeile darunter (vorher dritte Spalte, WIEDERBELEBEN lief über NEIN, DANKE); Labels enden notfalls in „…“, die Tafel scrollt notfalls.
+  - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, `fitDirection` (gleiche Seite und Hälfte, gleichmäßig verteilt), Portale (Zeitplan über 300 Seeds, jede Richtung, End-Portal; Hochformat wie in 1.x), VOID-HERZ-Teleport in beiden Ausrichtungen, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü. `tests/ui-screens.test.mjs` (2.0.1): die echten Bildschirme in einem kleinen Test-DOM (`tests/fake-dom.mjs`) und die Stylesheets als Daten (`tests/css-cascade.mjs`) – jeder Selektor von `landscape.css` trifft ein Element, und die Korrekturen gewinnen die Kaskade.
 - **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000).
 - **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.

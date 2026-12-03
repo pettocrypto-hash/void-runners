@@ -134,7 +134,7 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
 | `src/core/` | Loop, Eingabe, Speicher, Pools, Zufall, Zeit, PWA (`pwa.js`) |
 | `sw.js`, `manifest.webmanifest` | Service Worker (Liste per `npm run build:sw`), App-Manifest |
 | `assets/` | Icons (`tools/make-icons.mjs`), Musik (`assets/music/TRACKS.md`), Install-Screenshots |
-| `tests/` | `npm test` – Simulation, Meta, Belohnungen, Dienste, PWA |
+| `tests/` | `npm test` – Simulation, Meta, Belohnungen, Dienste, PWA, Bildschirme und CSS (kleines Test-DOM, `tests/fake-dom.mjs`) |
 | `tools/` | Dev-Server, Headless-Browser-Check, Service-Worker-Liste, Musik-Encoder, Audio-Labor, Ranglisten-Testserver |
 | `backend/` | 2.0: Server der globalen Rangliste (Cloudflare Workers + D1), noch nicht eingerichtet – `backend/README.md` |
 | `dev/ui-preview.html` | alle Screens ohne Spiel ansehen (`?screen=menu`, `?screen=evolution`, `?screen=selftest` …) |

@@ -36,7 +36,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` (lokal, nicht gepusht) · Phase 10 aus
 
 ## Messungen
 
-- **Bildschirmgrößen:** Menü, Shop und Run auf 320 × 568, 360 × 640, 393 × 873, 412 × 915, 768 × 1024 und 1280 × 800. Nirgends gibt es horizontalen Überlauf, kein Knopf liegt außerhalb. Die Skin-Leiste ist absichtlich seitlich scrollbar.
+- **Bildschirmgrößen:** Menü, Shop und Run auf 320 × 568, 360 × 640, 393 × 873, 412 × 915, 768 × 1024 und 1280 × 800. Nirgends gibt es horizontalen Überlauf, kein Knopf liegt außerhalb. Die Skin-Leiste ist absichtlich seitlich scrollbar. *Nachtrag 2.0.1:* Querformat-Handys (640 × 360 … 932 × 430) waren nicht dabei. Dort lagen die Portal-Knöpfe und die Pause außerhalb, START schrumpfte, Ergebnis-Kopf und Wiederbelebung liefen über; behoben, dazu 360 × 780 (Blatt-Titel unter dem Chip). Geprüft per `tests/ui-screens.test.mjs` und Rechnung, nicht am Gerät.
 - **Speicher (8 Runs hintereinander, alle Zonen, 7:00-Horde):**
   - Der JS-Heap steigt, bis jede Zone einmal gebaut ist (20 → 33 MB), danach bleibt er über vier weitere Runs bei 33–34 MB. Es gibt kein Leck.
   - DOM-Knoten bleiben bei 249, Sprites bei 36 MB.
@@ -123,7 +123,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
   - `tests/i18n.test.mjs`: jede Übersetzung vorhanden, kein deutscher Text ohne `t()`, die Spiellogik auf Englisch ohne deutsches Wort.
   - Im echten Spiel öffnet `tools/i18n-sweep.js` 24 Bildschirme (alle Shop- und Sammelbuch-Reiter, Run, Level-up, Pause, Boss, Ergebnis): kein deutsches Wort.
 - **Sprachwechsel im Browser geprüft:** Deutsch → English → Deutsch über die Einstellungen; die Seite lädt neu und steht in der neuen Sprache, die Wahl bleibt gespeichert.
-- **Bilder:** Menü im Hoch- und Querformat, Level-up und Einstellungen auf Englisch – alles passt, auch „ACHIEVEMENTS“ in seiner Kachel.
+- **Bilder:** Menü im Hoch- und Querformat, Level-up und Einstellungen auf Englisch – alles passt, auch „ACHIEVEMENTS“ in seiner Kachel. *Nachtrag 2.0.1:* geprüft war das mit fünf Kacheln; mit der sechsten (RANGLISTE, nur mit Server) schnitten MISSIONEN, ERFOLGE und TROPHIES ab – jetzt Kurzform oder kleinere Schrift (`menu.js fitHubLabels`). Das per CSS erzeugte „REKORD“ sah der Sweep nicht; es kommt jetzt aus `t()`, ein Test verbietet Text im CSS.
 - **Datenschutz auf Englisch:** `privacy.html` übersetzt die deutsche Erklärung Abschnitt für Abschnitt; die deutsche Fassung bleibt maßgeblich und verlinkt die englische. Im Spiel auf Englisch öffnet „Privacy policy“ die englische Seite (im Browser geprüft). Das Impressum bleibt deutsch.
 
 ## Offen – deine Entscheidung

@@ -41,8 +41,8 @@
 // empty mining strip 'error', SHOP · gear · hub tiles · gift · offer 'open', ABHOLEN 'claim', a price
 // tap 'tap' (armed) → 'buy' (bought) or 'error' (too expensive), runner / zone changes 'tap'; the
 // wallet ticks 'count' while it counts up (not under a covering screen). Hub labels: 11 px from
-// 700 px height, 10.5 px below (css); a label that would still clip (other font metrics) falls back
-// to its short form (SAMMELBUCH → BUCH).
+// 700 px height, 10.5 px below (css); a label that would still clip (other font metrics, six tiles)
+// falls back to its short form (SAMMELBUCH → BUCH), else (2.0.1) to a smaller font (fitHubLabels).
 
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb, isFailure, isPrimaryPress, now, prefersReducedMotion } from '../dom.js';
@@ -69,6 +69,7 @@ const HUB = [
   { id: 'ranking', cb: 'onRanking', label: t('RANGLISTE'), short: t('TOP'), icon: 'podium', color: '#3ef6ff' },
 ];
 const LEAVE_MS = 240;
+const LABEL_MIN_PX = 9; // fitHubLabels: the smallest hub label (css: 10–11 px)
 export const LAUNCH_MS = 180; // css .vr-menu.is-launch: START → run (≤ 200 ms, never delays the start)
 const SWIPE_PX = 44;
 const DRAG_START_PX = 10;
@@ -93,6 +94,33 @@ function zoneSig(list) {
 
 function barHtml(label, v) {
   return `<div class="vr-sbar"><span>${label}</span><i style="--v:${Math.round(v * 100) / 100}"><b></b></i></div>`;
+}
+
+const clips = (l) => l.scrollWidth > l.clientWidth + 0.5;
+
+/**
+ * Hub labels that clip in their tile (fonts differ per platform; six tiles once RANGLISTE is live
+ * leave ~46 px on a 360 px phone and in the landscape menu's column): first the short form
+ * (data-short: SAMMELBUCH → BUCH). 2.0.1: a label without one (MISSIONEN, ERFOLGE, TROPHIES) or
+ * still too wide then drops its letter-spacing (.is-fit) and gets a font scaled to the tile
+ * (LABEL_MIN_PX at least; only below that the css ellipsis shows) – before, it was cut mid-letter.
+ * Each step measures all labels at once: at most three layout reads.
+ */
+export function fitHubLabels(labels) {
+  const list = Array.from(labels);
+  for (const l of list) {
+    l.classList.remove('is-short', 'is-fit');
+    l.style.fontSize = '';
+  }
+  let over = list.filter(clips);
+  for (const l of over) if (l.hasAttribute('data-short')) l.classList.add('is-short');
+  over = over.filter(clips);
+  for (const l of over) l.classList.add('is-fit');
+  const sizes = over.filter(clips).map((l) => {
+    const px = parseFloat(getComputedStyle(l).fontSize) || 11;
+    return [l, Math.max(LABEL_MIN_PX, Math.floor(((px * l.clientWidth) / l.scrollWidth) * 10) / 10)];
+  });
+  for (const [l, px] of sizes) l.style.fontSize = px + 'px';
 }
 
 export function createMenu(layer, ctx) {
@@ -391,11 +419,11 @@ export function createMenu(layer, ctx) {
 
   /**
    * A label that clips in its tile (fonts differ per platform; the css sizes are measured with
-   * Bahnschrift) switches to its short form (data-short: SAMMELBUCH → BUCH). And the menu must fit
+   * Bahnschrift) switches to its short form or a smaller font (fitHubLabels). And the menu must fit
    * the screen without scrolling (START never below the fold): where it does not – the safe areas
    * of a notched phone and the platform's fonts are invisible to the css container queries – the
    * runner card drops its description (.vr-menu.is-tight; weapon chip and stat bars stay).
-   * Measured in the next frame (one layout read per menu show / shape change / resize).
+   * Measured in the next frame (a few layout reads per menu show / shape change / resize).
    */
   let fitRaf = 0;
   function fitHubSoon() {
@@ -404,10 +432,7 @@ export function createMenu(layer, ctx) {
   function fitHub() {
     fitRaf = 0;
     if (!open || !el.hub) return;
-    for (const l of el.hub.querySelectorAll('.vr-hub-label[data-short]')) {
-      l.classList.remove('is-short');
-      if (l.scrollWidth > l.clientWidth + 0.5) l.classList.add('is-short');
-    }
+    fitHubLabels(el.hub.querySelectorAll('.vr-hub-label'));
     // layout heights (offsetHeight), never scrollHeight: the entrance animation's transforms would
     // count as overflow. .vr-menu-in grows to the scroller's content box when everything fits.
     const sc = el.scroller;
@@ -954,7 +979,6 @@ export function createMenu(layer, ctx) {
     const act = b.getAttribute('data-act');
     if (b.hasAttribute('data-zone')) return pickZone(b);
     if (b.hasAttribute('data-skin')) return pickSkin(b); // 2.0 skin bar
-    if (act === 'skinshop' && typeof opts.onSkinShop === 'function') return opener(opts.onSkinShop);
     if (act === 'prev') return setView(viewIdx - 1, -1);
     if (act === 'next') return setView(viewIdx + 1, 1);
     if (act === 'start') return start();
@@ -965,6 +989,9 @@ export function createMenu(layer, ctx) {
       fn();
     };
     if (act === 'shop' && typeof opts.onShop === 'function') return opener(opts.onShop);
+    // the skin bar's "+" (shop, SKINS tab) – 2.0.1: until then it called opener above its declaration
+    // (temporal dead zone: a ReferenceError on every tap, the shop never opened)
+    if (act === 'skinshop' && typeof opts.onSkinShop === 'function') return opener(opts.onSkinShop);
     if (act === 'settings' && typeof opts.onSettings === 'function') return opener(opts.onSettings);
     const hub = b.getAttribute('data-hub');
     if (hub) {

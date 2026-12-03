@@ -799,9 +799,13 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   `loopStart`/`loopEnd` der Quelle), `prefetch(track)` (im Hintergrund, ein Song nach dem anderen, der gewünschte
   zuerst, nur mit Musik an – mit Musik aus gemerkt –, nie mit Data Saver), `prepare(track | null)` (entpackt einen
   sicher kommenden Song vorab, gehalten bis zum nächsten `music()`; `null` verwirft ihn), `setIntensity(0..1)` (nur
-  Synth), `setMusicEnabled(on)`, `setSfxEnabled(on)`, `duck(on)`, `suspend()`/`resume()`, `idle(on)` (Leerlauf-Screen:
+  Synth), `setMusicEnabled(on)`, `setSfxEnabled(on)`, `setMusicVolume(v)`/`setSfxVolume(v)` (live, auch auf 0; 2.0.1:
+  ein Regler auf 0 gilt als aus – kein Song entpackt oder geladen, keine Effekt-Stimmen), `stopAccents()` (neuer Run;
+  auch Wiederbelebung und `suspend()` beenden die Akzente), `fadeAccents()` (Ergebnis: 0,3 s), `duck(on)` (2.0.1: eine
+  Evolution unter einer Abdeckung hält Fanfare und Dip, bis der Duck endet – ihr Banner wartet ebenso),
+  `suspend()`/`resume()`, `idle(on)` (Leerlauf-Screen:
   nach 3 s Stille schläft der Kontext; `idle(false)`, jeder Klang und jeder Song wecken ihn; mit Musik und Effekten
-  aus schläft er immer), `state()` → `{ ready, unlocked, track, mode: 'file' | 'synth' | null, voices, context,
+  aus – Schalter oder Regler auf 0 – schläft er immer), `state()` → `{ ready, unlocked, track, mode: 'file' | 'synth' | null, voices, context,
   playing, position, fading, decoded, downloaded, prepared, sleeping, suspended, sfxEnabled, musicEnabled, ducked,
   played, dropped, peakVoices }`, `stats()` → `{ fired, dropped, peakVoices }`. Pegel je Effekt in `LEVEL_DB`,
   gemessen mit `tools/audio-lab.html` (`__audioLab.run()` Pegel voll und durch ein Handy-Lautsprecher-Modell,
@@ -1715,12 +1719,16 @@ gilt dieser Abschnitt.
   alle Zonen) einmal je UTC-Tag aus dem Menü (ab dessen zweiter Sekunde, der Menüsong zuerst) und beim Öffnen des
   Daily-Sheets. **Boss-Song vorab entpackt:** `BOSS_SONG_LEAD` = 10 s vor `CONFIG.bosses.zoneAt` ruft `syncAudio`
   einmal je Run `audio.prepare('boss')` – der Wechsel beim Zonen-Boss kommt sofort (headless gemessen: 0 ms, ab 17,7 s),
-  der Drop landet unter dem Banner.
+  der Drop landet unter dem Banner. 2.0.1: Im Hintergrund gibt `audio.suspend()` ihn frei; `onReturn` setzt
+  `bossSongReady` zurück, damit `syncAudio` ihn erneut anfragt, solange er noch fällig ist.
 - **Entsperren:** ein passiver Capture-Listener für `pointerdown`, `touchend`, `keydown`, vor allen anderen
   registriert (die Screens stoppen die Tasten, die sie behandeln). `audio.unlock()` nur bei transienter Aktivierung
   (beim Finger erst `touchend`; ein bei `pointerdown` gestarteter Kontext bliebe stumm). Jede Geste zählt auch als
-  Eingabe für den Akku-Leerlauf (§15.6). Folge (Plattform-Grenze): Wer im allerersten Run den Daumen auf dem Stick
-  lässt, hört den Ton erst beim ersten Loslassen – spätestens beim Tipp auf eine Level-up-Karte.
+  Eingabe für den Akku-Leerlauf (§15.6). Folge im Browser (Plattform-Grenze): Wer im allerersten Run den Daumen auf
+  dem Stick lässt, hört den Ton erst beim ersten Loslassen – spätestens beim Tipp auf eine Level-up-Karte. 2.0.1: Die
+  Android-App entsperrt schon beim Start (`applyAudioSettings`, einmal, sobald die gespeicherten Einstellungen gelten –
+  mit den Standardwerten käme ein Schnipsel Musik, die der Spieler ausgeschaltet hat); ihr WebView verlangt keine
+  Geste (Capacitor: `setMediaPlaybackRequiresUserGesture(false)`).
 - **Pro Run-Frame** (nur wenn Events da sind), je in eigenem `try/catch`, vor `events.clear()`:
   `audio.consume(events, world)`, `haptics.consume(events)` (nur bei Vibration an).
 - **Musik** (`syncAudio`, jedes Frame, nur Vergleiche; 2.0-Erweiterung in §23): Menü, Shop, Sheets und Ergebnis → `'menu'` (das Ergebnis
@@ -2405,6 +2413,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - `evolve` und `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf. 2.0.1: Der Level-up spielt wieder sein Arpeggio aus 1.x, der Suno-Akzent `levelup` ist entfernt (Wunsch vom 03.12.2026).
 - **Laden:** Die Samples (je ≤ 50 KB) laden, sobald `tracks.json` da ist und Effekte an sind. Entpackt werden sie, sobald der AudioContext existiert, und bleiben für die Sitzung (≈ 1 MB je Sample).
 - **Abspielen:** `sample(id, t, vol)` geht über den Trim-Bus des Effekts (`LEVEL_DB`). Pegel in `SAMPLE_VOL`. Es spielt je Sample eine Instanz; ein neuer Auslöser blendet die alte in ≈ 30 ms aus.
+- **Ende (2.0.1):** Eine Wiederbelebung, ein neuer Run (`stopAccents`, aus `enterRun`) und `suspend()` beenden laufende Akzente (sonst kam der Game-Over-Höhepunkt nach dem Revive oder nach der Rückkehr aus der Revive-Werbung). Öffnet das Ergebnis (`finishRun` → `fadeAccents`), blenden sie in 0,3 s aus, bevor die erste Belohnungszeile erklingt (0,7 s). Die Evolutions-Fanfare samt Dip wartet, solange eine Abdeckung den Run duckt (die nächsten Karten), und spielt, wenn ihr Banner erscheint.
 - Fehlt die Datei, spielt das Rezept seine Synth-Stimmen.
 - `audio.samplesReady()` lädt Manifest und Samples (Labor, Tests); `state().samples` listet die entpackten.
 - Offline hält der Service Worker sie wie Songs (Cache `vr-music-v1`).
@@ -2415,6 +2424,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - Auf dem Einstellungs- und dem Pause-Bildschirm sitzt je ein Regler unter „Musik“ und „Soundeffekte“ (`settings.js` `volumeRow` / `applyVolumeInput` / `patchVolumes`, CSS `.vr-row-vol` / `.vr-vol`).
 - Beim Ziehen wirkt der Regler sofort (`onSetting`). Beim Loslassen spielt `tap` als Hörprobe. Ist der Schalter aus, wird der Regler blass.
 - Audio: `setMusicVolume` / `setSfxVolume` oder `options.settings.musicVolume/sfxVolume`. Gain = v² (50 % ≈ −12 dB) auf dem Musik- bzw. Effekt-Bus.
+- 2.0.1: Ein einzelner Tipp und 0 % wirken sofort. Vorher setzte `applySettings` bei jeder Änderung auch den unveränderten Musik-Schalter, dessen Rampe (mit dem alten Pegel) das Ziel des Reglers ersetzte; der Musik-Bus endete eine Stufe daneben, bis zur nächsten fremden Einstellung. Jetzt fasst der Schalter den Bus nur bei einer Änderung an, der Regler bricht Geplantes zuerst ab. Ein Regler auf 0 % gilt als aus (Akku, Speicher). Tests: `tests/audio.test.mjs` (Mock-AudioContext).
 - Alte Spielstände bekommen 1. Fehlende Werte werden beim Laden aufgefüllt; die Versionsnummer hebt erst Phase 9 auf 3 (§26).
 - Tests: `tests/meta.test.mjs` (Normalisierung, `setSetting`; 281 Tests insgesamt).
 

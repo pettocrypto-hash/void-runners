@@ -31,16 +31,26 @@
 //   audio.setMusicEnabled(on); audio.setSfxEnabled(on)
 //   audio.setMusicVolume(0..1); audio.setSfxVolume(0..1)   // 2.0 Phase 7: the settings sliders
 //                                      // (perceptual: gain = v², 0.5 ≈ −12 dB); also options.settings
-//                                      // { musicVolume, sfxVolume }
+//                                      // { musicVolume, sfxVolume }. Live, also to 0; 2.0.1: a slider
+//                                      // at 0 counts as switched off (no song decoded or downloaded,
+//                                      // no effect voices built, the context sleeps as with the switch)
 //   audio.samplesReady() → Promise     // 2.0 Phase 7: tracks.json "samples" (Suno accents for
 //                                      // evolve, extract and – on top – death) loaded and decoded
 //                                      // (tests, audio lab); without them the synth plays. 2.0.1: the
 //                                      // level-up plays its 1.x synth arpeggio again (user, 03.12.2026)
-//   audio.duck(on)                     // overlays (level-up, pause, portal): music dips
+//   audio.stopAccents()                // 2.0.1: a new run – the last run's accents stop (~50 ms fade);
+//                                      // a revive and suspend() stop them too
+//   audio.fadeAccents()                // 2.0.1: the results open – the game-over stinger or victory
+//                                      // fanfare fades out (0.3 s) before the reward rows sound
+//   audio.duck(on)                     // overlays (level-up, pause, portal): music dips. An evolution
+//                                      // picked while one covers the run (the next cards follow at
+//                                      // once) keeps its fanfare and dip until the duck lifts: its
+//                                      // EVOLUTION! banner waits for that moment too (ui/banner.js)
 //   audio.suspend(); audio.resume()    // app hidden / visible (saves battery)
 //   audio.idle(on)                     // the screen idles (battery, main.js): after IDLE_SLEEP s of
 //                                      // silence the context sleeps; idle(false), any sound or song
-//                                      // wakes it. With music and effects both off it always sleeps.
+//                                      // wakes it. With music and effects both off (switch or slider
+//                                      // at 0) it always sleeps.
 //   audio.state() → { ready, unlocked, track, mode: 'file' | 'synth' | null, voices, context,
 //                     playing, position, fading, decoded, downloaded, prepared, sleeping,
 //                     suspended, sfxEnabled, musicEnabled, ducked, played, dropped, peakVoices }
@@ -115,6 +125,11 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // 2.0 Phase 7: level of each accent sample (files are peak-normalised to −1 dBFS; the effect's
 // LEVEL_DB trim applies on top) – set with tools/audio-lab.html like the synth recipes
 const SAMPLE_VOL = { evolve: 0.13, victory: 0.37, gameover: 0.28 };
+// 2.0.1: the accents (up to 3 s) end with the moment they belong to – a revive or a new run stops
+// them (a short fade, no click), the results screen fades them out before its first reward row
+// sounds (results.js ROW_START_MS: 0.7 s after it opens; the game-over hit peaks at +1.7 s)
+const ACCENT_STOP = 0.05;
+const ACCENT_FADE = 0.3;
 
 /** True when the run's weapon `id` (base id, as in the 'fire' event) has evolved. */
 function weaponEvolved(world, id) {
@@ -227,6 +242,11 @@ export function createAudio(options = {}) {
   let destroyed = false;
   let voices = 0;
   let ducked = false;
+  let evolveHeld = false; // 2.0.1: an evolution came while the duck was on – its fanfare plays as it lifts
+  // 2.0.1: a slider at 0 counts as switched off (battery, memory): no song decoded or downloaded, no
+  // effect voices, and with both silent the context sleeps – the buses alone would only mute them
+  const musicAudible = () => musicEnabled && musicVol > 0;
+  const sfxAudible = () => sfxEnabled && sfxVol > 0;
 
   // graph
   let master = null;
@@ -959,7 +979,7 @@ export function createAudio(options = {}) {
   // sim events → sounds
 
   function consume(events, world) {
-    if (!ctx || !master || !sfxEnabled || suspended || !unlocked || !events) return;
+    if (!ctx || !master || !sfxAudible() || suspended || !unlocked || !events) return;
     if (sleeping) wake();
     const t = ctx.currentTime + 0.005;
     // the small-sound budget refills and the kill density decays on the audio clock
@@ -1101,11 +1121,11 @@ export function createAudio(options = {}) {
           if (gate('levelup', 0.3, t)) fire('levelup', t);
           break;
         case 'evolve':
-          // big moments are gated too: several in one frame (cheats, a chest) must not stack
-          if (gate('evolve', 0.5, t)) {
-            fire('evolve', t);
-            dip(0.45, 1.1);
-          }
+          // 2.0.1: picked while a screen covers the run (more level-ups or a chest follow: their cards
+          // come at once) the EVOLUTION! banner waits for that screen – the fanfare and its dip wait
+          // with it and play as the duck lifts (duck(false)); they played under the next cards before
+          if (ducked) evolveHeld = true;
+          else playEvolve(t);
           break;
         case 'hurt':
           if (gate('hurt', 0.12, t)) fire('hurt', t);
@@ -1117,6 +1137,8 @@ export function createAudio(options = {}) {
           }
           break;
         case 'revive':
+          // 2.0.1: back in the run – the game-over stinger must not reach its climax over the revive
+          endSamples(ACCENT_STOP);
           if (gate('revive', 0.5, t)) {
             fire('revive', t, e.a === 1);
             dip(0.55, 0.7);
@@ -1231,8 +1253,16 @@ export function createAudio(options = {}) {
     if (enemyFire && small('enemyFire', 0.09 + dense * 0.06, t)) fire('enemyFire', t);
   }
 
+  /** The evolution fanfare with its music dip (big moments are gated: several at once never stack). */
+  function playEvolve(t) {
+    if (gate('evolve', 0.5, t)) {
+      fire('evolve', t);
+      dip(0.45, 1.1);
+    }
+  }
+
   function ui(name, arg) {
-    if (!ctx || !master || !sfxEnabled || suspended || !unlocked) return;
+    if (!ctx || !master || !sfxAudible() || suspended || !unlocked) return;
     if (!hasEffect(name)) return;
     if (sleeping) wake(); // starts within ~20–50 ms (the context resumes), the tap sound follows
     const now = ctx.currentTime + 0.003;
@@ -1370,7 +1400,7 @@ export function createAudio(options = {}) {
    * downloads and never with Data Saver. A song that plays loads on demand anyway.
    */
   function pumpPrefetch() {
-    if (destroyed || !musicEnabled || typeof fetch !== 'function') return;
+    if (destroyed || !musicAudible() || typeof fetch !== 'function') return;
     if (manifest === null) {
       loadManifest(); // pumps again once the list is here
       return;
@@ -1399,7 +1429,7 @@ export function createAudio(options = {}) {
   /** Downloads (and, with a context, decodes) every listed sample once; resolves when all settled. */
   function pumpSamples(force) {
     if (destroyed || manifest === null || typeof fetch !== 'function') return Promise.resolve();
-    if (!sfxEnabled && !force) return Promise.resolve();
+    if (!sfxAudible() && !force) return Promise.resolve();
     const all = [];
     for (const id of Object.keys(sampleVersions)) {
       if (!/^[a-z0-9-]+$/.test(id)) continue;
@@ -1483,6 +1513,56 @@ export function createAudio(options = {}) {
     return true;
   }
 
+  /**
+   * 2.0.1: ends the accents still sounding (they run to their end on their own, up to 3 s): faded
+   * over `fade` s, or – fade 0, the hidden app – at once and unhooked, since a stop scheduled for
+   * later would land only after resume() (ctx.suspend() freezes the voice and its rest plays then).
+   */
+  function endSamples(fade) {
+    if (!ctx || sampleVoices.size === 0) return;
+    const t = ctx.currentTime;
+    for (const [id, v] of sampleVoices) {
+      if (fade > 0) {
+        const g = v.g.gain;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(g.value, t);
+        g.linearRampToValueAtTime(0, t + fade);
+        try {
+          v.src.stop(t + fade + 0.02); // onended frees the voice as usual
+        } catch {
+          // already stopped
+        }
+        continue;
+      }
+      v.src.onended = null; // cleaned up here: a source unhooked from the graph may never report its end
+      try {
+        v.src.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        v.src.disconnect();
+        v.g.disconnect();
+      } catch {
+        // already disconnected
+      }
+      voices--;
+      sampleVoices.delete(id);
+    }
+  }
+
+  /** 2.0.1: a new run (main.js): the last run's stinger or fanfare stops, a held evolution is dropped. */
+  function stopAccents() {
+    evolveHeld = false;
+    endSamples(ACCENT_STOP);
+  }
+
+  /** 2.0.1: the results open (main.js): the stinger or fanfare fades out before the reward rows. */
+  function fadeAccents() {
+    evolveHeld = false;
+    endSamples(ACCENT_FADE);
+  }
+
   /** Decodes a downloaded track (a copy: decodeAudioData detaches its input); resolves to the buffer or null. */
   function decodeTrack(track) {
     if (decoded.has(track)) return Promise.resolve(decoded.get(track));
@@ -1496,7 +1576,7 @@ export function createAudio(options = {}) {
           // kept only while still wanted (or prepared): the music moved on while it decoded (a fast
           // NOCHMAL, the first tap on START, music switched off) – ~70 MB nobody hears would stay
           // until that song plays again. Its bytes stay, so a later want decodes it again.
-          if (track !== pinned && (track !== wantTrack || !musicEnabled)) return null;
+          if (track !== pinned && (track !== wantTrack || !musicAudible())) return null;
           if (suspended) return null; // 2.0 QA: finished in the background – decoded again on return
           decoded.set(track, buf);
           return buf;
@@ -1536,7 +1616,7 @@ export function createAudio(options = {}) {
       pinned = null;
       release(t);
     }
-    if (next === null || next === wantTrack || !ctx || !master || !musicEnabled || !unlocked || suspended || typeof fetch !== 'function') return;
+    if (next === null || next === wantTrack || !ctx || !master || !musicAudible() || !unlocked || suspended || typeof fetch !== 'function') return;
     pinned = next;
     const go = () => {
       if (pinned !== next || !manifest || !manifest.has(next)) return;
@@ -1621,7 +1701,7 @@ export function createAudio(options = {}) {
 
   function applyMusic() {
     if (!ctx || !master || destroyed) return;
-    const want = musicEnabled && unlocked && !suspended ? wantTrack : null;
+    const want = musicAudible() && unlocked && !suspended ? wantTrack : null;
     // the audible song asked for again with { restart } begins anew (NOCHMAL while the menu song
     // was still decoding, NEUSTART, a second zone boss): crossfaded into its start below
     if (want === curTrack && (want === null || !wantRestart)) return;
@@ -1942,7 +2022,7 @@ export function createAudio(options = {}) {
     // A gesture on a visible page while the hidden-app suspend still holds: its "visible again"
     // never arrived (a WebView can lose that event). The player is here – resume first.
     if (suspended && typeof document !== 'undefined' && document.visibilityState === 'visible') resume();
-    if (!musicEnabled && !sfxEnabled) {
+    if (!musicAudible() && !sfxAudible()) {
       // nothing can be heard: the context sleeps until music or effects are switched on
       if (curVoice === null && fading.size === 0) sleep();
       else muteSleepSoon();
@@ -1980,16 +2060,17 @@ export function createAudio(options = {}) {
   function setMusicEnabled(on) {
     const changed = musicEnabled !== !!on;
     musicEnabled = !!on;
-    if (!musicEnabled && pinned !== null) {
-      const t = pinned;
-      pinned = null;
-      release(t);
-    }
+    dropPinnedIfSilent();
     if (ctx && master) {
-      const t = ctx.currentTime;
-      musicBus.gain.cancelScheduledValues(t);
-      musicBus.gain.setValueAtTime(musicBus.gain.value, t);
-      musicBus.gain.linearRampToValueAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, t + 0.3);
+      // 2.0.1: the bus only on a change – main.js applies every setting on every change, and this
+      // ramp (with the old slider level) scheduled after the slider's SetTarget replaced it: a tap
+      // on the music slider did nothing until the next, unrelated settings change
+      if (changed) {
+        const t = ctx.currentTime;
+        musicBus.gain.cancelScheduledValues(t);
+        musicBus.gain.setValueAtTime(musicBus.gain.value, t);
+        musicBus.gain.linearRampToValueAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, t + 0.3);
+      }
       applyMusic();
       if (changed) soundSwitched();
     }
@@ -2005,23 +2086,52 @@ export function createAudio(options = {}) {
     if (changed) soundSwitched();
   }
 
-  /** 2.0 Phase 7: the music slider (0..1), live with a short ramp. */
+  /** 2.0 Phase 7: the music slider (0..1), live with a short ramp; 2.0.1: at 0 the music is off. */
   function setMusicVolume(v) {
-    musicVol = volGain(v);
-    if (!ctx || !master) return;
-    musicBus.gain.setTargetAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, ctx.currentTime, 0.05);
+    const was = musicAudible();
+    const gain = volGain(v);
+    const changed = gain !== musicVol;
+    musicVol = gain;
+    dropPinnedIfSilent();
+    if (ctx && master && changed) {
+      // cancel first: a ramp still under way (the music switch's 0.3 s fade) would replace this
+      // target and end on the old level (Web Audio: a ramp after a SetTarget event replaces it)
+      const g = musicBus.gain;
+      const t = ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(g.value, t);
+      g.setTargetAtTime(musicEnabled ? MUSIC_GAIN * musicVol : 0, t, 0.05);
+    }
+    if (musicAudible() === was) return;
+    // to or from 0: like the switch – the song stops (and is freed) or comes back where it stopped
+    if (ctx && master) {
+      applyMusic();
+      soundSwitched();
+    }
+    pumpPrefetch();
   }
 
-  /** 2.0 Phase 7: the effects slider (0..1), live with a short ramp. */
+  /** 2.0 Phase 7: the effects slider (0..1), live with a short ramp; 2.0.1: at 0 the effects are off. */
   function setSfxVolume(v) {
+    const was = sfxAudible();
     sfxVol = volGain(v);
+    if (sfxAudible() && !was) pumpSamples();
     if (!ctx || !master) return;
     sfxBus.gain.setTargetAtTime(sfxEnabled ? SFX_GAIN * sfxVol : 0, ctx.currentTime, 0.05);
+    if (sfxAudible() !== was) soundSwitched();
+  }
+
+  /** Music silenced (switch, or the slider at 0): a song prepared ahead is not kept decoded. */
+  function dropPinnedIfSilent() {
+    if (musicAudible() || pinned === null) return;
+    const t = pinned;
+    pinned = null;
+    release(t);
   }
 
   /** Music or effects switched: both off → the context sleeps soon (after the fades); one on → awake. */
   function soundSwitched() {
-    if (musicEnabled || sfxEnabled) wake();
+    if (musicAudible() || sfxAudible()) wake();
     else muteSleepSoon();
   }
 
@@ -2033,7 +2143,7 @@ export function createAudio(options = {}) {
     if (muteTimer || external || sleeping || destroyed) return;
     muteTimer = setTimer(() => {
       muteTimer = 0;
-      if (musicEnabled || sfxEnabled || suspended) return; // hidden: resume() looks again
+      if (musicAudible() || sfxAudible() || suspended) return; // hidden: resume() looks again
       if (curVoice !== null || fading.size > 0) muteSleepSoon();
       else sleep();
     }, MUTE_SLEEP_MS);
@@ -2045,6 +2155,13 @@ export function createAudio(options = {}) {
     ducked = v;
     if (!ctx || !master) return;
     musicDuck.gain.setTargetAtTime(v ? DUCK_GAIN : 1, ctx.currentTime, v ? 0.08 : 0.35);
+    // 2.0.1: the screen over the run closed – the held evolution fanfare plays with its banner now
+    if (!v && evolveHeld) {
+      evolveHeld = false;
+      if (!sfxAudible() || suspended || !unlocked) return;
+      if (sleeping) wake();
+      playEvolve(ctx.currentTime + 0.005);
+    }
   }
 
   function suspend() {
@@ -2052,6 +2169,7 @@ export function createAudio(options = {}) {
     suspended = true;
     stopTimer(); // the synth song waits without its timer
     freeSongs();
+    endSamples(0); // 2.0.1: a stinger frozen now would play its rest after the return
     if (ctx && !external && typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
   }
 
@@ -2104,7 +2222,7 @@ export function createAudio(options = {}) {
       startTimer();
     }
     applyMusic();
-    if (!musicEnabled && !sfxEnabled && unlocked) muteSleepSoon(); // all sound off: back to sleep
+    if (!musicAudible() && !sfxAudible() && unlocked) muteSleepSoon(); // all sound off: back to sleep
   }
 
   /**
@@ -2114,7 +2232,7 @@ export function createAudio(options = {}) {
    */
   function heal() {
     if (!ctx || !master || external || destroyed || !unlocked || suspended || sleeping) return false;
-    if (!musicEnabled && !sfxEnabled) return false;
+    if (!musicAudible() && !sfxAudible()) return false;
     if (ctx.state === 'running' || ctx.state === 'closed' || typeof ctx.resume !== 'function') return false;
     ctx.resume().catch(() => {});
     if (song) {
@@ -2167,7 +2285,7 @@ export function createAudio(options = {}) {
   /** Wakes a sleeping context (a sound, a song, input); with music and effects both off it sleeps on. */
   function wake() {
     quietFrom = -1;
-    if (!sleeping || (!musicEnabled && !sfxEnabled)) return;
+    if (!sleeping || (!musicAudible() && !sfxAudible())) return;
     sleeping = false;
     if (ctx && !suspended && ctx.state !== 'closed' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
   }
@@ -2215,6 +2333,8 @@ export function createAudio(options = {}) {
     setMusicVolume,
     setSfxVolume,
     samplesReady,
+    stopAccents,
+    fadeAccents,
     duck,
     suspend,
     resume,

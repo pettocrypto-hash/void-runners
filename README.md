@@ -92,8 +92,9 @@ erst über GitHub Pages (siehe unten) oder am PC über `localhost` mit `?sw=1`.
   nutzen kurze Suno-Akzente (ohne Datei der Synth-Klang); der Level-up spielt seit 2.0.1 wieder sein Arpeggio aus 1.x. Synthetisch sind Kampf, Beute, Bosse, Portale und jede
   Bedienung – genau ein Klang pro Tipp, Feiern (Missionen, Erfolge, Pass-Stufen) nacheinander statt
   übereinander. Große Horden klingen dichter, aber kaum lauter als ein kleines Gefecht.
-- Browser erlauben Ton erst nach dem ersten Tippen – das Spiel startet die Musik dann von selbst.
-  Ist die App im Hintergrund, schläft der Ton (Akku).
+- Browser erlauben Ton erst nach dem ersten Tippen – das Spiel startet die Musik dann von selbst. Die
+  Android-App spielt ab dem Start. Ist die App im Hintergrund, schläft der Ton (Akku); ein Regler auf 0 %
+  zählt wie ausgeschaltet.
 - **Vibration:** kurz und dosiert bei Treffern, Level-up, Evolution, Bossen, Tod, Käufen, Belohnungen und
   Combo-Meilensteinen; normale Tipps vibrieren nicht. Android vibriert, iPhone-Safari kennt die
   Vibrations-API nicht (in der nativen App über Capacitor, siehe Checkliste).

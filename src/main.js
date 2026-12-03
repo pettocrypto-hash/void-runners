@@ -58,7 +58,10 @@
 //            profile's settings (DEFAULT_SETTINGS before the profile is loaded); applySettings()
 //            follows every settings change live. One passive capture listener (pointerdown,
 //            touchend, keydown – registered before every other listener) calls audio.unlock() on
-//            every gesture with transient activation. Per run frame, before events.clear():
+//            every gesture with transient activation; 2.0.1: the Android app (its WebView needs no
+//            gesture) unlocks at boot as well, once the saved settings are applied. The run's
+//            accents (stinger, fanfare) stop when a new run starts and fade as the results open
+//            (audio.stopAccents / fadeAccents). Per run frame, before events.clear():
 //            audio.consume + haptics.consume, each guarded on its own (haptics.js itself sends
 //            nothing before the first gesture). Music (syncAudio, each
 //            frame, string compares only): menu / shop / sheets → 'menu', results → 'results'
@@ -426,6 +429,7 @@ let lastIntensity = -1;
 let intensityAcc = 0;
 let musicPrimed = false; // menu + selected zone song prefetched (only once music is on)
 let bossSongReady = false; // this run already asked audio to decode the boss song ahead (prepare)
+let nativeSoundOn = false; // 2.0.1: the app unlocked its sound at boot (applyAudioSettings)
 let dailySongDay = null; // UTC day whose daily challenge song was prefetched
 let dailyScoreAcc = 0;
 let audioHealAcc = 0;
@@ -804,6 +808,15 @@ function applyAudioSettings(s) {
     audioCall('setSfxEnabled', s.sfx !== false);
     audioCall('setMusicVolume', volumeSetting(s.musicVol)); // 2.0 Phase 7 sliders
     audioCall('setSfxVolume', volumeSetting(s.sfxVol));
+    // 2.0.1: the Android app's WebView plays sound without a gesture (Capacitor turns off
+    // mediaPlaybackRequiresUserGesture): its sound starts with the boot instead of the first finger
+    // lift (the instant first run was silent while the thumb steered). Only once the saved settings
+    // are applied (store: the save is loaded) – with the defaults a player who switched the music
+    // off would hear a blip of it. Gestures still unlock as before (onGesture).
+    if (NATIVE_APP && store !== null && !nativeSoundOn) {
+      nativeSoundOn = true;
+      audioCall('unlock');
+    }
     if (s.music !== false) {
       // music on (again, or a late audio module): what was not fetched while it was off; the boss
       // song is decoded ahead again if it is due (audio.prepare ignores a repeat and the playing song)
@@ -2945,6 +2958,7 @@ function enterRun(w) {
   // zone boss (syncAudio); the HUD's daily chip follows the run kind
   fadeInRun();
   if (typeof fx.resetCaps === 'function') fx.resetCaps(); // 2.0 Phase 8: caps count per run
+  audioCall('stopAccents'); // 2.0.1: a quick NOCHMAL must not open the run with the last one's stinger
   setMusic(zoneSong(w), true);
   prefetchRunSongs(w);
   bossSongReady = false;
@@ -3721,6 +3735,9 @@ function finishRun() {
   hidePortalHint(false);
   hideReviveUI();
   ui.hud.hide();
+  // 2.0.1: the victory fanfare / game-over stinger (3 s, its hit at +1.7 s) fades out before the
+  // reward rows sound (0.7 s after the screen opens): mission, tier-up and achievement are heard
+  audioCall('fadeAccents');
   const o = { onRestart: restartFromResults, notes: r.notes };
   if (r.notes.some((n) => n.kind === 'explain')) o.explainDeath = true;
   if (r.reward) o.reward = r.reward;
@@ -4572,6 +4589,9 @@ function onReturn() {
   clearAutoPause();
   noteInput(); // an idle screen is fully awake again
   audioCall('resume');
+  // 2.0.1: in the background audio.suspend() freed the boss song decoded ahead – syncAudio asks
+  // for it again while it is still due (else the zone boss arrived up to 1.7 s before its drop)
+  bossSongReady = false;
   if (pwa && typeof pwa.checkForUpdate === 'function') safe(() => pwa.checkForUpdate(), 'checkForUpdate'); // ≤ 1×/h
   syncProfile();
   if (scene !== 'menu' || !profile) return;

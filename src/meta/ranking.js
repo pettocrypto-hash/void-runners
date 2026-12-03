@@ -8,6 +8,7 @@
 //   runScore(run) → the points of a submitted run (the daily formula, CONFIG.daily.score)
 //   checkRun(run, { now, version? }) → { ok, error?, flags, score } – hard errors reject, flags only
 //                                     hide the run from the lists until it is reviewed (PLAN §4)
+//   scoreLimit(t, heat, daily) → the most points a run gets without a flag (ENVELOPE: 2 × honest bots)
 //   boardsFor(run, now) → ['alltime'] (+ 'daily-YYYY-MM-DD' for a daily run of today or yesterday, UTC)
 //   currentBoard(board, now) → the board to show (an earlier day's daily → today's)
 //   isBoard(board) · toRun(summary, extra) (game side: getRunSummary → the submitted run)
@@ -37,35 +38,46 @@ export const FLAG = Object.freeze({
   EXTRACT_TIME: 8, // an extraction at a moment no portal was open
   CLOCK: 16, // ended in the future (device clock far ahead)
   LONG_RUN: 32, // longer than LIMITS.longRun
+  SCORE_RATE: 64, // more than twice the points the best honest bots had at that time and heat (ENVELOPE)
 });
 
 // Reserved names: blocked as the whole name (as typed, without _, digits read as letters: „V0id“) and
 // as a name made of reserved words only (Dev_Team, VR_Dev, also with digits: Dev_Team1). Inside a
 // longer name they stay allowed („Team_Rocket“, „Void_Walker“, „System32“, „Android18“, „VR46“,
-// „Dev1988“ – Dev is a first name too), except the words that pose as the operator (STAFF_PART) and
-// the game's own name (BRAND_ANYWHERE). Offensive words count after undoing common digit-for-letter
-// swaps. A short list on purpose: the report address and the admin rename (PLAN §5) do the rest;
-// extend it, never shrink it without a reason.
+// „Dev1988“ – Dev is a first name too), except the words that pose as the operator (STAFF_STRONG,
+// STAFF_WEAK) and the game's own name (BRAND_ANYWHERE). Offensive words count after undoing common
+// digit-for-letter swaps. A short list on purpose: the report address and the admin rename (PLAN §5)
+// do the rest; extend it, never shrink it without a reason.
 const RESERVED = new Set([
   'admin', 'administrator', 'mod', 'moderator', 'support', 'system', 'server', 'official', 'staff', 'team',
   'dev', 'developer', 'owner', 'root', 'null', 'undefined', 'anonymous', 'unknown', 'help', 'void', 'vr',
   'voidrunners', 'void_runners', 'voidrunner', 'google', 'googleplay', 'android', 'apple', 'suno', 'cloudflare',
 ]);
-// Words that pose as the operator: blocked as any part of a name (VR_Admin, TheAdmin, Support24, Admin1).
-const STAFF_PART = new Set(['admin', 'administrator', 'mod', 'moderator', 'support', 'staff', 'official', 'developer', 'owner']);
+// Words that pose as the operator. The strong ones count in any part of a name (VR_Admin, TheAdmin,
+// Admin1, Moderators). The weak ones are ordinary in a compound (HomeOwner, SupportMain, Mod_Squad,
+// Mod3rn), so they count only in a name made of nothing else – staff and reserved words, digits, an
+// article or a decoration (Owner1, Support24, VR_Mod, TheOwner, Mods, xXModXx). 2.0.1 audit: before,
+// every staff word blocked any name it was part of, and the plurals passed.
+const STAFF_STRONG = new Set(['admin', 'admins', 'administrator', 'administrators', 'moderator', 'moderators', 'staff', 'official', 'officials']);
+const STAFF_WEAK = new Set(['mod', 'mods', 'support', 'owner', 'owners', 'developer', 'developers']);
+const STAFF_FILLER = new Set(['the', 'real', 'bot', 'x', 'xx', 'xxx', 'der', 'die', 'das']);
 // Long, unambiguous words are blocked anywhere in the name; short ones only as a whole part of it
-// (split at _, digits and case changes), so „Scunthorpe“, „Ignazio“ or „Grape“ stay allowed.
+// (split at _, digits and case changes), so „Scunthorpe“, „Ignazio“ or „Grape“ stay allowed. The
+// shortest ones (ss, kkk) only when spelled with letters: digits read as letters make them out of
+// model names („GalaxyS5“, „Audi_S5“), and a part of digits alone („Agent_55“) is a number, no word.
 const OFFENSIVE_ANYWHERE = [
-  'nigger', 'nigga', 'faggot', 'hitler', 'siegheil', 'fuck', 'whore', 'hurensohn', 'arschloch', 'wichser',
-  'missgeburt', 'schwuchtel', 'schlampe', 'fotze', 'kurwa', 'pierdol', 'jebac',
+  'nigger', 'nigga', 'faggot', 'hitler', 'siegheil', 'fuck', 'fvck', 'phuck', 'whore', 'hurensohn', 'arschloch', 'wichser',
+  'missgeburt', 'schwuchtel', 'schlampe', 'fotze', 'kurwa', 'pierdol', 'jebac', 'pedophil', 'paedophil', 'kuklux',
 ];
 const BRAND_ANYWHERE = ['voidrunner']; // the game's name in a player name poses as the operator
-const OFFENSIVE_PART = new Set(['nazi', 'nazis', 'cunt', 'rape', 'rapist', 'pedo', 'hure', 'spast', 'kanake', 'retard', 'cipa', 'ciota', 'nsdap', 'ss', 'kkk']);
+const OFFENSIVE_PART = new Set(['nazi', 'nazis', 'cunt', 'rape', 'rapist', 'pedo', 'hure', 'spast', 'spasti', 'spastiker', 'kanake', 'retard', 'cipa', 'ciota', 'nsdap', 'ss', 'kkk']);
+const LETTERS_ONLY_MAX = 3; // OFFENSIVE_PART words this short count only when spelled with letters
 // Neo-Nazi number codes: 1488 / 8814 anywhere, the others (88 „HH“, 18 „AH“, 14 „14 words“, 28
 // „B&H“) only next to a word of that scene (Heil88, Adolf_18, White14) – 88 alone is a birth year.
+// Not „aryan“: a common Indian first name, often with an age or a birth year (Aryan18, Aryan_14).
 const HATE_ANYWHERE = /1488|8814/;
 const HATE_CODES = new Set(['14', '18', '28', '88', '1488', '8814']);
-const HATE_CONTEXT = new Set(['heil', 'sieg', 'adolf', 'reich', 'aryan', 'arier', 'white', 'skinhead', 'fuehrer', 'fuhrer', 'hh', 'ah', 'sa', 'nsu', 'wpww']);
+const HATE_CONTEXT = new Set(['heil', 'sieg', 'adolf', 'reich', 'arier', 'white', 'skinhead', 'fuehrer', 'fuhrer', 'hh', 'ah', 'sa', 'nsu', 'wpww']);
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
 const LEET_L = { ...LEET, 1: 'l' }; // „Hit1er“: a 1 stands for an l as often as for an i
 
@@ -78,32 +90,33 @@ export function normalizeName(name) {
   return typeof name === 'string' ? name.toLowerCase() : '';
 }
 
-const unleetWith = (map) => (x) => x.replace(/[0-9]/g, (d) => map[d] || d);
+const isDigits = (x) => /^[0-9]+$/.test(x);
+const unleetWith = (map) => (x) => (isDigits(x) ? x : x.replace(/[0-9]/g, (d) => map[d] || d)); // digits alone stay a number
 const UNLEET = [unleetWith(LEET), unleetWith(LEET_L)];
 // a digit run stands for letters (N4zi), or separates words (Nazi88, SS1488), or both: the digits
-// at a word's edges separate, the inner ones are letters (N4zi88)
+// at a word's edges separate, the inner ones are letters (N4zi88). leet: a digit was read as a letter.
 const DIGIT_READINGS = [
-  ...UNLEET.map((u) => (w) => [u(w)]),
-  (w) => w.split(/[0-9]+/),
-  ...UNLEET.map((u) => (w) => [u(w.replace(/^[0-9]+|[0-9]+$/g, ''))]),
+  ...UNLEET.map((u) => ({ leet: true, read: (w) => [u(w)] })),
+  { leet: false, read: (w) => w.split(/[0-9]+/) },
+  ...UNLEET.map((u) => ({ leet: true, read: (w) => [u(w.replace(/^[0-9]+|[0-9]+$/g, ''))] })),
 ];
 
 /**
  * The parts of a name, read every way a word can hide in it: split at _ and at case changes (camelCase,
  * and an upper-case run before lower case either way: NAZI|king, NAZI|King), digits as in
- * DIGIT_READINGS, single letters in a row joined again (S_S_Kid). Each reading is one list of
- * lower-case parts.
+ * DIGIT_READINGS, single letters in a row joined again (S_S_Kid). Each reading is { parts (lower
+ * case), leet }.
  */
 function readings(name) {
   const camel = name.replace(/([a-z])([A-Z])/g, '$1_$2');
   const out = [];
   for (const cased of [camel.replace(/([A-Z]{2,})([a-z])/g, '$1_$2'), camel.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')]) {
     const words = cased.toLowerCase().split('_').filter(Boolean);
-    for (const read of DIGIT_READINGS) {
+    for (const { leet, read } of DIGIT_READINGS) {
       const parts = words.flatMap(read).filter(Boolean);
-      out.push(parts);
+      out.push({ parts, leet });
       const joined = parts.join(' ').replace(/\b(\w) (?=\w\b)/g, '$1').split(' ');
-      if (joined.length < parts.length) out.push(joined);
+      if (joined.length < parts.length) out.push({ parts: joined, leet });
     }
   }
   return out;
@@ -114,24 +127,33 @@ export function checkName(name) {
   if (typeof name !== 'string' || name.length < NAME_MIN) return { ok: false, reason: 'short' };
   if (name.length > NAME_MAX) return { ok: false, reason: 'long' };
   if (!NAME_RE.test(name)) return { ok: false, reason: 'chars' };
-  const blocked = { ok: false, reason: 'blocked' };
+  // a letter three times or more in a row also counts once („Naaazi“, „Fuuuck“)
+  const squeezed = name.replace(/([A-Za-z])\1\1+/g, '$1');
+  if (isBlocked(name) || (squeezed !== name && isBlocked(squeezed))) return { ok: false, reason: 'blocked' };
+  return { ok: true, reason: null };
+}
+
+function isBlocked(name) {
   const low = normalizeName(name);
   const flat = low.replace(/_/g, '');
   // the whole name: as typed, without _, digits read as letters (1 → i and → l)
   const wholes = [low, flat, ...UNLEET.map((u) => u(flat))];
-  for (const w of wholes) if (RESERVED.has(w) || OFFENSIVE_PART.has(w)) return blocked;
+  for (const w of wholes) if (RESERVED.has(w) || OFFENSIVE_PART.has(w)) return true;
   // long words anywhere, also with digits slipped in („Fu2ck“)
-  for (const w of [...wholes, flat.replace(/[0-9]/g, '')]) for (const bad of [...OFFENSIVE_ANYWHERE, ...BRAND_ANYWHERE]) if (w.includes(bad)) return blocked;
-  if (HATE_ANYWHERE.test(flat)) return blocked;
+  for (const w of [...wholes, flat.replace(/[0-9]/g, '')]) for (const bad of [...OFFENSIVE_ANYWHERE, ...BRAND_ANYWHERE]) if (w.includes(bad)) return true;
+  if (HATE_ANYWHERE.test(flat)) return true;
   const codes = (low.match(/[0-9]+/g) || []).some((c) => HATE_CODES.has(c));
-  for (const parts of readings(name)) {
+  const filler = (p) => STAFF_WEAK.has(p) || STAFF_STRONG.has(p) || RESERVED.has(p) || STAFF_FILLER.has(p) || isDigits(p);
+  for (const { parts, leet } of readings(name)) {
     for (const part of parts) {
-      if (OFFENSIVE_PART.has(part) || STAFF_PART.has(part)) return blocked;
-      if (codes && HATE_CONTEXT.has(part)) return blocked;
+      if (OFFENSIVE_PART.has(part) && (part.length > LETTERS_ONLY_MAX || !leet)) return true;
+      if (STAFF_STRONG.has(part)) return true;
+      if (codes && HATE_CONTEXT.has(part)) return true;
     }
-    if (parts.length > 1 && parts.every((p) => RESERVED.has(p))) return blocked;
+    if (parts.length > 1 && parts.every((p) => RESERVED.has(p))) return true;
+    if (parts.some((p) => STAFF_WEAK.has(p)) && parts.every(filler)) return true;
   }
-  return { ok: true, reason: null };
+  return false;
 }
 
 /**
@@ -212,7 +234,9 @@ export function boardsFor(run, now) {
 // at most 22.726 kills, level 118, 78.667 points; the god runs reach ≈ 31.800 kills at 15:00 at heat 0
 // and ≈ 59.800 at heat 10. Past the horizon nobody honest is still alive, so the limits stop growing
 // there: before, they kept growing with t² up to longRun, and a forged 25-minute run (263.250 kills,
-// level 435) took first place with 618.500 points unflagged; now a forged run stays below ≈ 263.000.
+// level 435) took first place with 618.500 points unflagged. Kills and level at these limits still
+// made 262.700 points (a daily 145.700) – three times the best honest run, first place again: the
+// points have their own limit since 2.0.1 (ENVELOPE below).
 const HORIZON = 900; // s
 export const LIMITS = Object.freeze({
   killsAt: (t, heat) => {
@@ -220,10 +244,44 @@ export const LIMITS = Object.freeze({
     return (300 + 2.5 * s + 0.045 * s * s) * (1 + (CONFIG.heat && CONFIG.heat.spawnRate ? CONFIG.heat.spawnRate : 0.15) * heat);
   },
   levelAt: (t) => 15 + Math.min(t, HORIZON) * 0.28, // an honest bot reached 72 at 5:21 (above the god runs: luck with cards)
-  horizon: HORIZON, // s: the measured range (god runs to 15:00; the longest honest run 13:44) – the limits stop growing here
-  longRun: 1200, // s: longer than any honest run lasts (the longest measured: 13:44) – flagged
+  horizon: HORIZON, // s: the measured range (god runs to 15:00; honest runs to 13:44, in 2.0.1 one of 984 to 15:03) – the limits stop growing here
+  longRun: 1200, // s: longer than any honest run lasts (the longest measured: 15:03) – flagged
   portalSlack: 2, // s around a portal's open window (rounding of world.time, the decision state)
 });
+
+// --- points envelope (2.0.1 audit) -----------------------------------------------------------------
+// The best points strong honest bots had at each minute (tools/ranking-envelope.mjs, 03.12.2026: two
+// independent families of 492 runs each – 396 with the shop's real maximum, the Kernboost, every
+// ability, Phönix-Protokoll and the ad revive, every runner × zone × heat 0–10, to the death or
+// extracting, and 96 daily runs without the shop): the running points (kills, seconds, level,
+// bosses) of any run alive then, scaled to heat 0 by the measured +5 % per heat level, rounded up
+// (the longest of the 984 lasted 15:03 at heat 0, unflagged). Zones made no difference beyond chance
+// (the best result per zone 60.000–96.000, no zone always ahead): no zone term. On top the portal's
+// points; never above the best result any honest run reached (96.369, at heat 6; the daily 43.982).
+// A run above ENVELOPE.factor times that is flagged (FLAG.SCORE_RATE): hidden from the lists, kept
+// in scores for its owner and a review (backend/README.md). The god runs (a player that cannot die)
+// stay below it until 15:00 (≈ 169.000 at heat 10). tests/ranking.test.mjs re-measures with bots and
+// fails when an honest run comes near it.
+export const ENVELOPE = Object.freeze({
+  step: 60, // s between two values of points
+  points: Object.freeze([500, 3000, 5500, 10000, 13000, 18500, 27500, 34000, 41000, 50500, 58000, 65000, 73000, 79000, 85000, 85000]), // 0:00 … 15:00, heat 0
+  heat: 0.05, // per heat level (measured +39–51 % at heat 10 in the same second)
+  best: 100000, // the best honest result at any time and heat (measured 96.369)
+  bestDaily: 46000, // the daily: no shop, heat 0 (measured 43.982)
+  factor: 2, // flagged above factor × the best honest points for that time and heat
+});
+
+/** The most points a run of `t` seconds at `heat` (daily: the daily, heat 0) gets without a flag. */
+export function scoreLimit(t, heat, daily) {
+  const E = ENVELOPE;
+  const last = E.points.length - 1;
+  const x = Math.max(0, Math.min(Number(t) || 0, last * E.step)) / E.step;
+  const i = Math.min(Math.floor(x), last - 1);
+  const base = E.points[i] + (E.points[i + 1] - E.points[i]) * (x - i);
+  const extract = rates().extract;
+  const best = daily ? Math.min(base + extract, E.bestDaily) : Math.min(base * (1 + E.heat * (Number(heat) || 0)) + extract, E.best);
+  return Math.floor(E.factor * best);
+}
 
 function portalOpenAt(t) {
   const P = CONFIG.portal || {};
@@ -274,6 +332,7 @@ export function checkRun(run, opts) {
   if (r.miniBossKills > minisSpawned) flags |= FLAG.BOSS_TIME;
   if (r.bossKilled && r.time + 1 < (B.zoneAt || 300)) flags |= FLAG.BOSS_TIME;
   if (r.extracted && !r.bossKilled && !portalOpenAt(r.time)) flags |= FLAG.EXTRACT_TIME;
+  if (score > scoreLimit(r.time, r.heat, r.daily)) flags |= FLAG.SCORE_RATE;
   return { ok: true, flags, score };
 }
 

@@ -372,7 +372,7 @@ let lbRegistered = false; // the account as last seen: a 401 turns it off (setOn
 let lbHeldRank = 0; // a new rank that arrived during a run: its toast waits for the results or the menu
 let lbHeldTimer = 0;
 const lbWaiting = []; // runs credited at the start before the board exists (creditPendingDeath, bookLostRun)
-const lbView = { board: 'alltime', loaded: null, entries: [], me: null, loading: false, error: null, seq: 0 };
+const lbView = { board: 'alltime', loaded: null, entries: [], me: null, meBy: {}, loading: false, error: null, seq: 0 }; // meBy: the own row last seen per board
 let productsCache = null; // purchases.getProducts() (shop PREMIUM tab)
 
 let scene = 'boot'; // 'boot' | 'menu' | 'run' | 'results'
@@ -2327,16 +2327,20 @@ function demoBoosted() {
 
 /**
  * A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days).
- * endedAt: when it ended (default now). A run credited at the start before initOnline made the board
- * (the app died during the revive video, a snapshot that cannot go on) waits in lbWaiting.
+ * endedAt: when it ended (default now). version: the build that played it (default this one) – a run
+ * of an older build booked only now (a snapshot of the last version) keeps its own, so the server's
+ * MIN_VERSION still judges it. A run credited at the start before initOnline made the board (the app
+ * died during the revive video, a snapshot that cannot go on) waits in lbWaiting.
  */
-function queueOnline(summary, endedAt) {
+function queueOnline(summary, endedAt, version) {
   if (botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
   if (!onlineBoard && !onlineEndpoint()) return; // the leaderboard is off
   if (demoBoosted()) return; // free demo purchases never reach the global board either
   let run;
   try {
-    run = toRun(summary, { endedAt: typeof endedAt === 'number' && endedAt > 0 ? endedAt : Date.now() });
+    const extra = { endedAt: typeof endedAt === 'number' && endedAt > 0 ? endedAt : Date.now() };
+    if (typeof version === 'string' && version) extra.version = version;
+    run = toRun(summary, extra);
   } catch (err) {
     reportError(err, 'online.enqueue');
     return;
@@ -2388,6 +2392,7 @@ function setOnlineIdentity() {
   lbView.entries = [];
   lbView.loaded = null;
   lbView.me = null;
+  lbView.meBy = {};
   pushRanking();
   refreshMenus();
   return true;
@@ -2496,6 +2501,7 @@ function rankingHandlers() {
       onlineBoard.register(name).then((r) => {
         if (r && r.ok) {
           lbRegistered = true;
+          lbView.meBy = {}; // a new account: no row of the old one
           ui.toast(t('Willkommen in der Rangliste, {0}!', r.name), 'good', { icon: 'podium' });
           flushOnline(); // the runs that waited for an account
           if (popup === 'ranking') {
@@ -2544,8 +2550,14 @@ function loadRanking(board) {
       lbView.entries = top.entries;
       lbView.loaded = board;
     }
-    if (!me.error) lbView.me = { name: me.name || idn.name, rank: me.rank, best: me.best, gapUp: me.gapUp, total: me.total };
-    else if (!lbView.me) lbView.me = { name: idn.name, rank: null, best: null, gapUp: null, total: 0 };
+    if (!me.error) {
+      lbView.me = { name: me.name || idn.name, rank: me.rank, best: me.best, gapUp: me.gapUp, total: me.total };
+      lbView.meBy[board] = lbView.me;
+    } else {
+      // 2.0.1 review: a 429 (tabs switched quickly) or an outage keeps this board's row as last seen;
+      // without one the row says why – before, a ranked player read „Noch kein gewerteter Run“
+      lbView.me = lbView.meBy[board] || { name: idn.name, rank: null, best: null, gapUp: null, total: 0, error: me.error };
+    }
     if (board === 'alltime' && !me.error) setLbRank(me.rank);
     pushRanking();
     refreshMenus();
@@ -2562,6 +2574,7 @@ function deleteOnlineProfile() {
       lbView.entries = [];
       lbView.loaded = null;
       lbView.me = null;
+      lbView.meBy = {};
       ui.toast(t('Online-Profil gelöscht'), 'info', { icon: 'check' });
       if (settingsOpen) showSettingsScreen();
       refreshMenus();
@@ -3341,7 +3354,9 @@ function bookLostRun(rec) {
   saveNow();
   if (reward && !reward.duplicate) {
     if (rec.ended !== true) ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
-    queueOnline(rec.summary, rec.at); // 2.0 global leaderboard: it counts there too
+    // 2.0 global leaderboard: it counts there too – with the version and the time of the snapshot
+    // (2.0.1 review: it carried this build's version, so an older build's run passed MIN_VERSION)
+    queueOnline(rec.summary, rec.at, typeof rec.version === 'string' ? rec.version : '0.0.0');
   }
 }
 
@@ -3884,7 +3899,9 @@ function persistPendingDeath(w) {
     return;
   }
   try {
-    localStorage.setItem(PENDING_DEATH_KEY, JSON.stringify({ summary }));
+    // 2.0.1: with the build and the time of the death – the global leaderboard judges the run by them
+    // (creditPendingDeath); 1.1.2 and 2.0.0 read only summary
+    localStorage.setItem(PENDING_DEATH_KEY, JSON.stringify({ summary, version: CONFIG.version, at: Date.now() }));
   } catch {
     // storage blocked: nothing can be kept anyway
   }
@@ -3912,9 +3929,11 @@ function creditPendingDeath() {
   syncProfile();
   const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
   saveNow();
-  // 2.0 global leaderboard: held until initOnline made the board; the record ({ summary }, as in
-  // 1.1.2) has no end time – this start stands for it (the server accepts 14 days)
-  if (reward && !reward.duplicate) queueOnline(rec.summary);
+  // 2.0 global leaderboard: held until initOnline made the board, with the record's build and time of
+  // death (2.0.1 review: it carried this build and this start, so neither MIN_VERSION nor the 14 days
+  // applied). A record of an older build ({ summary } only, 1.1.2 and 2.0.0) cannot say which build
+  // played it: it counts on the device, not on the global board.
+  if (reward && !reward.duplicate && typeof rec.version === 'string') queueOnline(rec.summary, rec.at, rec.version);
 }
 
 /**

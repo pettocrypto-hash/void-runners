@@ -125,7 +125,9 @@ test('saves: every 1.1.2 storage key is still read by 2.0', () => {
   for (const k of IDS.storageKeys) assert.ok(found.has(k), k);
   const main = readFileSync(join(ROOT, 'src', 'main.js'), 'utf8');
   assert.match(main, /PENDING_DEATH_KEY = 'voidrunners\.pendingDeath'/);
-  assert.match(main, /JSON\.stringify\(\{ summary \}\)/, 'pending death: the 1.1.2 format { summary }');
+  // 2.0.1 adds the build and the time of the death (the global leaderboard judges the run by them);
+  // 1.1.2 reads only rec.summary, so its format stays the core of the record
+  assert.match(main, /JSON\.stringify\(\{ summary(, version: CONFIG\.version, at: Date\.now\(\))? \}\)/, 'pending death: the 1.1.2 format { summary }');
 });
 
 test('saves: same app, same WebView origin (localStorage is not lost by the update)', () => {

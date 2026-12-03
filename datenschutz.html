@@ -388,8 +388,9 @@
             die Verbindung herzustellen und Angriffe abzuwehren. Der Ranglisten-Dienst selbst speichert keine
             IP-Adresse. Er zählt Anfragen gegen Missbrauch: Namensprüfungen, Anmeldungen und Listenabrufe unter einem
             gekürzten, mit einem Geheimwert versehenen Hash deiner IP-Adresse (bei IPv6 deines /64-Netzes),
-            Ergebnisse und Abfragen deines eigenen Rangs unter deiner Spieler-ID. Ein Zähler gilt je nach Art eine
-            Sekunde bis 24 Stunden; abgelaufene Zähler löscht der Dienst stündlich.
+            Ergebnisse und Abfragen deines eigenen Rangs unter deiner Spieler-ID und zusätzlich unter diesem Hash.
+            Ein Zähler gilt je nach Art eine Sekunde bis 24 Stunden. Die kurzen (bis zu einer Minute) hält der Dienst
+            nur im Arbeitsspeicher; die übrigen speichert er und löscht sie stündlich, sobald sie abgelaufen sind.
           </li>
         </ul>
         <p>
@@ -442,8 +443,9 @@
           <li>
             <strong>Ohne die App:</strong> Schreib eine E-Mail an die Adresse in Abschnitt 1, mit deinem Spieler-Code
             (er steht in den Einstellungen unter „Online-Rangliste“). Der Spielername allein reicht nicht, denn er ist
-            öffentlich: Ohne Code frage ich nach Angaben, die nur du kennen kannst, zum Beispiel Tag und Punkte
-            deiner letzten Runs. Ich lösche das Konto innerhalb von 30 Tagen. Anleitung:
+            öffentlich, ebenso deine Bestwerte mit ihrem Tag: Ohne Code frage ich nach Angaben, die auf keiner Liste
+            stehen, zum Beispiel Punkte oder Dauer eines Runs, der kein Bestwert war, oder Runner, Zone und
+            ungefähres Datum eines solchen Runs. Ich lösche das Konto innerhalb von 30 Tagen. Anleitung:
             <a href="konto-loeschen.html">Online-Profil löschen</a>.
           </li>
         </ul>

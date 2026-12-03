@@ -2579,20 +2579,23 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
 **Server** (`backend/`, Cloudflare Workers + D1, Anleitung `backend/README.md`):
 - `src/worker.js`: `/v1/names/{name}`, `POST /v1/players`, `/v1/players/me` (GET, PATCH, DELETE), `POST /v1/scores`, `/v1/leaderboard/top` und `/me`.
 - **Anmeldung:** Bearer-Geräteschlüssel (256 Bit, nur sein SHA-256 liegt in D1).
-- **Rang:** COUNT auf dem Index `(board, best_score DESC, best_at ASC, player_id)`; bei Gleichstand steht der frühere Rekord vorn.
-  - Seit dem 2.0-Audit nur der Index, ohne Join (eine Sperre löscht die `best_scores` der Person, `backend/README.md`).
-  - Gezählt wird bei `/me`, bei einem wiederholten Run und für die Boards, auf denen ein Run einen neuen Bestwert setzt. Sonst kommt der Bestwert ohne Rang zurück: Jede Zählung liest alle Einträge davor (D1 gratis: 5 Mio. Zeilen am Tag).
-- **Rate-Limits:** in `rate_limits`, je IP nur als gesalzener Hash (IPv6: je /64-Netz), je Spieler-ID für Ergebnisse, wiederholte Runs (10/min) und den eigenen Rang (20/min).
-  - Ein abgelehnter Request schreibt nichts. Ein 429 nennt die Sekunden bis zum Ende des Fensters.
-  - Ein stündlicher Cron Trigger (`wrangler.toml`) löscht abgelaufene Zähler, das Löschen eines Kontos seine Zähler mit.
-  - Top-Listen und Board-Summen liegen 30 s bzw. 60 s im Speicher des Isolates (ohne D1-Zeile), die Top-Liste zusätzlich 30 s im Edge-Cache.
-- **Schema:** `schema.sql` (`players`, `scores` mit jedem Run, `best_scores` je Board, `rate_limits`). In `wrangler.toml` stehen keine Geheimnisse.
+- **Rang:** Reihenfolge `(best_score DESC, best_at ASC, player_id)`; bei Gleichstand steht der frühere Rekord vorn.
+  - Seit 2.0.1 eine Summe über `rank_buckets` (Einträge je 10.000-, 1.000-, 100- und 10-Punkte-Bereich, je Stufe höchstens etwa zehn Zeilen) plus eine Einzelzählung im eigenen 10-Punkte-Bereich über den Index `best_rank` (höchstens 50, darüber geschätzt). Vorher las jede Zählung alle Einträge davor. Gesamtzahl aus derselben Tabelle. Trigger auf `best_scores` halten die Zähler aktuell, auch bei SQL von Hand (`backend/migrations/0002_quota.sql`).
+  - Gezählt wird bei `/me` (eine Minute im Speicher des Isolates, Tagesbudget je Spieler und Netz) und für die Boards, auf denen ein Run einen neuen Bestwert setzt. Ein wiederholter Run bekommt keine Ränge mehr.
+- **Rate-Limits:** kurze Fenster im Speicher des Isolates ohne D1-Zeile (Namensprüfung 2/s und 30/min, Listen 60/min, Runs 30/min, Wiederholungen 10/min, ein Ergebnis je 20 s, eigener Rang 20/min). In `rate_limits` nur noch Budgets: Anmeldungen 5 je Netz und Stunde, Ergebnisse 300 je Spieler und je Netz am Tag, gezählte Ränge 150 je Spieler und 600 je Netz am Tag. Je IP nur als gesalzener Hash (IPv6: je /64-Netz).
+  - Ein abgelehnter Request schreibt nichts; ein abgelehntes Budget merkt sich das Isolate und liest danach auch nichts mehr. Ein 429 nennt die Sekunden bis zum Ende des Fensters.
+  - Ein stündlicher Cron Trigger (`wrangler.toml`) löscht abgelaufene Zähler und alte Listen-Schnappschüsse, das Löschen eines Kontos seine Zähler mit.
+  - Top-Listen: eine pro Board, egal welches `n`, 30 s im Speicher des Isolates und im Edge-Cache, sonst ein Schnappschuss in `list_cache` (eine Zeile), den die Trigger bei jeder Änderung leeren. Listen und eigener Rang nur für Allzeit und die Daily von gestern, heute und morgen.
+  - Das Konto liegt für Lesezugriffe 30 s im Speicher; Schreibzugriffe fragen D1.
+  - Gemessen für einen Tag auf 100.000 Einträgen (`tests/lb-backend.test.mjs`): ein Client in einer Schleife höchstens 0,2–1,7 % des Gratis-Kontingents, ein Netz mit allem zusammen 3,6 % gelesen und 6,6 % geschrieben; Tabelle in `backend/README.md`. Offen bleibt das Anfrage-Kontingent des Workers selbst (100.000 am Tag).
+- **Schema:** `schema.sql` (`players`, `scores` mit jedem Run, `best_scores` je Board, `rate_limits`), dazu `migrations/0002_quota.sql` (`rank_buckets`, `list_cache`, Index `best_player`, Trigger). In `wrangler.toml` stehen keine Geheimnisse.
 
 **Gemeinsame Regeln** `src/meta/ranking.js` (rein, Spiel und Server importieren sie):
 - **Namen:** 3–16 Zeichen `[A-Za-z0-9_]`, Vergleich in Kleinschreibung. Gesperrt sind reservierte Namen, lange Schimpfwörter überall, kurze nur als ganzer Namensteil (`Scunthorpe`/`Ignazio` bleiben erlaubt).
   - Namensteile trennen `_`, Ziffern und Wechsel der Schreibung (`Nazi88`, `SS1488`, `NAZIking`); eine 1 zählt als i und als l (`Hit1er`).
-  - Wörter, die den Betreiber vortäuschen (admin, mod, support, staff …), sind in jedem Teil gesperrt, der Spielname überall, ein Name nur aus reservierten Wörtern auch (`Dev_Team`). `Android18`, `System32` oder `Dev1988` bleiben erlaubt.
-  - Szene-Codes 88, 18, 14, 28 nur neben einem Szene-Wort (`Heil88`), 1488 überall; `Classic88` bleibt erlaubt.
+  - Wörter, die den Betreiber vortäuschen: admin, moderator, staff, official (auch in der Mehrzahl) in jedem Teil; mod, support, owner, developer nur, wenn der Name sonst nichts enthält (`Owner1`, `VR_Mod`, `TheOwner`, `Mods`), denn `HomeOwner`, `SupportMain` und `Mod_Squad` sind normale Namen (2.0.1). Der Spielname ist überall gesperrt, ein Name nur aus reservierten Wörtern auch (`Dev_Team`). `Android18`, `System32` oder `Dev1988` bleiben erlaubt.
+  - Szene-Codes 88, 18, 14, 28 nur neben einem Szene-Wort (`Heil88`), 1488 überall; `Classic88` und `Aryan18` (ein Vorname) bleiben erlaubt.
+  - Die kürzesten Wörter (ss, kkk) zählen nur in Buchstaben, Ziffern allein sind eine Zahl: `Agent_55`, `GalaxyS5` bleiben erlaubt. Dreifach gedehnte Buchstaben zählen einfach (`Naaazi`).
 - `suggestName` macht aus dem lokalen Namen einen gültigen.
 - **Punkte:** `runScore` ist genau `dailyScore` und wird auf dem Server nachgerechnet. Ein falscher Wert führt zu 422.
 - `checkRun` unterscheidet:
@@ -2603,7 +2606,8 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
   - Level ≤ 15 + 0,28·t
   - der knappste ehrliche Bot lag bei 70 % bzw. 78 % der Grenze
   - 2.0-Audit (03.12.2026): Ab 15:00 (`LIMITS.horizon`) wachsen die Grenzen nicht weiter, denn kein ehrlicher Run lebt so lange. Gemessen mit dem echten Shop-Maximum samt Kernboost, Phönix-Protokoll und Werbe-Revive: längster Run 13:44. Runs über 20:00 (`longRun`) werden markiert.
-  - Vorher wuchsen sie bis 25:00 mit t² weiter, und ein erfundener Run kam unmarkiert auf Platz 1 (618.500 Punkte). Jetzt bleibt er unter ≈ 263.000 (Daily ≈ 146.000), kann aber noch vorn landen: Dagegen hilft nur Nachspielen oder Prüfen (Offen, unten).
+  - Vorher wuchsen sie bis 25:00 mit t² weiter, und ein erfundener Run kam unmarkiert auf Platz 1 (618.500 Punkte), danach noch mit 262.700 (Daily 145.700).
+  - **Punkte (2.0.1, `ENVELOPE`, `scoreLimit`):** höchstens das Doppelte der Punkte, die die besten ehrlichen Bots zu dieser Sekunde und Heat hatten (`tools/ranking-envelope.mjs`: zweimal 492 Runs mit dem echten Shop-Maximum, jeder Runner × Zone × Heat 0–10, dazu 192 Daily-Runs ohne Shop). Tabelle je Minute für Heat 0, +5 % je Heat-Stufe, dazu die Extraktion, nie über dem Doppelten des besten ehrlichen Ergebnisses (96.369; Daily 43.982). Zonen unterschieden sich nicht über den Zufall hinaus. Darüber `FLAG.SCORE_RATE` (64). Die drei Läufe aus der Prüfung sind markiert; ehrliche Runs liegen höchstens beim 1,2-Fachen der Tabelle, Gott-Modus-Runs bis 15:00 darunter. Ein erfundener Run bis ≈ 200.000 (Daily ≈ 92.000) bleibt möglich und kann vorn landen (Offen, unten).
 - `boardsFor`: `alltime`, dazu `daily-YYYY-MM-DD` für Daily-Runs von heute oder gestern (UTC).
 
 **Spiel:**
@@ -2611,12 +2615,13 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
   - Identität (`voidrunners.lbId`, der Schlüssel verlässt das Gerät nur im Header).
   - Postausgang `voidrunners.lbOutbox`: höchstens 50 Runs, höchstens 14 Tage, nacheinander. Backoff 30 s·2ⁿ bis 1 h, bei 429 die `retryAfter`; ein 422 wird verworfen.
   - Über 50 Runs fällt der schwächste weg, nie der beste und nie der beste Daily-Run von heute oder gestern (vorher der älteste). Runs über 14 Tage fallen auch ohne Konto weg (beim nächsten Run oder Start).
-  - Ein 401 heißt: Der Server kennt das Konto nicht mehr (gelöscht, Test-Wipe). Die Identität ist dann wieder unregistriert (`lost` = alter Name), Schlüssel und Postausgang bleiben. Nach der neuen Anmeldung gehen die wartenden Runs an das neue Konto (vorher: 14 Tage Backoff, das Spiel sah weiter angemeldet aus).
+  - Ein 401 heißt: Der Server kennt das Konto nicht mehr (gelöscht, Test-Wipe). Die Identität ist dann wieder unregistriert (`lost` = alter Name), Schlüssel und Postausgang bleiben. Nach der neuen Anmeldung gehen die wartenden Runs an das neue Konto (vorher: 14 Tage Backoff, das Spiel sah weiter angemeldet aus). Seit 2.0.1 nur mit der Antwort des Workers (`{ error: 'auth' }`, kein Captive Portal) und nur für das Konto, für das die Anfrage ging (eine späte Antwort beendet kein neues Konto).
+  - Ein gesendeter Run geht nach der Antwort per Identität aus dem Postausgang (2.0.1: vorher `shift()`, das nach einem `trim()` während der Anfrage einen ungesendeten Run nahm).
   - Zeitlimit 8 s. Der Dienst wirft nie.
 - `main.js`:
   - `initOnline()` nach dem Profil (dynamischer Import, nur mit Adresse). Auf einem Dev-Host gilt `?lb=http://localhost:8787`.
   - `queueOnline()` nach `commitRun`. Nicht für Bot, Cheats (Dev-Host mit `debug=1`) und aufgegebene Runs; ohne Konto wartet der Run im Postausgang.
-  - Auch Runs, die erst beim nächsten Start gebucht werden (`creditPendingDeath`, `bookLostRun`), kommen in den Postausgang; bis `initOnline` das Board hat, warten sie in `lbWaiting`.
+  - Auch Runs, die erst beim nächsten Start gebucht werden (`creditPendingDeath`, `bookLostRun`), kommen in den Postausgang; bis `initOnline` das Board hat, warten sie in `lbWaiting`. Seit 2.0.1 mit Version und Zeit ihres eigenen Eintrags (`MIN_VERSION` und die 14 Tage greifen); ein wartender Tod aus einem älteren Build ohne Version zählt nur auf dem Gerät.
   - `flushOnline()` beim Start, bei Rückkehr in die App, bei `online`, nach dem Registrieren und nach jedem Run, mit Timer für den Backoff. Nie in der Spielschleife: Während eines Runs versucht es ein Timer in 30 s wieder, das Ende des Runs sendet sofort.
   - Toast „Neuer Rang N weltweit“. Kommt die Antwort während eines Runs, wartet er auf die Ergebnisse oder das Menü.
   - Ein 401 (siehe oben) zeigt Kachel und RANGLISTE wieder als „NEU“ bzw. mit der Anmeldung (`setOnlineIdentity`).
@@ -2625,13 +2630,14 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
   - Registrierung mit Live-Prüfung (400 ms, offline nie „frei“) und BESTÄTIGEN. Der Vorschlag aus dem lokalen Namen geht erst mit BESTÄTIGEN an den Server, die Live-Prüfung beginnt mit der ersten Änderung (Datenschutzerklärung §8).
   - Bei 429 nennt die Meldung die Minuten bis zum nächsten Versuch. Ein verlorenes Konto zeigt einen Hinweis und den alten Namen als Vorschlag.
   - Liste mit Tabs ALLZEIT / DAILY HEUTE, Top 100 (Gold, Silber, Bronze), Runner-Farbe und Zone, AKTUALISIEREN. Nach 00:00 UTC öffnet DAILY HEUTE den neuen Tag (`currentBoard`).
-  - Eigene Zeile unten mit Rang, Gesamtzahl, Abstand nach oben und wartenden Ergebnissen.
+  - Eigene Zeile unten mit Rang, Gesamtzahl, Abstand nach oben und wartenden Ergebnissen. Kann der Rang nicht gelesen werden (429, offline), bleibt die zuletzt gesehene Zeile des Boards stehen, sonst nennt die Zeile den Grund (2.0.1; vorher „Noch kein gewerteter Run“).
 - **Einstellungen:** Gruppe „Online-Rangliste“ (Name, Spieler-Code, „Online-Profil löschen“ mit zweitem Tippen). Sie löscht Konto und Ergebnisse auf dem Server und den Schlüssel auf dem Gerät. Der Name oben in den Einstellungen bleibt auf dem Gerät (eigene Daily-Liste, Vorschlag beim Anmelden).
 
 **Tests:**
-- `tests/lb-backend.test.mjs` (12): die Server-Szenarien aus dem Auftrag gegen echtes SQLite (`tools/d1-sqlite.mjs` auf `node:sqlite`), dazu Namen, Limits, Zeilen beim Rang, IPv6-Netze, Löschen der Zähler, Cron.
-- `tests/online-board.test.mjs` (11): Client gegen den Worker, also offline, wieder online, Ausfall, Rate-Limit, Ablehnung, Duplikat, Zeitlimit, Löschen, gelöschtes Konto (401), Postausgang über 50 und nach 14 Tagen, Wartezeit beim Anmelden; die Verdrahtung in `main.js` und `ranking.js` per Quelltext.
-- `tests/ranking.test.mjs` (4): Regeln, die Grenzen ab 15:00 und L4 mit echten Bot-Runs aller Runner × Zonen sowie Daily (in Workern, ≈ 35 s).
+- `tests/lb-backend.test.mjs` (15): die Server-Szenarien aus dem Auftrag gegen echtes SQLite (`tools/d1-sqlite.mjs` auf `node:sqlite`, mit Zähler für geschriebene Zeilen), dazu Namen, Limits, IPv6-Netze, Löschen der Zähler, Cron; seit 2.0.1 Ränge gegen eine Zählung aller Einträge davor, die Migration auf einer 2.0.0-Datenbank, Listen-Schnappschüsse und ein Tag schleifender Clients auf 100.000 Einträgen.
+- `tests/online-board.test.mjs` (14): Client gegen den Worker, also offline, wieder online, Ausfall, Rate-Limit, Ablehnung, Duplikat, Zeitlimit, Löschen, gelöschtes Konto (401, auch spät und vom Captive Portal), Postausgang über 50, nach 14 Tagen und während einer Anfrage, Wartezeit beim Anmelden, die eigene Zeile bei 429; die Verdrahtung in `main.js` und `ranking.js` per Quelltext.
+- `tests/ranking.test.mjs` (4): Regeln, die Grenzen ab 15:00, die Punkte-Grenze mit den Läufen aus der Prüfung und L4 mit echten Bot-Runs aller Runner × Zonen sowie Daily (in Workern, ≈ 35 s).
+- Messen: `node tools/ranking-envelope.mjs` (≈ 7–9 min) für die Tabelle in `ENVELOPE`.
 - Lokal: `node tools/lb-dev-server.mjs 8787 --seed 120` (auch `.claude/launch.json` „lb-dev“).
 
 **L5-Entwürfe** (`docs/rangliste/`): Datenschutz-Abschnitt, Google-Play-Angaben (Datensicherheit, Kontolöschung, IARC),
@@ -2646,7 +2652,9 @@ Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverze
 
 **Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
 aufzeichnen fehlt noch), Admin-Freigabe markierter Runs (SQL im Dashboard, `backend/README.md`), Aufräumen inaktiver
-Konten (Entscheidung), Gerätewechsel per Spieler-Code.
+Konten (Entscheidung), Gerätewechsel per Spieler-Code. Seit 2.0.1: Ein erfundener Run knapp unter der Punkte-Grenze
+landet noch vorn (strenger nur mit kleinerem `ENVELOPE.factor` oder Freigabe neuer Spitzenplätze von Hand –
+Entscheidung); das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nur Cloudflare selbst.
 
 ## 25. Balancing und Performance – 2.0, Phase 8
 

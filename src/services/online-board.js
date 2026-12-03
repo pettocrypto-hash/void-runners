@@ -25,9 +25,10 @@
 // without an account), sent oldest first, one at a time. Over the cap the weakest run goes, never the best one nor the best
 // daily run of today or yesterday (UTC). A failure waits (network / server error: 30 s · 2^tries, at
 // most 1 h; 429: the server's retryAfter); a run the server rejects (422) is dropped – it can never pass.
-// A 401 means the server no longer knows the account (deleted, a data wipe): the device keeps its key
-// and the outbox, identity() is unregistered again (lost = the old name), and registering again sends
-// the waiting runs to the new account.
+// A 401 of the worker ({ error: 'auth' }) for the account a request was sent for means the server no
+// longer knows it (deleted, a data wipe): the device keeps its key and the outbox, identity() is
+// unregistered again (lost = the old name), and registering again sends the waiting runs to the new
+// account. A late 401 for an account registered anew, or a bare 401 (a captive portal), ends nothing.
 // flush() runs only outside the game loop (main.js: start, back in the app, online again, after a run).
 import { RUN_MAX_AGE_MS, checkName as rules, dayOf, isBoard } from '../meta/ranking.js';
 
@@ -109,10 +110,15 @@ export function createOnlineBoard(opts = {}) {
   // Before, it was retried like an outage for 14 days while the game still looked registered, so no
   // run ever reached the list again. The key stays: registering again with it makes a new account (or
   // finds the old one, should the database come back), and the outbox waits for it.
-  function lostAccount() {
-    if (!id || !id.playerId) return;
+  // 2.0.1 review: only the worker's own answer ({ error: 'auth' } – not a captive portal's bare 401)
+  // and only for the account the request was sent for: an answer that arrives after the player has
+  // registered again must not end the new account.
+  function lostAccount(r, sentFor) {
+    if (!r || r.status !== 401 || r.error !== 'auth') return false;
+    if (!id || !id.playerId || id.playerId !== sentFor) return false;
     id = { key: id.key, playerId: null, name: null, lost: id.name || null, at: now() };
     writeJson(backend, ID_KEY, id);
+    return true;
   }
 
   // A run older than RUN_MAX_AGE_MS can never count (the server answers 'stale'): it goes – also while
@@ -234,8 +240,9 @@ export function createOnlineBoard(opts = {}) {
       const c = rules(name);
       if (!c.ok) return { ok: false, error: 'name', reason: c.reason };
       if (!id || !id.playerId) return { ok: false, error: 'auth' };
+      const sentFor = id.playerId;
       const r = await call('PATCH', '/v1/players/me', { name }, true);
-      if (r.status === 401) lostAccount();
+      lostAccount(r, sentFor);
       if (r.error) return { ok: false, error: r.error, retryAfter: r.data && r.data.retryAfter ? r.data.retryAfter : null };
       id = { ...id, name: r.data.name };
       writeJson(backend, ID_KEY, id);
@@ -276,11 +283,23 @@ export function createOnlineBoard(opts = {}) {
         if (dropStale()) saveOutbox(); // also without an account: a run older than 14 days never counts
         if (!id || !id.playerId) return { sent, pending: outbox.length, results, error: 'auth' };
         while (outbox.length) {
+          if (!id || !id.playerId) {
+            error = 'auth'; // the account went meanwhile (a 401 of another call): the rest waits for the next one
+            break;
+          }
           const e = outbox[0];
           if (e.nextAt > now()) break;
+          const sentFor = id.playerId;
           const r = await call('POST', '/v1/scores', { run: e.run }, true);
+          // 2.0.1 review: the run that was sent goes, found by identity – while the POST was out, a new
+          // run can have pushed it out of a full outbox (trim), and shift() then removed the next one
+          // unsent, possibly the very record trim() keeps
+          const drop = () => {
+            const i = outbox.indexOf(e);
+            if (i >= 0) outbox.splice(i, 1);
+          };
           if (!r.error) {
-            outbox.shift();
+            drop();
             sent++;
             lastSentAt = now();
             const res = { runId: e.run.runId, boards: r.data.boards || {}, flagged: !!r.data.flagged, duplicate: !!r.data.duplicate };
@@ -295,12 +314,14 @@ export function createOnlineBoard(opts = {}) {
             continue;
           }
           error = r.error;
-          if (r.status === 401) {
-            lostAccount(); // the run waits for the next account, no backoff for it
+          if (r.status === 401 && r.error === 'auth') {
+            // the account is gone – or was, before a new registration: the run waits for the next
+            // account (or goes with the new one at the next flush), no backoff for it
+            lostAccount(r, sentFor);
             break;
           }
           if (r.status === 422 || r.error === 'banned') {
-            outbox.shift(); // can never pass: drop it, keep the rest moving
+            drop(); // can never pass: drop it, keep the rest moving
             continue;
           }
           if (r.status === 429) {
@@ -333,8 +354,9 @@ export function createOnlineBoard(opts = {}) {
     async me(board = 'alltime') {
       if (!isBoard(board)) return { error: 'board' };
       if (!id || !id.playerId) return { error: 'auth' };
+      const sentFor = id.playerId;
       const r = await call('GET', `/v1/leaderboard/me?board=${encodeURIComponent(board)}`, undefined, true);
-      if (r.status === 401) lostAccount();
+      lostAccount(r, sentFor);
       if (r.error) return { error: r.error };
       const d = r.data;
       return { rank: d.rank ?? null, best: d.best ?? null, gapUp: d.gapUp ?? null, total: d.total | 0, name: d.name || null };

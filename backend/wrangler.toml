@@ -15,8 +15,9 @@ ALLOWED_ORIGINS = "https://pettocrypto-hash.github.io,https://localhost"
 # The game declares its version itself: this keeps honest old builds out, it is no protection.
 MIN_VERSION = "2.0.0"
 
-# hourly: deletes the expired rate-limit counters (worker.js scheduled), also when nobody plays –
-# the privacy policy promises it. Cron Triggers are part of the free plan.
+# hourly: deletes the expired rate-limit counters and the list snapshots of older dailies (worker.js
+# scheduled), also when nobody plays – the privacy policy promises it. Cron Triggers are part of the
+# free plan.
 [triggers]
 crons = ["17 * * * *"]
 

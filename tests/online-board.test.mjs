@@ -5,12 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createD1 } from '../tools/d1-sqlite.mjs';
+import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { handle } from '../backend/src/worker.js';
 import { ID_KEY, OUTBOX_KEY, createOnlineBoard } from '../src/services/online-board.js';
-import { runScore } from '../src/meta/ranking.js';
+import { checkRun, runScore, toRun } from '../src/meta/ranking.js';
 
-const SCHEMA = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
+const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
 
 function memBackend() {
@@ -273,6 +273,84 @@ test('outbox: a run older than 14 days goes, also without an account – a kept 
   assert.equal(JSON.parse(be.getItem(OUTBOX_KEY)).length, 1, 'also on the device');
 });
 
+// --- 2.0.1 review --------------------------------------------------------------------------------
+
+const until = async (f) => {
+  for (let i = 0; i < 2000 && !f(); i++) await new Promise((r) => setTimeout(r, 1));
+  assert.ok(f(), 'the held request arrived');
+};
+
+test('outbox: the run that was sent goes by identity – a run trimmed away while its POST was out never takes an unsent one along', async () => {
+  const n = net();
+  const be = memBackend();
+  let release = null;
+  let held = false;
+  const fetchImpl = async (url, init) => {
+    if (!held && String(url).endsWith('/v1/scores')) {
+      held = true;
+      await new Promise((r) => (release = r));
+    }
+    return n.fetch(url, init);
+  };
+  const b = createOnlineBoard({ endpoint: 'https://lb.test', backend: be, fetchImpl, now: () => n.now, timeoutMs: 5000 });
+  assert.equal((await b.register('Voll_Postfach')).ok, true);
+  const weakest = run({ kills: 1 });
+  const record = run({ kills: 5000, time: 600 });
+  b.enqueue(weakest);
+  b.enqueue(record);
+  for (let i = 0; i < 48; i++) b.enqueue(run({ kills: 100 + i }));
+  const flushing = b.flush(); // the weakest goes out first (oldest first) …
+  await until(() => release);
+  b.enqueue(run({ kills: 200 })); // … and a 51st run pushes it out of the full outbox meanwhile
+  release();
+  const f = await flushing;
+  assert.equal(f.sent, 1, 'the weakest reached the server (the next one waits for the 20 s limit)');
+  const ids = JSON.parse(be.getItem(OUTBOX_KEY)).map((e) => e.run.runId);
+  assert.ok(ids.includes(record.runId), 'the record still waits (before, shift() dropped it unsent)');
+  assert.ok(!ids.includes(weakest.runId));
+  assert.equal(ids.length, 50);
+});
+
+test('a late 401 for an account registered anew ends nothing; a bare 401 (a captive portal) is no lost account', async () => {
+  const n = net();
+  const be = memBackend();
+  let hold = false;
+  let release = null;
+  const fetchImpl = async (url, init) => {
+    const res = await n.fetch(url, init);
+    if (hold && String(url).endsWith('/v1/scores')) {
+      hold = false;
+      await new Promise((r) => (release = r)); // answered by the server already, held on the way back
+    }
+    return res;
+  };
+  const b = createOnlineBoard({ endpoint: 'https://lb.test', backend: be, fetchImpl, now: () => n.now, timeoutMs: 5000 });
+  assert.equal((await b.register('Spaet_Dran')).ok, true);
+  n.env.DB.raw.exec('DELETE FROM players;'); // the server forgets the account
+  b.enqueue(run());
+  hold = true;
+  const flushing = b.flush(); // its POST gets the 401 for the old account – late
+  await until(() => release);
+  assert.equal((await b.me('alltime')).error, 'auth', 'a 401 of its own …');
+  assert.equal(b.identity().registered, false, '… ends the old account');
+  assert.equal((await b.register('Spaet_Dran')).ok, true, 'registered anew (one tap: the old name is suggested)');
+  const fresh = b.identity().playerId;
+  release();
+  const f = await flushing;
+  assert.equal(f.error, 'auth');
+  assert.equal(b.identity().playerId, fresh, 'the late 401 was for the old account: the new one stays (before, it was wiped)');
+  n.now += 21000;
+  assert.equal((await b.flush()).sent, 1, 'the waiting run goes to the new account');
+  // a captive portal (hotel, train) answers with its own 401 page, not the worker's { error: 'auth' }
+  const portal = createOnlineBoard({ endpoint: 'https://lb.test', backend: be, fetchImpl: async () => new Response('<html>Anmelden</html>', { status: 401 }), now: () => n.now });
+  assert.equal((await portal.me('alltime')).error, 'http');
+  portal.enqueue(run());
+  assert.equal((await portal.flush()).error, 'http');
+  assert.equal(portal.state().pending, 1, 'the run waits like in an outage');
+  assert.equal(portal.identity().registered, true, 'the device keeps its account');
+  assert.equal(portal.identity().playerId, fresh);
+});
+
 /** The source of a top-level function of src/main.js (main.js runs in a browser only). */
 function mainFn(name) {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
@@ -284,8 +362,15 @@ function mainFn(name) {
 test('main.js: credited-at-start runs reach the outbox, no toast over a run, no stale daily tab, a lost account shows the registration', () => {
   // the app died during the revive video / a snapshot that cannot go on: credited at the next start,
   // before initOnline made the board – held in lbWaiting, enqueued once the board exists
-  assert.match(mainFn('creditPendingDeath'), /if \(reward && !reward\.duplicate\) queueOnline\(rec\.summary\)/);
-  assert.match(mainFn('bookLostRun'), /queueOnline\(rec\.summary, rec\.at\)/);
+  // 2.0.1 review: with the build and the end time of their own record – a run of an older build no
+  // longer passes the server's MIN_VERSION as this build's, a pending death no longer escapes the 14 days
+  assert.match(mainFn('creditPendingDeath'), /if \(reward && !reward\.duplicate && typeof rec\.version === 'string'\) queueOnline\(rec\.summary, rec\.at, rec\.version\);/);
+  assert.match(mainFn('persistPendingDeath'), /JSON\.stringify\(\{ summary, version: CONFIG\.version, at: Date\.now\(\) \}\)/);
+  assert.match(mainFn('bookLostRun'), /queueOnline\(rec\.summary, rec\.at, typeof rec\.version === 'string' \? rec\.version : '0\.0\.0'\)/);
+  assert.match(mainFn('queueOnline'), /if \(typeof version === 'string' && version\) extra\.version = version;\n\s+run = toRun\(summary, extra\);/);
+  const summary = { runId: 'old-build-1', time: 200, kills: 400, level: 18, miniBossKills: 1, outcome: 'dead', zoneIndex: 0, characterId: 'vex', heat: 1, seed: 's', daily: false };
+  assert.equal(checkRun(toRun(summary, { endedAt: T0, version: '1.1.2' }), { now: T0, minVersion: '2.0.0' }).error, 'version', 'the snapshot of a 1.1.2 test build');
+  assert.equal(checkRun(toRun(summary, { endedAt: T0 - 15 * 86400000, version: '2.0.1' }), { now: T0 }).error, 'stale', 'a death credited after 15 days');
   assert.match(mainFn('queueOnline'), /if \(!onlineBoard\) \{\n\s+if \(lbWaiting\.length < 5\) lbWaiting\.push\(run\);/);
   assert.match(mainFn('initOnline'), /for \(const run of lbWaiting\.splice\(0\)\) b\.enqueue\(run\);/);
   // a late answer during a run: the flush waits for the run's end, the toast for the results / menu
@@ -324,4 +409,35 @@ test('registration over the limit: the answer carries the real wait', async () =
   assert.equal(sixth.ok, false);
   assert.equal(sixth.error, 'rate');
   assert.equal(sixth.retryAfter, 600, 'ten minutes – the screen says so instead of „kurz warten“');
+});
+
+test('RANGLISTE: an own rank that could not be read (429, offline) keeps the row last seen or says why – never „Noch kein gewerteter Run“ for a ranked player', async () => {
+  // main.js: the row last seen per board (a tab switched back and forth), else the error itself
+  const load = mainFn('loadRanking');
+  assert.match(load, /lbView\.meBy\[board\] = lbView\.me;/);
+  assert.match(load, /lbView\.me = lbView\.meBy\[board\] \|\| \{ name: idn\.name, rank: null, best: null, gapUp: null, total: 0, error: me\.error \};/);
+  for (const fn of ['setOnlineIdentity', 'deleteOnlineProfile']) assert.match(mainFn(fn), /lbView\.meBy = \{\};/, fn);
+  // the screen (rendered into tests/fake-dom.mjs)
+  const { createDocument, installDom } = await import('./fake-dom.mjs');
+  const dom = installDom();
+  try {
+    const doc = createDocument();
+    globalThis.document = doc;
+    const root = doc.createElement('div');
+    doc.body.appendChild(root);
+    const { createUI } = await import('../src/ui/ui.js');
+    const { CONFIG } = await import('../src/config.js');
+    const ui = createUI(root, { config: CONFIG, onSfx: () => {} });
+    const handlers = { armMs: 0, onClose() {}, onBoard() {}, onRefresh() {} };
+    const model = (me) => ({ view: 'list', board: 'alltime', boards: [{ id: 'alltime', label: 'ALLZEIT' }], loading: false, error: null, entries: [], me, code: 'ABCD1234', pending: 0 });
+    ui.showRanking(model({ name: 'Leser', rank: null, best: null, gapUp: null, total: 0, error: 'rate' }), handlers);
+    assert.match(root.textContent, /Zu viele Versuche – kurz warten/);
+    assert.doesNotMatch(root.textContent, /Noch kein gewerteter Run/);
+    ui.showRanking(model({ name: 'Leser', rank: null, best: null, gapUp: null, total: 0 }), handlers);
+    assert.match(root.textContent, /Noch kein gewerteter Run/, 'a player without a result still reads it');
+    ui.showRanking(model({ name: 'Leser', rank: 37, best: 5000, gapUp: 20, total: 1204 }), handlers);
+    assert.match(root.textContent, /Platz 37 von 1\.204/);
+  } finally {
+    dom.restore();
+  }
 });

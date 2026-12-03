@@ -6,8 +6,7 @@
 //     --seed  n fake players with results (to look at a full list)
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createD1 } from './d1-sqlite.mjs';
+import { createD1, schemaSql } from './d1-sqlite.mjs';
 import { handle } from '../backend/src/worker.js';
 import { runScore } from '../src/meta/ranking.js';
 
@@ -18,7 +17,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--seed') opt.seed = Number(args[++i]) || 0;
   else if (/^\d+$/.test(args[i])) opt.port = Number(args[i]);
 }
-const schema = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
+const schema = schemaSql(); // schema.sql and backend/migrations, as deployed
 const env = { DB: createD1(schema, opt.db), ALLOWED_ORIGINS: '*', MIN_VERSION: '0.0.0' };
 
 if (opt.seed > 0) {
@@ -41,7 +40,7 @@ if (opt.seed > 0) {
       zoneIndex: i % 4, characterId: ['vex', 'nova', 'krait'][i % 3], heat: i % 6, daily: false, day: null, score: 0,
     };
     run.score = runScore(run);
-    await handle(new Request('http://x/v1/scores', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: JSON.stringify({ run }) }), env, null, { now });
+    await handle(new Request('http://x/v1/scores', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'CF-Connecting-IP': '10.1.' + i }, body: JSON.stringify({ run }) }), env, null, { now }); // one network each (the daily results budget)
   }
 }
 

@@ -769,6 +769,14 @@ async function selfTest() {
   check(await until((s) => s.track === 'boss' && s.playing), 'Musik an spielt nicht weiter');
   const on = snap('music on');
   check(on.position >= r1.position, 'Musik an setzt nicht fort: ' + on.position);
+  // 2.0.1: the music slider at 0 counts as music off (battery, memory); back up the song goes on
+  a.setMusicVolume(0);
+  await sleep(1400);
+  const mute = snap('music volume 0');
+  check(!mute.playing && mute.decoded.length === 0, 'Musik-Regler auf 0: spielt oder belegt noch Speicher: ' + mute.decoded.join(' '));
+  a.setMusicVolume(1);
+  check(await until((s) => s.track === 'boss' && s.playing), 'Musik-Regler zurück: spielt nicht weiter');
+  check(snap('music volume 1').position >= on.position, 'Musik-Regler zurück: setzt nicht fort');
 
   a.music('zone2');
   a.music('zone3');

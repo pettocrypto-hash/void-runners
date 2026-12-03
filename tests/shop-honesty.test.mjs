@@ -227,5 +227,6 @@ test('prices: a list without a price is asked for again where prices show; no sc
   const shopUi = readFileSync(ROOT + 'src/ui/screens/shop.js', 'utf8');
   assert.match(shopUi, /return p && !p\.owned && !p\.blocked \? p\.price : '';/);
   assert.match(shopUi, /:\$\{k\.product \? skinProductPrice\(d, k\.product\) : ''\}\|`;/);
-  assert.match(shopUi, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : ''\)/);
+  // merged with the purchases package: the blocked-aware store price and the row's busy state
+  assert.match(shopUi, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\)\)/);
 });

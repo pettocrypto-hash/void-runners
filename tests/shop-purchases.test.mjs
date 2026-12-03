@@ -46,7 +46,8 @@ test('shop: a real-money skin’s price button is busy only while its purchase r
   const buy = shop.slice(shop.indexOf('function buyProduct('), shop.indexOf('// --- public'));
   assert.match(buy, /if \(tab === 'premium'\) renderList\(\);\s*\/\/[^\n]*\n[^\n]*\n\s*else if \(tab === 'skins' && el\.list\) \{\s*for \(const b of el\.list\.querySelectorAll\('\.vr-money\.is-busy'\)\) if \(b\.getAttribute\('data-product'\) === id\) b\.classList\.remove\('is-busy'\);/);
   assert.match(buy, /v\.note/);
-  assert.match(shop, /skinRow\(s, runnerColor\(\), s\.product \? priceOf\(s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\)\)/);
+  // merged with the economy package: the store price comes from skinProductPrice (never while blocked)
+  assert.match(shop, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\)\)/);
 });
 
 test('main.js: every purchase outcome that is no purchase names what happened – „Kauf abgebrochen“ only for a cancellation', () => {

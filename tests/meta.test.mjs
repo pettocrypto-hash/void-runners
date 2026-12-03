@@ -82,7 +82,6 @@ import {
   menuModel,
   missionsModel,
   nextThreat,
-  overclockEffectText,
   portalModel,
   shopModel,
   upgradeEffectText,
@@ -1151,7 +1150,7 @@ test('shop: skins for credits through buy(); the shop badge ignores skins', () =
 });
 
 // ---------------------------------------------------------------------------------------------
-// stage 4: Kernboost – the endless credit sink (ARCHITECTURE §15.6)
+// stage 4: Kernboost – the credit sink after the upgrades, 2.0 capped at level 25 (ARCHITECTURE §15.6)
 
 /** A profile with every shop upgrade at its max level (Kernboost unlocked). */
 function maxedShop() {
@@ -1164,7 +1163,8 @@ function maxedShop() {
 
 test('overclock: price curve rounded to 100, unlock once every upgrade is maxed, purchase and reasons', () => {
   const O = CONFIG.shop.overclock;
-  assert.deepEqual([O.name, O.desc, O.icon, O.baseCost, O.growth, O.maxLevel, O.mods], ['Kernboost', '+2 % Schaden je Stufe', 'turbo', 20000, 1.15, 25, { pct: { damage: 0.02 } }]);
+  // 2.0: "Grundschaden" – +0,02 on the damage multiplier (the pool of every damage bonus), not +2 % of the player's damage
+  assert.deepEqual([O.name, O.desc, O.icon, O.baseCost, O.growth, O.maxLevel, O.mods], ['Kernboost', '+2 % Grundschaden je Stufe', 'turbo', 20000, 1.15, 25, { pct: { damage: 0.02 } }]);
   // no near-twin of a card or shop name: as "Übertakten" it was one letter from the passive
   // "Übertakter" that evolution hints name ("Evo braucht: Übertakter") – the two read as one thing
   const edits = (a, b) => {
@@ -1279,7 +1279,8 @@ test('overclock: shop model, effect texts, shop badge and the near-miss note', (
   ]);
   assert.deepEqual(
     [s.id, s.name, s.icon, s.unlocked, s.level, s.maxLevel, s.cost, s.costText, s.affordable, s.missing, s.totalText, s.nextText, s.needText],
-    ['overclock', 'Kernboost', 'turbo', false, 0, O.maxLevel, 20000, '20.000', false, 0, '–', '+2 % Schaden', 'Alle Upgrades auf Max: 0/' + total],
+    // 2.0: the run's real damage multiplier now → after the next level (no upgrades yet: ×1,00 → ×1,02)
+    ['overclock', 'Kernboost', 'turbo', false, 0, O.maxLevel, 20000, '20.000', false, 0, 'Schaden ×1,00', '×1,02', 'Alle Upgrades auf Max: 0/' + total],
   );
   Object.assign(p.upgrades, { hp: CONFIG.shop.upgrades.hp.maxLevel, revive: 1 });
   assert.equal(shopModel(p, null, NOW).overclock.needText, 'Alle Upgrades auf Max: 2/' + total);
@@ -1291,7 +1292,8 @@ test('overclock: shop model, effect texts, shop badge and the near-miss note', (
   const u = shopModel(q, null, NOW).overclock;
   assert.deepEqual(
     [u.unlocked, u.level, u.cost, u.costText, u.affordable, u.missing, u.missingText, u.totalText, u.nextText, u.needText, u.upgradesMaxed],
-    [true, 12, cost, fmtInt(cost), false, cost - 100000, fmtInt(cost - 100000), '+24 % Schaden', '+26 % Schaden', null, total],
+    // Waffenkalibrierung 5 (+0,30) and 12 levels (+0,24) in one pool: ×1,54, the next level ×1,56 (+1,3 %)
+    [true, 12, cost, fmtInt(cost), false, cost - 100000, fmtInt(cost - 100000), 'Schaden ×1,54', '×1,56', null, total],
   );
   assert.equal(countAffordable(q), 0);
   // the near-miss note names the next level within 75 % of its price and about two runs (the larger
@@ -1315,8 +1317,7 @@ test('overclock: shop model, effect texts, shop badge and the near-miss note', (
   assert.deepEqual([a.affordable, a.missing, a.missingText], [true, 0, '0']);
   q.overclock = O.maxLevel;
   const top = shopModel(q, null, NOW).overclock;
-  assert.deepEqual([top.cost, top.costText, top.affordable, top.nextText, top.totalText], [null, 'MAX', false, null, '+50 % Schaden']);
-  assert.deepEqual([overclockEffectText(0), overclockEffectText(1), overclockEffectText(20), overclockEffectText(NaN)], ['–', '+2 % Schaden', '+40 % Schaden', '–']);
+  assert.deepEqual([top.cost, top.costText, top.affordable, top.nextText, top.totalText], [null, 'MAX', false, null, 'Schaden ×1,80']);
   for (const x of [s, u, a, top]) {
     assertClean(x);
     assertGermanNumbers(x);
@@ -1865,13 +1866,15 @@ test('missions: deterministic draw per local day, no duplicates, valid tiers, he
     lists.add(a.map((m) => m.id + m.tier).join());
   }
   assert.ok(lists.size > 40, 'days vary');
-  // 2.0 Phase 6: zone (that zone unlocked) and minKills (that many kills in the collection) gate too
-  const gated = (d) => d.minHeat > 0 || d.stat === 'bossKills' || d.zone !== undefined || d.minKills > 0;
+  // 2.0 Phase 6: zone (that zone unlocked) and minKills (that many kills in the collection) gate too;
+  // 2.0: minAbilities (that many special attacks unlocked)
+  const gated = (d) => d.minHeat > 0 || d.stat === 'bossKills' || d.zone !== undefined || d.minKills > 0 || d.minAbilities > 0;
   for (const id in pool) if (!gated(pool[id])) assert.ok(seen.has(id), id + ' is drawn some day');
   assert.ok(!seen.has('heat'), 'heat missions only for players who know heat');
   assert.ok(!seen.has('boss'), 'the zone-boss mission only after the first zone boss');
   for (const id of ['ionExtract', 'tempest', 'funke', 'phalanx']) assert.ok(!seen.has(id), id + ' waits for its content');
-  assert.ok(seen.has('abilities'), 'every player has the special abilities');
+  // 2.0: a special attack unlocks with its zone boss – a new player has no button, so no such mission
+  assert.ok(!seen.has('abilities'), 'the special-attack mission waits for the first special attack');
   const hot = defaultProfile(NOW);
   hot.heat = 1;
   hot.bestHeat = 2;
@@ -2477,8 +2480,9 @@ test('views: shopModel effects, prices, skins and premium', () => {
   assert.deepEqual(s.skins.map((k) => k.id), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)));
   assert.ok(s.skins[0].owned && s.skins[0].selected);
   assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products));
-  assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
+  assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'blocked', 'blockedText', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
   assert.ok(s.premium.every((e) => !e.owned && e.ownedText === null && e.price === CONFIG.products[e.id].price));
+  assert.ok(s.premium.every((e) => e.blocked === false && e.blockedText === null), 'without a store list everything is for sale at the CONFIG price');
   // the premium pass is sold per season: which one, its skin theme and how long it runs, as a static
   // fact (main.js hands validText to the purchase dialog as its note)
   const info = seasonInfo(NOW);
@@ -2572,7 +2576,7 @@ test('views: portalModel stakes, heat preview and next threat', () => {
   assert.deepEqual(m, {
     credits: 1000, creditsText: '1.000', keepExtract: 1000, keepExtractText: '1.000', keepDeath: 350, keepDeathText: '350',
     retentionPct: 35, heat: 3, heatAfterExtract: 4, heatAfterDeath: 2, time: 65, final: false, index: 1, daily: false,
-    nextThreat: { kind: 'mini', name: CONFIG.bosses.hunter.name, inSeconds: 55 },
+    nextThreat: { kind: 'mini', id: 'hunter', name: CONFIG.bosses.hunter.name, inSeconds: 55 },
     heatStep: heatStep(3, 4),
   });
   assert.match(m.heatStep.riskText, /^Gegner: \+\d+ % Anzahl, \+\d+ % HP, \+\d+ % Tempo, \+\d+ % Schaden$/, 'what extracting costs');
@@ -2584,12 +2588,13 @@ test('views: portalModel stakes, heat preview and next threat', () => {
   assert.equal(portalModel(world, p).heatStep, null, 'max heat: no step');
   assert.equal(portalModel({ ...world, portal: { index: 6, final: true } }, p).final, true);
   // threats: zone boss at 5:00, nothing beyond 60 s, none when the schedule says so
-  assert.deepEqual(nextThreat({ ...world, time: 250, nextMiniBossAt: 360 }), { kind: 'zone', name: CONFIG.bosses.boss1.name, inSeconds: 50 });
+  assert.deepEqual(nextThreat({ ...world, time: 250, nextMiniBossAt: 360 }), { kind: 'zone', id: 'boss1', name: CONFIG.bosses.boss1.name, inSeconds: 50 });
   assert.deepEqual(nextThreat({ ...world, time: 250, zoneIndex: 2, zone: CONFIG.zones[2], nextMiniBossAt: 360 }).name, CONFIG.bosses.boss3.name);
   assert.equal(nextThreat({ ...world, time: 250, zoneBossDone: true, nextMiniBossAt: 360 }), null);
   assert.equal(nextThreat({ ...world, time: 130, nextMiniBossAt: 240 }), null);
   assert.equal(nextThreat({ ...world, time: 65, nextMiniBossAt: null }), null);
-  assert.deepEqual(nextThreat({ time: 200 }), { kind: 'mini', name: CONFIG.bosses.hunter.name, inSeconds: 40 }, 'stage-1 world: config schedule');
+  // 2.0: JÄGER and PHALANX take turns – the second mini-boss (4:00) is PHALANX
+  assert.deepEqual(nextThreat({ time: 200 }), { kind: 'mini', id: 'phalanx', name: CONFIG.bosses.phalanx.name, inSeconds: 40 }, 'stage-1 world: config schedule');
   // a stage-1 world without retention/meta: base retention plus the profile's vault upgrade
   const q = defaultProfile(NOW);
   assert.equal(portalModel({ credits: 101, time: 61 }, q).keepDeath, Math.floor(101 * CONFIG.run.deathRetention));

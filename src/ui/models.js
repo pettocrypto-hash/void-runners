@@ -475,7 +475,8 @@ export function normAchievements(list) {
 /**
  * passView → { season, endsInMs, tier, maxTier, xp, xpInTier, xpPerTier, premium, claimable,
  * price, tiers: [{ tier, free, premium, freeClaimed, premiumClaimed, reached }] }.
- * `lookups`: xpPerTier(), passPrice() fallbacks from the config.
+ * `lookups`: xpPerTier(), passPrice() fallbacks from the config. 2.0: a price the view carries (a string)
+ * wins, '' too – main.js passes the store's, '' when Play did not return the pass: no guessed price then.
  */
 export function normPass(v, lookups) {
   const src = obj(v) || {};
@@ -520,7 +521,8 @@ export function normPass(v, lookups) {
     premium,
     // the count the tiers allow (a boolean or a stale number in the view cannot invent claims)
     claimable,
-    price: str(src.price, str(src.premiumPrice, str(product && product.price, L.passPrice ? L.passPrice() : ''))),
+    // 2.0: the view's price as it is ('' = the store has none); the config's euro price only without one
+    price: typeof src.price === 'string' ? src.price : str(src.premiumPrice, str(product && product.price, L.passPrice ? L.passPrice() : '')),
     // premium-track skins of this season not owned yet (what the premium pitch may promise); null = unknown
     premiumNewSkins: src.premiumNewSkins == null || !Number.isFinite(Number(src.premiumNewSkins)) ? null : int0(src.premiumNewSkins),
     tiers,
@@ -635,9 +637,10 @@ export function normSkin(s, i = 0) {
 }
 
 /**
- * ShopModel.premium[i] → { id, name, desc, price, owned, ownedText, validText, lateText }.
+ * ShopModel.premium[i] → { id, name, desc, price, owned, ownedText, validText, lateText, blocked, blockedText }.
  * validText / lateText: the pass's season facts ('Saison 1 · noch 26 Tage', static) and, in the
- * last days of a season, what it still brings – '' for the other products.
+ * last days of a season, what it still brings – '' for the other products. blocked / blockedText (2.0):
+ * not for sale right now and why ('Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.').
  */
 export function normProduct(p, i = 0) {
   const src = obj(p) || {};
@@ -650,6 +653,8 @@ export function normProduct(p, i = 0) {
     ownedText: str(src.ownedText),
     validText: nbsp(str(src.validText)),
     lateText: nbsp(str(src.lateText)),
+    blocked: src.blocked === true,
+    blockedText: nbsp(str(src.blockedText)),
   };
 }
 

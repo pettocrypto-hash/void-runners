@@ -6,15 +6,21 @@
 // effectNext ('+16 % max. HP', '+0,4 HP/s', '-8 % Abklingzeit', '+1× Neu mischen', '50 Credits/h'),
 // heatInfo.label ('Credits ×1,75 · Gegner +45 %') and lockText ('Besiege OVERSEER').
 //
-//   menuModel(profile, now?) → MenuModel  (now missing: profile.lastSeenAt, so stage-2 callers work)
+//   menuModel(profile, now?, products?) → MenuModel  (now missing: profile.lastSeenAt, so stage-2 callers
+//                                 work; products: as for shopModel – the starter offer's price)
 //   shopModel(profile, products?, now?) → ShopModel   products = PurchaseService.getProducts() (store
 //                                 prices); now (default profile.lastSeenAt) = the pass season shown
+//   productPrice(id, products?) → string   2.0: the store's own price; '' when its list (an array) lacks
+//                                 the product – never a guessed price; without a list the CONFIG price
+//   productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text }
+//                                 2.0: why it cannot be bought now (PREMIUM row, main.js purchase guard):
+//                                 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.' (the booster's
+//                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar'
 //   portalModel(world, profile?) → PortalModel
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
 //                                 level: '30 Credits/h')
-//   overclockEffectText(level) → string   Kernboost in total: '+24 % Schaden' ('–' at level 0)
 //   abilityEffects(id, level) → [string]  2.0 Phase 5: level → level + 1 ('Abklingzeit 14 s → 12,9 s',
 //                                 'Schaden +20 %' / 'Schaden +20 % → +40 %'); at max the values of
 //                                 that level ('Abklingzeit 9,5 s', 'Schaden +80 %'); [] for an unknown id
@@ -26,7 +32,8 @@
 //     { from, to, enemiesPct, hpPct, speedPct, dmgPct, creditsPct (differences of heatInfo, whole %),
 //       riskText 'Gegner: +15 % Anzahl, +12 % HP, +3 % Tempo, +5 % Schaden' (the enemy side – a rise
 //       is risk, style it amber, not as a gain), rewardText 'Credits +25 %', text (both, ' · ') }
-//   nextThreat(world) → null | { kind: 'mini' | 'zone', name, inSeconds }
+//   nextThreat(world) → null | { kind: 'mini' | 'zone', id (the CONFIG.bosses key: 2.0 'hunter' or
+//                                 'phalanx' in turn, 'boss1' …), name, inSeconds }
 //   characterBars() → { [id]: { hp, speed, power } } (0..1, formula below)
 //   fmtInt(n) '1.234' · fmtNum(n, maxDecimals = 1) '0,4' · fmtSigned(n, d = 1) '+0,4' / '-8'
 //   fmtPct(share, d = 1) '16 %' · fmtMul(x) '×1,75' · fmtTime(s) '4:12'
@@ -50,7 +57,8 @@
 //           theme: { index, name } (stage 4: the season's skin theme, e.g. 'Tiefsee') },
 //   collectionPct, collectionBadge (entries unlocked since the book was last opened),
 //   achievements: { unlocked, total, badge (unlocked since the list was last opened) },
-//   offer: null | { id: 'starter', name, desc, price } }   the one-time starter pack offer
+//   offer: null | { id: 'starter', name, desc, price } }   the one-time starter pack offer (price =
+//          productPrice: none while the store's list lacks it – then there is no offer)
 // DailyModel = { title, day, seed, endsInMs, endsInText,
 //   character: { id, name, title, color, borrowed (not owned: lent for the day) },
 //   zone: { index, name, palette, bossName, borrowed (not unlocked) },
@@ -74,10 +82,12 @@
 //                 level) }]   2.0 Phase 5, CONFIG.abilities.order; buy: onBuy('ability', id)
 //   skins: cosmetics.skinsView(profile) [{ id, name, desc, color, trail, owned, selected, source,
 //          sourceText, cost, costText, affordable, missing, missingText }],
-//   premium: [{ id, name, desc, price, type, owned, ownedText, restorable,
-//               season, endsAt, endsInMs, validText, lateText }],   CONFIG.products
-//          (price from `products` when given), owned from profile.purchases (pass: the current
-//          season), restorable = the store knows it but this profile has not got it; the pass is
+//   premium: [{ id, name, desc, price, type, owned, ownedText, restorable, blocked, blockedText,
+//               credits, season, endsAt, endsInMs, validText, lateText }],   CONFIG.products
+//          (price = productPrice: with `products` only the store's), owned from profile.purchases (pass:
+//          the current season), restorable = the store knows it but this profile has not got it;
+//          blocked / blockedText = productBlock (not owned, cannot be bought now: show the text, no
+//          buy button); the pass is
 //          sold per season, so its entry says which one, its skin theme and how long it runs (null
 //          for the others): validText 'Saison 2 „Tiefsee“ · noch 26 Tage' (countdown format, a
 //          static fact; main.js hands it to the purchase dialog as its note),
@@ -86,9 +96,11 @@
 //          braucht einen neuen Pass.' – show both in the shop row and the purchase dialog
 //   overclock: null | { id: 'overclock', name 'Kernboost', desc, icon 'turbo', color, unlocked,
 //               level, maxLevel, cost (next level; null = MAX), costText, affordable (unlocked and
-//               enough credits), missing, missingText, totalText '+24 % Schaden' ('–' at 0),
-//               nextText '+26 % Schaden' (null at MAX), needText 'Alle Upgrades auf Max: 12/16'
-//               (null once unlocked), upgradesMaxed, upgradesTotal } }   stage 4, buy: onBuy('overclock')
+//               enough credits), missing, missingText, totalText 'Schaden ×1,78' (2.0: the damage
+//               multiplier a run starts with – runner, upgrades and Kernboost, no passives),
+//               nextText '×1,80' (the same after the next level; null at MAX), needText 'Alle Upgrades
+//               auf Max: 12/16' (null once unlocked), upgradesMaxed, upgradesTotal } }   stage 4,
+//               buy: onBuy('overclock')
 // PortalModel = { credits, creditsText, keepExtract, keepExtractText, keepDeath, keepDeathText,
 //   retentionPct (whole %, e.g. 35), heat, heatAfterExtract, heatAfterDeath, time, final, index,
 //   daily, nextThreat, heatStep }
@@ -109,7 +121,7 @@
 // power): VEX 0.35 / 1 / 0.72 · NOVA 0.26 / 0.83 / 0.87 · KRAIT 1 / 0.75 / 1.
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
-import { DAY_MS, formatCountdown, msUntilNextDay } from '../core/time.js';
+import { DAY_MS, dayKey, formatCountdown, msUntilNextDay } from '../core/time.js';
 import { achievementCounts } from './achievements.js';
 import { passView } from './battlepass.js';
 import { collectionCount, collectionPct } from './collection.js';
@@ -120,7 +132,7 @@ import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
 import { boostInfo, defaultProfile } from './profile.js';
 import { heatInfo, nextHeat } from './progression.js';
-import { offerDue } from './rewards.js';
+import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
   abilityIds,
@@ -315,17 +327,33 @@ export function upgradeEffectText(id, level) {
   return parts.length ? parts.join(', ') : DASH;
 }
 
-/** Total effect of `level` Kernboost levels: '+24 % Schaden' ('–' at 0). */
-export function overclockEffectText(level) {
-  const def = isObj(CONFIG.shop.overclock) ? CONFIG.shop.overclock : null;
-  const n = Number(level);
-  const l = Number.isFinite(n) ? Math.max(0, Math.min(overclockMaxLevel(), Math.floor(n))) : 0;
-  if (!def || l <= 0) return DASH;
-  const parts = [];
-  const mods = isObj(def.mods) ? def.mods : {};
-  if (isObj(mods.add)) for (const k in mods.add) if (finite(mods.add[k])) parts.push(statText(k, mods.add[k] * l, false));
-  if (isObj(mods.pct)) for (const k in mods.pct) if (finite(mods.pct[k])) parts.push(statText(k, mods.pct[k] * l, true));
-  return parts.length ? parts.join(', ') : DASH;
+/**
+ * 2.0 (honest Kernboost numbers): the damage multiplier a run of `p` starts with at Kernboost level
+ * `level` – the selected runner and the MetaBonuses (upgrades + Kernboost) summed into the one pool of
+ * game/stats.js recomputeStats, (base + add) × (1 + pct), without the passives a run picks up. One
+ * level adds 0,02 to that pool (like Waffenkalibrierung and the in-run Energiezelle), so +2 % of the
+ * base damage is about 1 % more of a late player's real damage – the row says which.
+ */
+function startDamageMul(p, level) {
+  const k = 'damage';
+  const meta = computeMetaBonuses({ ...p, overclock: level });
+  const c = CONFIG.characters[selectedCharacterId(p)];
+  const mods = isObj(c) && isObj(c.mods) ? c.mods : {};
+  const part = (o) => (isObj(o) && finite(o[k]) ? o[k] : 0);
+  const add = part(mods.add) + part(meta.add);
+  const pct = part(mods.pct) + part(meta.pct);
+  let v = ((Number(CONFIG.stats.base[k]) || 0) + add) * (1 + pct);
+  const mn = isObj(CONFIG.stats.min) ? Number(CONFIG.stats.min[k]) : NaN;
+  const mx = isObj(CONFIG.stats.max) ? Number(CONFIG.stats.max[k]) : NaN;
+  if (Number.isFinite(mn) && v < mn) v = mn;
+  if (Number.isFinite(mx) && v > mx) v = mx;
+  return v;
+}
+
+/** A multiplier with exactly two decimals: 1.8 → '×1,80' (the Kernboost row: '×1,78 → ×1,80'). */
+function fmtMul2(x) {
+  const r = Math.round(Math.max(0, Number(x) || 0) * 100);
+  return '×' + group(String(Math.floor(r / 100))) + NUM.decimal + String(r % 100).padStart(2, '0');
 }
 
 // 2.0 Phase 5: special abilities (CONFIG.abilities) – values at level L: cooldown × (1 +
@@ -435,8 +463,10 @@ function overclockModel(p, credits) {
     affordable,
     missing,
     missingText: fmtInt(missing),
-    totalText: overclockEffectText(level),
-    nextText: cost === null ? null : overclockEffectText(level + 1),
+    // 2.0: the run's real damage multiplier now → after the next level ('Schaden ×1,78' → '×1,80'),
+    // never a sum of shares that reads like a percentage of the player's damage (startDamageMul)
+    totalText: t('Schaden {0}', fmtMul2(startDamageMul(p, level))),
+    nextText: cost === null ? null : fmtMul2(startDamageMul(p, level + 1)),
     needText: unlocked ? null : t('Alle Upgrades auf Max: {0}/{1}', m.done, m.total),
     upgradesMaxed: m.done,
     upgradesTotal: m.total,
@@ -635,10 +665,12 @@ function passMenu(p, ms) {
   return { season: v.season, tier: v.tier, maxTier: v.maxTier, pct: v.pct, claimable: v.claimable, premium: v.premium, maxed: v.maxed, theme: { ...v.theme } };
 }
 
-function offerModel(p) {
+/** The one-time starter offer: with the store's price like the PREMIUM tab – none without it (productPrice). */
+function offerModel(p, products) {
   const id = offerDue(p);
   const def = id && isObj(CONFIG.products) ? CONFIG.products[id] : null;
-  return def ? { id, name: def.name, desc: def.desc, price: def.price } : null;
+  const price = def ? productPrice(id, products) : '';
+  return def && price ? { id, name: def.name, desc: def.desc, price } : null;
 }
 
 /**
@@ -663,7 +695,7 @@ function menuSkins(p, ms) {
     }));
 }
 
-export function menuModel(profile, now) {
+export function menuModel(profile, now, products) {
   const p = isObj(profile) ? profile : defaultProfile(0);
   const ms = timeOf(now, p);
   const credits = creditsOf(p);
@@ -710,7 +742,7 @@ export function menuModel(profile, now) {
     collectionPct: collectionPct(p),
     collectionBadge: Math.max(0, collected - (finite(seenOf(p).collection) ? seenOf(p).collection : 0)),
     achievements: { unlocked: ach.unlocked, total: ach.total, badge: Math.max(0, ach.unlocked - (finite(seenOf(p).achievements) ? seenOf(p).achievements : 0)) },
-    offer: offerModel(p),
+    offer: offerModel(p, products),
   };
 }
 
@@ -722,6 +754,49 @@ function storeProducts(products) {
   if (!Array.isArray(products)) return out;
   for (const e of products) if (isObj(e) && typeof e.id === 'string' && hasOwn(CONFIG.products, e.id)) out[e.id] = e;
   return out;
+}
+
+/**
+ * 2.0: the price shown for product `id`. With the store's list (`products`, an array) only the store's
+ * own, localized price – '' when the store did not return the product (not set up in the Play
+ * Console, offline, not loaded yet): it is never sold with a guessed price. Without a list (stage-2
+ * callers, the web demo before its mock store answered) the CONFIG price.
+ */
+export function productPrice(id, products) {
+  const def = typeof id === 'string' && isObj(CONFIG.products) && hasOwn(CONFIG.products, id) ? CONFIG.products[id] : null;
+  if (!def) return '';
+  if (!Array.isArray(products)) return String(def.price || '');
+  const s = storeProducts(products)[id];
+  return s && typeof s.price === 'string' && s.price ? s.price : '';
+}
+
+/** The first local calendar day that begins at or after `ms` ('11.12.', English '12/11'): "ab" it is never too early. */
+function dayFromText(ms) {
+  // a moment inside a day: that day still has time before it, so the next day is the first one after it
+  const start = dayKey(ms - 1) === dayKey(ms) ? ms + msUntilNextDay(ms) : ms;
+  const m = /^(\d{4,6})-(\d{2})-(\d{2})$/.exec(dayKey(start));
+  return m ? t('{0}.{1}.', m[3], m[2]) : '';
+}
+
+/**
+ * 2.0: why product `id` cannot be bought right now, null when it can – the PREMIUM row shows the text
+ * instead of a price, main.js refuses the purchase with it (never money for nothing):
+ *   { reason: 'boost', until, text: 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.' }
+ *        the credit booster's days would not fit under CONFIG.boost.maxDays (rewards.boostFullUntil)
+ *   { reason: 'store', until: 0, text: 'Gerade nicht verfügbar' }   the store's list (`products`) has no
+ *        price for it (productPrice)
+ * Owning a product is no block (the store answers 'owned', the shop shows GEKAUFT).
+ */
+export function productBlock(profile, id, now, products) {
+  if (typeof id !== 'string' || !isObj(CONFIG.products) || !hasOwn(CONFIG.products, id)) return null;
+  const p = isObj(profile) ? profile : defaultProfile(0);
+  const until = boostFullUntil(p, id, timeOf(now, p));
+  if (until > 0) {
+    const maxDays = isObj(CONFIG.boost) && Number(CONFIG.boost.maxDays) > 0 ? Number(CONFIG.boost.maxDays) : 56;
+    return { reason: 'boost', until, text: t('Höchstens {0} Tage im Voraus – wieder kaufbar ab {1}', fmtInt(maxDays), dayFromText(until)) };
+  }
+  if (!productPrice(id, products)) return { reason: 'store', until: 0, text: t('Gerade nicht verfügbar') };
+  return null;
 }
 
 /** The days before a season end in which an unbought pass says what it still brings. */
@@ -756,21 +831,24 @@ function premiumEntries(p, products, ms) {
     const skinOf = id !== 'starter' && def.type === 'nonconsumable' && isObj(def.grants) && typeof def.grants.skin === 'string' ? def.grants.skin : null;
     const s = store[id] || null;
     const isPass = id === 'pass';
-    const pack = def.type === 'consumable'; // 2.0 credit packs: never owned, always for sale
+    const pack = def.type === 'consumable'; // 2.0 credit packs and the booster: never owned
     let owned;
     if (isPass) owned = pv.premium === true;
     else if (skinOf) owned = ownedSkins.includes(skinOf); // 2.0 real-money skin
     else owned = pack ? false : pu[id] === true;
-    const price = s && typeof s.price === 'string' && s.price ? s.price : String(def.price || '');
+    // 2.0: the store's price only (productPrice) and nothing for sale that would take money for nothing
+    const block = owned ? null : productBlock(p, id, ms, products);
     return {
       id,
       name: def.name,
       desc: def.desc,
-      price,
+      price: productPrice(id, products),
       type: def.type || 'nonconsumable',
       owned,
       ownedText: owned ? (isPass && season >= 1 ? t('{0} · Saison {1}', OWNED_TEXT.pass, season) : OWNED_TEXT[id] || t('GEKAUFT')) : null,
       restorable: !owned && !isPass && !pack && !!(s && s.owned === true),
+      blocked: block !== null,
+      blockedText: block ? block.text : null,
       credits: pack && isObj(def.grants) ? Number(def.grants.credits) || 0 : 0, // 2.0 credit pack amount
       // the pass is sold per season: which one and how long it still runs (null for the others)
       season: isPass ? season : null,
@@ -959,6 +1037,25 @@ function scheduledMiniBoss(now) {
   return every > 0 ? first + (Math.floor((now - first) / every) + 1) * every : NaN;
 }
 
+/**
+ * 2.0: which mini-boss comes next – JÄGER and PHALANX take turns (CONFIG.bosses.miniTypes, the
+ * rotation of game/bosses.js miniTypeAt): the one after world.bossState.miniCount spawned so far,
+ * without a boss state the one the schedule puts at `at`. A key of CONFIG.bosses or null.
+ */
+function nextMiniType(w, at) {
+  const B = CONFIG.bosses;
+  const list = Array.isArray(B.miniTypes) && B.miniTypes.length ? B.miniTypes : ['hunter'];
+  const st = isObj(w.bossState) ? w.bossState : null;
+  let n = st && Number.isInteger(st.miniCount) && st.miniCount >= 0 ? st.miniCount : -1;
+  if (n < 0) {
+    const first = Number(B.miniFirstAt);
+    const every = Number(B.miniEvery);
+    n = Number.isFinite(first) && every > 0 ? Math.max(0, Math.round((at - first) / every)) : 0;
+  }
+  const type = list[n % list.length];
+  return typeof type === 'string' && isObj(B[type]) ? type : null;
+}
+
 export function nextThreat(world) {
   const w = isObj(world) ? world : {};
   const B = CONFIG.bosses;
@@ -971,12 +1068,13 @@ export function nextThreat(world) {
   const zoneBoss = zone && typeof zone.boss === 'string' && hasOwn(B, zone.boss) ? B[zone.boss] : null;
   const zoneAt = Number(B.zoneAt);
   if (zoneBoss && w.zoneBossDone !== true && w.bossKilled !== true && zoneAt > now && zoneAt - now <= THREAT_WINDOW) {
-    threat = { kind: 'zone', name: String(zoneBoss.name || ''), inSeconds: Math.ceil(zoneAt - now) };
+    threat = { kind: 'zone', id: zone.boss, name: String(zoneBoss.name || ''), inSeconds: Math.ceil(zoneAt - now) };
     at = zoneAt;
   }
   const mini = w.nextMiniBossAt === undefined ? scheduledMiniBoss(now) : w.nextMiniBossAt === null ? NaN : Number(w.nextMiniBossAt);
-  if (isObj(B.hunter) && mini > now && mini - now <= THREAT_WINDOW && mini < at) {
-    threat = { kind: 'mini', name: String(B.hunter.name || ''), inSeconds: Math.ceil(mini - now) };
+  const type = mini > now ? nextMiniType(w, mini) : null; // 2.0: JÄGER or PHALANX – never the wrong one
+  if (type && mini - now <= THREAT_WINDOW && mini < at) {
+    threat = { kind: 'mini', id: type, name: String(B[type].name || ''), inSeconds: Math.ceil(mini - now) };
   }
   return threat;
 }

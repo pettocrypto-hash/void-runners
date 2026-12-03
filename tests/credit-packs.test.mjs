@@ -9,8 +9,8 @@ import { registerHooks } from 'node:module';
 import { CONFIG } from '../src/config.js';
 import { boostInfo, defaultProfile, normalizeProfile, PURCHASE_TX_MAX } from '../src/meta/profile.js';
 import { applyAdDouble, applyRunResult } from '../src/meta/progression.js';
-import { applyPurchase } from '../src/meta/rewards.js';
-import { menuModel, shopModel } from '../src/meta/views.js';
+import { applyPurchase, boostFullUntil } from '../src/meta/rewards.js';
+import { menuModel, productBlock, productPrice, shopModel } from '../src/meta/views.js';
 
 const PACKS = [
   ['credits5k', '1,99 €', 5000],
@@ -229,6 +229,85 @@ test('booster: +100 % of every run’s kept credits for 7 days, extended by a fu
   assert.equal(menuModel(p, end).boost, null);
   const after = applyRunResult(p, run(1000), { now: end });
   assert.deepEqual([after.credits, after.boostCredits], [1000, 0]);
+});
+
+test('booster: never sold while a purchase would add fewer than its 7 days – the shop says from when again', () => {
+  const tz = process.env.TZ;
+  process.env.TZ = 'Europe/Berlin'; // the date in the text is a local one
+  try {
+    const T = Date.UTC(2026, 11, 3, 12); // 13:00 in Berlin
+    const p = defaultProfile(T);
+    const max = CONFIG.boost.maxDays;
+    const days = CONFIG.products.booster7.grants.boostDays;
+    const entry = (t) => shopModel(p, null, t).premium.find((x) => x.id === 'booster7');
+    assert.equal(boostFullUntil(p, 'booster7', T), 0, 'no booster yet');
+    assert.deepEqual([entry(T).blocked, entry(T).blockedText], [false, null]);
+    // up to maxDays − days ahead every purchase still adds all its days
+    for (let i = 1; i <= max / days - 1; i++) applyPurchase(p, 'booster7', T, { tx: 'c' + i });
+    assert.equal(p.boostUntil, T + (max - days) * DAY);
+    assert.equal(boostFullUntil(p, 'booster7', T), 0, '49 days left: 49 + 7 = 56 fits');
+    assert.equal(productBlock(p, 'booster7', T), null);
+    applyPurchase(p, 'booster7', T, { tx: 'last' });
+    assert.equal(p.boostUntil, T + max * DAY, 'all 7 days');
+    // full: another purchase would add nothing – not for sale until 49 days are left again
+    const again = T + days * DAY;
+    for (const t of [T, T + DAY, again - 1]) assert.equal(boostFullUntil(p, 'booster7', t), again, 'still full at ' + new Date(t).toISOString());
+    assert.equal(boostFullUntil(p, 'booster7', again), 0);
+    assert.equal(boostFullUntil(p, 'credits5k', T), 0, 'a credit pack has no cap');
+    assert.equal(boostFullUntil(null, 'booster7', T), 0);
+    const e = entry(T);
+    assert.deepEqual([e.blocked, e.owned, e.validText], [true, false, 'Aktiv · noch 56 Tage'], 'still active, not owned, no buy button');
+    // the date: the first whole day on which it can be bought (10.12. 13:00 → "ab 11.12.", never too early)
+    assert.equal(e.blockedText, `Höchstens ${max} Tage im Voraus – wieder kaufbar ab 11.12.`);
+    assert.deepEqual(productBlock(p, 'booster7', T), { reason: 'boost', until: again, text: e.blockedText });
+    assert.equal(boostFullUntil(p, 'booster7', Date.UTC(2026, 11, 10, 23)), 0, '11.12. 00:00 in Berlin: buyable');
+    // 50 days left (only 6 would fit): blocked; with 49 days left it can be bought and adds all 7
+    const t50 = p.boostUntil - 50 * DAY;
+    assert.equal(entry(t50).blocked, true);
+    const t49 = p.boostUntil - 49 * DAY;
+    assert.equal(entry(t49).blocked, false);
+    const until = p.boostUntil;
+    applyPurchase(p, 'booster7', t49, { tx: 'next' });
+    assert.equal(p.boostUntil, until + days * DAY);
+    // only the booster: the other products stay for sale
+    assert.ok(shopModel(p, null, T).premium.filter((x) => x.id !== 'booster7').every((x) => x.blocked === false));
+    // the product text names the cap
+    assert.ok(CONFIG.products.booster7.desc.includes(`höchstens ${max} Tage im Voraus`), CONFIG.products.booster7.desc);
+  } finally {
+    process.env.TZ = tz;
+    if (tz === undefined) delete process.env.TZ;
+  }
+});
+
+test('prices: with the store’s list only its own prices – nothing is sold with a guessed one', () => {
+  const p = defaultProfile(0);
+  // Google Play answered with localized prices – not for every product
+  const list = [{ id: 'starter', price: 'US$2.99' }, { id: 'pass', price: 'US$4.99' }, { id: 'credits5k', price: '' }, { id: 'evil', price: '1 €' }, null];
+  assert.equal(productPrice('starter', list), 'US$2.99');
+  assert.equal(productPrice('noads', list), '', 'not returned: no price');
+  assert.equal(productPrice('credits5k', list), '', 'returned without a price');
+  assert.equal(productPrice('noads'), CONFIG.products.noads.price, 'no list (the web demo before its mock answered): CONFIG');
+  assert.equal(productPrice('evil', list), '');
+  const s = shopModel(p, list, 0);
+  const e = (id) => s.premium.find((x) => x.id === id);
+  assert.deepEqual([e('starter').price, e('starter').blocked, e('pass').price], ['US$2.99', false, 'US$4.99']);
+  for (const id of ['noads', 'credits5k', 'booster7', 'skinghost']) {
+    assert.deepEqual([e(id).price, e(id).blocked, e(id).blockedText], ['', true, 'Gerade nicht verfügbar'], id);
+  }
+  assert.deepEqual(productBlock(p, 'noads', 0, list), { reason: 'store', until: 0, text: 'Gerade nicht verfügbar' });
+  assert.equal(productBlock(p, 'starter', 0, list), null);
+  assert.equal(productBlock(p, 'nope', 0, list), null);
+  // the app before Play answered (main.js passes []): nothing for sale, nothing with a price
+  assert.ok(shopModel(p, [], 0).premium.every((x) => x.blocked && x.price === ''));
+  // an owned product is no block (the store answers 'owned')
+  applyPurchase(p, 'noads', 0);
+  assert.deepEqual([shopModel(p, [], 0).premium.find((x) => x.id === 'noads').blocked, shopModel(p, [], 0).premium.find((x) => x.id === 'noads').owned], [false, true]);
+  // the starter offer after the 3rd run: the store's price – no offer without it
+  const q = defaultProfile(0);
+  q.stats.runs = CONFIG.products.starter.offerAfterRuns;
+  assert.equal(menuModel(q, 0, list).offer.price, 'US$2.99');
+  assert.equal(menuModel(q, 0, []).offer, null, 'Play has no price for it: no offer');
+  assert.equal(menuModel(q, 0).offer.price, CONFIG.products.starter.price, 'without a list: CONFIG (web demo)');
 });
 
 test('booster: the rewarded ad double doubles the run’s own credits, not the bonus', () => {

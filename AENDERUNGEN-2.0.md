@@ -16,7 +16,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - **TEMPEST**, Zonen-Boss von Zone 4: 3 Phasen mit Blitzsalven, Blitzrad und Sturmauge
   - **PHALANX**, zweiter Mini-Boss: Frontschild, Sturmlauf, Schockwelle, Minen
   - Beide haben einen eigenen Körper, eigene Klänge und eigene Erfolge.
-- **Spezialattacken** mit Knöpfen unten am Rand, Abklingring und Tasten 1/2/3. Jeder besiegte Zonen-Boss schaltet eine frei (NOVA nach NEON-DISTRIKT, DASH nach SYNTH-WÜSTE, STORM nach VOID-KERN). Wer die Bosse in 1.1.2 schon besiegt hat, hat sie sofort:
+- **Spezialattacken** mit Knöpfen unten am Rand, Abklingring und Tasten 1/2/3. Die Bosse der ersten drei Zonen schalten je eine frei (NOVA nach NEON-DISTRIKT, DASH nach SYNTH-WÜSTE, STORM nach VOID-KERN). Wer die Bosse in 1.1.2 schon besiegt hat, hat sie sofort:
   - **NEON NOVA:** Explosion um den Runner
   - **PHANTOM DASH:** Sprung, unverwundbar
   - **VOID STORM:** Wirbel, der Gegner anzieht und trifft
@@ -49,10 +49,10 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - Die Preise sind Endpreise inklusive MwSt.
   - Jeder Kauf wird genau einmal gutgeschrieben, auch wenn die App mitten im Kauf beendet wird.
 - **Englisch:** Das ganze Spiel gibt es jetzt auch auf Englisch, dazu eine englische Datenschutzerklärung (die deutsche bleibt maßgeblich). Die Sprache richtet sich nach dem Gerät und lässt sich in den Einstellungen umstellen („Sprache · Language“). Zahlen erscheinen im englischen Format.
-- **Credit-Booster** (4,99 €): +100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert ihn. Er beschleunigt den Fortschritt beim Spielen, statt ihn auf einmal zu verkaufen.
+- **Credit-Booster** (4,99 €): +100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert ihn um 7 Tage, höchstens 56 Tage im Voraus; darüber verkauft ihn das Spiel nicht und sagt, ab wann er wieder kaufbar ist. Er beschleunigt den Fortschritt beim Spielen, statt ihn auf einmal zu verkaufen.
 - **Bündel „Werbefrei + Starterpaket“** (5,99 €), solange man keins von beiden hat.
 - **Exklusive Skins** „Neon-Geist“ (0,99 €) und „Sonnensturm“ (1,99 €): rein optisch, auch direkt im Skin-Reiter kaufbar.
-- **Kernboost** endet bei Stufe 25 (höchstens +50 % Schaden), damit sich keine unbegrenzte Stärke kaufen lässt. Mehr Stufen aus älteren Spielständen werden als Credits erstattet.
+- **Kernboost** endet bei Stufe 25 (höchstens +50 % Grundschaden), damit sich keine unbegrenzte Stärke kaufen lässt. Mehr Stufen aus älteren Spielständen werden als Credits erstattet. Die Shop-Zeile zeigt „Stufe n/25“ und den echten Schadens-Multiplikator vorher → nachher.
 - **Rangliste:** Die Daily ist als faire Wertung gekennzeichnet (gleiche Welt, ohne Shop-Boni).
 - **Shop und Angebot in der App:** kein irreführender Hinweis „Testkauf – es wird nichts berechnet“ mehr. Den gibt es nur noch in der Web-Demo.
 - **Rangliste:** Die Reiter sind zentriert, und die Leuchtpunkte neben den Namen strahlen rundum.
@@ -71,6 +71,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
   - Version 3. Credits, Upgrades, Runner, Skins, Freischaltungen, Pass und Käufe aus 1.1.2 bleiben erhalten (geprüft mit echten 1.1.2-Spielständen).
   - Kernboost bleibt für alle offen, die ihn schon hatten.
   - Beschädigte Spielstände fallen auf die Sicherung zurück.
+- **Abklingzeit:** Die Untergrenze liegt bei −70 % statt −65 %. Damit verpuffen bei KRAIT Kühlsystem 4–5 und die letzte Übertakter-Stufe nicht mehr; jede gekaufte und gewählte Stufe zählt.
 - **Offline (PWA):** Der erste Start ohne Netz lädt keine fehlenden Dateien mehr.
 - **Leistung:** Partikel, Leuchten und Auflösung passen sich an. Grenzen werden gemeldet statt still verworfen. Credit-Drops gehen bei voller Beute nicht mehr verloren.
 

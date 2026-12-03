@@ -119,7 +119,10 @@ export const CONFIG = {
       hazardDamage: 1,
       bossDamage: 1,
     },
-    min: { cooldown: 0.35, moveSpeed: 60, maxHp: 10, area: 0.4 },
+    // cooldown 0.30 (2.0, was 0.35): the most a build can reach – KRAIT -15 %, Kühlsystem 5 × -4 %,
+    // Übertakter 5 × -7 % = -70 % – so every level bought or picked counts for every runner (at 0.35
+    // KRAIT's Kühlsystem 4–5 and the last Übertakter level were capped away)
+    min: { cooldown: 0.3, moveSpeed: 60, maxHp: 10, area: 0.4 },
     max: { crit: 1, moveSpeed: 330, amount: 6 },
   },
 
@@ -359,7 +362,7 @@ export const CONFIG = {
         { add: { jumps: 1 }, desc: t('+1 Sprung.') },
         { add: { dmg: 8 }, desc: t('Schaden +8.') },
         { add: { range: 60, jumpRange: 32 }, desc: t('Reichweite und Sprungweite +25 %.') },
-        { add: { cd: -0.4 }, desc: t('Abklingzeit -30 %.') },
+        { add: { cd: -0.4 }, desc: t('Abklingzeit -29 %.') }, // 1,4 s → 1,0 s
       ],
       evolution: {
         id: 'stormNet',
@@ -1172,7 +1175,7 @@ export const CONFIG = {
       lightningRod: { name: t('Blitzableiter'), desc: t('-6 % Schaden durch Blitze, Stromspuren und Minen'), icon: 'chain', color: '#4d8dff', maxLevel: 5, cost: [210, 580, 1600, 7000, 28900], mods: { pct: { hazardDamage: -0.06 } } },
       bossBreaker: { name: t('Bossbrecher'), desc: t('+6 % Schaden gegen Bosse und Mini-Bosse'), icon: 'boss', color: '#ff3b4d', maxLevel: 5, cost: [180, 500, 1400, 5900, 25200], mods: { pct: { bossDamage: 0.06 } } },
     },
-    // Stage 4 "Kernboost" (id 'overclock', profile.overclock; meta/shop.js): the endless credit sink.
+    // Stage 4 "Kernboost" (id 'overclock', profile.overclock; meta/shop.js): the late credit sink.
     // Named "Übertakten" until the 1.0.0 polish: one letter away from the passive Übertakter
     // (passives.overclock, "Evo braucht: Übertakter" on the level-up cards), the two read as one
     // thing; the ids stay, no migration. Unlocked once every upgrade above is maxed; level n costs
@@ -1194,10 +1197,13 @@ export const CONFIG = {
     // 20 levels on a maxed shop (+40 % damage) at max heat in the top zone still die in every
     // never-extracting bot run (median ≈ 9 min, ≈ 6:40 without; even level 78 ≈ 9 min) and beat the
     // zone boss only about every second time (gate in tests/sim.test.mjs).
-    // 2.0 (user decision 02.12.2026): capped at level 25 (+50 % damage) – a long goal (≈ 4,3 million
-    // credits), but no unlimited strength to buy (fair all-time board); levels above 25 from older
-    // saves are refunded (profile.js normalizeProfile)
-    overclock: { name: t('Kernboost'), desc: t('+2 % Schaden je Stufe'), icon: 'turbo', color: '#ff3df2', baseCost: 20000, growth: 1.15, maxLevel: 25, mods: { pct: { damage: 0.02 } } },
+    // 2.0 (user decision 02.12.2026): capped at level 25 (+50 % of the base damage) – a long goal (≈ 4,3
+    // million credits), but no unlimited strength to buy (fair all-time board); levels above 25 from
+    // older saves are refunded (profile.js normalizeProfile). Additive like every damage bonus: +0,02 on
+    // the damage multiplier per level, the pool of Waffenkalibrierung and Energiezelle – so the text
+    // says Grundschaden and the shop row shows the real multiplier now → next ('Schaden ×1,78 → ×1,80',
+    // meta/views.js): all 25 levels on a maxed shop are ×1,30 → ×1,80 (+38 %, +28 % with Energiezelle 5)
+    overclock: { name: t('Kernboost'), desc: t('+2 % Grundschaden je Stufe'), icon: 'turbo', color: '#ff3df2', baseCost: 20000, growth: 1.15, maxLevel: 25, mods: { pct: { damage: 0.02 } } },
   },
 
   // ===========================================================================
@@ -1222,7 +1228,7 @@ export const CONFIG = {
     // 2.0: later rotations, each from a UTC day on (the newest that has begun wins). A version that
     // adds a zone schedules it a few days after its release, so no player sees the daily change in
     // the middle of a day. Positional: only ever append.
-    zoneRotations: [{ from: '2026-12-07', zones: [0, 1, 2, 3] }], // release 2.0: ION-STURM in the daily from Monday 07.12.2026
+    zoneRotations: [{ from: '2026-12-15', zones: [0, 1, 2, 3] }], // release 2.0: ION-STURM in the daily from Tuesday 15.12.2026 (the release moved; was 07.12.)
     reward: 150, // credits for the first finished daily run of a UTC day
     passXp: 80,
     // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract
@@ -1288,12 +1294,14 @@ export const CONFIG = {
       // 2.0 Phase 6 (appended; ids never change). Gates like minHeat / minBossKills: zone = the zone
       // index the mission plays in – only drawn once that zone is unlocked (zone stats count runs
       // there only); minKills = the collection must hold that many kills of the mission's
-      // kills_<type> already (PHALANX at 4:00, TEMPEST: the player has beaten it once).
+      // kills_<type> already (PHALANX at 4:00, TEMPEST: the player has beaten it once); minAbilities =
+      // that many special attacks unlocked (their zone boss beaten – a new player has none and no
+      // buttons, so the abilities mission waits for OVERSEER).
       // Measured (bot, ION-STURM, mid meta): ≈ 600 FUNKEN in a 3:00 extraction, ≈ 1,500 in a full run.
       { id: 'ionExtract', text: t('Extrahiere im Ion-Sturm'), textPlural: t('Extrahiere {n}× im Ion-Sturm'), stat: 'zoneExtractions', zone: 3, mode: 'sum', n: [1, 2], reward: [250, 400] },
       { id: 'phalanx', text: t('Besiege die PHALANX'), textPlural: t('Besiege die PHALANX {n}×'), stat: 'kills_phalanx', mode: 'sum', n: [1, 2], reward: [250, 400], minKills: 1 },
       { id: 'tempest', text: t('Besiege TEMPEST'), stat: 'kills_boss4', zone: 3, mode: 'sum', n: [1], reward: [600], minKills: 1 },
-      { id: 'abilities', text: t('Setze eine Spezialattacke ein'), textPlural: t('Setze {n} Spezialattacken ein'), stat: 'abilitiesUsed', mode: 'sum', n: [8, 20, 40], reward: [100, 160, 240] },
+      { id: 'abilities', text: t('Setze eine Spezialattacke ein'), textPlural: t('Setze {n} Spezialattacken ein'), stat: 'abilitiesUsed', mode: 'sum', n: [8, 20, 40], reward: [100, 160, 240], minAbilities: 1 },
       { id: 'funke', text: t('Besiege {n} Funken'), stat: 'kills_funke', zone: 3, mode: 'sum', n: [500, 1200, 2500], reward: [150, 240, 350] },
     ],
   },
@@ -1485,7 +1493,7 @@ export const CONFIG = {
     { id: 'daily7', name: t('Stammgast'), desc: t('Spiele die Daily Challenge an 7 Tagen.'), stat: 'dailyDays', n: 7, reward: { credits: 700 } },
     { id: 'login7', name: t('Treue'), desc: t('Hole 7 Tagesboni ab.'), stat: 'loginClaims', n: 7, reward: { credits: 500 } },
     { id: 'earn10k', name: t('Schmugglerkönig'), desc: t('Verdiene insgesamt 10.000 Credits.'), stat: 'creditsEarned', n: 10000, reward: { credits: 1000 } },
-    // stage 4: the late-game goal of the endless shop (≈ 406k credits spent on Kernboost; was
+    // stage 4: a late-game goal of the shop (≈ 406k credits spent on Kernboost; was
     // "Übertaktet" with the old name – read as the passive Übertakter)
     { id: 'overclock10', name: t('Volle Kraft'), desc: t('Bring Kernboost auf Stufe 10.'), stat: 'overclock', n: 10, reward: { credits: 5000 } },
     // 2.0 Phase 6 (stats: novaUses / dashUses / stormUses = uses over all runs, zoneExtract<i> =
@@ -1517,15 +1525,17 @@ export const CONFIG = {
     credits15k: { name: t('15.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 15000 } },
     credits35k: { name: t('35.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 35000 } },
     // 2.0: instead of the 80.000 / 200.000 packs (they bought most of the progression at once): the
-    // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost)
-    booster7: { name: t('Credit-Booster · 7 Tage'), desc: t('+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage.'), price: t('4,99 €'), type: 'consumable', grants: { boostDays: 7 } },
+    // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost); the
+    // text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
+    booster7: { name: t('Credit-Booster · 7 Tage'), desc: t('+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.'), price: t('4,99 €'), type: 'consumable', grants: { boostDays: 7 } },
     // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once
     skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('0,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' } },
     skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('1,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' } },
   },
 
   // 2.0 credit booster (products.booster7): the run's kept credits × multiplier while it runs; a further
-  // purchase adds its days to the end, at most maxDays ahead
+  // purchase adds its days to the end, at most maxDays ahead – and is only sold while all its days fit
+  // (meta/rewards.boostFullUntil: never money for days the cap would cut; its text names maxDays)
   boost: { multiplier: 2, maxDays: 56 },
 
   // Ad rules (AdService). Rewarded ads are always optional; with 'noads' they grant instantly.

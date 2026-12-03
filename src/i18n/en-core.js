@@ -145,7 +145,7 @@ export default {
   'Sekunde': 'Second',
   'Level': 'Level',
   'Extraktion': 'Extraction',
-  '+2 % Schaden je Stufe': '+2% damage per level',
+  '+2 % Grundschaden je Stufe': '+2% base damage per level',
   's': 's',
   'HP/s': 'HP/s',
   'Schaden': 'Damage',

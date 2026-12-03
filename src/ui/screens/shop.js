@@ -23,8 +23,9 @@
 // Global toasts wait while the shop is open, so the shop shows its own small toast ("snack").
 // Stage 4 (§15.6): the UPGRADES tab ends with the KERNBOOST card from model.overclock (missing =
 // no card): locked → what unlocks it ("Alle Upgrades auf Max: 12/16") with a progress bar; unlocked →
-// level, total bonus (totalText) and the usual arm/confirm price button → onBuy('overclock'); MAX at
-// maxLevel. Sounds: price armed 'tap' → bought 'buy' / refused or too expensive 'error', tabs and
+// "Stufe n/max", the damage multiplier now → next (totalText → nextText) and the usual arm/confirm
+// price button → onBuy('overclock'); MAX at maxLevel.
+// Sounds: price armed 'tap' → bought 'buy' / refused or too expensive 'error', tabs and
 // WÄHLEN 'tap', ZURÜCK / Escape 'close', real-money buttons 'tap' (main.js plays 'purchase').
 // 2.0 Phase 5: SPEZIAL (between ARSENAL and SKINS, shown when model.abilities has entries) – the three
 // special abilities like upgrade rows: icon, name, level pips (level 1 is everyone's), description,
@@ -175,6 +176,15 @@ export function swatchHtml(color, trail, cls = '') {
   return `<span class="vr-swatch${cls ? ' ' + cls : ''}" style="--s:${color};--t:${trail || color}">${icon('ship', color)}<i></i></span>`;
 }
 
+/**
+ * 2.0: the store's price of a real-money skin's product (its PREMIUM entry); '' = no buy button (owned,
+ * or not for sale right now: blocked, e.g. Play did not return it – never a guessed price).
+ */
+function skinProductPrice(d, pid) {
+  const p = (d.premium || []).find((x) => x.id === pid);
+  return p && !p.owned && !p.blocked ? p.price : '';
+}
+
 function skinRow(s, fallbackColor, productPrice = '') {
   const key = 'skin:' + s.id;
   const color = s.color || fallbackColor;
@@ -212,8 +222,9 @@ function skinRow(s, fallbackColor, productPrice = '') {
 export const OVERCLOCK_KEY = 'overclock:overclock';
 
 /**
- * KERNBOOST (id overclock) – the endless credit sink at the end of the upgrades (stage 4). Locked: the goal and the
- * way there; unlocked: level (never "/maxLevel"), total bonus, price (MAX at maxLevel). Never in the
+ * KERNBOOST (id overclock) – the credit sink at the end of the upgrades (stage 4, 2.0: capped at maxLevel 25).
+ * Locked: the goal and the way there; unlocked: "Stufe n/25", the run's real damage multiplier now → after the
+ * next level (meta/views totalText / nextText: 'Schaden ×1,78 → ×1,80'), price (MAX at maxLevel). Never in the
  * daily (no meta there).
  */
 /** Name, text, icon and colour of the card: the model's (meta/views), else CONFIG / German defaults. */
@@ -257,16 +268,16 @@ function overclockRow(o, fresh) {
     : o.totalText
       ? `<span class="vr-srow-eff vr-oc-total"><span>${t('Gesamt')}</span><b>${esc(o.totalText)}</b></span>`
       : '';
+  // 2.0: capped at maxLevel (25) – the row says how far it goes ("Stufe 24/25"), no longer "endless"
+  const levelText = t('Stufe {0}/{1}', fmtInt(o.level), fmtInt(o.maxLevel));
   return (
     `<div class="vr-srow vr-oc${max ? ' is-max' : ''}${fresh ? ' is-up' : ''}" data-key="${OVERCLOCK_KEY}" style="${info.style}">` +
-    // No "/maxLevel" and no level bar: the sink is endless (maxLevel is a formality whose last prices
-    // exceed any wallet), a bar towards it would read "20 % done" for a goal that does not exist.
-    `<span class="vr-srow-lead">${ico}<span class="vr-oc-lv" aria-label="${t('Stufe {0}', fmtInt(o.level))}"><b>${fmtInt(o.level)}</b></span></span>` +
+    `<span class="vr-srow-lead">${ico}<span class="vr-oc-lv" aria-label="${levelText}"><b>${fmtInt(o.level)}</b></span></span>` +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${name}</b></div>` +
     `<div class="vr-srow-desc">${esc(info.desc)}</div>` +
     eff +
-    `<div class="vr-oc-note"><span>${t('Stufe {0}', fmtInt(o.level))}</span><span>${t('Gilt nicht in der Daily')}</span></div>` +
+    `<div class="vr-oc-note"><span>${levelText}</span><span>${t('Gilt nicht in der Daily')}</span></div>` +
     '</div>' +
     `<div class="vr-srow-act">${priceHtml(OVERCLOCK_KEY, o)}</div>` +
     '</div>'
@@ -275,10 +286,14 @@ function overclockRow(o, fresh) {
 
 function productRow(p, busy, demo = true) {
   const key = 'product:' + p.id;
+  // 2.0: not for sale right now (meta/views productBlock: the booster's days would be cut, the store did
+  // not return it) – no buy button, blockedText says why and when
   const act = p.owned
     ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${esc(p.ownedText || t('GEKAUFT'))}</b></span>`
-    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${t('{0} für {1} kaufen', esc(p.name), esc(p.price || t('Preis')))}${demo ? ' ' + t('(Testkauf)') : ''}">` +
-      `<b>${esc(p.price || t('KAUFEN'))}</b></button>`;
+    : p.blocked
+      ? `<span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span>`
+      : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${t('{0} für {1} kaufen', esc(p.name), esc(p.price || t('Preis')))}${demo ? ' ' + t('(Testkauf)') : ''}">` +
+        `<b>${esc(p.price || t('KAUFEN'))}</b></button>`;
   return (
     `<div class="vr-srow k-prod${p.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:#ffd23f;--c-rgb:255, 210, 63">` +
     `<span class="vr-srow-ico">${icon(PRODUCT_ICON[p.id] || 'premium', '#ffd23f')}</span>` +
@@ -289,6 +304,7 @@ function productRow(p, busy, demo = true) {
     // the last days of a season, what a pass bought now still brings
     (p.validText ? `<div class="vr-srow-valid">${icon('clock', null, { glow: false })}<span>${esc(p.validText)}</span></div>` : '') +
     (p.lateText && !p.owned ? `<div class="vr-srow-late">${esc(p.lateText)}</div>` : '') +
+    (p.blocked && !p.owned && p.blockedText ? `<div class="vr-srow-late">${esc(p.blockedText)}</div>` : '') +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +
     '</div>'
@@ -370,8 +386,9 @@ export function createShop(layer, ctx) {
     else if (t === 'spezial') for (const a of d.abilities || []) s += `${a.id}:${a.level}/${a.maxLevel}:${a.cost}:${a.affordable ? 1 : 0}:${a.locked ? 1 : 0}:${a.effects.join('/')}:${a.name}:${a.icon}:${a.color}|`;
     else if (t === 'skins') {
       s += runnerColor() + '|';
-      for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}|`;
-    } else for (const p of d.premium || []) s += `${p.id}:${p.owned ? 1 : 0}:${p.price}:${p.ownedText}:${p.validText}:${p.lateText}:${busyProducts.has(p.id) ? 1 : 0}|`;
+      // 2.0: with a real-money skin's store price – the row gets its buy button when Play answers late
+      for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}:${k.product ? skinProductPrice(d, k.product) : ''}|`;
+    } else for (const p of d.premium || []) s += `${p.id}:${p.owned ? 1 : 0}:${p.price}:${p.ownedText}:${p.validText}:${p.lateText}:${p.blocked ? 1 : 0}:${p.blockedText}:${busyProducts.has(p.id) ? 1 : 0}|`;
     return s;
   }
 
@@ -420,11 +437,7 @@ export function createShop(layer, ctx) {
     else if (tab === 'spezial') for (const a of data.abilities || []) html += abilityRow(a, f['ability:' + a.id] || 0);
     else if (tab === 'skins') {
       // 2.0: real-money skins show the store's price (the PREMIUM entry), bought from here too
-      const priceOf = (pid) => {
-        const p = (data.premium || []).find((x) => x.id === pid);
-        return p && !p.owned ? p.price : '';
-      };
-      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? priceOf(s.product) : '');
+      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? skinProductPrice(data, s.product) : '');
     }
     else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false);
     if (!html) html = `<div class="vr-shop-empty">${t('Hier gibt es noch nichts.')}</div>`;
@@ -432,7 +445,8 @@ export function createShop(layer, ctx) {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Gekaufte Waffen kommen im Run als Level-up-Karte.')}</span></div>`;
     } else if (tab === 'spezial') {
       html +=
-        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Jeder besiegte Zonen-Boss schaltet eine Spezialattacke frei – im Run löst du sie mit den Knöpfen unten aus.')} ` +
+        // 2.0: three special attacks for the bosses of zones 1–3 (CONFIG.abilities unlockZone) – TEMPEST unlocks none
+        `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Die Bosse der ersten drei Zonen schalten je eine Spezialattacke frei – im Run löst du sie mit den Knöpfen unten aus.')} ` +
         `${t('In der Daily spielen alle mit Stufe 1.')}</span></div>`;
     } else if (tab === 'characters') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Jeder Runner startet mit eigener Waffe und eigenen Werten.')}</span></div>`;

@@ -12,7 +12,7 @@
 // model.daily: heat stays, so instead of the heat note the screen names the extraction's daily
 // points (CONFIG.daily.score.extract, "Extrahieren: +3.000 Punkte").
 
-import { icon } from '../icons.js';
+import { hasIcon, icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtHeat, fmtInt, fmtPct, h, isPrimaryPress, nbsp, now, pointInside } from '../dom.js';
 import { dailyExtractPoints, deathRetention } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
@@ -78,9 +78,11 @@ function threatHtml(th) {
   let text;
   if (secs >= 0) text = zone ? t('Zonen-Boss {0} in {1}', name, fmtClock(secs)) : t('Mini-Boss {0} in {1}', name, fmtClock(secs));
   else text = zone ? t('Zonen-Boss {0} im Anmarsch', name) : t('Mini-Boss {0} im Anmarsch', name);
+  // 2.0: the mini-boss that really comes (meta/views nextThreat id: JÄGER 'hunter' or PHALANX 'phalanx')
+  const mini = typeof th.id === 'string' && hasIcon(th.id) ? th.id : 'hunter';
   return (
     `<div class="vr-threat${zone ? ' is-zone' : ''}">` +
-    `${icon(zone ? 'boss' : 'hunter', null, { glow: false })}` +
+    `${icon(zone ? 'boss' : mini, null, { glow: false })}` +
     `<span>${text}</span>` +
     '</div>'
   );

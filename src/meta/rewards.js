@@ -17,6 +17,11 @@
 //        service reported it: false = a purchase just completed on this device, whose season may
 //        have ended meanwhile → it counts for the current season; true / missing = a restore).
 //        changed = something new; reward = grantReward's result (starter) or null; unknown id → ok false
+//   boostFullUntil(profile, id, now) → ms   2.0 credit booster: buying `id` at `now` would add fewer days
+//        than it promises (profile.boostUntil may run at most CONFIG.boost.maxDays ahead) – it can be
+//        bought again from the returned time on (remaining time + its days ≤ maxDays); 0 when its days
+//        fit now or `id` is no booster. The shop and main.js never sell it before (no money for days
+//        the cap would cut); applyPurchase keeps the cap for a purchase that arrives anyway
 //   markOfferShown(profile, id = 'starter') → boolean      true = newly marked (one-time offer)
 //   offerDue(profile) → 'starter' | null    starter pack offer: after the products.starter.offerAfterRuns-th
 //        run, once, never when owned (the menu shows it, main.js marks it shown)
@@ -80,6 +85,37 @@ export function isNoAds(profile) {
   return isObj(profile) && isObj(profile.purchases) && profile.purchases.noads === true;
 }
 
+const DAY = 86400000;
+
+/** 2.0 credit booster: the days a product adds (grants.boostDays), 0 for anything else. */
+function boostDaysOf(id) {
+  const def = typeof id === 'string' && isObj(CONFIG.products) && hasOwn(CONFIG.products, id) ? CONFIG.products[id] : null;
+  const days = def && isObj(def.grants) ? Number(def.grants.boostDays) : 0;
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+
+/** How far ahead profile.boostUntil may run (CONFIG.boost.maxDays, 56 when unknown). */
+function boostMaxDays() {
+  return isObj(CONFIG.boost) && Number(CONFIG.boost.maxDays) > 0 ? Number(CONFIG.boost.maxDays) : 56;
+}
+
+/** The booster's clock: `now`, else the last time the profile saw. */
+function boostClock(profile, now) {
+  return typeof now === 'number' && Number.isFinite(now) && now >= 0 ? now : Number(profile.lastSeenAt) || 0;
+}
+
+function boostUntilOf(profile) {
+  return Number.isFinite(Number(profile.boostUntil)) ? Number(profile.boostUntil) : 0;
+}
+
+export function boostFullUntil(profile, id, now) {
+  const days = boostDaysOf(id);
+  if (!isObj(profile) || days <= 0) return 0;
+  // from this moment on the remaining time plus the purchase's days fit under the cap again
+  const at = boostUntilOf(profile) - (boostMaxDays() - days) * DAY;
+  return at > boostClock(profile, now) ? at : 0;
+}
+
 export function markOfferShown(profile, id = 'starter') {
   if (!isObj(profile) || id !== 'starter') return false;
   if (!isObj(profile.ads)) profile.ads = { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null };
@@ -138,14 +174,13 @@ export function applyPurchase(profile, id, now, opts) {
     out.changed = true;
     const grants = isObj(CONFIG.products[id].grants) ? CONFIG.products[id].grants : {};
     if (Number(grants.credits) > 0) out.reward = grantReward(profile, { credits: grants.credits }, now);
-    // 2.0 credit booster: its days added to the end (or from now), at most CONFIG.boost.maxDays ahead
-    const days = Number(grants.boostDays);
+    // 2.0 credit booster: its days added to the end (or from now), at most CONFIG.boost.maxDays ahead –
+    // the shop and main.js sell it only while all its days fit (boostFullUntil); the cap stays for a
+    // purchase that arrives anyway (it never runs further ahead)
+    const days = boostDaysOf(id);
     if (days > 0) {
-      const t = typeof now === 'number' && Number.isFinite(now) && now >= 0 ? now : Number(profile.lastSeenAt) || 0;
-      const DAY = 86400000;
-      const maxDays = isObj(CONFIG.boost) && Number(CONFIG.boost.maxDays) > 0 ? Number(CONFIG.boost.maxDays) : 56;
-      const cur = Number.isFinite(Number(profile.boostUntil)) ? Number(profile.boostUntil) : 0;
-      profile.boostUntil = Math.min(t + maxDays * DAY, Math.max(cur, t) + days * DAY);
+      const t = boostClock(profile, now);
+      profile.boostUntil = Math.min(t + boostMaxDays() * DAY, Math.max(boostUntilOf(profile), t) + days * DAY);
       out.reward = { ...(out.reward || {}), boostUntil: profile.boostUntil };
     }
     return out;

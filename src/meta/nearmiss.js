@@ -132,7 +132,9 @@ function recordNote(profile, summary, reward) {
     const score = num(d.score);
     const diff = Math.ceil(best - score);
     if (!(best > 0 && score >= RECORD_NEAR * best && diff >= 1)) return null;
-    return { text: t('Nur {0} Punkte bis zu deinem Tagesrekord', fmtInt(diff)), kind: 'near', icon: 'trophy' };
+    // one unit has its own key (singular in English, 'Punkt' in German), like 'Noch {0} Credit bis {1}'
+    const text = diff === 1 ? t('Nur 1 Punkt bis zu deinem Tagesrekord') : t('Nur {0} Punkte bis zu deinem Tagesrekord', fmtInt(diff));
+    return { text, kind: 'near', icon: 'trophy' };
   }
   const best = isObj(profile.best) ? profile.best : {};
   const broken = new Set(Array.isArray(reward.records) ? reward.records.map((r) => (isObj(r) ? r.key : null)) : []);
@@ -151,8 +153,8 @@ function recordNote(profile, summary, reward) {
   if (!pick) return null;
   let text;
   if (pick.key === 'time') text = pick.diff < 60 ? t('Nur {0} s bis zu deinem Zeitrekord', pick.diff) : t('Nur {0} min bis zu deinem Zeitrekord', fmtTime(pick.diff));
-  else if (pick.key === 'kills') text = t('Nur {0} Gegner bis zu deinem Kill-Rekord', fmtInt(pick.diff));
-  else if (pick.key === 'level') text = t('Nur {0} Level bis zu deinem Level-Rekord', fmtInt(pick.diff));
+  else if (pick.key === 'kills') text = pick.diff === 1 ? t('Nur 1 Gegner bis zu deinem Kill-Rekord') : t('Nur {0} Gegner bis zu deinem Kill-Rekord', fmtInt(pick.diff));
+  else if (pick.key === 'level') text = pick.diff === 1 ? t('Nur 1 Level bis zu deinem Level-Rekord') : t('Nur {0} Level bis zu deinem Level-Rekord', fmtInt(pick.diff));
   else text = t('Combo ×{0} – nur {1} unter deinem Rekord', fmtInt(pick.value), fmtInt(pick.diff));
   return { text, kind: 'near', icon: 'trophy' };
 }

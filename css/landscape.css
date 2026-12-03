@@ -512,6 +512,16 @@ html.vr-landscape .vr-stats > .vr-stat.is-wide {
   grid-column: auto;
 }
 
+/* 2.0.1: a fifth of the row leaves the damage total ≈ 56 px at 740 px (68 at 844) – "694.374" and
+   "1.000.148" were cut to "69…". It shows its short form there ("694K", "1,00M"; results.js damageTile). */
+html.vr-landscape .vr-stat .vr-stat-long {
+  display: none;
+}
+
+html.vr-landscape .vr-stat .vr-stat-short {
+  display: block;
+}
+
 /* ------------------------------------------------------------------------------------------------
    Pause and settings: wider panels, the setting rows in two columns. */
 

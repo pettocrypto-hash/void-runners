@@ -30,7 +30,8 @@
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
 // records name the old value ("bisher 4:12") and get a header note, an achievement's skin gets its
 // own line with "NEU" (not when the MenuModel listed it as owned). 2.0 QA: the damage tile shows the
-// whole output and the build's multiplier per hit ("×2,30 pro Treffer", damageTile).
+// whole output and the build's multiplier per hit ("×2,30 pro Treffer", damageTile) – the multiplier is
+// what shows a purchase, the total follows the horde.
 // Stage 4 (§15.4): every count-up frame that shows a new number ticks onSfx('count', progress)
 // (throttled to ≈ 15 per second in ui/sfx.js); the reward rows (pass XP, missions, achievements, new
 // collection entries) appear one after another ROW_GAP_MS apart and each plays its sound when it
@@ -48,6 +49,7 @@ import {
   easeOutCubic,
   esc,
   fmtBig,
+  fmtCompact,
   fmtDec,
   fmtDur,
   fmtHeat,
@@ -163,16 +165,25 @@ function passivesHtml(s) {
 
 /**
  * 2.0 QA (player report on Kernboost): the damage tile shows the run's whole output (summary.damageOutput,
- * every hit in full – the overkill-capped damageDealt stays flat or even drops with more damage: a
- * stronger build kills the same horde and ends the run sooner) and the build's multiplier per hit
- * (summary.damageMult = stats.damage: runner, shop upgrades, Kernboost, passives), so more Kernboost is
- * visible. A summary without them (main.js fallbackSummary) shows damageDealt and no multiplier.
+ * every hit in full, overkill included – the capped damageDealt stayed flat or dropped with more damage)
+ * and the build's multiplier per hit (summary.damageMult = stats.damage: runner, shop upgrades,
+ * Kernboost, passives). 2.0.1: only the multiplier shows a purchase. The total follows the horde the run
+ * spawned – measured (VOID-KERN, heat 3, max meta): one Kernboost level −0.2 %, all 25 levels +5 % in
+ * 300 s and +0.4 % over a full run, for +28 % per hit (a stronger build kills the same enemies, and the
+ * boss sooner). A summary without the fields (main.js fallbackSummary) shows damageDealt and no
+ * multiplier. In landscape the tile is a fifth of the row (≈ 56 px for the number at 740 px): there a
+ * total of 100.000 and more shows its short form ("694K", "1,00M", css/landscape.css) – the full
+ * "694.374" was cut to "69…".
  */
 export function damageTile(s) {
   const total = s.damageOutput != null && Number.isFinite(Number(s.damageOutput)) ? Number(s.damageOutput) : num(s.damageDealt);
   const mult = num(s.damageMult);
+  const full = fmtBig(total);
+  const short = fmtCompact(total);
+  // two <b>, not spans inside one: `.vr-stat span` is the tile's label style
+  const value = short === full ? `<b>${full}</b>` : `<b class="vr-stat-long">${full}</b><b class="vr-stat-short">${short}</b>`;
   return (
-    `<div class="vr-stat is-wide" style="--i:4"><span>${t('Schaden')}</span><b>${fmtBig(total)}</b>` +
+    `<div class="vr-stat is-wide" style="--i:4"><span>${t('Schaden')}</span>${value}` +
     (mult > 0 ? `<small class="vr-stat-sub">${t('×{0} pro Treffer', fmtDec(mult, 2))}</small>` : '') +
     '</div>'
   );

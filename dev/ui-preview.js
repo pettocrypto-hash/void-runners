@@ -216,6 +216,10 @@ const SUMMARY_DEAD = {
   heat: 2,
   bestCombo: 48,
   damageDealt: 184532,
+  // 2.0.1: what the damage tile shows – the whole output (overkill included) and "×2,20 pro Treffer"
+  // (Waffenkalibrierung 5, Energiezelle 4, Kernboost 25); landscape shows the short form "251K"
+  damageOutput: 251904,
+  damageMult: 2.2,
   zoneIndex: 0,
   characterId: 'vex',
   seed: 'dev',
@@ -245,6 +249,8 @@ const SUMMARY_EXTRACTED = {
   heat: 3,
   bestCombo: 36,
   damageDealt: 96011,
+  damageOutput: 118437,
+  damageMult: 1, // the daily ignores the shop, and no damage passive here
   daily: true,
   weapons: [
     { id: 'drones', level: 5, evolved: true },
@@ -2188,7 +2194,8 @@ function showResults3() {
   const daily = params.get('daily') === '1';
   const noAds = params.get('noads') === '1';
   const reward = daily ? REWARD3_DAILY : REWARD3;
-  const summary = daily ? { ...SUMMARY_DEAD, daily: true, characterId: 'krait', zoneIndex: 1, heat: 0 } : SUMMARY_DEAD;
+  // the daily ignores the shop: only Energiezelle 4 multiplies the damage
+  const summary = daily ? { ...SUMMARY_DEAD, daily: true, characterId: 'krait', zoneIndex: 1, heat: 0, damageMult: 1.4 } : SUMMARY_DEAD;
   ui.showResults(summary, {
     reward,
     notes: [],
@@ -2575,7 +2582,7 @@ async function selfTest3(ok, t) {
   $q('.vr-results [data-act="restart"]').click();
   ok('results3: NOCHMAL still one tap', restarted === 1 && !ui.isOpen('results'));
   await sleep(240);
-  ui.showResults({ ...SUMMARY_DEAD, daily: true }, { reward: REWARD3_DAILY, onRestart() {}, noAds: true, doubleAvailable: true, onDouble() {} });
+  ui.showResults({ ...SUMMARY_DEAD, daily: true, damageMult: 1.4 }, { reward: REWARD3_DAILY, onRestart() {}, noAds: true, doubleAvailable: true, onDouble() {} });
   ok('results3: daily score, rank, best, daily reward', txt('.vr-rd-score') === '21.450' && txt('.vr-rd-meta').includes('Platz 2') && txt('.vr-rd-meta').includes('24.310') && txt('.vr-rd-reward').includes('+150'));
   ok('results3: Werbefrei → VERDOPPELN without ad tag', !!$q('.vr-double') && !$q('.vr-double .vr-ad-tag'));
   ui.showResults(SUMMARY_DEAD, { reward: { ...REWARD3, adDouble: { available: false } }, onRestart() {}, onDouble() {} });

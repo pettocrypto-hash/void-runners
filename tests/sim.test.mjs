@@ -44,6 +44,9 @@ const ZONE_POLICIES = [
   { extractAt: 0, extractFinal: true }, // full run: only the golden final portal after the zone boss
 ];
 const ZONE_SEEDS = 12;
+// 2.0.1: the full runs of zones 2+ carry the JÄGER and zone-boss gates – 12 seeds measured them too
+// roughly for a bound that is both stable and tight (see 'balance: zones 2/3 …'). ≈ +40 % CPU for the file.
+const ZONE_GATE_SEEDS = 36;
 // Stage 3: daily-challenge screens (360×640, 390×844 and 430×932 CSS px phones → world.view)
 const DAILY_VIEWS = [
   { w: 400, h: 710 },
@@ -540,11 +543,13 @@ async function mainTests() {
   const detJob = { seed: 'det-A', characterId: 'vex', maxTime: 400, mode: 'bot', policy: { extractAt: 3, extractFinal: true } };
   const detJobs = [detJob, { ...detJob }];
   // Zones at a mid meta profile (what a player owns when zones 2/3 open), every zone on the same
-  // seeds: extraction at the 3rd portal and the full run through the golden final portal.
+  // seeds: extraction at the 3rd portal and the full run through the golden final portal (zones 2+: more
+  // seeds, the JÄGER and zone-boss gates; zone 1 is only their credit baseline).
   const zoneJobs = [];
   for (let z = 0; z < CONFIG.zones.length; z++) {
     for (let p = 0; p < ZONE_POLICIES.length; p++) {
-      for (let i = 0; i < ZONE_SEEDS; i++) zoneJobs.push(balJob(`zone-${i}`, 'bot', { zoneIndex: z, meta: MID_META, policy: ZONE_POLICIES[p], pol: p }));
+      const n = p === 1 && z > 0 ? ZONE_GATE_SEEDS : ZONE_SEEDS;
+      for (let i = 0; i < n; i++) zoneJobs.push(balJob(`zone-${i}`, 'bot', { zoneIndex: z, meta: MID_META, policy: ZONE_POLICIES[p], pol: p }));
     }
   }
   // Late-game income against the shop prices: fully upgraded, max heat, extraction at the 3rd portal,
@@ -783,7 +788,7 @@ async function mainTests() {
   test('balance: zones 2/3 keep pace with zone 1 at a mid meta profile (levels, JÄGER, zone boss, credits per minute)', () => {
     // kept credits per minute of play over all runs of one policy
     const cpm = (rs) => rs.reduce((a, r) => a + r.summary.creditsKept, 0) / (rs.reduce((a, r) => a + r.time, 0) / 60);
-    const lines = ['', `[zones] VEX, mid meta (${JSON.stringify(MID_META.pct)}, armor +1), heat 0, ${ZONE_SEEDS} seeds per zone and policy`];
+    const lines = ['', `[zones] VEX, mid meta (${JSON.stringify(MID_META.pct)}, armor +1), heat 0, ${ZONE_SEEDS} seeds per zone and policy, ${ZONE_GATE_SEEDS} for the full runs of zones 2+`];
     const best = [];
     const rows = [];
     for (let z = 0; z < CONFIG.zones.length; z++) {
@@ -794,12 +799,12 @@ async function mainTests() {
       const zb = fights(full, 2, 300);
       const zbN = encounters(full, 2, 300);
       const lv = (k) => median(full.map((r) => r.levelsAt[k]).filter((v) => v !== null));
-      const row = { z, j1: median(j1), j1N: j1.length, zbWon: zb.length, zbN, cp3: cpm(p3), cFull: cpm(full) };
+      const row = { z, j1: median(j1), j1Mean: mean(j1), j1N: j1.length, zbWon: zb.length, zbN, cp3: cpm(p3), cFull: cpm(full) };
       row.best = Math.max(row.cp3, row.cFull);
       best.push(row.best);
       rows.push(row);
       lines.push(
-        `[zones] ${CONFIG.zones[z].name.padEnd(14)} L@2/4 ${lv(120)}/${lv(240)} · JÄGER@2:00 median ${fmt(row.j1)} s (${j1.length}/${encounters(full, 1, 120)} won) · ` +
+        `[zones] ${CONFIG.zones[z].name.padEnd(14)} L@2/4 ${lv(120)}/${lv(240)} · JÄGER@2:00 median ${fmt(row.j1)} s, mean ${fmt(row.j1Mean)} s (${j1.length}/${encounters(full, 1, 120)} won) · ` +
           `zone boss won ${zb.length}/${zbN} (median ${fmt(median(zb))} s) · kept credits/min: portal 3 ${fmt(row.cp3)}, full run ${fmt(row.cFull)} ` +
           `(${full.filter((r) => r.state === 'extracted').length}/${full.length} extracted)`,
       );
@@ -808,13 +813,15 @@ async function mainTests() {
     for (const row of rows) {
       if (row.z === 0) continue;
       const name = CONFIG.zones[row.z].name;
-      // target 12–25 s like zone 1; the JÄGER has bossHpMul × the HP here. 12 seeds measure both gates
-      // only roughly. 2.0 QA, 48 seeds each before and after hits kept their fraction (combat.js, which
-      // re-rolls every seeded run): VOID-KERN JÄGER median 29.6 / 28.0 s, ION-STURM zone boss beaten 51 / 57 %;
-      // 12 of those seeds spread 20–44 s and 27–80 % (p5–p95). The old gates (≤ 28 s, ≥ 50 %) passed about
-      // one re-roll in seven, so these catch a zone that breaks (a much slower JÄGER, a boss rarely beaten).
-      assert.ok(row.j1 <= 45, `${name}: JÄGER at 2:00 takes ${fmt(row.j1)} s (mid meta, target ≤ 25 s, VOID-KERN ≈ 29 s)`);
-      assert.ok(row.zbWon >= row.zbN * 0.25 && row.zbN >= ZONE_SEEDS / 2, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times`);
+      // target 12–25 s like zone 1; the JÄGER has bossHpMul × the HP here. 2.0.1, measured with 240 seeds
+      // per zone: the fights fall in two groups, 5–15 s and 20–70 s, and the median sits in the gap – even
+      // 48 seeds put the VOID-KERN median anywhere in 21–41 s (p1–p99 of re-rolled seed sets; 12 seeds:
+      // 11–54 s), so no median bound was both stable and tight. The mean of 36 seeds is steadier: VOID-KERN
+      // 35 s (p1–p99 26–46 s), SYNTH-WÜSTE and ION-STURM 25 s. ≤ 48 s passes 99.7 % of re-rolls and stops
+      // a VOID-KERN JÄGER that fights 50 % longer three times in four (the 12-seed median ≤ 45 s passed 93 %
+      // and stopped it six times in ten). Zone boss beaten 83 / 67 / 58 %: ≥ 35 % holds 99.5 % of the re-rolls.
+      assert.ok(row.j1Mean <= 48, `${name}: JÄGER at 2:00 takes ${fmt(row.j1Mean)} s on average (mid meta, target ≤ 25 s, VOID-KERN ≈ 35 s)`);
+      assert.ok(row.zbWon >= row.zbN * 0.35 && row.zbN >= ZONE_GATE_SEEDS / 2, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times`);
       // creditMul must pay off: the zone's better policy earns at least zone 1's better policy
       assert.ok(row.best >= best[0], `${name}: ${fmt(row.best)} kept credits/min vs zone 1 ${fmt(best[0])}`);
     }

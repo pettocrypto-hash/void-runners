@@ -88,7 +88,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
   - Neustart bei Renderer-Ende
 
   Den Beweis liefert erst dein Handy-Test.
-- **Nur am Gerät prüfbar:** Haptik-Gefühl, 60 FPS und Auto-Qualität auf echter GPU, Daumenwechsel zu den Fähigkeits-Knöpfen, Ton über den Handy-Lautsprecher, Rückkehr nach Push und Sperrbildschirm, Ton ab dem App-Start ohne Tippen (2.0.1; mit Musik aus darf kein Schnipsel kommen).
+- **Nur am Gerät prüfbar:** Haptik-Gefühl, 60 FPS und Auto-Qualität auf echter GPU, Daumenwechsel zu den Fähigkeits-Knöpfen, Ton über den Handy-Lautsprecher, Rückkehr nach Push und Sperrbildschirm, Ton ab dem App-Start ohne Tippen (2.0.1; mit Musik aus darf kein Schnipsel kommen; kommt der Ton erst beim ersten Tippen, verlangt der WebView doch eine Geste – dann darf beim Tippen nichts Aufgestautes auf einmal erklingen), App beim Kaltstart sofort in den Hintergrund: keine Musik (der Ton kommt erst bei der Rückkehr).
 - **Browser-Version:** Beim ersten Run lädt sie im Hintergrund nacheinander rund 13 MB Musik vor (Mini-Boss, Boss, Extraktion, Ergebnis), damit die Wechsel sofort klappen. Die Android-App hat die Dateien lokal.
 - **Rückweg auf 1.1.2** (nur im Notfall): Drei harmlose Werte setzt 1.1.2 zurück, nämlich den getragenen 2.0-Skin (er bleibt im Besitz), die gewählte Zone 4 und die Extraktionszähler der Zonen 1–3 (ARCHITECTURE §26).
 - **Effekte:**
@@ -101,7 +101,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 - **Nächstes Ziel:** Das Kaufziel erscheint erst, wenn der Shop in der Sitzung einmal offen war (seit Phase 6 bekannt).
 - **Uhr vorstellen:** Mining und Login lassen sich je Sprung einmal vorziehen. Offline ist das nicht zu verhindern, die 8-h-Grenze bleibt.
 - **Kleine Bedien-Details:** Ein Druck während der Abklingzeit gibt keine Rückmeldung, und die drei Fähigkeits-Symbole werden im Run nicht erklärt.
-- **Ohne Node-Tests:** Klangbild und Pegel, Effekte, Kamera, Vibration und Eingabe. Sie sind über die Browser-Szenarien und das Audio-Labor abgedeckt. Die Logik des Klang-Dienstes (Regler, Akzente, Evolutions-Timing, Akku-Schlaf) prüft seit 2.0.1 `tests/audio.test.mjs` mit einem Mock-AudioContext.
+- **Ohne Node-Tests:** Klangbild und Pegel, Effekte, Kamera, Vibration und Eingabe. Sie sind über die Browser-Szenarien und das Audio-Labor abgedeckt. Die Logik des Klang-Dienstes (Regler, Akzente, Evolutions-Timing, Akku-Schlaf) prüft seit 2.0.1 `tests/audio.test.mjs` mit einem Mock-AudioContext, den Ton der App ab dem Start (nie im Hintergrund, kein Schnipsel bei Musik aus) im ganzen Spiel über `tests/audio-app-child.mjs`.
 
 ## Phase 12: Spezialattacken durch Fortschritt
 

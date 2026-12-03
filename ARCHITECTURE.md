@@ -799,7 +799,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   vorbereiteter, inaktiver Online-Adapter). Adapter-Hinweise (AdMob, Play Billing/RevenueCat, StoreKit 2,
   Server-API) stehen als Kommentar in den Dateien, die Release-Checkliste im README.
 - **Klang (Stufe 4, §15.1/§15.2):** `services/audio.js` `createAudio({ settings: { music, sfx } })` → `unlock()`
-  (bei jeder Geste; startet den AudioContext auch nach einer iOS-Unterbrechung), `consume(events, world)`,
+  (bei jeder Geste; startet den AudioContext auch nach einer iOS-Unterbrechung; 2.0.1: ohne Geste – die App beim
+  Start – plant ein Kontext, der nicht läuft, nichts, bis er läuft oder eine Geste kommt), `consume(events, world)`,
   `ui(name, arg?)`, `music(track | null, { restart }?)` (`'menu'`, `'zone1'…'zone4'` aus `CONFIG.zones[i].music`,
   `'boss'`, 2.0: `'boss4'`, `'mini'`, `'extract'`, `'results'` nur als Datei, §23; `has(track)` sagt, ob ein Song spielen kann; Dateien aus `assets/music/tracks.json` per Web Audio, sonst ein prozeduraler Synth-Song; entpackt ist
   nur der hörbare Song, ein Song setzt dort fort, wo er aufhörte, `restart` beginnt am `tracks.json`-Start – auch
@@ -810,8 +811,9 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   Synth), `setMusicEnabled(on)`, `setSfxEnabled(on)`, `setMusicVolume(v)`/`setSfxVolume(v)` (live, auch auf 0; 2.0.1:
   ein Regler auf 0 gilt als aus – kein Song entpackt oder geladen, keine Effekt-Stimmen), `stopAccents()` (neuer Run;
   auch Wiederbelebung und `suspend()` beenden die Akzente), `fadeAccents()` (Ergebnis: 0,3 s), `duck(on)` (2.0.1: eine
-  Evolution unter einer Abdeckung hält Fanfare und Dip, bis der Duck endet – ihr Banner wartet ebenso),
-  `suspend()`/`resume()`, `idle(on)` (Leerlauf-Screen:
+  Evolution unter einer Abdeckung hält Fanfare und Dip, bis der Duck endet – ihr Banner wartet ebenso; eine Fanfare
+  je Schub, ein Tod verwirft sie), `suspend()`/`resume()` (2.0.1: ein Kontext, der während `suspend()` entsteht,
+  läuft erst mit `resume()`), `idle(on)` (Leerlauf-Screen:
   nach 3 s Stille schläft der Kontext; `idle(false)`, jeder Klang und jeder Song wecken ihn; mit Musik und Effekten
   aus – Schalter oder Regler auf 0 – schläft er immer), `state()` → `{ ready, unlocked, track, mode: 'file' | 'synth' | null, voices, context,
   playing, position, fading, decoded, downloaded, prepared, sleeping, suspended, sfxEnabled, musicEnabled, ducked,
@@ -1743,9 +1745,17 @@ gilt dieser Abschnitt.
   (beim Finger erst `touchend`; ein bei `pointerdown` gestarteter Kontext bliebe stumm). Jede Geste zählt auch als
   Eingabe für den Akku-Leerlauf (§15.6). Folge im Browser (Plattform-Grenze): Wer im allerersten Run den Daumen auf
   dem Stick lässt, hört den Ton erst beim ersten Loslassen – spätestens beim Tipp auf eine Level-up-Karte. 2.0.1: Die
-  Android-App entsperrt schon beim Start (`applyAudioSettings`, einmal, sobald die gespeicherten Einstellungen gelten –
-  mit den Standardwerten käme ein Schnipsel Musik, die der Spieler ausgeschaltet hat); ihr WebView verlangt keine
-  Geste (Capacitor: `setMediaPlaybackRequiresUserGesture(false)`).
+  Android-App entsperrt schon beim Start (`startAppSound`, einmal, aus `applyAudioSettings` nach den vier Einstellungen),
+  sobald die gespeicherten Einstellungen gelten – mit den Standardwerten käme ein Schnipsel Musik, die der Spieler
+  ausgeschaltet hat; ihr WebView verlangt keine Geste (Capacitor: `setMediaPlaybackRequiresUserGesture(false)`).
+  Nur bei sichtbarer Seite (Prüfung 2.0.1): Ein Kaltstart, der gleich in den Hintergrund ging (App gewechselt,
+  Bildschirm gesperrt), lädt dort weiter und spielte den Song des Sofort-Runs ungesehen bzw. hielt im Menü einen
+  stummen Kontext wach (Akku). Jetzt kommt sein Ton bei der ersten Rückkehr (`onReturn`); ein auf verborgener Seite
+  erzeugter Dienst schläft wie eine verborgene App (`initAudio` → `suspend`: der Lebenszyklus meldet nur Wechsel),
+  ein dabei entstehender Kontext läuft erst mit `resume()`. Verlangte der WebView doch eine Geste, bliebe der Kontext
+  bis zum ersten Tippen stehen; der Dienst plant bis dahin nichts auf seiner stehenden Uhr (sonst erklänge beim ersten
+  Tippen alles Aufgelaufene auf einmal). Tests: `tests/audio.test.mjs`, die ganze App im Fake-Browser über
+  `tests/audio-app-child.mjs`.
 - **Pro Run-Frame** (nur wenn Events da sind), je in eigenem `try/catch`, vor `events.clear()`:
   `audio.consume(events, world)`, `haptics.consume(events)` (nur bei Vibration an).
 - **Musik** (`syncAudio`, jedes Frame, nur Vergleiche; 2.0-Erweiterung in §23): Menü, Shop, Sheets und Ergebnis → `'menu'` (das Ergebnis
@@ -2502,7 +2512,7 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 - `evolve` und `victory` (Rezept `extract`) ersetzen den Synth-Klang. `gameover` kommt beim Tod auf die Explosion drauf. 2.0.1: Der Level-up spielt wieder sein Arpeggio aus 1.x, der Suno-Akzent `levelup` ist entfernt (Wunsch vom 03.12.2026).
 - **Laden:** Die Samples (je ≤ 50 KB) laden, sobald `tracks.json` da ist und Effekte an sind. Entpackt werden sie, sobald der AudioContext existiert, und bleiben für die Sitzung (≈ 1 MB je Sample).
 - **Abspielen:** `sample(id, t, vol)` geht über den Trim-Bus des Effekts (`LEVEL_DB`). Pegel in `SAMPLE_VOL`. Es spielt je Sample eine Instanz; ein neuer Auslöser blendet die alte in ≈ 30 ms aus.
-- **Ende (2.0.1):** Eine Wiederbelebung, ein neuer Run (`stopAccents`, aus `enterRun`) und `suspend()` beenden laufende Akzente (sonst kam der Game-Over-Höhepunkt nach dem Revive oder nach der Rückkehr aus der Revive-Werbung). Öffnet das Ergebnis (`finishRun` → `fadeAccents`), blenden sie in 0,3 s aus, bevor die erste Belohnungszeile erklingt (0,7 s). Die Evolutions-Fanfare samt Dip wartet, solange eine Abdeckung den Run duckt (die nächsten Karten), und spielt, wenn ihr Banner erscheint.
+- **Ende (2.0.1):** Eine Wiederbelebung, ein neuer Run (`stopAccents`, aus `enterRun`) und `suspend()` beenden laufende Akzente (sonst kam der Game-Over-Höhepunkt nach dem Revive oder nach der Rückkehr aus der Revive-Werbung). Öffnet das Ergebnis (`finishRun` → `fadeAccents`), blenden sie in 0,3 s aus, bevor die erste Belohnungszeile erklingt (0,7 s). Die Evolutions-Fanfare samt Dip wartet, solange eine Abdeckung den Run duckt (die nächsten Karten), und spielt, wenn ihr Banner erscheint. Mehrere so gehaltene Evolutionen (eine Truhe, dann Level-ups) teilen sich eine Fanfare beim ersten Banner, wie zwei Evolutionen im selben Frame ihr Gate; das zweite Banner folgt 1,5 s später ohne eigene. Endet der Run, während sie wartet (RUN AUFGEBEN aus der Pause, die gleich nach der letzten Karte aufging: der Duck endet erst während der Todes-Effekte), verwirft der Tod sie – keine Fanfare über der Explosion; ebenso ein neuer Run und das Ergebnis.
 - Fehlt die Datei, spielt das Rezept seine Synth-Stimmen.
 - `audio.samplesReady()` lädt Manifest und Samples (Labor, Tests); `state().samples` listet die entpackten.
 - Offline hält der Service Worker sie wie Songs (Cache `vr-music-v1`).

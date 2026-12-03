@@ -59,7 +59,8 @@
 //            follows every settings change live. One passive capture listener (pointerdown,
 //            touchend, keydown – registered before every other listener) calls audio.unlock() on
 //            every gesture with transient activation; 2.0.1: the Android app (its WebView needs no
-//            gesture) unlocks at boot as well, once the saved settings are applied. The run's
+//            gesture) unlocks at boot as well, once the saved settings are applied and the page is
+//            visible (a cold start in the background: on its first return). The run's
 //            accents (stinger, fanfare) stop when a new run starts and fade as the results open
 //            (audio.stopAccents / fadeAccents). Per run frame, before events.clear():
 //            audio.consume + haptics.consume, each guarded on its own (haptics.js itself sends
@@ -71,7 +72,8 @@
 //            start, 2.0: a mini-boss → 'mini', the golden final portal → 'extract' (each from its
 //            start; without the file the zone song plays on), boss gone → the zone song resumes, a
 //            revive keeps the music; intensity (synth fallback) ≤ 4×/s; duck while an overlay
-//            covers the run or the results; suspend while hidden. UI sounds: createUI(…, { onSfx })
+//            covers the run or the results; suspend while hidden (also a page that boots hidden: the
+//            lifecycle reports changes only). UI sounds: createUI(…, { onSfx })
 //            → audio.ui(name, arg) (+ haptics.pulse for the tactile ones); the engine adds 'reward'
 //            (rewarded ad paid) and 'purchase' (test purchase granted).
 //   juice    evolution: fx slow motion + gold flash + ui.showEvolution({ id, from, to, color });
@@ -440,7 +442,7 @@ let lastIntensity = -1;
 let intensityAcc = 0;
 let musicPrimed = false; // menu + selected zone song prefetched (only once music is on)
 let bossSongReady = false; // this run already asked audio to decode the boss song ahead (prepare)
-let nativeSoundOn = false; // 2.0.1: the app unlocked its sound at boot (applyAudioSettings)
+let nativeSoundOn = false; // 2.0.1: the app unlocked its sound without a gesture (startAppSound)
 let dailySongDay = null; // UTC day whose daily challenge song was prefetched
 let dailyScoreAcc = 0;
 let audioHealAcc = 0;
@@ -736,6 +738,10 @@ function initAudio(ns) {
     audio = null;
   }
   if (audio === null) return;
+  // 2.0.1: created on a hidden page (the app's cold start switched away at once, a locked screen, a
+  // background tab): the lifecycle reports changes only, so no leaveApp suspend reached the service –
+  // it sleeps like a hidden app (no song, no running context in the background) until onReturn
+  if (document.hidden) audioCall('suspend');
   applyAudioSettings(s);
   // a gesture before the module arrived: unlock now (sticky activation; else the next gesture does)
   if (navigator.userActivation && navigator.userActivation.hasBeenActive) audioCall('unlock');
@@ -819,15 +825,7 @@ function applyAudioSettings(s) {
     audioCall('setSfxEnabled', s.sfx !== false);
     audioCall('setMusicVolume', volumeSetting(s.musicVol)); // 2.0 Phase 7 sliders
     audioCall('setSfxVolume', volumeSetting(s.sfxVol));
-    // 2.0.1: the Android app's WebView plays sound without a gesture (Capacitor turns off
-    // mediaPlaybackRequiresUserGesture): its sound starts with the boot instead of the first finger
-    // lift (the instant first run was silent while the thumb steered). Only once the saved settings
-    // are applied (store: the save is loaded) – with the defaults a player who switched the music
-    // off would hear a blip of it. Gestures still unlock as before (onGesture).
-    if (NATIVE_APP && store !== null && !nativeSoundOn) {
-      nativeSoundOn = true;
-      audioCall('unlock');
-    }
+    startAppSound(); // 2.0.1: the app's sound at boot – after the four settings above (no blip)
     if (s.music !== false) {
       // music on (again, or a late audio module): what was not fetched while it was off; the boss
       // song is decoded ahead again if it is due (audio.prepare ignores a repeat and the playing song)
@@ -839,6 +837,24 @@ function applyAudioSettings(s) {
     }
   }
   syncHaptics();
+}
+
+/**
+ * 2.0.1: the Android app's WebView plays sound without a gesture (Capacitor turns off
+ * mediaPlaybackRequiresUserGesture): its sound starts with the boot instead of the first finger lift
+ * (the instant first run was silent while the thumb steered). Once, and only
+ *  - with the saved settings applied (store: the save is loaded – with the defaults a player who
+ *    switched the music off would hear a blip of it; applyAudioSettings calls this after them),
+ *  - on a visible page: a cold start switched away at once (or behind a locked screen) keeps loading
+ *    in the background, where the unlock started the run's song unseen or kept a silent context
+ *    running (battery) – the first return to the front starts the sound instead (onReturn),
+ *  - while no native ad plays its own sound (silenceForAd: the unlock would resume the game under it).
+ * Gestures still unlock as before (onGesture: the web, and a WebView that wants one after all).
+ */
+function startAppSound() {
+  if (!NATIVE_APP || nativeSoundOn || audio === null || store === null || document.hidden || adSilent) return;
+  nativeSoundOn = true;
+  audioCall('unlock');
 }
 
 /** UI sounds (createUI's onSfx) and the engine's own ('reward', 'purchase'); tactile ones vibrate too. */
@@ -4931,6 +4947,7 @@ function onReturn() {
   bossSongReady = false;
   if (pwa && typeof pwa.checkForUpdate === 'function') safe(() => pwa.checkForUpdate(), 'checkForUpdate'); // ≤ 1×/h
   syncProfile();
+  startAppSound(); // 2.0.1: a cold start that went to the background at once starts its sound now
   if (scene !== 'menu' || !profile) return;
   if (!menuNewDay(AUTO_POPUP_DELAY)) refreshMenus(); // a new day refreshes everything itself
 }

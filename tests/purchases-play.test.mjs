@@ -10,13 +10,16 @@
 //   payment rejects 'Purchase is pending' without a code, a missing product 'Product not found';
 // - getPurchases lists what is not consumed (PENDING '2' too) with purchaseDate in UTC seconds and
 //   rejects QUERY_PURCHASES_FAILED when Play cannot be asked; a consumed purchase is gone for good;
-// - a call whose callback is lost (play.hang: a RuntimeException in the plugin's task) never settles.
+// - a call whose callback is lost (play.hang: a RuntimeException in the plugin's task) never settles;
+// - onPurchasesUpdated answers the open Play sheet with the first purchase of ANY update
+//   (handlePurchase(purchases.get(0), purchaseCall)): play.answer = { other: id } – a pending payment of
+//   another product went through while the sheet was open (2.0 review).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { CONFIG } from '../src/config.js';
-import { defaultProfile } from '../src/meta/profile.js';
+import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { applyPurchase } from '../src/meta/rewards.js';
 import { seasonBounds, seasonInfo } from '../src/meta/battlepass.js';
 
@@ -130,6 +133,11 @@ function fakePlay(o = {}) {
       if (play.purchases.some((t) => t.productIdentifier === a.productIdentifier)) throw playError('Purchase is not purchased', 'ITEM_ALREADY_OWNED');
       const answer = play.answer || (await new Promise((r) => (play.sheet = { id: a.productIdentifier, respond: r })));
       play.sheet = null;
+      if (answer && typeof answer === 'object' && answer.other) {
+        // the update of another purchase resolves this call; the sheet's own answer is dropped with the client
+        const o = add(answer.other);
+        return { ...o, quantity: 1, productType: 'inapp', appAccountToken: null, willCancel: null };
+      }
       if (answer === 'cancel') throw playError('Purchase is not purchased', 'USER_CANCELED');
       if (answer === 'network') throw playError('Purchase is not purchased', 'NETWORK_ERROR');
       const t = add(a.productIdentifier, answer === 'pending' ? '2' : '1');
@@ -198,8 +206,12 @@ async function until(cond, what, ms = 3000) {
 
 const storages = new Map(); // a phone's localStorage (the adapter's record lives there)
 
-/** A phone with the game: its own storage (`phone`), the profile, the adapter on the fake Play. */
-async function device(play, { phone = 'a', profile = null, getSeason = null, callMs = undefined } = {}) {
+/**
+ * A phone with the game: its own storage (`phone`), the profile, the adapter on the fake Play.
+ * afterGrant(changed): after each grant (main.js asks for the prices again when the profile changed);
+ * refuse(id): main.js refuses that grant (onGrant → null, its meta layer broken, say).
+ */
+async function device(play, { phone = 'a', profile = null, getSeason = null, callMs = undefined, afterGrant = null, refuse = null } = {}) {
   if (!storages.has(phone)) storages.set(phone, new Map());
   const mem = storages.get(phone);
   globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
@@ -211,10 +223,15 @@ async function device(play, { phone = 'a', profile = null, getSeason = null, cal
   const p = profile || defaultProfile(play.now);
   const grants = [];
   const svc = createPurchaseService({
-    // like main.js: true when the profile changed (meta/rewards.applyPurchase)
+    // like main.js: true when the profile changed, false when it had it already, null when it refused
+    // the grant (meta/rewards.applyPurchase ok: false – a pack without a token it takes)
     onGrant: (id, info) => {
       grants.push([id, info]);
-      return applyPurchase(p, id, play.now, info).changed === true;
+      if (refuse && refuse(id)) return null;
+      const res = applyPurchase(p, id, play.now, info);
+      const changed = res.ok === true ? res.changed === true : null;
+      if (afterGrant) afterGrant(changed);
+      return changed;
     },
     getSeason: getSeason || (() => seasonInfo(play.now).season),
     callMs,
@@ -450,23 +467,25 @@ test('Play: an ended season’s pass still on Play is consumed before the new on
 
 test('Play: errors by err.code – cancelled, already owned (granted now), no connection to Google Play, pending', async () => {
   const play = fakePlay();
-  play.add('noads', '1', { isAcknowledged: true }); // bought on another phone
+  play.add('skinghost', '1', { isAcknowledged: true }); // bought on another phone
   play.offline = true; // … and this phone's start-up recovery could not ask Play
   const { svc, profile, doc } = await device(play, { phone: 'e1' });
   await quiet(play);
-  assert.equal(profile.purchases.noads, false);
+  assert.ok(!profile.cosmetics.owned.includes('neonghost'));
   play.offline = false;
+
+  // (a skin: Werbefrei, the starter pack and the bundle read Play's list before the sheet anyway)
+  play.answer = 'buy';
+  const owned = await svc.purchase('skinghost');
+  assert.equal(owned.error, 'owned', 'ITEM_ALREADY_OWNED is no cancellation');
+  assert.equal(owned.retry, false, 'it came back now – nothing to buy again');
+  assert.deepEqual(play.calls.filter((x) => x === 'purchaseProduct'), ['purchaseProduct'], 'Play refused the sheet');
+  await quiet(play);
+  assert.ok(profile.cosmetics.owned.includes('neonghost'), 'the skin is granted from Play’s list');
 
   play.answer = 'cancel';
   assert.deepEqual(await svc.purchase('starter'), { ok: false, id: 'starter', error: 'cancelled' });
   assert.equal(profile.purchases.starter, false);
-
-  play.answer = 'buy';
-  const owned = await svc.purchase('noads');
-  assert.equal(owned.error, 'owned', 'ITEM_ALREADY_OWNED is no cancellation');
-  assert.equal(owned.retry, false, 'it came back now – nothing to buy again');
-  await quiet(play);
-  assert.equal(profile.purchases.noads, true, 'Werbefrei is granted from Play’s list');
 
   play.offline = true;
   assert.equal((await svc.purchase('starter')).error, 'unavailable', 'Product not found (offline, not set up)');
@@ -528,4 +547,246 @@ test('capacitor.config.json: NativePurchases.autoFinishTransactions is off; the 
   assert.equal(cfg.plugins.NativePurchases.autoFinishTransactions, false);
   const src = readFileSync(new URL('../src/native/purchases-play.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
   assert.ok(!/restorePurchases\s*\(/.test(src), 'no restorePurchases() call');
+});
+
+// --- 2.0 review (Käufe und Werbung) -------------------------------------------------------------------------
+
+test('Play: the open sheet answered with another product’s purchase (any purchase update) – each granted and settled as itself', async () => {
+  const play = fakePlay();
+  const { svc, profile, doc } = await device(play, { phone: 'u1' });
+  await quiet(play);
+  const c0 = profile.credits;
+  // the 5.000-credits sheet is open when a pending Werbefrei payment goes through: the plugin hands the
+  // open call that purchase
+  play.answer = { other: 'noads' };
+  const r = await svc.purchase('credits5k');
+  assert.deepEqual(r, { ok: false, id: 'credits5k', error: 'pending' }, 'nothing of the pack yet (main.js: „Zahlung ausstehend“)');
+  await quiet(play);
+  assert.equal(profile.credits, c0, 'no credits for the Werbefrei purchase');
+  assert.equal(profile.purchases.noads, true, 'Werbefrei granted as itself');
+  assert.deepEqual(play.consumed, [], 'never consumed …');
+  assert.deepEqual(play.acknowledged, ['tok-1'], '… but acknowledged: Play keeps it');
+  assert.equal(svc.owns('noads'), true);
+  // the player paid on the sheet: that purchase is on Play, the next return to the app credits it
+  play.answer = 'buy';
+  play.add('credits5k');
+  doc.back();
+  await quiet(play);
+  assert.equal(profile.credits, c0 + 5000);
+  assert.deepEqual(play.consumed, ['tok-2']);
+  svc.destroy();
+});
+
+test('Play: Werbefrei, the starter pack and the bundle read Play’s list before the sheet – nothing is charged again for what another product gave', async () => {
+  const sheets = (play) => play.calls.filter((x) => x === 'purchaseProduct').length;
+  // bought one by one on the old phone; the new phone's start-up sync could not ask Play
+  const play = fakePlay();
+  play.add('noads', '1', { isAcknowledged: true });
+  play.add('starter', '1', { isAcknowledged: true });
+  play.offline = true;
+  const a = await device(play, { phone: 't1' });
+  await quiet(play);
+  assert.equal(a.profile.purchases.noads, false);
+  play.offline = false; // back online in the same session: the shop still offers the bundle
+  const r = await a.svc.purchase('bundle');
+  assert.deepEqual([r.ok, r.error, r.retry], [false, 'owned', false], 'not sold (main.js names what came back)');
+  assert.equal(sheets(play), 0, 'the Play sheet never opened');
+  assert.equal(a.profile.purchases.noads && a.profile.purchases.starter, true, 'both came back from Play’s list');
+  a.svc.destroy();
+
+  // the other way round: the bundle on Play – neither Werbefrei nor the starter pack is sold again
+  const play2 = fakePlay();
+  play2.add('bundle', '1', { isAcknowledged: true });
+  play2.offline = true;
+  const b = await device(play2, { phone: 't2' });
+  await quiet(play2);
+  play2.offline = false;
+  for (const id of ['noads', 'starter']) {
+    const o = await b.svc.purchase(id);
+    assert.deepEqual([o.ok, o.error, o.retry], [false, 'owned', false], id);
+  }
+  assert.equal(sheets(play2), 0);
+  assert.equal(b.profile.purchases.noads && b.profile.purchases.starter, true);
+  b.svc.destroy();
+
+  // Play's list cannot be read (its answer never comes): no sheet either – it could charge again
+  const play3 = fakePlay();
+  play3.add('noads', '1', { isAcknowledged: true });
+  play3.offline = true;
+  const c = await device(play3, { phone: 't3', callMs: 80 });
+  await quiet(play3);
+  play3.offline = false;
+  play3.hang.add('getPurchases');
+  assert.deepEqual(await c.svc.purchase('bundle'), { ok: false, id: 'bundle', error: 'unavailable' }, 'main.js: „Google Play ist gerade nicht erreichbar“');
+  assert.equal(sheets(play3), 0);
+  c.svc.destroy();
+
+  // Play holds Werbefrei but its grant does not go through now: still no second payment
+  const play5 = fakePlay();
+  play5.add('noads', '1', { isAcknowledged: true });
+  const e = await device(play5, { phone: 't5', refuse: (id) => id === 'noads' });
+  await quiet(play5);
+  assert.deepEqual(await e.svc.purchase('bundle'), { ok: false, id: 'bundle', error: 'owned', retry: false });
+  assert.equal(sheets(play5), 0);
+  e.svc.destroy();
+
+  // nothing of it on Play: the bundle is sold as usual (one extra look at Play's list)
+  const play4 = fakePlay();
+  const d = await device(play4, { phone: 't4' });
+  await quiet(play4);
+  const ok = await d.svc.purchase('bundle');
+  assert.equal(ok.ok, true);
+  assert.equal(d.profile.purchases.noads && d.profile.purchases.starter, true);
+  assert.equal(play4.calls.filter((x) => x === 'getPurchases').length, 2, 'the start-up recovery and the look before the sheet');
+  d.svc.destroy();
+});
+
+test('Play: a long purchase token is credited; a grant the profile refuses is never consumed – Play keeps that pack', async () => {
+  const play = fakePlay();
+  const long = 'L'.repeat(240); // purchase tokens are opaque, of no documented length (today about 150 characters)
+  play.add('credits5k', '1', { purchaseToken: long, transactionId: long });
+  const p = defaultProfile(play.now);
+  const c0 = p.credits;
+  const { svc, profile } = await device(play, { phone: 'l1', profile: p });
+  await quiet(play);
+  assert.equal(profile.credits, c0 + 5000, 'credited by the start-up recovery');
+  assert.deepEqual(play.consumed, [long], 'then consumed');
+  assert.deepEqual(normalizeProfile(JSON.parse(JSON.stringify(profile))).purchases.tx, [long], 'its token survives a save');
+  // a token the profile cannot take (far too long): refused – never consumed, so never lost
+  const huge = 'H'.repeat(5000);
+  play.add('credits15k', '1', { purchaseToken: huge, transactionId: huge });
+  await svc.restore();
+  await quiet(play);
+  assert.equal(profile.credits, c0 + 5000, 'nothing credited');
+  assert.equal(play.holds('credits15k'), true, 'still on Play (Play refunds what stays unsettled for 3 days)');
+  assert.deepEqual(play.consumed, [long]);
+  svc.destroy();
+});
+
+/** The text of `function name(` in src (up to its closing brace at the start of a line). */
+function fnText(src, name) {
+  const at = src.indexOf('\nfunction ' + name + '(');
+  assert.ok(at >= 0, name + ' found');
+  return src.slice(at, src.indexOf('\n}\n', at) + 2);
+}
+
+test('main.js: onGrant tells a refused grant (null) from one the profile had already (false) – the adapter settles only the latter', async () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const R = await import('../src/meta/rewards.js');
+  const isObj = (v) => v !== null && typeof v === 'object';
+  const make = (profile, rewards = R) =>
+    new Function(
+      'isObj',
+      'profile',
+      'rewards',
+      `let purchaseText = '';
+      const settingsOpen = false;
+      const STARTER_CFG = {};
+      const noop = () => {};
+      const [syncProfile, guardProfile, announceSeason, checkAchievementsNow, saveNow, refreshProducts, refreshMenus, showSettingsScreen, grantRewardNow] = Array(9).fill(noop);
+      const purchaseFeedback = () => 'ok';
+      const passSeasonOf = () => 1;
+      const now = () => 0;
+      const metaFn = (m, n) => (m === 'rewards' && n === 'applyPurchase' ? rewards.applyPurchase : null);
+      const metaCall = (m, n, ...a) => {
+        try {
+          return rewards.applyPurchase(...a);
+        } catch {
+          return undefined;
+        }
+      };
+      ${fnText(main, 'applyPurchase')}
+      return applyPurchase;`,
+    )(isObj, profile, rewards);
+  const p = defaultProfile(0);
+  const apply = make(p);
+  assert.equal(apply('credits5k', { restored: false, tx: 'T1' }), true, 'credited');
+  assert.equal(apply('credits5k', { restored: false, tx: 'T1' }), false, 'credited before: consumed now');
+  assert.equal(apply('credits5k', { restored: false }), null, 'no token: refused');
+  assert.equal(apply('credits5k', { restored: false, tx: 'x'.repeat(5000) }), null, 'a token the profile cannot take: refused');
+  assert.equal(apply('noads', { restored: false }), true);
+  assert.equal(apply('noads', { restored: true }), false);
+  assert.equal(make(null)('noads', { restored: false }), null, 'no profile yet: refused');
+  const broken = {
+    applyPurchase: () => {
+      throw new Error('meta');
+    },
+  };
+  assert.equal(make(defaultProfile(0), broken)('credits5k', { restored: false, tx: 'T2' }), null, 'the meta layer failed: refused');
+  assert.match(main, /onGrant: \(id, info\) => applyPurchase\(id, info\)/, 'the service’s onGrant is applyPurchase');
+});
+
+test('Play: a payment still pending on Play says so – never „bitte noch einmal versuchen“ on every try', async () => {
+  const play = fakePlay();
+  const { svc, profile, doc } = await device(play, { phone: 'w1' });
+  await quiet(play);
+  const c0 = profile.credits;
+  const sheets = () => play.calls.filter((x) => x === 'purchaseProduct').length;
+  play.answer = 'pending';
+  assert.equal((await svc.purchase('credits5k')).error, 'pending', 'paid in cash at a shop later, say');
+  play.answer = 'buy';
+  // Play refuses a second purchase of it meanwhile (ITEM_ALREADY_OWNED): still pending
+  assert.deepEqual(await svc.purchase('credits5k'), { ok: false, id: 'credits5k', error: 'pending' });
+  // the pass and Werbefrei: Play's list before the sheet shows them already – no sheet
+  play.answer = 'pending';
+  assert.equal((await svc.purchase('pass', { season: 2 })).error, 'pending');
+  assert.equal((await svc.purchase('noads')).error, 'pending');
+  play.answer = 'buy';
+  const n = sheets();
+  assert.deepEqual(await svc.purchase('pass', { season: 2 }), { ok: false, id: 'pass', error: 'pending' });
+  assert.deepEqual(await svc.purchase('bundle'), { ok: false, id: 'bundle', error: 'pending' }, 'the bundle would charge for Werbefrei again');
+  assert.equal(sheets(), n, 'no sheet opened');
+  // the payments go through: each arrives once
+  for (const t of play.purchases) play.complete(t.purchaseToken);
+  doc.back();
+  await quiet(play);
+  assert.equal(profile.credits, c0 + 5000);
+  assert.equal(profile.pass.premium, true);
+  assert.equal(profile.purchases.noads, true);
+  svc.destroy();
+});
+
+test('Play: owned by the record but Play out of reach – „nicht erreichbar“, never „Schon gekauft“ for what the profile lacks', async () => {
+  const play = fakePlay();
+  const a = await device(play, { phone: 'v1' });
+  await quiet(play);
+  assert.equal((await a.svc.purchase('skinghost')).ok, true);
+  assert.equal((await a.svc.purchase('pass', { season: 2 })).ok, true);
+  a.svc.destroy();
+  // a save rollback on the same phone, and Play cannot be asked
+  play.offline = true;
+  const b = await device(play, { phone: 'v1', profile: defaultProfile(play.now) });
+  await quiet(play);
+  assert.deepEqual(await b.svc.purchase('skinghost'), { ok: false, id: 'skinghost', error: 'unavailable' });
+  assert.deepEqual(await b.svc.purchase('pass', { season: 2 }), { ok: false, id: 'pass', error: 'unavailable' });
+  assert.equal(play.calls.filter((x) => x === 'purchaseProduct').length, 2, 'no second sheet');
+  // reachable again: the restore path brings them back
+  play.offline = false;
+  const r = await b.svc.purchase('skinghost');
+  assert.deepEqual([r.error, r.retry], ['owned', false]);
+  assert.ok(b.profile.cosmetics.owned.includes('neonghost'));
+  assert.equal((await b.svc.purchase('pass', { season: 2 })).error, 'owned');
+  assert.equal(b.profile.pass.premium, true);
+  b.svc.destroy();
+});
+
+test('Play: price refreshes asked for while purchases come back share one query – a purchase never waits behind a row of them', async () => {
+  const play = fakePlay();
+  for (const id of ['noads', 'starter', 'skinghost', 'skinsolar', 'pass']) play.add(id, '1', { isAcknowledged: true }); // the old phone
+  const box = {};
+  const lists = [];
+  // like main.js: the prices right after creating the service, and again after every grant that changed the profile
+  const d = await device(play, { phone: 'g1', afterGrant: (changed) => changed && lists.push(box.svc.getProducts()) });
+  box.svc = d.svc;
+  lists.push(d.svc.getProducts());
+  await quiet(play);
+  assert.equal(lists.length, 6, 'the start and five restored products asked');
+  assert.equal(play.calls.filter((x) => x === 'getProducts').length, 1, 'one query answered them all');
+  const answers = await Promise.all(lists);
+  for (const l of answers) assert.equal(l.find((x) => x.id === 'noads').price, 'P:noads');
+  assert.equal(answers[answers.length - 1].find((x) => x.id === 'skinsolar').owned, true, 'ownership as of the answer');
+  // a refresh after that asks Play again
+  await d.svc.getProducts();
+  assert.equal(play.calls.filter((x) => x === 'getProducts').length, 2);
+  d.svc.destroy();
 });

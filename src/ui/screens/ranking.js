@@ -13,7 +13,8 @@
 // model = { view: 'register' | 'list', suggestion, lost (the server no longer knows the device's
 //           account: a note), board, boards: [{ id, label }], loading, error,
 //           entries: [{ rank, name, score, characterId, zoneIndex }], me: { name, rank, best, gapUp,
-//           total } | null, code, pending }
+//           total } | null, code, pending, demo (the web demo's test purchases keep this profile's runs
+//           off the board – both views say so) }
 // Never waits for the network itself: main.js answers the callbacks (src/services/online-board.js).
 import { icon } from '../icons.js';
 import { esc, fmtInt } from '../dom.js';
@@ -39,6 +40,8 @@ const ERROR = {
   off: t('Rangliste ist gerade nicht verfügbar'),
 };
 const errText = (e) => ERROR[e] || (e ? t('Gerade nicht erreichbar – später nochmal') : '');
+// 2.0 review: why a web demo profile with test-purchase advantages never appears (main.js queueOnline)
+const demoText = () => t('Vorteile aus Testkäufen der Demo: Deine Runs zählen nicht für die Online-Rangliste.');
 
 function medal(rank) {
   return rank === 1 ? ' is-gold' : rank === 2 ? ' is-silver' : rank === 3 ? ' is-bronze' : '';
@@ -76,6 +79,7 @@ export function createRanking(layer, ctx) {
         '<div class="vr-rk-reg">' +
         `<div class="vr-rk-logo">${icon('podium')}</div>` +
         (m.lost ? `<p class="vr-rk-hint">${t('Dein Online-Profil gibt es auf dem Server nicht mehr. Wähle einen Namen – deine wartenden Ergebnisse kommen dann ins neue Profil.')}</p>` : '') +
+        (m.demo ? `<p class="vr-rk-hint">${esc(demoText())}</p>` : '') +
         `<label class="vr-rk-label" for="vr-rk-name">${t('Spielername')}</label>` +
         `<input id="vr-rk-name" class="vr-name-in vr-rk-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="done">` +
         '<div class="vr-rk-check" role="status" aria-live="polite"></div>' +
@@ -131,6 +135,7 @@ export function createRanking(layer, ctx) {
           const b = boards.find((x) => x.id === m.board);
           return b && b.note ? `<p class="vr-rk-note">${icon(String(m.board).startsWith('daily') ? 'check' : 'info', null, { glow: false })}<span>${esc(b.note)}</span></p>` : '';
         })() +
+        (m.demo ? `<p class="vr-rk-note">${icon('info', null, { glow: false })}<span>${esc(demoText())}</span></p>` : '') +
         (m.error && m.entries && m.entries.length ? `<span class="vr-rk-warn">${esc(errText(m.error))}</span>` : ''),
       body: listBody(m),
       foot: meHtml(m) + backHtml(),

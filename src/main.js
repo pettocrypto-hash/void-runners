@@ -1874,10 +1874,13 @@ function purchaseFeedback(base) {
  * A purchase was granted (the service's onGrant during purchase / restore, and once more after the
  * purchase resolved – idempotent): noads → Werbefrei (instant), starter → credits + skin once,
  * pass → premium for that season (meta/rewards.applyPurchase; a small fallback without it).
- * Saves and refreshes the menus. True = something changed.
+ * Saves and refreshes the menus. → true: something changed, false: the profile had it already (a
+ * pack's token credited before), null: refused – no profile, a pack without a token the profile can
+ * take, the meta layer failed. The Play adapter settles nothing refused (2.0 review: a refused pack
+ * was consumed without its credits).
  */
 function applyPurchase(id, info) {
-  if (!profile || typeof id !== 'string' || !id) return false;
+  if (!profile || typeof id !== 'string' || !id) return null;
   syncProfile();
   guardProfile();
   const base = id.split(':')[0];
@@ -1892,8 +1895,10 @@ function applyPurchase(id, info) {
     const tx = isObj(info) && typeof info.tx === 'string' ? info.tx : undefined;
     const opts = season ? { season, restored } : tx ? { restored, tx } : undefined;
     const res = metaCall('rewards', 'applyPurchase', profile, base, now(), opts);
-    changed = isObj(res) && res.ok === true && res.changed === true;
+    if (!isObj(res) || res.ok !== true) return null;
+    changed = res.changed === true;
   } else {
+    if (base !== 'noads' && base !== 'starter' && base !== 'pass') return null; // nothing else without meta/rewards
     const P = profile.purchases;
     if (base === 'noads' && P.noads !== true) {
       P.noads = true;
@@ -2456,10 +2461,12 @@ function rankingBoard() {
 
 function rankingModel() {
   const idn = onlineBoard.identity();
+  const demo = demoBoosted(); // 2.0 review: the screen says why such a profile's runs never appear
   // a lost account (the server no longer knows it): a note, and its old name as the suggestion
-  if (!idn.registered) return { view: 'register', suggestion: idn.lost || lbSuggestion, lost: !!idn.lost };
+  if (!idn.registered) return { view: 'register', suggestion: idn.lost || lbSuggestion, lost: !!idn.lost, demo };
   return {
     view: 'list',
+    demo,
     board: lbView.board,
     boards: rankingBoards(),
     loading: lbView.loading,

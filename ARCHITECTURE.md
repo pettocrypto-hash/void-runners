@@ -2076,7 +2076,8 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   `VrSystem` ist das eigene Plugin der App (`VrSystemPlugin.java`, `resumeTimers()`).
 - **Werbung** (`ads-admob.js`): `start()` – erst die UMP-Einwilligung (`requestConsentInfo()`, bei `REQUIRED`
   `showConsentForm()`), dann – erst wenn sie Werbeanfragen erlaubt (`canRequestAds`) – `AdMob.initialize()` und
-  je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag: neuer Versuch nach 15 s … 5 min; 2.0-Audit:
+  je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag: neuer Versuch nach 15 s … 5 min, ebenso
+  für ein gescheitertes `initialize()` – 2.0-Review: sonst gab es bis zum Neustart keine Werbung; 2.0-Audit:
   vorher startete das SDK vor der Einwilligung). `DELAY_APP_MEASUREMENT_INIT` im Manifest hält die App-Messung des
   SDK bis dahin an. `main.js` ruft `startAds()` nur auf ruhigen Bildschirmen: Menü und Ergebnis
   ab dem 2. Run (der erste Start bleibt ohne Popups). Mit Werbefrei startet das SDK nie. Geladen wird nur bei
@@ -2106,23 +2107,41 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   `onGrant` → erst danach bestätigen bzw. verbrauchen. 2.0-Audit:
   - **Eine Warteschlange:** Das Plugin hat einen einzigen BillingClient und schließt ihn bei jedem Aufruf –
     überlappende Aufrufe verloren ihre Antwort. Jeder NativePurchases-Aufruf läuft nacheinander; einer ohne
-    Antwort zählt nach 30 s als Fehler (nur das Kaufblatt hat keine Frist). `restorePurchases()` wird nie
+    Antwort zählt nach 30 s als Fehler (nur das Kaufblatt hat keine Frist). Eine Preisabfrage, die kommt, während
+    eine wartet oder läuft, teilt deren Antwort (2.0-Review: jede Gutschrift fragt die Preise neu ab – ein Kauf
+    wartete auf einem neuen Handy hinter einer Abfrage je wiederhergestelltem Produkt). `restorePurchases()` wird nie
     gerufen (es bestätigte offene Käufe, Pakete eingeschlossen); `capacitor.config.json` setzt
     `NativePurchases.autoFinishTransactions: false` (wirkt nach `cap sync`, das `tools/build-android.mjs` macht).
   - **Abgleich** (`recover()` beim Start und bei jeder Rückkehr, `restore()`, der Weg bei „schon gekauft“): Plays
     Kaufliste → jeder gekaufte, noch nicht abgeschlossene Kauf wird gutgeschrieben (Pakete einmal je Token) und
-    dann abgeschlossen – ein Paket wird verbraucht, auch wenn es schon bestätigt ist. Was der eigene Eintrag
-    `voidrunners.playstore` noch nicht kennt (neues Handy, leiser Abgleich offline gescheitert), kommt als
-    wiederhergestellt – ein gescheiterter erster Abgleich wiederholt sich so von selbst.
+    dann abgeschlossen – ein Paket wird verbraucht, auch wenn es schon bestätigt ist. Lehnt `main.js` die
+    Gutschrift ab (`onGrant` → `null`: kein Profil, ein Paket-Token, den das Profil nicht nimmt), bleibt der Kauf
+    offen – nie ein verbrauchtes Paket ohne Credits (2.0-Review); Play erstattet, was 3 Tage offen bleibt. Was
+    der eigene Eintrag `voidrunners.playstore` noch nicht kennt (neues Handy, leiser Abgleich offline
+    gescheitert), kommt als wiederhergestellt – ein gescheiterter erster Abgleich wiederholt sich so von selbst.
   - **Pass:** bleibt bestätigt, solange seine Saison läuft (wiederherstellbar nach Neuinstallation, neuem Handy
     oder zurückgerolltem Spielstand), und wird verbraucht, sobald sie vorbei ist – der nächste Pass ist dann
     kaufbar. Seine Saison: die, für die dieses Gerät ihn gutschrieb (Token im Eintrag; das Profil kann der Uhr
     voraus sein), sonst die Saison seines `purchaseDate`. Vor dem Kauf eines Passes läuft der Abgleich: Ein Pass
-    einer vergangenen Saison würde Play sonst „schon gekauft“ melden lassen.
+    einer vergangenen Saison würde Play sonst „schon gekauft“ melden lassen. Grenzfall (bekannt, 2.0-Review): Eine
+    ausstehende Pass-Zahlung, die erst nach dem Ende ihrer Saison bestätigt wird, zählt für die laufende Saison,
+    wenn das Profil schon in ihr ist (`meta/battlepass.grantPremium`), ist bei Play aber der Kauf der vergangenen –
+    sie wird verbraucht, und nach einer Neuinstallation oder einem zurückgerollten Spielstand kommt der Pass dieser
+    Saison nicht zurück (Plays Kauf trägt nur sein `purchaseDate`).
+  - **Werbefrei, Starterpaket, Bündel** (2.0-Review): Das Bündel gibt Werbefrei und das Starterpaket, Play führt
+    alle drei als getrennte Produkte. Vor ihrem Kauf läuft deshalb auch der Abgleich: Hält Play eines, das dasselbe
+    gibt (nach einem gescheiterten Abgleich beim Start fehlt es nur im Profil), kommt `owned` ohne Kaufblatt statt
+    einer zweiten Zahlung; ohne Plays Liste wird keins davon verkauft (`unavailable`).
+  - **Fremder Kauf im Kaufblatt** (2.0-Review): Das Plugin beantwortet das offene Kaufblatt mit dem ersten Kauf
+    jeder Kauf-Meldung – auch dem eines anderen Produkts (eine ausstehende Zahlung, die gerade durchging, ein
+    Promo-Code). So einer wird nie als das gekaufte Produkt gutgeschrieben oder abgeschlossen: `pending`, und
+    `recover()` nimmt jeden Kauf unter seiner eigenen ID.
   - **Fehler nach `err.code`:** `USER_CANCELED` → `cancelled` („Kauf abgebrochen“); `ITEM_ALREADY_OWNED` →
     `owned` mit Abgleich (gibt zurück, was Play hält; `retry`, wenn nur ein alter Kauf im Weg war);
-    Netz-/Billing-Fehler, Produkt unbekannt → `unavailable` („Google Play ist gerade nicht erreichbar …“);
-    `pending` (Zahlung offen: Toast, kommt automatisch). `restore()` lehnt ab, wenn Play nicht gefragt werden
+    Netz-/Billing-Fehler, Produkt unbekannt, ein Abgleich, der Play nicht fragen konnte → `unavailable` („Google
+    Play ist gerade nicht erreichbar …“, nie „Schon gekauft“ für etwas, das dem Profil fehlen kann);
+    `pending` (Zahlung offen: Toast, kommt automatisch – auch, wenn Plays Liste noch eine offene Zahlung dafür
+    hält und Play deshalb ablehnt, 2.0-Review). `restore()` lehnt ab, wenn Play nicht gefragt werden
     konnte – die Einstellungen sagen dann „Wiederherstellen fehlgeschlagen“, nie „Keine Käufe gefunden“.
   - **Rückerstattungen (Entscheidung 03.12.2026):** Nichts wird automatisch entzogen. Ein erstatteter Kauf
     verschwindet nur aus Plays Liste; eine Abfrage, die fälschlich leer zurückkommt, darf einem zahlenden Spieler
@@ -2782,9 +2801,9 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000).
 - **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
-  - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx`. So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
+  - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx` (je bis 4096 Zeichen, `PURCHASE_TX_LEN` – 2.0-Review: Googles Tokens haben keine feste Länge, bei 200 wäre ein längerer abgelehnt worden). So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
   - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` und `restore()` schreiben ein nicht verbrauchtes Paket einmal je Token gut und verbrauchen es dann, auch ein schon bestätigtes (2.0-Audit, §16); `restore()` nennt es nur, wenn es gerade erst gutgeschrieben wurde.
-  - **Web-Demo** (2.0-Audit, Entscheidung 03.12.2026): Pakete und Booster gibt es nur in der App – die kostenlose Kauf-Simulation ließe sich beliebig wiederholen. Der Shop zeigt sie mit „Nur in der Android-App“ (`opts.appOnly`), `services/purchases.js` lehnt sie mit `app-only` ab. Ein Spielstand, der je einen Spielvorteil aus einem Testkauf bekam (Starterpaket, auch im Bündel, Premium-Pass, Paket- oder Booster-Token aus der Zeit davor; `demoBoosted(profile)`), schickt keine Runs mehr in die globale Online-Rangliste (`main.js` `queueOnline`); der Testkauf-Dialog sagt das vorher. Werbefrei und Skins zählen nicht dazu. In der App bleibt alles, wie es ist.
+  - **Web-Demo** (2.0-Audit, Entscheidung 03.12.2026): Pakete und Booster gibt es nur in der App – die kostenlose Kauf-Simulation ließe sich beliebig wiederholen. Der Shop zeigt sie mit „Nur in der Android-App“ (`opts.appOnly`), `services/purchases.js` lehnt sie mit `app-only` ab. Ein Spielstand, der je einen Spielvorteil aus einem Testkauf bekam (Starterpaket, auch im Bündel, Premium-Pass, Paket- oder Booster-Token aus der Zeit davor; `demoBoosted(profile)`), schickt keine Runs mehr in die globale Online-Rangliste (`main.js` `queueOnline`); der Testkauf-Dialog sagt das vorher, RANGLISTE danach (2.0-Review, `model.demo`: sonst stand dort nur „Noch kein gewerteter Run“). Werbefrei und Skins zählen nicht dazu. In der App bleibt alles, wie es ist.
   - **Tests:** `tests/credit-packs.test.mjs` (mit einer Google-Play-Attrappe) und `services.test.mjs`.
 - **Credit-Booster** (`booster7`, 4,99 €, Verbrauchsprodukt):
   - **Wirkung:** +100 % auf die behaltenen Credits jedes Runs, 7 Tage lang (`CONFIG.boost`: Faktor 2, höchstens 56 Tage im Voraus).

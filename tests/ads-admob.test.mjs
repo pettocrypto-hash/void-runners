@@ -52,9 +52,15 @@ function fakeAds(consent = { status: 'OBTAINED', isConsentFormAvailable: true, c
     f.calls.push(name);
     return typeof value === 'function' ? value() : value;
   };
+  f.initFails = 0; // AdMob.initialize() rejects this many times (Play services updating, say)
   f.AdMob = {
     addListener: on(f.ev),
-    initialize: log('initialize'),
+    initialize: log('initialize', () => {
+      if (f.initFails > 0) {
+        f.initFails--;
+        throw new Error('Mobile Ads SDK failed to initialize');
+      }
+    }),
     requestConsentInfo: log('requestConsentInfo', () => ({ ...f.consent })),
     showConsentForm: log('showConsentForm', () => ({ ...f.consent, status: f.consent.canRequestAds ? 'OBTAINED' : 'REQUIRED' })),
     showPrivacyOptionsForm: log('showPrivacyOptionsForm'),
@@ -102,11 +108,12 @@ function fakeDocument() {
   return doc;
 }
 
-async function setup({ consent, noAds = false } = {}) {
+async function setup({ consent, noAds = false, initFails = 0 } = {}) {
   globalThis.window = { Capacitor: { isNativePlatform: () => true } };
   const doc = fakeDocument();
   globalThis.document = doc;
   const f = fakeAds(consent);
+  f.initFails = initFails;
   globalThis.__fakeAds = f;
   const { createAdService } = await import('../src/native/ads-admob.js');
   const closed = [];
@@ -205,6 +212,38 @@ test('AdMob: an interstitial ends on Dismissed, not when the page turns visible'
   assert.equal((await within(p, 1000)).done, true);
   assert.deepEqual(closed, [['interstitial', undefined]]);
   ads.destroy();
+});
+
+test('AdMob (2.0 review): a failed SDK start is tried again with the backoff – the ads and their buttons come back without a restart', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // the adapter's 15 s … 5 min, at once
+  const a = await setup({ initFails: 2 });
+  const turns = async () => {
+    for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r));
+  };
+  const count = (name) => a.f.calls.filter((c) => c === name).length;
+  await turns();
+  assert.equal(count('initialize'), 1);
+  assert.equal(a.ads.rewardedAvailable('revive'), false, 'nothing loaded: no ad can end, so nothing else would try again');
+  t.mock.timers.tick(15000);
+  await turns();
+  assert.equal(count('initialize'), 2, 'tried again after 15 s');
+  assert.equal(count('prepareRewardVideoAd'), 0);
+  t.mock.timers.tick(30000);
+  await turns();
+  assert.equal(count('initialize'), 3, '… and after 30 s');
+  assert.equal(a.ads.rewardedAvailable('revive'), true, 'the rewarded ad is loaded: the buttons show again');
+  t.mock.timers.tick(600000);
+  await turns();
+  assert.equal(count('initialize'), 3, 'started once it worked – no further tries');
+  a.ads.destroy();
+
+  // destroyed while a try waits: nothing runs any more
+  const b = await setup({ initFails: 5 });
+  await turns();
+  b.ads.destroy();
+  t.mock.timers.tick(600000);
+  await turns();
+  assert.equal(b.f.calls.filter((c) => c === 'initialize').length, 1);
 });
 
 /** The text of `function name(` in src (up to its closing brace at the start of a line). */

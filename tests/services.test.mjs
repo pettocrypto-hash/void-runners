@@ -772,3 +772,32 @@ test('purchases (2.0 audit): a test purchase with gameplay value says it keeps t
   assert.match(guard, /if \(NATIVE_APP\) return false;/);
   assert.match(guard, /P\.demoBoosted\(profile\)/);
 });
+
+test('ranking (2.0 review): RANGLISTE tells a web profile with test-purchase advantages why its runs never appear', async () => {
+  const { installDom } = await import('./fake-dom.mjs');
+  const dom = installDom();
+  const line = 'Vorteile aus Testkäufen der Demo: Deine Runs zählen nicht für die Online-Rangliste.';
+  try {
+    const { createUI } = await import('../src/ui/ui.js');
+    const shown = (model) => {
+      const root = dom.document.createElement('div');
+      dom.document.body.appendChild(root);
+      const ui = createUI(root, { config: CONFIG });
+      const noop = () => {};
+      ui.showRanking(model, { onClose: noop, onCheckName: () => Promise.resolve({}), onRegister: () => Promise.resolve({}), onBoard: noop, onRefresh: noop });
+      return root.textContent;
+    };
+    const list = { view: 'list', board: 'alltime', boards: [], entries: [], me: { name: 'NeoRunner', rank: null, best: null, gapUp: null, total: 0 } };
+    assert.ok(shown({ ...list, demo: true }).includes(line), 'the list says why („Noch kein gewerteter Run“ alone did not)');
+    assert.ok(!shown(list).includes(line), 'nothing for any other profile');
+    assert.ok(shown({ view: 'register', suggestion: 'NeoRunner', demo: true }).includes(line), 'the registration says it before a name is chosen');
+  } finally {
+    dom.restore();
+  }
+  // main.js hands the screen the same verdict that keeps the runs off the board (false in the app)
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const model = main.slice(main.indexOf('function rankingModel('), main.indexOf('function rankingHandlers('));
+  assert.match(model, /const demo = demoBoosted\(\);/);
+  assert.match(model, /lost: !!idn\.lost, demo \}/);
+  assert.match(model, /view: 'list',\s+demo,/);
+});

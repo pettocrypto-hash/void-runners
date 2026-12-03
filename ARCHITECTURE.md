@@ -79,6 +79,7 @@ tests/rewards.test.mjs     3  node --test: Sammelbuch, Erfolge, Battle Pass, Ski
 tests/services.test.mjs    3  node --test: Werbe-/Kauf-Mock (Fake-DOM), Interstitial-Regeln, Bestenliste
 tests/pwa.test.mjs         4  node --test: Precache-Liste, sw.js-Protokoll im Fake-Worker, Manifest, Icons, index.html, core/pwa.js (Persistenz, App/iOS-Tab)
 tests/ui-screens.test.mjs  2.0.1  node --test: die echten Bildschirme im Test-DOM (fake-dom.mjs), CSS-Kaskade ohne Layout (css-cascade.mjs)
+tests/upgrade-value.test.mjs  2.0.1  node --test: Wert-Beweis – jede kaufbare Stufe wirkt im Run wie ihr Text (§11)
 tools/serve.mjs browser-check.mjs   Dev-Server (npm run serve → http://localhost:5173), Headless-Chrome-Check (§11; Stufe 4: --offline, --install …)
 tools/build-www.mjs        3  kopiert das Spiel nach www/ (Capacitor-webDir, sauberes Deploy)
 tools/build-sw.mjs         4  schreibt Precache-Liste + VERSION in sw.js (npm run build:sw, --check = npm run check:sw)
@@ -342,7 +343,10 @@ Die Sim sendet kein `heat`-Event: Heat ändert nur `meta/progression` nach dem R
 `critMult` (Basis 2) · `xpGain` (×) · `creditGain` (×) · `luck` (×) · `knockback` (×).
 Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive. Grenzen `CONFIG.stats.min` / `max`; `cooldown` mindestens
 0,30 (2.0, vorher 0,35): Der stärkste Bau – KRAIT −15 %, Kühlsystem 5, Übertakter 5 = −70 % – erreicht sie genau,
-keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`).
+keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`). Grenze (2.0.1, `tests/upgrade-value.test.mjs`,
+offene Entscheidung): Eine Waffe feuert erst auf dem nächsten ganzen 60-Hz-Frame, der Überhang verfällt – jede Stufe
+bringt mehr Schüsse, bei schnellen Waffen aber nur einen Teil ihres Versprechens; bei Orbital-Halos Nadeln (0,2 s) bringt
+manche Kühlsystem-Stufe keine, und das Rammen der Drohnen hat gar keine Abklingzeit (0,4 s je Gegner).
 
 ### 5.6 IDs
 
@@ -865,6 +869,21 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   Zone frei, Rekorde, Statistik, kaputte Summaries, Credit-Kappe); Views (Formen, deutsche Zahlen,
   Heat-Texte gegen `createWorld().mods` je Heat-Stufe);
   Ablauf Erststart → Run → Speichern → Menü; Reinheit von `src/meta` + `core/storage.js`.
+- `tests/upgrade-value.test.mjs` (2.0.1 „Wert-Beweis“, 29 Tests, ≈ 2 s): Jede im Menü kaufbare Stufe bringt im Run, was
+  ihr Text verspricht. Geprüft wird auf den echten Wegen (`buyUpgrade` → `computeMetaBonuses` → `createWorld`/`stepWorld`
+  mit festen Seeds, Texte aus `meta/views` und dem echten Shop-Bildschirm), nie mit nachgebauten Formeln:
+  (1) alle 15 Stat-Upgrades, jede Stufe L → L+1, für jeden Runner, allein und auf vollem Shop mit Kernboost 25 und jeder
+  Passive auf Max: Der Stat wandert genau um den Text, keine Grenze aus `CONFIG.stats.min/max` frisst etwas;
+  (2) Notfall-Tresor (Summary, Buchung, Portal), Neu mischen, Phönix, Mining-Rig, Arsenal-Waffen; (3) Kernboost 0 … 25:
+  +0,02 auf den Multiplikator und auf jeden echten Treffer (Plasma-Bolzen 1, Ionen-Lanze, ohne Rundungsverlust), MAX
+  bei 25, die Zeile „Stufe n/25“ mit ×jetzt → ×nächste; (4) NOVA, DASH, STORM 1 … 5: Abklingzeit, Schaden und
+  Meistereffekt wie in der SPEZIAL-Zeile; (5) je Stat ein kurzer Lauf, der die Stufe im Spiel zeigt (Schaden je Treffer,
+  Strecke je Sekunde, Schüsse je 10 s, Sammelradius, Treffer am Spieler, Heilung in 10 s, Krit-Anteil, Wellenradius,
+  XP je Kristall, Credits aus Kills und Boss-Beute, Drops, Spezial-Abklingzeit, Blitz-, Spur- und Minenschaden,
+  Bossschaden, HP); (6) Geld: Der Booster wird nie mit gekappten Tagen verkauft, Pakete zählen einmal pro Token,
+  Starterpaket, Bundle und Skins einmal. Gefundene Grenzen (offene Entscheidungen): Spielerschaden in ganzen HP und
+  mindestens 1 (Titanhülle gegen schwache Treffer, Blitzableiter gegen frühe WEBER-Spuren) und der 60-Hz-Takt der
+  Waffen (§5.5).
 - Browser: `npm run serve`, dann `http://localhost:5173/?debug=1&bot=1` im Handy-Viewport.
 - Headless-Browser: `node tools/browser-check.mjs --url "http://localhost:5173/?debug=1&bot=1"
   --seconds 30 --shots 3 [--touch] [--width 360 --height 740] [--desktop] [--setup "<js>" --setup-at 1]

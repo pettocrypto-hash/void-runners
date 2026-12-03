@@ -7,7 +7,7 @@
 // and the screen-reader singulars of the revive screen and the menu's SHOP; a kept run and a
 // pending death wait for a session that can book them (meta layer broken); a late meta layer
 // (2.0.1): the kept run goes on at once and is booked once, as it ended; auto quality under a 30-Hz
-// cap and on a GPU-bound phone (2.0.1); the menu's Werkslack chip in the runner's own colour (2.0.2).
+// cap and on a GPU-bound phone (2.0.1); the menu's Werkslack chip in the runner's own colour (2.0.3).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -201,7 +201,7 @@ test('menu: the SHOP button tells screen readers „1 Kauf“ in the singular, m
   assert.equal(label(1e6), `Shop – ${badge(1e6)} Käufe möglich`);
 });
 
-test('menu (2.0.2, a phone after the release): the Werkslack chip shows the runner’s own colour – Sonnensturm on never turns it yellow', () => {
+test('menu (2.0.3, a phone with 2.0.2): the Werkslack chip shows the runner’s own colour – Sonnensturm on never turns it yellow', () => {
   // The selected runner is drawn in the skin that is on (main.js menuModelNow); Werkslack, the skin
   // without a colour of its own, took that tinted colour: yellow with Sonnensturm on, cyan again only
   // with Werkslack itself on. Each runner, bought and picked, shows its own: VEX cyan, NOVA pink, KRAIT green.
@@ -228,7 +228,7 @@ test('menu (2.0.2, a phone after the release): the Werkslack chip shows the runn
   }
 });
 
-test('menu (2.0.2, a phone after the release): a runner bought in the carousel takes over the Werkslack chip at once – NOVA pink, KRAIT green', () => {
+test('menu (2.0.3, a phone with 2.0.2): a runner bought in the carousel takes over the Werkslack chip at once – NOVA pink, KRAIT green', () => {
   // The skin bar is redrawn when its signature changes: the skins and the runner in view. A runner
   // looked at for a second (the menu refreshes once a second) and then bought kept the old runner's
   // colour on the Werkslack chip – blue after buying NOVA – until the menu was opened again. Redrawn

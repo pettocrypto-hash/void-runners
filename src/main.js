@@ -2182,7 +2182,7 @@ function updateMenuAnchor() {
  * colour (the carousel ship, its halo and card) – that is how it will fly; other runners keep their
  * own colour until picked. The meta model is copied, never mutated; `skin` is extra information.
  * The tinted runner keeps its own colour as `ownColor`: the skin bar's Werkslack chip (a skin without
- * a colour of its own) shows that one (2.0.2, a phone after the release: it took the tint and turned
+ * a colour of its own) shows that one (2.0.3, a phone with 2.0.2: it took the tint and turned
  * yellow with Sonnensturm on).
  */
 function menuModelNow() {

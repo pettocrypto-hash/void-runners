@@ -87,6 +87,15 @@ nichts an die Rangliste und zeigt nur Test-Werbung.
 2. **Dreh-Hinweis:** Im Querformat einen Kauf antippen. Hinter dem Google-Blatt steht kein „Bitte ins
    Querformat drehen“ mehr. Nach dem Kauf oder Abbruch dreht das Spiel von selbst zurück ins Querformat.
 
+## Kurztest 2.0.3 (versionCode 20003)
+
+2.0.3 bringt nur eine Korrektur an der Skin-Leiste im Menü. Nach dem Update auf dem Handy:
+
+1. **Mit einem farbigen Skin** (zum Beispiel Sonnensturm) bleibt der erste Chip, Werkslack, in der
+   Farbe deines Runners: VEX Blau, NOVA Rosa, KRAIT Grün – nicht gelb.
+2. **Runner kaufen:** Im Karussell einen neuen Runner kurz ansehen und dann kaufen. Der Werkslack-Chip
+   wechselt sofort in dessen Farbe, ohne dass du das Menü neu öffnen musst.
+
 ## Rückmeldung
 
 Schreib mir, was dir auffällt, am besten mit Screenshot, Gerät und dem Schritt, bei dem es passiert ist.

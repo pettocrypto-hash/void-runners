@@ -293,7 +293,7 @@ export function createMenu(layer, ctx) {
   /**
    * The colour of the runner the skin bar dresses – the one in view once it is picked, else the picked
    * one. 'Werkslack' (no colour of its own) shows it: the runner's own, never the tint of the skin that
-   * is on (2.0.2, a phone after the release: yellow with Sonnensturm on, cyan again only on Werkslack).
+   * is on (2.0.3, a phone with 2.0.2: yellow with Sonnensturm on, cyan again only on Werkslack).
    */
   function skinRunnerColor() {
     const c = chars[viewIdx] && chars[viewIdx].selected ? chars[viewIdx] : chars.find((x) => x.selected) || chars[0];
@@ -866,7 +866,7 @@ export function createMenu(layer, ctx) {
       sig.zones = zs;
       renderZones();
     }
-    // the dressed runner's colour too (2.0.2: NOVA looked at for a second – the menu refreshes once a
+    // the dressed runner's colour too (2.0.3: NOVA looked at for a second – the menu refreshes once a
     // second – then bought left the Werkslack chip in VEX's blue: skins and runner in view were the same)
     const ks = skinSig(skins) + (chars[viewIdx] ? chars[viewIdx].id : '') + ':' + skinRunnerColor();
     if (ks !== sig.skins) {
@@ -874,7 +874,7 @@ export function createMenu(layer, ctx) {
       sig.skins = ks;
       renderSkins();
       // the card previews the new skin's effect – unless it was just drawn above from this model: a
-      // second draw took its purchase flash (2.0.2: the bar now also redraws when a runner is bought)
+      // second draw took its purchase flash (2.0.3: the bar now also redraws when a runner is bought)
       if (!heroDrawn) renderHero(0);
       if ((!!el.skins && !el.skins.hidden) !== shown) fitHubSoon(); // the bar came or went
     }

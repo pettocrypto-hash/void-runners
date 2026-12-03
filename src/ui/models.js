@@ -25,7 +25,7 @@ export function normChar(c, i = 0) {
     desc: nbsp(str(src.desc)),
     color,
     // the runner's own colour while `color` is the selected skin's (main.js menuModelNow): the menu's
-    // Werkslack chip shows it (2.0.2: it took the skin's tint)
+    // Werkslack chip shows it (2.0.3: it took the skin's tint)
     ownColor: safeColor(src.ownColor) || color,
     owned: src.owned !== false,
     selected: !!src.selected,

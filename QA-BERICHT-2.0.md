@@ -1,6 +1,6 @@
 # QA-Bericht VOID RUNNERS 2.0
 
-Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 03.12.2026: **2.0.2 im Play Store veröffentlicht** · Branch `feature/v2.0`, auf GitHub gleich `main`
+Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 03.12.2026: **2.0.2 im Play Store veröffentlicht**, 2.0.3 in Arbeit (Skin-Leiste) · Branch `feature/v2.0`, auf GitHub gleich `main`
 
 **Release (03.12.2026):** 2.0.2 (versionCode 20002) ist im Play Store veröffentlicht: Produktion, voller Roll-out, 178 Länder/Regionen. Eingereicht um 22:47, von Google bis 23:04 genehmigt, mit deinem OK gegen 23:07 veröffentlicht – zusammen mit dem englischen Store-Eintrag, den neuen Grafiken, der Inhaltseinstufung und der Datensicherheit. 2.0.0 und 2.0.1 gingen nie in die Produktion; 2.0.1 lief nur im internen Test. Die Rangliste war direkt davor leer. Die Web-Demo auf GitHub Pages ist ebenfalls 2.0.2. Auf dem Handy noch zu sehen: das kleinere Icon und der Dreh-Hinweis unter dem Kaufblatt (Kurztest 2.0.2 in `TESTANLEITUNG-2.0.1.md`).
 
@@ -134,6 +134,10 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 2. **Dreh-Hinweis hinter dem Google-Kaufblatt** – behoben in 2.0.2 (kosmetisch): Im Querformat dreht das Kaufblatt von Google Play den Bildschirm kurz ins Hochformat; dahinter zeigte das Spiel „Bitte ins Querformat drehen“ mit „Hochformat verwenden“. `main.js` nahm an, dass die gesperrte App den Hinweis nie zeigt – unter einem fremden Fenster (Kaufblatt, wohl auch Werbung) stimmte das nicht. Jetzt ruhen Hinweis und Run-Pause, solange in der App ein Kaufblatt oder eine Anzeige offen ist (`main.js` syncNativeOverlay, `css/style.css` html.vr-native-overlay, Test in `tests/landscape.test.mjs`). Auf dem Handy zu prüfen: Dreht das Spiel nach dem Kauf von selbst zurück ins Querformat?
 3. **„Durchlesen und zustimmen“** vor einem Kauf: kein Fehler – das Fenster ist von Google Play (EU-Regel für digitale Inhalte: sofortige Lieferung, Verzicht auf das Widerrufsrecht) und erscheint auch echten Käufern.
 4. **App-Icon: auf dem Handy nur die Mitte zu sehen** – behoben in 2.0.2 (`tools/make-icons.mjs`): Der Launcher schneidet das adaptive Icon rund zu, manche (Xiaomi) zeigen nur die innere 66-dp-Zone. Das Bild im Vordergrund ist jetzt auf 0,6 verkleinert: Ring, Schiff, Sterne und Neon-Horizont sind ganz zu sehen. Geändert sind nur die fünf `ic_launcher_foreground.png`; das Store-Icon (512 px) und die übrigen Icons sind unverändert.
+
+## Nach dem Release von 2.0.2 (03.12.2026) – Befunde
+
+1. **Werkslack-Chip in der falschen Farbe** – behoben in 2.0.3 (kosmetisch): Mit einem farbigen Skin wie Sonnensturm wurde der Werkslack-Chip in der Skin-Leiste gelb statt blau. Und nach dem Kauf eines Runners im Karussell (erst kurz ansehen, dann kaufen) blieb er in der Farbe des vorherigen Runners, bis das Menü neu geöffnet wurde – NOVA zeigte Blau statt Rosa. Jetzt zeigt Werkslack immer die eigene Farbe des Runners: VEX Blau, NOVA Rosa, KRAIT Grün (`main.js` menuModelNow, `src/ui/models.js` normChar, `src/ui/screens/menu.js`; zwei Tests in `tests/app-flow.test.mjs`). Auf dem Handy zu prüfen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
 
 ## Offen – deine Entscheidung
 

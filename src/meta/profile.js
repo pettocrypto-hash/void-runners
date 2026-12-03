@@ -4,6 +4,7 @@
 // createProfileStorage() wires the two together for main.js.
 //
 //   PROFILE_VERSION = 3 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
+//   RECENT_RUNS = 50 (booked run ids kept in recentRunIds)
 //   LEGACY_KEYS = { settings: 'voidrunners.settings', hints: 'voidrunners.hints' }
 //   DEFAULT_SETTINGS · HINT_IDS
 //   defaultProfile(now = 0) → Profile
@@ -42,7 +43,9 @@
 //   zoneBest: [{ time, credits, cleared, extractions, extractHeat }] (2.0 Phase 6: extractions = count
 //             of extractions in that zone, extractHeat = the highest heat an extraction there started
 //             at; both 0 in an older save – they count from this version on),
-//   lastRunId: null, settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
+//   lastRunId: null, recentRunIds: [runId] (2.0: the last RECENT_RUNS booked run ids, oldest first, lastRunId
+//             included – progression.js refuses each of them; an older save starts the ring with its lastRunId),
+//   settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
 //             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1),
 //             quality: 'auto' | 'max' | 'high' | 'medium' | 'low' (2.0 Phase 8; 'max' 2.0.1), stickRight (2.0: stick right, buttons left),
 //             orientation: 'portrait' | 'landscape' (2.0: "Ausrichtung", menu only),
@@ -82,7 +85,8 @@
 // 1..pass.tiers, unique and sorted, premium also when the season was bought; cosmetics own 'default'
 // plus known skins (config order), the selection must be owned; purchases booleans, passSeasons
 // integers ≥ 1; ads counters ≥ 0, doubled = a run id or null; the four new stats are counts.
-// 2.0: ability levels integer 1..abilities.maxLevel (missing / broken → 1), unknown ids dropped.
+// 2.0: ability levels integer 1..abilities.maxLevel (missing / broken → 1), unknown ids dropped;
+// recentRunIds valid run ids, each once, the newest RECENT_RUNS, lastRunId always among them.
 // Future saves (version > PROFILE_VERSION, e.g. after an app rollback) are never wiped: their
 // version, unknown top-level fields, unknown ids and upgrade / ability levels above today's maximum
 // are kept (shop.js clamps when reading); only what this version uses is made safe.
@@ -101,6 +105,10 @@ export const SAVE_KEY = 'voidrunners.save';
 export const LEGACY_KEYS = Object.freeze({ settings: 'voidrunners.settings', hints: 'voidrunners.hints' });
 export const MAX_CREDITS = 999999999;
 export const NAME_MAX = 16;
+// 2.0: booked runs remembered against a second credit (recentRunIds) – lastRunId alone remembered only
+// the last one, so a run continued in two windows was credited again once another run came in between.
+// 50 ids (≈ 1 KB) outlast a long day of play.
+export const RECENT_RUNS = 50;
 // 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
 // stickRight (2.0): „Joystick rechts" – the fixed stick bottom right, the ability buttons bottom left
 export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
@@ -332,6 +340,20 @@ export function normalizeRunId(v) {
 }
 
 /**
+ * 2.0: the ring of booked run ids (recentRunIds) – valid ids only, each once, the newest RECENT_RUNS.
+ * A save without a ring (1.1.2, an early 2.0) starts it with its lastRunId, so that run stays refused.
+ */
+function runIdRing(list, last) {
+  const out = [];
+  for (const v of Array.isArray(list) ? list.slice(-MAX_LIST) : []) {
+    const id = normalizeRunId(v);
+    if (id !== null && id !== last && !out.includes(id)) out.push(id);
+  }
+  if (last !== null) out.push(last); // the newest booked run: always in, always last (never trimmed)
+  return out.length > RECENT_RUNS ? out.slice(out.length - RECENT_RUNS) : out;
+}
+
+/**
  * Display name for the leaderboard: invisible / control characters removed, white space collapsed,
  * at most NAME_MAX characters (code points); empty or not a string → null.
  */
@@ -383,6 +405,7 @@ export function defaultProfile(now = 0) {
     best,
     zoneBest: CONFIG.zones.map(() => ({ time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 })),
     lastRunId: null,
+    recentRunIds: [], // 2.0: booked run ids, oldest first (see RECENT_RUNS)
     settings: { ...DEFAULT_SETTINGS },
     hints,
     name: null,
@@ -746,6 +769,7 @@ export function normalizeProfile(p, opts) {
   out.best.credits = clampInt(b.credits, 0, MAX_CREDITS, 0);
 
   out.lastRunId = normalizeRunId(src.lastRunId);
+  out.recentRunIds = runIdRing(src.recentRunIds, out.lastRunId);
 
   const s = isObj(src.settings) ? src.settings : {};
   for (const k in DEFAULT_SETTINGS) {

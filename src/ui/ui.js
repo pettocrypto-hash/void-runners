@@ -23,7 +23,7 @@
 //   ui.showAchievements(list, { onClose });  ui.hideAchievements();
 //   ui.showPass(view, { onClaim(tier?, track?), onBuyPremium, onClose });  ui.updatePass(view);  ui.hidePass();
 //   ui.showOffer(product, { onBuy, onClose });  ui.hideOffer();
-//   ui.showRevive({ seconds, noAds, hpPct? }, { onAccept, onDecline });  ui.hideRevive();
+//   ui.showRevive({ seconds, noAds, hpPct?, demo? }, { onAccept, onDecline });  ui.hideRevive();  ui.holdRevive(on);
 //   ui.showResults(summary, { …, reward, onDouble?, doubleAvailable?, noAds? });  ui.updateResults(reward);
 //   ui.showLevelUp(choices, { …, onAdReroll?, adRerollsLeft?, noAds? });
 //   ui.showShop(model, { …, onSelectSkin(id), onBuyProduct(id), tab });
@@ -371,6 +371,10 @@ export function createUI(root, options) {
     },
     hideRevive() {
       revive.hide();
+    },
+    /** 2.0: the focus is elsewhere – the offer's countdown stands still (main.js syncReviveHold). */
+    holdRevive(on) {
+      revive.hold(on);
     },
     showDaily(model, o) {
       daily.show(model, o);

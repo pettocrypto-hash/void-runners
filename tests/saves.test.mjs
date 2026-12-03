@@ -205,6 +205,9 @@ for (const name of CAREERS) {
     assert.deepEqual(p.ads, old.ads);
     assert.deepEqual(p.seen, old.seen);
     assert.equal(p.createdAt, old.createdAt);
+    // 2.0 audit: the ring of booked runs starts with the run 1.1.2 booked last – it stays refused
+    assert.equal(p.lastRunId, old.lastRunId);
+    assert.deepEqual(p.recentRunIds, [old.lastRunId]);
     for (const cat of Object.keys(old.collection)) assert.deepEqual(p.collection[cat], old.collection[cat], 'collection ' + cat);
     assert.deepEqual(p.collection.abilities, {});
     // every screen of 2.0 can show it

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
-    <title>Online-Profil löschen – VOID RUNNERS</title>
+    <title>Online-Profil löschen · Delete online profile – VOID RUNNERS</title>
     <link rel="icon" href="assets/icons/favicon-32.png" type="image/png" />
     <style>
       :root {
@@ -145,6 +145,13 @@
         font-size: 14px;
       }
 
+      /* the English version below the German one (same address for Google Play) */
+      article + article {
+        margin-top: 40px;
+        padding-top: 24px;
+        border-top: 1px solid var(--line);
+      }
+
       footer {
         margin-top: 24px;
         text-align: center;
@@ -155,6 +162,7 @@
     <main>
       <a class="back" href="./"><span aria-hidden="true">←</span> Zurück zum Spiel</a>
       <p class="brand">VOID RUNNERS</p>
+      <p class="small"><a href="#en" hreflang="en" lang="en">English version below</a></p>
       <article>
         <h1>Online-Profil löschen</h1>
         <p>
@@ -173,8 +181,13 @@
         <h2 id="mail">Ohne die App (per E-Mail)</h2>
         <p>
           Du hast die App nicht mehr? Schreib eine E-Mail an die Adresse unter
-          <a href="datenschutz.html#verantwortlich">Verantwortlicher</a>, mit deinem Spielernamen oder deinem Spieler-Code
-          (er steht in den Einstellungen unter „Online-Rangliste“).
+          <a href="datenschutz.html#verantwortlich">Verantwortlicher</a>, mit deinem Spieler-Code (er steht in den
+          Einstellungen unter „Online-Rangliste“).
+        </p>
+        <p>
+          Der Spielername allein reicht nicht, denn er ist für alle sichtbar – sonst könnte jeder fremde Profile löschen
+          lassen. Hast du den Code nicht mehr, frage ich nach Angaben, die nur du kennen kannst, zum Beispiel Tag und
+          Punkte deiner letzten Runs.
         </p>
         <p>Ich lösche das Konto innerhalb von 30 Tagen und bestätige es per E-Mail.</p>
 
@@ -183,9 +196,54 @@
           <li>Spielername und Spieler-ID</li>
           <li>alle eingereichten Ergebnisse und Platzierungen</li>
           <li>der gespeicherte Prüfwert (Hash) deines Geräteschlüssels</li>
+          <li>die Zugriffszähler mit deiner Spieler-ID (gegen Missbrauch, sonst höchstens 24 Stunden gültig)</li>
         </ul>
         <p>
-          Auf dem Server bleibt nichts zurück. Mehr dazu in der <a href="datenschutz.html">Datenschutzerklärung</a>.
+          Danach liegen die Daten nur noch bis zu 7 Tage in den automatischen Sicherungen der Datenbank bei Cloudflare
+          und sind dann endgültig weg. Die öffentliche Liste kann deinen Namen noch bis zu einer Minute zeigen
+          (Zwischenspeicher). Mehr dazu in der <a href="datenschutz.html">Datenschutzerklärung</a>.
+        </p>
+      </article>
+
+      <article lang="en" id="en">
+        <h1>Delete online profile</h1>
+        <p>
+          How to delete your account on the VOID RUNNERS global leaderboard: your player name, your player ID and all
+          results on the server. Your progress on the device is not affected.
+        </p>
+
+        <h2 id="en-app">In the app (right away)</h2>
+        <ol>
+          <li>Open VOID RUNNERS and tap the gear (Settings) in the menu.</li>
+          <li>Under “Online leaderboard”, tap <strong>“Delete online profile”</strong>.</li>
+          <li>Tap once more to confirm.</li>
+        </ol>
+        <p>The data is deleted right away, and the device forgets its key.</p>
+
+        <h2 id="en-mail">Without the app (by email)</h2>
+        <p>
+          You no longer have the app? Send an email to the address under
+          <a href="privacy.html#controller">Controller</a> with your player code (it is shown in the settings under
+          “Online leaderboard”).
+        </p>
+        <p>
+          The player name alone is not enough, as everyone can see it – otherwise anyone could have other people's
+          profiles deleted. If you no longer have the code, I ask for details only you can know, for example the day
+          and score of your latest runs.
+        </p>
+        <p>I delete the account within 30 days and confirm it by email.</p>
+
+        <h2 id="en-what">What is deleted</h2>
+        <ul>
+          <li>player name and player ID</li>
+          <li>all submitted results and rankings</li>
+          <li>the stored check value (hash) of your device key</li>
+          <li>the access counters with your player ID (against abuse, otherwise valid for 24 hours at most)</li>
+        </ul>
+        <p>
+          After that, the data only remains in Cloudflare's automatic database backups for up to 7 days and is then
+          gone for good. The public list may still show your name for up to one minute (cache). More in the
+          <a href="privacy.html">privacy policy</a>.
         </p>
       </article>
       <footer>

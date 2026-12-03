@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { createD1 } from '../tools/d1-sqlite.mjs';
-import { handle } from '../backend/src/worker.js';
+import { handle, netOf } from '../backend/src/worker.js';
 import { runScore } from '../src/meta/ranking.js';
 
 const SCHEMA = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
@@ -242,4 +242,149 @@ test('CORS: only the listed origins; preflight answers', async () => {
   assert.equal(pre.status, 204);
   assert.match(pre.headers.get('Access-Control-Allow-Headers'), /Authorization/);
   assert.equal((await h.call('GET', '/v1/nope')).status, 404);
+});
+
+// --- 2.0 audit: names, quotas, deletion, networks --------------------------------------------
+
+test('names: digit and case variants of blocked words are refused by the server too', async () => {
+  const h = setup();
+  for (const bad of ['Nazi1488', 'SS1488', 'NAZIking', 'VR_Admin', 'Admin1']) {
+    assert.deepEqual((await h.call('GET', '/v1/names/' + bad)).body, { available: false, reason: 'blocked' }, bad);
+    const r = await register(h, bad);
+    assert.equal(r.status, 400, bad);
+    assert.equal(r.body.reason, 'blocked', bad);
+  }
+  assert.equal((await register(h, 'Classic88')).status, 201, 'a birth year stays allowed');
+});
+
+test('quotas: own-rank reads and repeated runs are limited per player; a 429 says how long the window still runs', async () => {
+  const h = setup();
+  const a = await register(h, 'Viel_Leser');
+  const r = run();
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } });
+  h.tick(5);
+  for (let i = 0; i < 20; i++) assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 200, `read ${i + 1}`);
+  const over = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.equal(over.status, 429, 'at most 20 own-rank reads per minute');
+  assert.equal(over.body.retryAfter, 55, 'the rest of the minute, not a whole one');
+  assert.equal(over.headers.get('Retry-After'), '55');
+  // a refused request writes nothing: a loop of them cannot use up the daily writes of the free plan
+  for (let i = 0; i < 5; i++) await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  const meCount = h.env.DB.raw.prepare("SELECT count FROM rate_limits WHERE bucket LIKE 'me:' || ? || ':%'").get(a.body.playerId).count;
+  assert.equal(meCount, 20, 'the counter stops at the limit');
+  const b = await register(h, 'Andere_Leserin');
+  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: b.key })).status, 200, 'per player: someone else still reads');
+  for (let i = 0; i < 10; i++) assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).body.duplicate, true, `repeat ${i + 1}`);
+  assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).status, 429, 'at most 10 answers to a repeated run per minute');
+  h.tick(60);
+  assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).body.duplicate, true, 'the next minute answers again');
+  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 200);
+  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores').get().n, 1, 'never a second entry');
+});
+
+test('quotas: a run without a new best is answered without counting the board; a new best gets its rank', async () => {
+  const h = setup();
+  const sql = [];
+  const prepare = h.env.DB.prepare;
+  h.env.DB.prepare = (q) => (sql.push(q), prepare(q));
+  const counts = () => sql.filter((q) => /COUNT\(\*\)/.test(q)).length;
+  const others = [];
+  for (let i = 0; i < 3; i++) {
+    const p = await register(h, 'Vorne_' + i);
+    await h.call('POST', '/v1/scores', { key: p.key, body: { run: run({ kills: 2000 + i }) } });
+    others.push(p);
+  }
+  const a = await register(h, 'Hinten');
+  const day = '2026-12-02';
+  const first = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 900, daily: true, day, heat: 0 }) } });
+  assert.equal(first.body.boards.alltime.rank, 4, 'a first result: its rank (the toast „Neuer Rang 4 weltweit“)');
+  assert.equal(first.body.boards['daily-' + day].rank, 1);
+  h.tick(21);
+  sql.length = 0;
+  const lower = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 100, daily: true, day, heat: 0 }) } });
+  assert.equal(lower.status, 200);
+  assert.equal(counts(), 0, 'no count over a board for a run that set no new best');
+  assert.deepEqual(lower.body.boards.alltime, { rank: null, best: first.body.boards.alltime.best, improved: false, previous: first.body.boards.alltime.best, gapUp: null });
+  assert.equal(lower.body.boards['daily-' + day].improved, false);
+  h.tick(21);
+  sql.length = 0;
+  const better = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 2100 }) } });
+  assert.equal(better.body.boards.alltime.rank, 1, 'a new best: counted');
+  assert.equal(better.body.boards.alltime.improved, true);
+  assert.ok(counts() > 0);
+  // a flagged run: stored, no rank
+  h.tick(21);
+  const flagged = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 900000, time: 120 }) } });
+  assert.equal(flagged.body.flagged, true);
+  assert.equal(flagged.body.boards.alltime.rank, null);
+  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: others[0].key })).body.rank, 4, 'the others see the new order');
+});
+
+test('networks: IPv6 addresses of one /64 share the registration limit; the wait is the rest of the hour', async () => {
+  const h = setup();
+  h.tick(50 * 60); // 12:50 – ten minutes left in the hour's window
+  const net = (i) => `2001:db8:abcd:12::${(i + 1).toString(16)}`;
+  for (let i = 0; i < 5; i++) assert.equal((await h.call('POST', '/v1/players', { body: { key: newKey(), name: 'Sechs_' + i }, from: net(i) })).status, 201);
+  const sixth = await h.call('POST', '/v1/players', { body: { key: newKey(), name: 'Sechs_5' }, from: '2001:0db8:abcd:0012:ffff:1:2:3' });
+  assert.equal(sixth.status, 429, 'another address of the same /64');
+  assert.equal(sixth.body.retryAfter, 600, 'ten minutes, not an hour');
+  assert.equal((await h.call('POST', '/v1/players', { body: { key: newKey(), name: 'Nachbar' }, from: '2001:db8:abcd:13::1' })).status, 201, 'the next /64 is another line');
+  assert.equal(netOf('2001:db8:abcd:12::1'), '2001:db8:abcd:12::/64');
+  assert.equal(netOf('2001:0DB8:ABCD:0012:0000:0000:0000:0001'), '2001:db8:abcd:12::/64');
+  assert.equal(netOf('::1'), '0:0:0:0::/64');
+  assert.equal(netOf('fe80::1:2:3:4'), 'fe80:0:0:0::/64');
+  assert.equal(netOf('::ffff:192.0.2.7'), '192.0.2.7', 'IPv4 in IPv6 notation');
+  assert.equal(netOf('192.0.2.7'), '192.0.2.7');
+  assert.equal(netOf(''), 'local');
+});
+
+test('deletion: the player id leaves no rate-limit counter behind; the hourly cron deletes expired ones', async () => {
+  const h = setup();
+  const a = await register(h, 'Weg_Damit');
+  const b = await register(h, 'Bleibt_Da');
+  const ra = run();
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: ra } });
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: ra } }); // a repeat: the 'dup' counter
+  await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  await h.call('POST', '/v1/scores', { key: b.key, body: { run: run() } });
+  const rows = (id) => h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket LIKE '%' || ? || '%'").get(id).n;
+  assert.equal(rows(a.body.playerId), 4, 'submit, submitDay, dup, me');
+  assert.equal((await h.call('DELETE', '/v1/players/me', { key: a.key })).status, 200);
+  assert.equal(rows(a.body.playerId), 0, 'nothing with the deleted id');
+  assert.equal(rows(b.body.playerId), 2, 'other players keep theirs');
+  assert.ok(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n > 0);
+  // all of them expired a few days later (no request swept them): the hourly cron deletes them
+  const worker = (await import('../backend/src/worker.js')).default;
+  const waits = [];
+  await worker.scheduled({ cron: '17 * * * *', scheduledTime: T0 + 3 * 86400000 }, h.env, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n, 0, 'every expired counter is gone');
+});
+
+test('lists: a fresh list costs no database row; a new record, a rename or a deletion shows at once; a ban hides the player', async () => {
+  const h = setup();
+  const a = await register(h, 'Erste');
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 500 }) } });
+  const reads = () => h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket LIKE 'read:%'").get().n;
+  assert.equal((await h.call('GET', '/v1/leaderboard/top', { from: '10.7.7.7' })).body.entries.length, 1);
+  assert.equal(reads(), 1);
+  for (let i = 0; i < 5; i++) await h.call('GET', '/v1/leaderboard/top', { from: '10.7.7.8' });
+  assert.equal(reads(), 1, 'served from memory: no rate-limit row, no list query');
+  const b = await register(h, 'Zweite');
+  h.tick(1);
+  await h.call('POST', '/v1/scores', { key: b.key, body: { run: run({ kills: 900 }) } });
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Zweite', 'Erste'], 'the new record at once');
+  await h.call('PATCH', '/v1/players/me', { key: b.key, body: { name: 'Zweite_Neu' } });
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Zweite_Neu', 'Erste'], 'the new name at once');
+  const meA = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.deepEqual([meA.body.rank, meA.body.total], [2, 2]);
+  // a ban (backend/README.md): the flag, and the player's best_scores rows go
+  h.env.DB.raw.prepare('UPDATE players SET banned = 1 WHERE player_id = ?').run(b.body.playerId);
+  h.env.DB.raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run(b.body.playerId);
+  h.tick(61);
+  const after = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.deepEqual([after.body.rank, after.body.total], [1, 1], 'the banned player counts no more');
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Erste']);
+  await h.call('DELETE', '/v1/players/me', { key: a.key });
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries, [], 'the deleted name at once');
 });

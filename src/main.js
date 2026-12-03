@@ -110,7 +110,7 @@ import { LANG, NUM, t } from './core/i18n.js';
 import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
-import { dayOf, suggestName, toRun } from './meta/ranking.js';
+import { currentBoard, dayOf, suggestName, toRun } from './meta/ranking.js';
 import { LEVELS as QUALITY_LEVELS, MAX as QUALITY_MAX, createQuality, levelOf } from './render/quality.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
@@ -357,7 +357,15 @@ let leaderboard = null;
 let onlineBoard = null;
 let onlineTimer = 0;
 let lbRank = null; // own all-time rank for the hub tile
+// The tile's rank is kept on the device for LB_RANK_FRESH_MS: a start asks the server only after that
+// (every own-rank answer counts the board – the free plan's daily reads); a run's new best brings it anyway.
+const LB_RANK_KEY = 'voidrunners.lbRank';
+const LB_RANK_FRESH_MS = 6 * 3600000;
 let lbSuggestion = '';
+let lbRegistered = false; // the account as last seen: a 401 turns it off (setOnlineIdentity)
+let lbHeldRank = 0; // a new rank that arrived during a run: its toast waits for the results or the menu
+let lbHeldTimer = 0;
+const lbWaiting = []; // runs credited at the start before the board exists (creditPendingDeath, bookLostRun)
 const lbView = { board: 'alltime', loaded: null, entries: [], me: null, loading: false, error: null, seq: 0 };
 let productsCache = null; // purchases.getProducts() (shop PREMIUM tab)
 
@@ -2154,21 +2162,39 @@ function initOnline() {
       const b = m.createOnlineBoard({ endpoint, onResult: onOnlineResult });
       if (!b || !b.enabled) return;
       onlineBoard = b;
+      lbRegistered = b.identity().registered;
+      for (const run of lbWaiting.splice(0)) b.enqueue(run);
       menuHandlers.onRanking = () => openRanking();
       window.addEventListener('online', () => flushOnline());
       flushOnline();
-      refreshRankTile();
+      if (!restoreRank()) refreshRankTile();
       refreshMenus();
     },
     (err) => warnModule('./services/online-board.js', err),
   );
 }
 
-/** A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days). */
-function queueOnline(summary) {
-  if (!onlineBoard || botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+/**
+ * A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days).
+ * endedAt: when it ended (default now). A run credited at the start before initOnline made the board
+ * (the app died during the revive video, a snapshot that cannot go on) waits in lbWaiting.
+ */
+function queueOnline(summary, endedAt) {
+  if (botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+  if (!onlineBoard && !onlineEndpoint()) return; // the leaderboard is off
+  let run;
   try {
-    onlineBoard.enqueue(toRun(summary, { endedAt: Date.now() }));
+    run = toRun(summary, { endedAt: typeof endedAt === 'number' && endedAt > 0 ? endedAt : Date.now() });
+  } catch (err) {
+    reportError(err, 'online.enqueue');
+    return;
+  }
+  if (!onlineBoard) {
+    if (lbWaiting.length < 5) lbWaiting.push(run);
+    return;
+  }
+  try {
+    onlineBoard.enqueue(run);
   } catch (err) {
     reportError(err, 'online.enqueue');
     return;
@@ -2180,28 +2206,96 @@ function flushOnline() {
   if (!onlineBoard) return;
   clearTimer(onlineTimer);
   onlineTimer = 0;
+  // never while a run is played (§24): a backoff timer or the 'online' event during a run tries again
+  // later; the run's own end (commitRun → queueOnline, world dead or extracted) sends at once
+  if (scene === 'run' && world && world.state !== 'dead' && world.state !== 'extracted') {
+    onlineTimer = setTimer(flushOnline, 30000);
+    return;
+  }
   onlineBoard.flush().then((r) => {
     if (!onlineBoard || !r) return;
     const next = onlineBoard.nextTryAt();
     if (r.pending > 0 && next > 0) onlineTimer = setTimer(flushOnline, Math.max(1000, Math.min(3600000, next - Date.now())));
-    if (r.sent > 0 && popup === 'ranking') loadRanking(lbView.board);
+    if (setOnlineIdentity()) return;
+    if (r.sent > 0 && popup === 'ranking') loadRanking(rankingBoard());
   });
+}
+
+/**
+ * After an answer: did the server forget the account (a 401 – deleted on request, by moderation, a
+ * test-data wipe)? Then the tile and an open RANGLISTE show the registration again (with a note and
+ * the old name); the waiting runs go to the new account. → true when it just got lost.
+ */
+function setOnlineIdentity() {
+  if (!onlineBoard) return false;
+  const was = lbRegistered;
+  lbRegistered = onlineBoard.identity().registered;
+  if (!was || lbRegistered) return false;
+  setLbRank(null, true);
+  lbView.loading = false;
+  lbView.entries = [];
+  lbView.loaded = null;
+  lbView.me = null;
+  pushRanking();
+  refreshMenus();
+  return true;
 }
 
 /** A run reached the server: new all-time record → toast with the rank. */
 function onOnlineResult(res) {
   const a = res && res.boards ? res.boards.alltime : null;
   if (!a || res.duplicate || res.flagged || !a.rank) return;
-  lbRank = a.rank;
-  if (a.improved) ui.toast(t('Neuer Rang {0} weltweit', fmtInt(a.rank)), 'epic', { icon: 'podium' });
+  setLbRank(a.rank);
+  if (a.improved) rankToast(a.rank);
   refreshMenus();
+}
+
+/** „Neuer Rang N weltweit" – never over a run (a late answer about an earlier one): it waits for the results or the menu. */
+function rankToast(rank) {
+  if (scene === 'run') {
+    lbHeldRank = lbHeldRank > 0 ? Math.min(lbHeldRank, rank) : rank;
+    clearTimer(lbHeldTimer);
+    lbHeldTimer = setTimer(() => {
+      const held = lbHeldRank;
+      lbHeldRank = 0;
+      if (held > 0) rankToast(held);
+    }, 1000);
+    return;
+  }
+  ui.toast(t('Neuer Rang {0} weltweit', fmtInt(rank)), 'epic', { icon: 'podium' });
+}
+
+/** lbRank = rank (null = none yet), kept with its time; clear: forget it (deleted or lost account). */
+function setLbRank(rank, clear) {
+  lbRank = Number.isInteger(rank) && rank > 0 ? rank : null;
+  try {
+    if (clear) localStorage.removeItem(LB_RANK_KEY);
+    else localStorage.setItem(LB_RANK_KEY, JSON.stringify({ rank: lbRank, at: Date.now() }));
+  } catch {
+    // storage blocked: the next start asks the server
+  }
+}
+
+/** The kept rank, while fresh and the device has an account → true (no request needed). */
+function restoreRank() {
+  if (!onlineBoard || !onlineBoard.identity().registered) return false;
+  let v = null;
+  try {
+    v = JSON.parse(localStorage.getItem(LB_RANK_KEY) || 'null');
+  } catch {
+    v = null;
+  }
+  const age = isObj(v) && typeof v.at === 'number' ? Date.now() - v.at : -1;
+  if (age < 0 || age > LB_RANK_FRESH_MS || !(v.rank === null || (Number.isInteger(v.rank) && v.rank > 0))) return false;
+  lbRank = v.rank;
+  return true;
 }
 
 function refreshRankTile() {
   if (!onlineBoard || !onlineBoard.identity().registered) return;
   onlineBoard.me('alltime').then((m) => {
-    if (!m || m.error) return;
-    lbRank = m.rank;
+    if (setOnlineIdentity() || !m || m.error) return;
+    setLbRank(m.rank);
     refreshMenus();
   });
 }
@@ -2220,9 +2314,15 @@ function rankingBoards() {
   ];
 }
 
+/** The board to show: a daily tab of an earlier day (the sheet was left on it before 00:00 UTC) moves on to today's. */
+function rankingBoard() {
+  return currentBoard(lbView.board, Date.now());
+}
+
 function rankingModel() {
   const idn = onlineBoard.identity();
-  if (!idn.registered) return { view: 'register', suggestion: lbSuggestion };
+  // a lost account (the server no longer knows it): a note, and its old name as the suggestion
+  if (!idn.registered) return { view: 'register', suggestion: idn.lost || lbSuggestion, lost: !!idn.lost };
   return {
     view: 'list',
     board: lbView.board,
@@ -2243,18 +2343,19 @@ function rankingHandlers() {
     onRegister: (name) =>
       onlineBoard.register(name).then((r) => {
         if (r && r.ok) {
+          lbRegistered = true;
           ui.toast(t('Willkommen in der Rangliste, {0}!', r.name), 'good', { icon: 'podium' });
           flushOnline(); // the runs that waited for an account
           if (popup === 'ranking') {
             pushRanking();
-            loadRanking(lbView.board);
+            loadRanking(rankingBoard());
           }
           refreshMenus();
         }
         return r;
       }),
     onBoard: (id) => loadRanking(id),
-    onRefresh: () => loadRanking(lbView.board),
+    onRefresh: () => loadRanking(rankingBoard()),
   };
 }
 
@@ -2266,6 +2367,7 @@ function openRanking() {
   if (scene !== 'menu' || !profile || !onlineBoard || !ui.has('showRanking')) return false;
   syncProfile();
   if (!lbSuggestion) lbSuggestion = suggestName(profile.name, String(1000 + Math.floor(Math.random() * 9000)));
+  lbView.board = rankingBoard(); // never yesterday's daily as if it were today's
   const shown = showPopup('ranking', () => ui.showRanking(rankingModel(), rankingHandlers()));
   if (shown && onlineBoard.identity().registered) loadRanking(lbView.board);
   return shown;
@@ -2282,6 +2384,7 @@ function loadRanking(board) {
   pushRanking();
   Promise.all([onlineBoard.top(board, 100), onlineBoard.me(board)]).then(([top, me]) => {
     if (seq !== lbView.seq || !onlineBoard) return;
+    if (setOnlineIdentity()) return; // the account is gone: the registration shows instead
     const idn = onlineBoard.identity();
     lbView.loading = false;
     lbView.error = top.error || null;
@@ -2291,7 +2394,7 @@ function loadRanking(board) {
     }
     if (!me.error) lbView.me = { name: me.name || idn.name, rank: me.rank, best: me.best, gapUp: me.gapUp, total: me.total };
     else if (!lbView.me) lbView.me = { name: idn.name, rank: null, best: null, gapUp: null, total: 0 };
-    if (board === 'alltime' && !me.error) lbRank = me.rank;
+    if (board === 'alltime' && !me.error) setLbRank(me.rank);
     pushRanking();
     refreshMenus();
   });
@@ -2302,7 +2405,8 @@ function deleteOnlineProfile() {
   if (!onlineBoard) return Promise.resolve({ ok: false, error: 'off' });
   return onlineBoard.remove().then((r) => {
     if (r && r.ok) {
-      lbRank = null;
+      lbRegistered = false;
+      setLbRank(null, true);
       lbView.entries = [];
       lbView.loaded = null;
       lbView.me = null;
@@ -3023,7 +3127,10 @@ function bookLostRun(rec) {
   syncProfile();
   const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
   saveNow();
-  if (reward && !reward.duplicate) ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
+  if (reward && !reward.duplicate) {
+    ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
+    queueOnline(rec.summary, rec.at); // 2.0 global leaderboard: it counts there too
+  }
 }
 
 /**
@@ -3517,8 +3624,11 @@ function creditPendingDeath() {
   clearPendingDeath();
   if (!profile || !isObj(rec) || !isObj(rec.summary) || !metaFn('progression', 'applyRunResult')) return;
   syncProfile();
-  metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
+  const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
   saveNow();
+  // 2.0 global leaderboard: held until initOnline made the board; the record ({ summary }, as in
+  // 1.1.2) has no end time – this start stands for it (the server accepts 14 days)
+  if (reward && !reward.duplicate) queueOnline(rec.summary);
 }
 
 /**

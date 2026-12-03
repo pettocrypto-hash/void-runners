@@ -7,9 +7,11 @@
 //
 //   const board = createOnlineBoard({ endpoint, backend?, fetchImpl?, now?, timeoutMs?, onResult? })
 //   board.enabled                              endpoint set (CONFIG.online.endpoint or ?lb= on a dev host)
-//   board.identity() → { registered, playerId, name, code }   code: a short id to show (never the key)
+//   board.identity() → { registered, playerId, name, code, lost }   code: a short id to show (never the
+//                                                             key); lost: the name of an account the
+//                                                             server no longer knows (else null)
 //   board.checkName(name) → { available, reason }             the shared rules first, then the server
-//   board.register(name) → { ok, name, playerId, error, reason }
+//   board.register(name) → { ok, name, playerId, error, reason, retryAfter }
 //   board.rename(name) → { ok, name, error, retryAfter }
 //   board.remove() → { ok, error }                            account + every result on the server; the
 //                                                             device forgets its key and the outbox
@@ -19,11 +21,15 @@
 //   board.me(board = 'alltime') → { rank, best, gapUp, total, error }
 //   board.state() → { enabled, registered, pending, busy, lastError, lastSentAt }
 //
-// Outbox (backend key 'voidrunners.lbOutbox'): at most OUTBOX_MAX runs, each kept RUN_MAX_AGE_MS,
-// sent oldest first, one at a time. A failure waits (network / server error: 30 s · 2^tries, at most
-// 1 h; 429: the server's retryAfter); a run the server rejects (422) is dropped – it can never pass.
+// Outbox (backend key 'voidrunners.lbOutbox'): at most OUTBOX_MAX runs, each kept RUN_MAX_AGE_MS (also
+// without an account), sent oldest first, one at a time. Over the cap the weakest run goes, never the best one nor the best
+// daily run of today or yesterday (UTC). A failure waits (network / server error: 30 s · 2^tries, at
+// most 1 h; 429: the server's retryAfter); a run the server rejects (422) is dropped – it can never pass.
+// A 401 means the server no longer knows the account (deleted, a data wipe): the device keeps its key
+// and the outbox, identity() is unregistered again (lost = the old name), and registering again sends
+// the waiting runs to the new account.
 // flush() runs only outside the game loop (main.js: start, back in the app, online again, after a run).
-import { RUN_MAX_AGE_MS, checkName as rules, isBoard } from '../meta/ranking.js';
+import { RUN_MAX_AGE_MS, checkName as rules, dayOf, isBoard } from '../meta/ranking.js';
 
 export const ID_KEY = 'voidrunners.lbId';
 export const OUTBOX_KEY = 'voidrunners.lbOutbox';
@@ -99,6 +105,53 @@ export function createOnlineBoard(opts = {}) {
     writeJson(backend, OUTBOX_KEY, outbox.length ? outbox : null);
   }
 
+  // A 401 from the server: the account is gone (deleted on request, by moderation, a test-data wipe).
+  // Before, it was retried like an outage for 14 days while the game still looked registered, so no
+  // run ever reached the list again. The key stays: registering again with it makes a new account (or
+  // finds the old one, should the database come back), and the outbox waits for it.
+  function lostAccount() {
+    if (!id || !id.playerId) return;
+    id = { key: id.key, playerId: null, name: null, lost: id.name || null, at: now() };
+    writeJson(backend, ID_KEY, id);
+  }
+
+  // A run older than RUN_MAX_AGE_MS can never count (the server answers 'stale'): it goes – also while
+  // the device has no account, so a kept „best“ never blocks the outbox for good. → true when one went.
+  function dropStale() {
+    const t = now();
+    const n = outbox.length;
+    outbox = outbox.filter((e) => typeof e.run.endedAt !== 'number' || e.run.endedAt >= t - RUN_MAX_AGE_MS);
+    return outbox.length !== n;
+  }
+
+  // Over OUTBOX_MAX the weakest run goes – never the best one (a record that waits for an account) nor
+  // the best daily run of a day that still counts; before, the oldest went, record or not.
+  function trim() {
+    const score = (e) => (Number.isFinite(e.run.score) ? e.run.score : 0);
+    while (outbox.length > OUTBOX_MAX) {
+      const t = now();
+      const days = [dayOf(t), dayOf(t - 86400000)];
+      const keep = new Set();
+      let best = null;
+      const bestOfDay = new Map();
+      for (const e of outbox) {
+        if (!best || score(e) > score(best)) best = e;
+        if (e.run.daily === true && days.includes(e.run.day)) {
+          const b = bestOfDay.get(e.run.day);
+          if (!b || score(e) > score(b)) bestOfDay.set(e.run.day, e);
+        }
+      }
+      keep.add(best);
+      for (const e of bestOfDay.values()) keep.add(e);
+      let victim = -1;
+      for (let i = 0; i < outbox.length; i++) {
+        if (keep.has(outbox[i])) continue;
+        if (victim < 0 || score(outbox[i]) < score(outbox[victim])) victim = i;
+      }
+      outbox.splice(Math.max(0, victim), 1);
+    }
+  }
+
   async function call(method, path, body, withAuth) {
     if (!enabled || !fetchImpl) return { error: 'off' };
     const headers = { Accept: 'application/json' };
@@ -144,7 +197,13 @@ export function createOnlineBoard(opts = {}) {
   return {
     enabled,
     identity() {
-      return { registered: !!(id && id.playerId), playerId: id ? id.playerId || null : null, name: id ? id.name || null : null, code: id ? shortCode(id.playerId) : null };
+      return {
+        registered: !!(id && id.playerId),
+        playerId: id ? id.playerId || null : null,
+        name: id ? id.name || null : null,
+        code: id ? shortCode(id.playerId) : null,
+        lost: id && !id.playerId && typeof id.lost === 'string' ? id.lost : null,
+      };
     },
     async checkName(name) {
       const c = rules(name);
@@ -162,8 +221,12 @@ export function createOnlineBoard(opts = {}) {
         writeJson(backend, ID_KEY, id);
       }
       const r = await call('POST', '/v1/players', { key: id.key, name });
-      if (r.error) return { ok: false, error: r.error, reason: r.data && r.data.reason ? r.data.reason : null };
-      id = { ...id, playerId: r.data.playerId, name: r.data.name, at: now() };
+      if (r.error) {
+        // 429 carries the seconds left in the limit's window (registrations: per network and hour)
+        const retryAfter = r.data && Number(r.data.retryAfter) > 0 ? Number(r.data.retryAfter) : null;
+        return { ok: false, error: r.error, reason: r.data && r.data.reason ? r.data.reason : null, retryAfter };
+      }
+      id = { key: id.key, playerId: r.data.playerId, name: r.data.name, at: now() };
       writeJson(backend, ID_KEY, id);
       return { ok: true, name: id.name, playerId: id.playerId, existing: !!r.data.existing };
     },
@@ -172,6 +235,7 @@ export function createOnlineBoard(opts = {}) {
       if (!c.ok) return { ok: false, error: 'name', reason: c.reason };
       if (!id || !id.playerId) return { ok: false, error: 'auth' };
       const r = await call('PATCH', '/v1/players/me', { name }, true);
+      if (r.status === 401) lostAccount();
       if (r.error) return { ok: false, error: r.error, retryAfter: r.data && r.data.retryAfter ? r.data.retryAfter : null };
       id = { ...id, name: r.data.name };
       writeJson(backend, ID_KEY, id);
@@ -196,8 +260,9 @@ export function createOnlineBoard(opts = {}) {
     enqueue(run) {
       if (!run || typeof run.runId !== 'string' || !run.runId) return outbox.length;
       if (outbox.some((e) => e.run.runId === run.runId)) return outbox.length;
+      dropStale();
       outbox.push({ run, tries: 0, nextAt: 0, at: now() });
-      while (outbox.length > OUTBOX_MAX) outbox.shift();
+      trim();
       saveOutbox();
       return outbox.length;
     },
@@ -208,9 +273,8 @@ export function createOnlineBoard(opts = {}) {
         let sent = 0;
         let error = null;
         if (!enabled) return { sent, pending: outbox.length, results, error: 'off' };
+        if (dropStale()) saveOutbox(); // also without an account: a run older than 14 days never counts
         if (!id || !id.playerId) return { sent, pending: outbox.length, results, error: 'auth' };
-        const t = now();
-        outbox = outbox.filter((e) => typeof e.run.endedAt !== 'number' || e.run.endedAt >= t - RUN_MAX_AGE_MS);
         while (outbox.length) {
           const e = outbox[0];
           if (e.nextAt > now()) break;
@@ -231,6 +295,10 @@ export function createOnlineBoard(opts = {}) {
             continue;
           }
           error = r.error;
+          if (r.status === 401) {
+            lostAccount(); // the run waits for the next account, no backoff for it
+            break;
+          }
           if (r.status === 422 || r.error === 'banned') {
             outbox.shift(); // can never pass: drop it, keep the rest moving
             continue;
@@ -266,6 +334,7 @@ export function createOnlineBoard(opts = {}) {
       if (!isBoard(board)) return { error: 'board' };
       if (!id || !id.playerId) return { error: 'auth' };
       const r = await call('GET', `/v1/leaderboard/me?board=${encodeURIComponent(board)}`, undefined, true);
+      if (r.status === 401) lostAccount();
       if (r.error) return { error: r.error };
       const d = r.data;
       return { rank: d.rank ?? null, best: d.best ?? null, gapUp: d.gapUp ?? null, total: d.total | 0, name: d.name || null };

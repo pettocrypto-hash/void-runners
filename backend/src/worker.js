@@ -7,30 +7,39 @@
 //   PATCH  /v1/players/me { name }       → { playerId, name }               rename, at most every 30 days
 //   DELETE /v1/players/me                → { deleted: true }                account + every result (Google Play)
 //   POST   /v1/scores    { run }         → { duplicate, flagged, boards: { alltime: { rank, best, improved,
-//                                            previous, gapUp }, 'daily-…'? } }
+//                                            previous, gapUp }, 'daily-…'? } }   rank and gapUp only on a
+//                                            board the run improved (else null), a repeated run: all
 //   GET    /v1/leaderboard/top?board=&n= → { board, entries: [{ rank, name, score, characterId, zoneIndex }] }
 //   GET    /v1/leaderboard/me?board=     → { board, rank, best, gapUp, total }   auth
 //
 // Auth: "Authorization: Bearer <device key>" (43-character base64url, 256 bit, made on the device);
-// the server stores only its SHA-256. Errors: { error } with 400 (format), 401 (auth), 403
+// the server stores only its SHA-256. Errors: { error } with 400 (format), 401 (auth: also a key the
+// server no longer knows – a deleted account; the game then offers the registration again), 403
 // (banned), 404, 409 (name taken / rename too soon), 422 (run rejected), 429 (rate limit,
-// retryAfter s), 500. The game never depends on an answer (offline outbox, src/services/online-board.js).
+// retryAfter s: until the limit's window ends), 500. The game never depends on an answer (offline
+// outbox, src/services/online-board.js).
 //
 // env: DB (D1), ALLOWED_ORIGINS ("https://a.example,https://localhost" – CORS; '*' only for local
-// tests), MIN_VERSION (oldest accepted game version, optional), RATE_SALT (secret, optional: salts
-// the IP hash of the rate limits).
+// tests), MIN_VERSION (oldest accepted game version, optional; the client declares it, so it only
+// keeps honest old builds out), RATE_SALT (secret, optional: salts the IP hash of the rate limits).
+// Cron Trigger (wrangler.toml, hourly): deletes expired rate-limit rows (scheduled below).
 import { NAME_MAX, boardsFor, checkName, checkRun, isBoard, normalizeName } from '../../src/meta/ranking.js';
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 const RENAME_EVERY_MS = 30 * 86400000;
 const TOP_MAX = 100;
+const TOP_TTL_MS = 30000; // top lists: 30 s, like the edge cache
+const TOTAL_TTL_MS = 60000; // board totals ("Platz 37 von 1.204")
 const LIMITS = {
-  name: { n: 2, s: 1 }, // name checks per IP and second
-  register: { n: 5, s: 3600 }, // registrations per IP and hour
+  name: { n: 2, s: 1 }, // name checks per IP (IPv6: per /64) and second
+  register: { n: 5, s: 3600 }, // registrations per IP (IPv6: per /64) and hour
   submit: { n: 1, s: 20 }, // results per player and 20 s …
   submitDay: { n: 300, s: 86400 }, // … and per day
-  read: { n: 60, s: 60 }, // list reads per IP and minute
+  dup: { n: 10, s: 60 }, // answers to a run that is already there, per player and minute
+  me: { n: 20, s: 60 }, // own rank reads per player and minute (each one counts the board)
+  read: { n: 60, s: 60 }, // list reads per IP (IPv6: per /64) and minute
 };
+const PLAYER_KINDS = ['submit', 'submitDay', 'dup', 'me']; // rate-limit buckets keyed by the player id
 
 export default {
   async fetch(request, env, ctx) {
@@ -39,6 +48,14 @@ export default {
     } catch (err) {
       return json(500, { error: 'server' }, cors(request, env));
     }
+  },
+  // the hourly Cron Trigger: expired counters are deleted within an hour, also when nobody plays (the
+  // privacy policy says so); requests never sweep – a full scan of rate_limits on 2 % of them read
+  // more rows than the counting itself
+  async scheduled(event, env, ctx) {
+    const p = sweep(env.DB, event && typeof event.scheduledTime === 'number' ? event.scheduledTime : Date.now());
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+    else await p;
   },
 };
 
@@ -50,13 +67,12 @@ export async function handle(request, env, ctx, opts) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '');
   const db = env.DB;
-  if (Math.random() < 0.02) sweep(db, now); // expired rate-limit rows
 
   // GET /v1/names/{name}
   let m = /^\/v1\/names\/([^/]{1,64})$/.exec(path);
   if (m && request.method === 'GET') {
     const who = await ipKey(request, env);
-    if (!(await allow(db, 'name', who, LIMITS.name, now))) return limited(head, LIMITS.name.s);
+    if (!(await allow(db, 'name', who, LIMITS.name, now))) return limited(head, LIMITS.name, now);
     let name;
     try {
       name = decodeURIComponent(m[1]);
@@ -83,7 +99,7 @@ export async function handle(request, env, ctx, opts) {
     const c = checkName(body.name);
     if (!c.ok) return json(400, { error: 'name', reason: c.reason }, head);
     const who = await ipKey(request, env);
-    if (!(await allow(db, 'register', who, LIMITS.register, now))) return limited(head, LIMITS.register.s);
+    if (!(await allow(db, 'register', who, LIMITS.register, now))) return limited(head, LIMITS.register, now);
     const playerId = crypto.randomUUID();
     try {
       await db
@@ -108,11 +124,15 @@ export async function handle(request, env, ctx, opts) {
     if (!me) return json(401, { error: 'auth' }, head);
     if (request.method === 'GET') return json(200, { playerId: me.player_id, name: me.username, renamedAt: me.renamed_at || null, banned: !!me.banned }, head);
     if (request.method === 'DELETE') {
+      // everything with the player id: the account, every result and its rate-limit counters (as
+      // konto-loeschen.html lists it; before, the counters kept the id up to a day)
       await db.batch([
         db.prepare('DELETE FROM best_scores WHERE player_id = ?').bind(me.player_id),
         db.prepare('DELETE FROM scores WHERE player_id = ?').bind(me.player_id),
+        ...PLAYER_KINDS.map((kind) => db.prepare('DELETE FROM rate_limits WHERE bucket >= ? AND bucket < ?').bind(`${kind}:${me.player_id}:`, `${kind}:${me.player_id};`)),
         db.prepare('DELETE FROM players WHERE player_id = ?').bind(me.player_id),
       ]);
+      memoClear(db); // this isolate's lists drop the name at once (other isolates and the edge cache: ≤ 30 s)
       return json(200, { deleted: true }, head);
     }
     if (request.method === 'PATCH') {
@@ -134,6 +154,7 @@ export async function handle(request, env, ctx, opts) {
         if (isUnique(err, 'normalized_username')) return json(409, { error: 'taken' }, head);
         throw err;
       }
+      memoClear(db);
       return json(200, { playerId: me.player_id, name }, head);
     }
     return json(405, { error: 'method' }, head);
@@ -148,11 +169,15 @@ export async function handle(request, env, ctx, opts) {
     const run = body && body.run;
     const verdict = checkRun(run, { now, minVersion: typeof env.MIN_VERSION === 'string' ? env.MIN_VERSION : undefined });
     if (!verdict.ok) return json(422, { error: verdict.error }, head);
-    // a run that is already there: the same answer again, never a second entry (and no rate limit)
+    // a run that is already there: the same answer again, never a second entry – under its own limit
+    // (a lost answer is sent again now and then; a loop would count the board on every call)
     const dup = await db.prepare('SELECT score_id FROM scores WHERE player_id = ? AND run_id = ?').bind(me.player_id, run.runId).first();
-    if (dup) return json(200, { duplicate: true, flagged: false, boards: await standings(db, me.player_id, boardsFor(run, now), null) }, head);
-    if (!(await allow(db, 'submit', me.player_id, LIMITS.submit, now))) return limited(head, LIMITS.submit.s);
-    if (!(await allow(db, 'submitDay', me.player_id, LIMITS.submitDay, now))) return limited(head, LIMITS.submitDay.s);
+    if (dup) {
+      if (!(await allow(db, 'dup', me.player_id, LIMITS.dup, now))) return limited(head, LIMITS.dup, now);
+      return json(200, { duplicate: true, flagged: false, boards: await standings(db, me.player_id, boardsFor(run, now), null) }, head);
+    }
+    if (!(await allow(db, 'submit', me.player_id, LIMITS.submit, now))) return limited(head, LIMITS.submit, now);
+    if (!(await allow(db, 'submitDay', me.player_id, LIMITS.submitDay, now))) return limited(head, LIMITS.submitDay, now);
     const ins = await db
       .prepare(
         'INSERT OR IGNORE INTO scores (player_id, run_id, score, zone, character, heat, time_s, kills, level, mini_bosses, boss, extracted, daily_day, version, flags, ended_at, created_at) ' +
@@ -183,9 +208,14 @@ export async function handle(request, env, ctx, opts) {
           )
           .bind(board, me.player_id, verdict.score, now, scoreId, run.zoneIndex, run.characterId)
           .run();
+        if (previous[board] === null || verdict.score > previous[board]) memoClear(db); // the lists of this isolate follow at once
       }
     }
-    return json(200, { duplicate: false, flagged: verdict.flags !== 0, boards: await standings(db, me.player_id, boards, verdict.flags === 0 ? { score: verdict.score, previous } : null) }, head);
+    // a rank (a count over the board) only where the run set a new best – the game needs it for the
+    // toast „Neuer Rang …“ alone; counting every board on every run read more rows than anything else
+    const ranked = verdict.flags === 0 ? boards.filter((b) => previous[b] === null || verdict.score > previous[b]) : [];
+    const fresh = verdict.flags === 0 ? { score: verdict.score, previous } : null;
+    return json(200, { duplicate: false, flagged: verdict.flags !== 0, boards: await standings(db, me.player_id, boards, fresh, ranked) }, head);
   }
 
   // GET /v1/leaderboard/top
@@ -193,10 +223,15 @@ export async function handle(request, env, ctx, opts) {
     const board = url.searchParams.get('board') || 'alltime';
     if (!isBoard(board)) return json(400, { error: 'board' }, head);
     const n = Math.max(1, Math.min(TOP_MAX, parseInt(url.searchParams.get('n') || '100', 10) || 100));
-    const who = await ipKey(request, env);
-    if (!(await allow(db, 'read', who, LIMITS.read, now))) return limited(head, LIMITS.read.s);
+    const top = { ...head, 'Cache-Control': 'public, max-age=30' };
+    // a list that is still fresh costs no database row: no rate-limit row either
+    const kept = memoGet(db, 'top:' + board + ':' + n, now, TOP_TTL_MS);
+    if (kept) return json(200, kept, top);
     const cached = await cacheGet(request);
     if (cached) return withHeaders(cached, head);
+    const who = await ipKey(request, env);
+    if (!(await allow(db, 'read', who, LIMITS.read, now))) return limited(head, LIMITS.read, now);
+    // the join keeps a banned player out even if the ban left a best_scores row (backend/README.md)
     const { results } = await db
       .prepare(
         'SELECT p.username AS name, b.best_score AS score, b.character AS characterId, b.zone AS zoneIndex FROM best_scores b ' +
@@ -206,7 +241,9 @@ export async function handle(request, env, ctx, opts) {
       .bind(board, n)
       .all();
     const entries = (results || []).map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, characterId: r.characterId, zoneIndex: r.zoneIndex }));
-    const res = json(200, { board, entries, at: now }, { ...head, 'Cache-Control': 'public, max-age=30' });
+    const body = { board, entries, at: now };
+    memoSet(db, 'top:' + board + ':' + n, now, body);
+    const res = json(200, body, top);
     cachePut(request, res, ctx);
     return res;
   }
@@ -217,19 +254,29 @@ export async function handle(request, env, ctx, opts) {
     if (!me) return json(401, { error: 'auth' }, head);
     const board = url.searchParams.get('board') || 'alltime';
     if (!isBoard(board)) return json(400, { error: 'board' }, head);
+    if (!(await allow(db, 'me', me.player_id, LIMITS.me, now))) return limited(head, LIMITS.me, now);
     const s = (await standings(db, me.player_id, [board], null))[board];
-    const total = await db
-      .prepare('SELECT COUNT(*) AS n FROM best_scores b JOIN players p ON p.player_id = b.player_id WHERE b.board = ? AND p.banned = 0')
-      .bind(board)
-      .first();
-    return json(200, { board, name: me.username, rank: s.rank, best: s.best, gapUp: s.gapUp, total: total ? total.n : 0 }, head);
+    let total = memoGet(db, 'total:' + board, now, TOTAL_TTL_MS);
+    if (total === undefined) {
+      const row = await db.prepare('SELECT COUNT(*) AS n FROM best_scores WHERE board = ?').bind(board).first();
+      total = row ? row.n : 0;
+      memoSet(db, 'total:' + board, now, total);
+    }
+    // a total remembered by another isolate may lag a new player by up to a minute: never below the rank
+    return json(200, { board, name: me.username, rank: s.rank, best: s.best, gapUp: s.gapUp, total: Math.max(total, s.rank || 0) }, head);
   }
 
   return json(404, { error: 'notFound' }, head);
 }
 
-/** Rank, best and the gap to the next place up per board (rank null without a visible best). */
-async function standings(db, playerId, boards, fresh) {
+/**
+ * Rank, best and the gap to the next place up per board (rank null without a visible best, and for a
+ * board outside `rankBoards` when given: its best only). The counts read only the index best_rank (no
+ * join): a banned player has no best_scores rows (the ban deletes them, backend/README.md). The
+ * entries ahead are counted in two ranges (higher score; equal score and earlier), so the index is
+ * walked only up to the player's own place, never over the whole board.
+ */
+async function standings(db, playerId, boards, fresh, rankBoards) {
   const out = {};
   for (const board of boards) {
     const row = await db.prepare('SELECT best_score, best_at FROM best_scores WHERE board = ? AND player_id = ?').bind(board, playerId).first();
@@ -237,17 +284,19 @@ async function standings(db, playerId, boards, fresh) {
       out[board] = { rank: null, best: null, improved: false, previous: null, gapUp: null };
       continue;
     }
+    if (rankBoards && !rankBoards.includes(board)) {
+      out[board] = { rank: null, best: row.best_score, improved: false, previous: fresh && fresh.previous ? fresh.previous[board] : null, gapUp: null };
+      continue;
+    }
     const ahead = await db
       .prepare(
-        'SELECT COUNT(*) AS n FROM best_scores b JOIN players p ON p.player_id = b.player_id WHERE b.board = ?1 AND p.banned = 0 AND ' +
-          '(b.best_score > ?2 OR (b.best_score = ?2 AND (b.best_at < ?3 OR (b.best_at = ?3 AND b.player_id < ?4))))',
+        'SELECT (SELECT COUNT(*) FROM best_scores WHERE board = ?1 AND best_score > ?2) + ' +
+          '(SELECT COUNT(*) FROM best_scores WHERE board = ?1 AND best_score = ?2 AND (best_at < ?3 OR (best_at = ?3 AND player_id < ?4))) AS n',
       )
       .bind(board, row.best_score, row.best_at, playerId)
       .first();
     const above = await db
-      .prepare(
-        'SELECT MIN(b.best_score) AS s FROM best_scores b JOIN players p ON p.player_id = b.player_id WHERE b.board = ? AND p.banned = 0 AND b.best_score > ?',
-      )
+      .prepare('SELECT best_score AS s FROM best_scores WHERE board = ? AND best_score > ? ORDER BY best_score ASC LIMIT 1')
       .bind(board, row.best_score)
       .first();
     const prev = fresh && fresh.previous ? fresh.previous[board] : null;
@@ -269,30 +318,74 @@ async function auth(request, db) {
   return db.prepare('SELECT player_id, username, renamed_at, banned FROM players WHERE key_hash = ?').bind(await sha256(m[1])).first();
 }
 
-/** Fixed-window rate limit: true while `who` stays under rule.n per rule.s seconds. */
+/**
+ * Fixed-window rate limit: true for the first rule.n requests of `who` per rule.s seconds. Over the
+ * limit the counter stays as it is and no row comes back: a refused request writes nothing, so a loop
+ * of them cannot use up the free plan's daily writes (it did: every refused request counted on).
+ */
 async function allow(db, kind, who, rule, now) {
   const win = Math.floor(now / (rule.s * 1000));
   const bucket = `${kind}:${who}:${win}`;
   const row = await db
-    .prepare('INSERT INTO rate_limits (bucket, count, expires) VALUES (?, 1, ?) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 RETURNING count')
-    .bind(bucket, (win + 1) * rule.s * 1000)
+    .prepare('INSERT INTO rate_limits (bucket, count, expires) VALUES (?, 1, ?) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count')
+    .bind(bucket, (win + 1) * rule.s * 1000, rule.n)
     .first();
-  return !row || row.count <= rule.n;
+  return !!row;
 }
 
-function sweep(db, now) {
+/** Deletes the expired rate-limit rows (the hourly cron); resolves either way (best effort). */
+async function sweep(db, now) {
   try {
-    const p = db.prepare('DELETE FROM rate_limits WHERE expires < ?').bind(now).run();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
+    await db.prepare('DELETE FROM rate_limits WHERE expires < ?').bind(now).run();
   } catch {
-    // best effort
+    // best effort: the next sweep tries again
   }
 }
 
-/** The caller's IP, hashed (salted with env.RATE_SALT) – the rate limits never store an address. */
+/**
+ * The network a request comes from: an IPv4 address as it is, an IPv6 address as its /64 (one line
+ * or device gets a whole /64 and can pick any address in it – per address, the limits would be void).
+ */
+export function netOf(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  if (!s.includes(':')) return s || 'local';
+  const v4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(s);
+  if (v4) return v4[1];
+  const [head, tail] = s.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? null : tail ? tail.split(':') : [];
+  const groups = t === null ? h : [...h, ...new Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+/** The caller's network (netOf), hashed (salted with env.RATE_SALT) – the rate limits never store an address. */
 async function ipKey(request, env) {
-  const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'local';
-  return (await sha256((env.RATE_SALT || 'vr-lb') + '|' + ip)).slice(0, 16);
+  const ip = request.headers.get('CF-Connecting-IP') || String(request.headers.get('X-Forwarded-For') || '').split(',')[0] || 'local';
+  return (await sha256((env.RATE_SALT || 'vr-lb') + '|' + netOf(ip))).slice(0, 16);
+}
+
+// Per-isolate memory (module scope, keyed by the D1 binding so tests with fresh databases never share
+// it): a Worker isolate answers many requests in a row, so a top list (TOP_TTL_MS) and a board total
+// (TOTAL_TTL_MS) are read from D1 once per isolate and window – also on workers.dev, where the edge
+// cache may not work. Writes that change a list clear it (memoClear); other isolates follow in ≤ 30 s.
+const memo = new WeakMap();
+
+function memoGet(db, key, now, ttl) {
+  const m = db && typeof db === 'object' ? memo.get(db) : null;
+  const e = m ? m.get(key) : null;
+  return e && now >= e.at && now - e.at < ttl ? e.value : undefined;
+}
+
+function memoSet(db, key, now, value) {
+  if (!db || typeof db !== 'object') return;
+  let m = memo.get(db);
+  if (!m) memo.set(db, (m = new Map()));
+  if (m.size >= 64) m.clear(); // a handful of boards: never grows without bound
+  m.set(key, { at: now, value });
+}
+
+function memoClear(db) {
+  if (db && typeof db === 'object') memo.delete(db);
 }
 
 async function sha256(text) {
@@ -339,7 +432,10 @@ function json(status, body, headers) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...(headers || {}) } });
 }
 
-function limited(headers, retryAfter) {
+/** 429 with the seconds until the rule's fixed window ends (not the whole window: a register limit hit late in its hour waits minutes, not an hour). */
+function limited(headers, rule, now) {
+  const ms = rule.s * 1000;
+  const retryAfter = Math.max(1, Math.ceil(((Math.floor(now / ms) + 1) * ms - now) / 1000));
   return json(429, { error: 'rate', retryAfter }, { ...headers, 'Retry-After': String(retryAfter) });
 }
 

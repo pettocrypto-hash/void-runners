@@ -389,7 +389,9 @@ export function createSettings(layer, ctx) {
 
   const hasName = () => typeof opts.onName === 'function' || (typeof opts.profileName === 'string' && opts.profileName !== '');
   const hasPurchases = () => typeof opts.onRestore === 'function' || typeof opts.noAds === 'boolean';
-  const NAME_HINT = t('{0}–{1} Zeichen · für die Bestenliste', NAME_MIN, NAME_MAX);
+  // 2.0: this name stays on the device (the daily's own list, the suggestion when registering) – the
+  // online leaderboard has its own public name (the group „Online-Rangliste“ below)
+  const NAME_HINT = t('{0}–{1} Zeichen · nur auf diesem Gerät, nicht in der Online-Rangliste', NAME_MIN, NAME_MAX);
 
   function nameHtml() {
     if (!hasName()) return '';
@@ -399,7 +401,7 @@ export function createSettings(layer, ctx) {
       `<label class="vr-row vr-row-name">${icon('user', null, { glow: false })}<span class="vr-row-label">${t('Name')}</span>` +
       `<input class="vr-name-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off"` +
       ` autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="vr-name-hint"${editable ? '' : ' readonly'}` +
-      ` aria-label="${t('Name für die Bestenliste')}"></label>` +
+      ` aria-label="${t('Name auf diesem Gerät')}"></label>` +
       `<div class="vr-name-hint" id="vr-name-hint">${NAME_HINT}</div>` +
       '</div>'
     );

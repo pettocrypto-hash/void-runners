@@ -5,16 +5,17 @@ import * as G from '../src/game/index.js';
 import { CONFIG } from '../src/config.js';
 import { checkRun, toRun } from '../src/meta/ranking.js';
 import { dailyScore } from '../src/meta/daily.js';
+import { abilityIds, abilityMaxLevel, arsenalWeaponIds, computeMetaBonuses, upgradeMaxLevel } from '../src/meta/shop.js';
 
-const MAX_META = {
-  add: { armor: 3, regen: 0.6, crit: 0.15 },
-  pct: { maxHp: 0.4, damage: 0.3, moveSpeed: 0.2, cooldown: -0.2, magnet: 0.6, area: 0.25, xpGain: 0.3, creditGain: 0.4, luck: 0.4, abilityCooldown: -0.2, hazardDamage: -0.3, bossDamage: 0.3 },
-  rerolls: 3,
-  revives: 1,
-  retention: 0.2,
-  weapons: ['railgun', 'mines'],
-  abilities: { nova: 5, dash: 5, storm: 5 },
-};
+// The strongest run a player can buy: every upgrade, the Kernboost and every ability at their maximum,
+// every arsenal weapon – computed by the shop itself, so a new or stronger upgrade is measured too
+// (2.0: the Kernboost's +50 % damage was missing from a hand-written copy).
+function maxMeta() {
+  const profile = { upgrades: {}, overclock: Number.MAX_SAFE_INTEGER, overclockOpen: true, abilities: {}, weapons: arsenalWeaponIds(), characters: Object.keys(CONFIG.characters) };
+  for (const id in CONFIG.shop.upgrades) profile.upgrades[id] = upgradeMaxLevel(id);
+  for (const id of abilityIds()) profile.abilities[id] = abilityMaxLevel();
+  return computeMetaBonuses(profile);
+}
 
 const j = workerData;
 const w = G.createWorld({
@@ -22,7 +23,7 @@ const w = G.createWorld({
   characterId: j.characterId,
   zoneIndex: j.zoneIndex,
   heat: j.heat,
-  meta: j.meta ? MAX_META : null,
+  meta: j.meta ? maxMeta() : null,
   daily: !!j.daily,
   runId: 'rk-' + j.seed.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 30),
   view: { w: 400, h: 866 },
@@ -31,6 +32,7 @@ w.bot = { extractAt: j.extractAt, extractFinal: j.extractFinal, abilities: true 
 if (j.god) w.debug.god = true;
 const input = { mx: 0, my: 0 };
 let guard = 0;
+let adRevived = false;
 while (w.time < j.maxTime) {
   if (w.state === 'levelup') {
     if (++guard > 500) break;
@@ -40,6 +42,12 @@ while (w.time < j.maxTime) {
   if (w.state === 'portal') {
     if (++guard > 5) break;
     G.chooseExtraction(w, G.botPortal(w));
+    continue;
+  }
+  if (w.state === 'dead' && j.adRevive && !adRevived && !w.daily) {
+    // the rewarded revive main.js offers once per run (outside the daily), at its 50 % HP
+    adRevived = true;
+    G.revivePlayer(w, 0.5);
     continue;
   }
   guard = 0;
@@ -58,6 +66,7 @@ parentPort.postMessage({
   time: w.time,
   kills: w.kills,
   level: w.level,
+  revives: w.revives,
   run,
   verdict,
   dailyScore: dailyScore(summary).score,

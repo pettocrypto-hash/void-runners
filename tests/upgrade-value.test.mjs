@@ -14,7 +14,8 @@
 //      starter pack, the bundle and the skins are granted once
 // Limits the proof found (reported as open decisions, documented where the test meets them): player damage is
 // whole HP with at least 1 per hit (Titanhülle against weak hits, Blitzableiter against weak WEBER trails), and
-// weapon intervals run on the 60-Hz step (Orbital-Halo's needles; the drones' ramming ignores the cooldown stat).
+// weapon intervals ran on the 60-Hz step and the drones' ramming ignored the cooldown stat – both fixed in 2.0.1
+// (user decision 03.12.2026, weapons.js nextWait and the orbit speed): every Kühlsystem level gives its full cut.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
@@ -609,7 +610,7 @@ test('5. moveSpeed: every Schubdüsen level covers 6 units more per second – e
 });
 
 /** Frames between the shots of `wp` (its cooldown restarts) over enough seconds for four of them. */
-function shotFrames(w, wp, d, seconds) {
+function shotFrames(w, wp, d, seconds, keep = 3) {
   const at = [];
   let prev = wp.cd;
   play(w, seconds, {
@@ -622,14 +623,14 @@ function shotFrames(w, wp, d, seconds) {
   if (wp.cd > prev + 1e-12) at.push(Math.round(seconds / DT));
   const gaps = [];
   for (let i = 1; i < at.length; i++) gaps.push(at[i] - at[i - 1]);
-  return gaps.slice(-3);
+  return gaps.slice(-keep);
 }
 
-// A weapon fires when its cooldown has run down in whole 1/60-s steps and then starts the full cooldown again,
-// so its real interval is the stat's, rounded up to the next frame (the overshoot is not carried over). Every
-// level still fires more – but on fast weapons the step costs part of a level's promise (KRAIT, Plasma-Bolzen 1,
-// Übertakter 5, Kühlsystem 3 → 4: 13,68 → 12,24 frames asked, 14 → 13 fired: +7,7 % instead of +11,8 % shots;
-// open decision: carry the overshoot into the next interval).
+// A weapon fires when its cooldown has run down in whole 1/60-s steps. Until 2.0.1 it then started the full
+// cooldown again, so its real interval was the stat's rounded up to the next frame, and fast weapons got only part
+// of a level (KRAIT, Plasma-Bolzen 1, Übertakter 5, Kühlsystem 3 → 4: 13,68 → 12,24 frames asked, 14 → 13 fired:
+// +7,7 % instead of +11,8 % shots). Since the user's decision (03.12.2026) it carries the rest of the step into
+// the next wait (weapons.js nextWait): the mean interval is the stat's.
 test('5. cooldown: every Kühlsystem level fires more shots per 10 s – every runner, every weapon (level 1 and evolved), without and with Übertakter 5', () => {
   // the short intervals are the hard case (a level's cut is the smallest there): every weapon at its fastest,
   // the start weapons also at level 1
@@ -649,11 +650,13 @@ test('5. cooldown: every Kühlsystem level fires more shots per 10 s – every r
           const wp = only(w, id, level, evolved);
           const d = dummy(w, 0, -60);
           const want = 60 * wp.p.cd * w.stats.cooldown; // frames the stat asks for
-          const gaps = shotFrames(w, wp, d, (20 + 3 * (Math.ceil(want) + 1)) / 60); // the first shot after 0,25 s, then 3 gaps
-          assert.equal(gaps.length, 3, `${ch} ${id}${level}${evolved ? 'evo' : ''}: shots`);
-          const mean = (gaps[0] + gaps[1] + gaps[2]) / 3;
-          // the weapon waits what the stat says, rounded up to the 60-Hz step (at most one frame more)
-          assert.ok(mean >= want - 1e-6 && mean <= want + 1 + 1e-6, `${ch} ${id}: ${mean} frames for ${want}`);
+          const K = 12;
+          const gaps = shotFrames(w, wp, d, (20 + (K + 1) * (Math.ceil(want) + 1)) / 60, K); // the first shot after 0,25 s, then K gaps
+          assert.equal(gaps.length, K, `${ch} ${id}${level}${evolved ? 'evo' : ''}: shots`);
+          const mean = gaps.reduce((a, b) => a + b, 0) / K;
+          // 2.0.1 (Befund A, user decision 03.12.2026): each shot carries the rest of its 60-Hz step – K shots
+          // take K × the stat's interval within one frame, so the mean is the stat's (± 1/K), never rounded up
+          assert.ok(Math.abs(mean - want) <= 1 / K + 1e-6, `${ch} ${id}: ${mean} frames for ${want}`);
           assert.ok(mean < prev, `${ch} ${id}${level}${evolved ? 'evo' : ''} Ü${over}: Kühlsystem ${L - 1} → ${L}: ${(600 / prev).toFixed(2)} → ${(600 / mean).toFixed(2)} shots per 10 s`);
           prev = mean;
         }
@@ -662,39 +665,45 @@ test('5. cooldown: every Kühlsystem level fires more shots per 10 s – every r
   }
 });
 
-// The drones ram each enemy at most every hitCd 0,4 s whatever the cooldown stat; only Orbital-Halo's needles
-// (needleCd 1 s / 5 drones) use it, and their 0,2-s interval moves by 0,48 frames per Kühlsystem level – the
-// 60-Hz step swallows some levels (needles per 10 s: 47 / 50 / 50 / 55 / 55 / 60, with Übertakter 5
-// 75 / 75 / 86 / 86 / 100 / 100). Open decision; the proof holds what is true today: never fewer.
-test('5. Drohnen-Orbit: the ramming ignores the cooldown stat (fixed 0,4 s per enemy) – Kühlsystem speeds up only Orbital-Halo’s needles, never fewer per level', () => {
-  for (const over of [0, 5]) {
-    const p = profile({}, 'nova');
-    const rams = [];
-    const needles = [];
-    for (let L = 0; L <= UP.cooldown.maxLevel; L++) {
-      if (L > 0) buyNext(p, 'cooldown');
-      const w = run(p, { passives: over ? { overclock: over } : null });
-      const wp = only(w, 'drones', 5, true);
-      const ring = dummy(w, 0, -wp.p.radius * w.stats.area); // on the orbit: the drones ram it
-      let n = 0;
-      let r = 0;
-      let prevT = wp.needleT;
-      let prevCd = ring.e.droneCd;
-      play(w, 10, {
-        nailed: [ring],
-        before: () => {
-          if (wp.needleT > prevT + 1e-12) n++; // a needle volley (its interval restarts)
-          if (ring.e.droneCd > prevCd + 1e-12) r++; // a drone rammed it (its per-enemy wait restarts)
-          prevT = wp.needleT;
-          prevCd = ring.e.droneCd;
-        },
-      });
-      rams.push(r);
-      needles.push(n);
+// 2.0.1 (Befund B, user decision 03.12.2026): the cooldown stat speeds up the orbit (a drone rams an enemy
+// once per pass) and shortens the per-enemy wait – every Kühlsystem level rams more, summed over 12 dummies
+// around the orbit (one spot alone aliases with the pass rhythm). Orbital-Halo's needles (needleCd 1 s / 5
+// drones) carry the rest of their 60-Hz step like every weapon (Befund A): more needles every level.
+test('5. Drohnen-Orbit: every Kühlsystem level rams more – the start weapon and Orbital-Halo, without and with Übertakter 5 – and fires more needles', () => {
+  for (const [level, evolved] of [[1, false], [5, true]]) {
+    for (const over of [0, 5]) {
+      const p = profile({}, 'nova');
+      const rams = [];
+      const needles = [];
+      for (let L = 0; L <= UP.cooldown.maxLevel; L++) {
+        if (L > 0) buyNext(p, 'cooldown');
+        let r = 0;
+        let n = 0;
+        for (let k = 0; k < 12; k++) {
+          const w = run(p, { passives: over ? { overclock: over } : null, seed: 'orbit-' + k });
+          const wp = only(w, 'drones', level, evolved);
+          const R = wp.p.radius * w.stats.area;
+          const a = (k / 12) * Math.PI * 2;
+          const ring = dummy(w, Math.sin(a) * R, -Math.cos(a) * R); // on the orbit: the drones ram it
+          let prevT = wp.needleT;
+          let prevCd = ring.e.droneCd;
+          play(w, 10, {
+            nailed: [ring],
+            before: () => {
+              if (wp.needleT > prevT + 1e-12) n++; // a needle volley (its interval restarts)
+              if (ring.e.droneCd > prevCd + 1e-12) r++; // a drone rammed it (its per-enemy wait restarts)
+              prevT = wp.needleT;
+              prevCd = ring.e.droneCd;
+            },
+          });
+        }
+        rams.push(r);
+        needles.push(n);
+      }
+      const tag = `drones ${level}${evolved ? ' evolved' : ''}, Übertakter ${over}`;
+      for (let L = 1; L < rams.length; L++) assert.ok(rams[L] > rams[L - 1], `${tag}: rams per 10 s at 12 spots ${rams.join(' / ')}`);
+      if (evolved) for (let L = 1; L < needles.length; L++) assert.ok(needles[L] > needles[L - 1], `${tag}: needles per 10 s ${needles.join(' / ')}`);
     }
-    assert.ok(rams.every((v) => v === rams[0]) && rams[0] > 0, `Übertakter ${over}: the drones ram ${rams.join(' / ')} times in 10 s at every Kühlsystem level`);
-    for (let L = 1; L < needles.length; L++) assert.ok(needles[L] >= needles[L - 1], `Übertakter ${over}: needles per 10 s ${needles.join(' / ')}`);
-    assert.ok(needles[needles.length - 1] > needles[0], `Übertakter ${over}: Kühlsystem 5 fires more needles than 0 (${needles.join(' / ')})`);
   }
 });
 

@@ -8,7 +8,7 @@
 //   runScore(run) → the points of a submitted run (the daily formula, CONFIG.daily.score)
 //   checkRun(run, { now, version? }) → { ok, error?, flags, score } – hard errors reject, flags only
 //                                     hide the run from the lists until it is reviewed (PLAN §4)
-//   scoreLimit(t, heat, daily) → the most points a run gets without a flag (ENVELOPE: 2 × honest bots)
+//   scoreLimit(t, heat, daily) → the most points a run gets without a flag (ENVELOPE: 1.25 × honest bots)
 //   boardsFor(run, now) → ['alltime'] (+ 'daily-YYYY-MM-DD' for a daily run of today or yesterday, UTC)
 //   currentBoard(board, now) → the board to show (an earlier day's daily → today's)
 //   isBoard(board) · toRun(summary, extra) (game side: getRunSummary → the submitted run)
@@ -38,7 +38,7 @@ export const FLAG = Object.freeze({
   EXTRACT_TIME: 8, // an extraction at a moment no portal was open
   CLOCK: 16, // ended in the future (device clock far ahead)
   LONG_RUN: 32, // longer than LIMITS.longRun
-  SCORE_RATE: 64, // more than twice the points the best honest bots had at that time and heat (ENVELOPE)
+  SCORE_RATE: 64, // more than 1.25 × the points the best honest bots had at that time and heat (ENVELOPE)
 });
 
 // Reserved names: blocked as the whole name (as typed, without _, digits read as letters: „V0id“) and
@@ -285,7 +285,11 @@ export const ENVELOPE = Object.freeze({
   heat: 0.05, // per heat level (measured +39–51 % at heat 10 in the same second)
   best: 100000, // the best honest result at any time and heat (measured 96.369)
   bestDaily: 46000, // the daily: no shop, heat 0 (measured 43.982)
-  factor: 2, // flagged above factor × the best honest points for that time and heat
+  // flagged above factor × the best honest points for that time and heat. 2.0.1, user decision
+  // 03.12.2026 („Streng“): 1.25, not 2 – with 2 a forged run up to ≈ 200.000 (daily 92.000) took first
+  // place unreviewed. Honest bot runs reach ≤ 1.10 × (tests/ranking.test.mjs L4); a player above 1.25 ×
+  // waits for the release by hand (backend/README.md „Pflege“), the god runs (who cannot die) as well.
+  factor: 1.25,
 });
 
 /** The most points a run of `t` seconds at `heat` (daily: the daily, heat 0) gets without a flag. */

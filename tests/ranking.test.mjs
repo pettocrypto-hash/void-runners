@@ -116,14 +116,28 @@ function forgedBest(daily) {
   const B = CONFIG.bosses;
   let best = { score: 0 };
   for (let heat = 0; heat <= (daily ? 0 : CONFIG.heat.max); heat++) {
-    for (let t = 1; t <= 3600; t++) {
+    for (let t = 1; t <= 3600; t += t < 60 ? 1 : 5) {
       const fake = {
         runId: 'forged-' + t, version: '2.0.0', endedAt: T0, time: t, kills: Math.floor(LIMITS.killsAt(t, heat)), level: Math.max(1, Math.floor(LIMITS.levelAt(t))),
         miniBossKills: t + 1 < B.miniFirstAt ? 0 : 1 + Math.floor((t + 1 - B.miniFirstAt) / B.miniEvery), bossKilled: t + 1 >= B.zoneAt, extracted: t + 1 >= B.zoneAt,
         zoneIndex: 0, characterId: 'vex', heat, daily, day: daily ? '2026-12-02' : null,
       };
-      fake.score = runScore(fake);
-      const v = checkRun(fake, { now: T0 });
+      // a forger keeps the points under their limit: as many kills as it leaves (2.0.1: with the
+      // stricter points limit, the kill limit alone would be flagged at most times)
+      const at = (kills) => {
+        const run = { ...fake, kills };
+        run.score = runScore(run);
+        return run;
+      };
+      let lo = 0;
+      let hi = fake.kills;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (checkRun(at(mid), { now: T0 }).flags === 0) lo = mid;
+        else hi = mid - 1;
+      }
+      const run = at(lo);
+      const v = checkRun(run, { now: T0 });
       if (v.ok && v.flags === 0 && v.score > best.score) best = { score: v.score, t, heat };
     }
   }
@@ -178,18 +192,20 @@ test('limits stop growing with t² at the measured horizon: a made-up endless ru
     assert.equal(verdict.flags, FLAG.SCORE_RATE, `… but ${points} points are flagged: off the lists`);
   }
   // what a forger can still reach without a flag (it was 618.500 all-time and 302.457 daily, then
-  // 262.700 and 145.700): about twice the best honest result (96.369, the daily 43.982) – only
-  // replaying the run would prevent it (PLAN §4)
+  // 262.700 and 145.700, then ≈ 200.000 and 92.000 with factor 2): since the user's decision
+  // („Streng“, 03.12.2026) 1.25 × the best honest result (96.369, the daily 43.982) – the rest is held
+  // back for a release by hand; only replaying the run would prevent it (PLAN §4)
+  assert.equal(ENVELOPE.factor, 1.25);
   const all = forgedBest(false);
   const daily = forgedBest(true);
-  assert.ok(all.score <= 2 * ENVELOPE.best && all.score > 190000, `all-time ${JSON.stringify(all)}`);
-  assert.ok(daily.score <= 2 * ENVELOPE.bestDaily && daily.score > 85000, `daily ${JSON.stringify(daily)}`);
+  assert.ok(all.score <= ENVELOPE.factor * ENVELOPE.best && all.score > 0.9 * ENVELOPE.factor * ENVELOPE.best, `all-time ${JSON.stringify(all)}`);
+  assert.ok(daily.score <= ENVELOPE.factor * ENVELOPE.bestDaily && daily.score > 0.9 * ENVELOPE.factor * ENVELOPE.bestDaily, `daily ${JSON.stringify(daily)}`);
   // the limit follows the time and heat: a short run is judged by what honest runs had by then
-  assert.equal(scoreLimit(300, 0, false), 2 * (ENVELOPE.points[5] + CONFIG.daily.score.extract));
+  assert.equal(scoreLimit(300, 0, false), Math.floor(ENVELOPE.factor * (ENVELOPE.points[5] + CONFIG.daily.score.extract)));
   assert.ok(scoreLimit(300, 10, false) > scoreLimit(300, 0, false), 'more heat, more points');
   assert.ok(scoreLimit(120, 0, false) < scoreLimit(600, 0, false), 'longer, more points');
-  assert.equal(scoreLimit(LIMITS.longRun, CONFIG.heat.max, false), 2 * ENVELOPE.best, 'never above twice the best honest result');
-  assert.equal(scoreLimit(LIMITS.longRun, 0, true), 2 * ENVELOPE.bestDaily);
+  assert.equal(scoreLimit(LIMITS.longRun, CONFIG.heat.max, false), Math.floor(ENVELOPE.factor * ENVELOPE.best), 'never above 1.25 × the best honest result');
+  assert.equal(scoreLimit(LIMITS.longRun, 0, true), Math.floor(ENVELOPE.factor * ENVELOPE.bestDaily));
   const short = { ...atLimits(0, false), time: 300, kills: 12000, level: 80, miniBossKills: 2 };
   short.score = runScore(short);
   assert.ok(checkRun(short, { now: T0 }).flags & FLAG.SCORE_RATE, `a 5-minute run with ${short.score} points`);
@@ -259,12 +275,14 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
       // a player that cannot die: still clearly under the limits (the margin covers stronger luck)
       assert.ok(r.kills < LIMITS.killsAt(r.time, j.heat) / 1.3, `${j.seed}: kills ${r.kills} too close to the limit`);
       assert.ok(r.level < LIMITS.levelAt(r.time) / 1.2, `${j.seed}: level ${r.level} too close to the limit`);
-      assert.equal(r.verdict.flags & ~FLAG.LONG_RUN, 0, `${j.seed}: flags ${r.verdict.flags}`);
+      // since „Streng“ (03.12.2026) their points are held back (SCORE_RATE): nobody honest lives like that
+      assert.equal(r.verdict.flags & ~(FLAG.LONG_RUN | FLAG.SCORE_RATE), 0, `${j.seed}: flags ${r.verdict.flags}`);
     } else {
       assert.equal(r.verdict.flags, 0, `${j.seed}: an honest run flagged ${r.verdict.flags} (${r.state} at ${Math.round(r.time)} s)`);
-      // 2.0.1: the points envelope still describes the game – an honest run above 1.5 × the measured
-      // best (¾ of the flag limit) means the game got stronger: re-measure (tools/ranking-envelope.mjs)
-      assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.5, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${j.heat} (limit ${limit})`);
+      // 2.0.1: the points envelope still describes the game – an honest run above 1.15 × the measured
+      // best (92 % of the flag limit since „Streng“; measured ≤ 1.10) means the game got stronger:
+      // re-measure (tools/ranking-envelope.mjs)
+      assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.15, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${j.heat} (limit ${limit})`);
       // the limits stop growing with t² at the horizon because no bot lives that long (one of 984
       // lasted 15:03) – a stronger game (new upgrades, a rebalance) that outlives longRun needs new
       // measurements

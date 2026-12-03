@@ -343,10 +343,11 @@ Die Sim sendet kein `heat`-Event: Heat ändert nur `meta/progression` nach dem R
 `critMult` (Basis 2) · `xpGain` (×) · `creditGain` (×) · `luck` (×) · `knockback` (×).
 Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive. Grenzen `CONFIG.stats.min` / `max`; `cooldown` mindestens
 0,30 (2.0, vorher 0,35): Der stärkste Bau – KRAIT −15 %, Kühlsystem 5, Übertakter 5 = −70 % – erreicht sie genau,
-keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`). Grenze (2.0.1, `tests/upgrade-value.test.mjs`,
-offene Entscheidung): Eine Waffe feuert erst auf dem nächsten ganzen 60-Hz-Frame, der Überhang verfällt – jede Stufe
-bringt mehr Schüsse, bei schnellen Waffen aber nur einen Teil ihres Versprechens; bei Orbital-Halos Nadeln (0,2 s) bringt
-manche Kühlsystem-Stufe keine, und das Rammen der Drohnen nutzt die Abklingzeit nicht (fest 0,4 s je Gegner).
+keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`). Seit 2.0.1 (Entscheidung 03.12.2026, `tests/upgrade-value.test.mjs`): Eine Waffe nimmt den Rest ihres 60-Hz-Frames
+in die nächste Wartezeit mit (`weapons.js` `nextWait`) – im Mittel wartet sie genau, was der Wert sagt, statt auf
+ganze Frames aufzurunden (vorher bekamen schnelle Waffen nur einen Teil jeder Kühlsystem-Stufe, z. B. +38,5 % statt
++44,4 % Schüsse über fünf Stufen). Die Drohnen kreisen mit der Abklingzeit schneller (eine Drohne rammt einen Gegner
+einmal je Vorbeiflug) und warten je Gegner `hitCd` × Abklingzeit – vorher half das Kühlsystem NOVAs Startwaffe gar nicht.
 
 ### 5.6 IDs
 
@@ -2634,7 +2635,7 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
   - der knappste ehrliche Bot lag bei 70 % bzw. 78 % der Grenze
   - 2.0-Audit (03.12.2026): Ab 15:00 (`LIMITS.horizon`) wachsen die Grenzen nicht weiter, denn kein ehrlicher Run lebt so lange. Gemessen mit dem echten Shop-Maximum samt Kernboost, Phönix-Protokoll und Werbe-Revive: längster Run 13:44. Runs über 20:00 (`longRun`) werden markiert.
   - Vorher wuchsen sie bis 25:00 mit t² weiter, und ein erfundener Run kam unmarkiert auf Platz 1 (618.500 Punkte), danach noch mit 262.700 (Daily 145.700).
-  - **Punkte (2.0.1, `ENVELOPE`, `scoreLimit`):** höchstens das Doppelte der Punkte, die die besten ehrlichen Bots zu dieser Sekunde und Heat hatten (`tools/ranking-envelope.mjs`: zweimal 492 Runs mit dem echten Shop-Maximum, jeder Runner × Zone × Heat 0–10, dazu 192 Daily-Runs ohne Shop). Tabelle je Minute für Heat 0, +5 % je Heat-Stufe, dazu die Extraktion, nie über dem Doppelten des besten ehrlichen Ergebnisses (96.369; Daily 43.982). Zonen unterschieden sich nicht über den Zufall hinaus. Darüber `FLAG.SCORE_RATE` (64). Die drei Läufe aus der Prüfung sind markiert; ehrliche Runs liegen höchstens beim 1,2-Fachen der Tabelle, Gott-Modus-Runs bis 15:00 darunter. Ein erfundener Run bis ≈ 200.000 (Daily ≈ 92.000) bleibt möglich und kann vorn landen (Offen, unten).
+  - **Punkte (2.0.1, `ENVELOPE`, `scoreLimit`):** höchstens das 1,25-Fache (Entscheidung „Streng“, 03.12.2026; vorher das Doppelte) der Punkte, die die besten ehrlichen Bots zu dieser Sekunde und Heat hatten (`tools/ranking-envelope.mjs`: zweimal 492 Runs mit dem echten Shop-Maximum, jeder Runner × Zone × Heat 0–10, dazu 192 Daily-Runs ohne Shop). Tabelle je Minute für Heat 0, +5 % je Heat-Stufe, dazu die Extraktion, nie über dem 1,25-Fachen des besten ehrlichen Ergebnisses (96.369; Daily 43.982). Zonen unterschieden sich nicht über den Zufall hinaus. Darüber `FLAG.SCORE_RATE` (64). Die drei Läufe aus der Prüfung sind markiert; ehrliche Runs liegen höchstens beim 1,2-Fachen der Tabelle, Gott-Modus-Runs bis 15:00 darunter. Ein erfundener Run bis ≈ 200.000 (Daily ≈ 92.000) bleibt möglich und kann vorn landen (Offen, unten).
 - `boardsFor`: `alltime`, dazu `daily-YYYY-MM-DD` für Daily-Runs von heute oder gestern (UTC).
 
 **Spiel:**
@@ -2679,9 +2680,9 @@ Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverze
 
 **Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
 aufzeichnen fehlt noch), Admin-Freigabe markierter Runs (SQL im Dashboard, `backend/README.md`), Aufräumen inaktiver
-Konten (Entscheidung), Gerätewechsel per Spieler-Code. Seit 2.0.1: Ein erfundener Run knapp unter der Punkte-Grenze
-landet noch vorn (strenger nur mit kleinerem `ENVELOPE.factor` oder Freigabe neuer Spitzenplätze von Hand –
-Entscheidung); das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nur Cloudflare selbst.
+Konten (Entscheidung), Gerätewechsel per Spieler-Code. Seit „Streng“ (03.12.2026): Ein erfundener Run kommt höchstens
+auf das 1,25-Fache des besten ehrlichen Ergebnisses, alles darüber wartet auf die Freigabe von Hand – auch ein echter
+Ausnahmespieler; das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nur Cloudflare selbst.
 
 ## 25. Balancing und Performance – 2.0, Phase 8
 

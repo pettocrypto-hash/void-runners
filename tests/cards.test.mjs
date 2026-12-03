@@ -58,6 +58,10 @@ function armed(id, level, close = true) {
 }
 
 /** Steps until the weapon fires (its cooldown restarts) → the events of that step. */
+// 2.0.1 (Befund A): a shot carries the rest of its 60-Hz step into the next wait (weapons.js nextWait) –
+// the wait after one shot is the card’s interval less at most one step; the mean is the interval
+const CARRY = 1 / 60 + 0.005;
+
 function fireOnce(w, wp) {
   const input = { mx: 0, my: 0 };
   for (let i = 0; i < 300; i++) {
@@ -83,7 +87,7 @@ test('cards: weapon chips × the player stats, as weapons.js fires them (every k
     fireOnce(w, wp);
     const bolts = w.bullets.items.filter((b, i) => i < w.bullets.count && b.alive && b.src === wp);
     near(chip(card, w, 'Schaden'), bolts[0].dmg, 0.05, 'plasma damage');
-    near(chip(card, w, 'Abklingzeit'), wp.cd, 0.005, 'plasma cooldown');
+    near(chip(card, w, 'Abklingzeit'), wp.cd, CARRY, 'plasma cooldown');
     assert.equal(chip(card, w, 'Bolzen'), bolts.length, 'plasma bolts');
   }
   // Drohnen-Orbit (orbit): drones, damage per touch; level 5: orbit radius and drone size
@@ -114,7 +118,7 @@ test('cards: weapon chips × the player stats, as weapons.js fires them (every k
     const card = { kind: 'weapon', id: 'chain', level: 1 };
     const hits = fireOnce(w, wp).filter((e) => e.type === 'hit');
     near(chip(card, w, 'Schaden'), hits[0].v, 0.05, 'chain damage');
-    near(chip(card, w, 'Abklingzeit'), wp.cd, 0.005, 'chain cooldown');
+    near(chip(card, w, 'Abklingzeit'), wp.cd, CARRY, 'chain cooldown');
     assert.equal(chip(card, w, 'Sprünge'), hits.length - 1, 'chain jumps');
   }
   // Schockwelle (pulse): damage, cooldown, radius of the wave
@@ -123,7 +127,7 @@ test('cards: weapon chips × the player stats, as weapons.js fires them (every k
     const card = { kind: 'weapon', id: 'wave', level: 1 };
     const ev = fireOnce(w, wp);
     near(chip(card, w, 'Schaden'), ev.find((e) => e.type === 'hit').v, 0.05, 'wave damage');
-    near(chip(card, w, 'Abklingzeit'), wp.cd, 0.005, 'wave cooldown');
+    near(chip(card, w, 'Abklingzeit'), wp.cd, CARRY, 'wave cooldown');
     near(chip(card, w, 'Radius'), ev.find((e) => e.type === 'wave').v, 0.5, 'wave radius');
   }
   // Railgun (beam): damage of the first enemy on the beam, cooldown; level 3 beam width, level 4 beams
@@ -132,7 +136,7 @@ test('cards: weapon chips × the player stats, as weapons.js fires them (every k
     const card = { kind: 'weapon', id: 'railgun', level: 1 };
     const ev = fireOnce(w, wp);
     near(chip(card, w, 'Schaden'), ev.find((e) => e.type === 'hit').v, 0.05, 'railgun damage');
-    near(chip(card, w, 'Abklingzeit'), wp.cd, 0.005, 'railgun cooldown');
+    near(chip(card, w, 'Abklingzeit'), wp.cd, CARRY, 'railgun cooldown');
     const l3 = armed('railgun', 3);
     near(chip({ kind: 'upgrade', id: 'railgun', level: 3 }, l3.w, 'Strahlbreite'), fireOnce(l3.w, l3.wp).find((e) => e.type === 'beam').ref, 0.5, 'beam width');
     const l4 = armed('railgun', 4);
@@ -145,7 +149,7 @@ test('cards: weapon chips × the player stats, as weapons.js fires them (every k
     fireOnce(w, wp);
     const mine = w.bullets.items.find((b, i) => i < w.bullets.count && b.alive && b.src === wp && b.shape === 'mine');
     near(chip(card, w, 'Schaden'), mine.dmg, 0.05, 'mine damage');
-    near(chip(card, w, 'Abklingzeit'), wp.cd, 0.005, 'mine cooldown');
+    near(chip(card, w, 'Abklingzeit'), wp.cd, CARRY, 'mine cooldown');
     near(chip(card, w, 'Radius'), mine.radius, 0.5, 'blast radius');
     const l4 = armed('mines', 4);
     assert.equal(chip({ kind: 'upgrade', id: 'mines', level: 4 }, l4.w, 'Minen je Wurf'), fireOnce(l4.w, l4.wp).filter((e) => e.type === 'mine').length, 'mines per drop');

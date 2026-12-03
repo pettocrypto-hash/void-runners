@@ -248,7 +248,7 @@ function updatePlasma(world, w, dt) {
     w.cd = 0; // hold fire until something is in range
     return;
   }
-  w.cd = p.cd * world.stats.cooldown;
+  w.cd = nextWait(w.cd, p.cd * world.stats.cooldown);
   w.burstLeft = p.burst - 1;
   w.burstT = p.burstGap;
 }
@@ -262,7 +262,12 @@ function updateDrones(world, w, dt) {
   const grid = world.grid;
   const n = Math.min(MAX_ORBS, p.count + s.amount);
   if (w.orbs.length !== n) syncOrbs(w, n);
-  w.angle += p.speed * dt;
+  // 2.0.1 (Befund B, user decision 03.12.2026): the purchased Kühlsystem speeds up the orbit – a drone rams
+  // an enemy once per pass, so more passes are its fire rate (before, NOVA got nothing from it for her
+  // start weapon). Only the meta's cooldown (droneCooldown): the drones were balanced without a runner's
+  // own cooldown and the in-run Übertakter, and with them the orbit made max-meta runs outlive 20:00.
+  const metaCd = droneCooldown(world);
+  w.angle += (p.speed / metaCd) * dt;
   if (w.angle > TAU) w.angle -= TAU;
   let R = p.radius * s.area;
   if (p.pulse > 0) R *= 1 + p.pulse * Math.sin(world.time * p.pulseSpeed);
@@ -308,14 +313,15 @@ function updateDrones(world, w, dt) {
       const dy = e.y - o.y;
       const rr = e.r + orbR;
       if (dx * dx + dy * dy >= rr * rr) continue;
-      e.droneCd = p.hitCd;
+      // 2.0.1 (Befund B): the per-enemy wait shortens with the purchased Kühlsystem too (before: a fixed 0.4 s)
+      e.droneCd = nextWait(e.droneCd, p.hitCd * metaCd);
       damageEnemy(world, e, dmg, e.x - pl.x, e.y - pl.y, p.kb, w);
     }
   }
   if (p.needleCd > 0 && n > 0) {
     w.needleT -= dt;
     if (w.needleT <= 0) {
-      w.needleT = (p.needleCd * s.cooldown) / n;
+      w.needleT = nextWait(w.needleT, (p.needleCd * s.cooldown) / n);
       const o = w.orbs[w.needleIdx % n];
       w.needleIdx = (w.needleIdx + 1) % n;
       const e = grid.nearest(o.x, o.y, p.needleRange * (1 + (s.duration - 1) * 0.5), aimFilter);
@@ -409,6 +415,30 @@ function fireChain(world, w) {
   return any;
 }
 
+/**
+ * The drones' cooldown factor: the purchased Kühlsystem only (the meta's cooldown percentage; 1 in the
+ * daily, which has no shop bonuses). 2.0.1, Befund B: it speeds up the orbit and shortens the per-enemy
+ * wait, so every bought level rams more; a runner's own cooldown and the in-run Übertakter stay out, as
+ * the drones were balanced without them (with them, max-meta runs outlived 20:00).
+ */
+export function droneCooldown(world) {
+  const m = world.meta && world.meta.pct && typeof world.meta.pct.cooldown === 'number' ? world.meta.pct.cooldown : 0;
+  const min = CONFIG.stats.min && typeof CONFIG.stats.min.cooldown === 'number' ? CONFIG.stats.min.cooldown : 0.3;
+  return Math.max(min, 1 + m);
+}
+
+/**
+ * The wait after a shot fired at `left` ≤ 0: the overshoot of the last 60-Hz step is carried into the
+ * next interval (2.0.1, user decision 03.12.2026 – Befund A of tests/upgrade-value.test.mjs: a reset to
+ * `interval` rounded every interval up to whole steps, so a Kühlsystem level gave fast weapons only
+ * part of its −4 %; carried, the mean interval is the stat's). Never below 0: an interval shorter than
+ * a step fires once a step, without a debt that would burst later.
+ */
+export function nextWait(left, interval) {
+  const t = left + interval;
+  return t > 0 ? t : 0;
+}
+
 function updateChain(world, w, dt) {
   w.cd -= dt;
   if (w.cd > 0) return;
@@ -416,7 +446,7 @@ function updateChain(world, w, dt) {
     w.cd = 0;
     return;
   }
-  w.cd = w.p.cd * world.stats.cooldown;
+  w.cd = nextWait(w.cd, w.p.cd * world.stats.cooldown);
 }
 
 // --- Schockwelle -----------------------------------------------------------------------------
@@ -483,7 +513,7 @@ function updateWave(world, w, dt) {
   pulseWave(world, w, 1);
   w.pulseLeft = p.pulses - 1;
   w.pulseT = p.pulseGap;
-  w.cd = p.cd * world.stats.cooldown;
+  w.cd = nextWait(w.cd, p.cd * world.stats.cooldown);
 }
 
 // --- Railgun / Ionen-Lanze -------------------------------------------------------------------
@@ -585,7 +615,7 @@ function updateRailgun(world, w, dt) {
     w.cd = 0; // hold fire until something is on screen
     return;
   }
-  w.cd = w.p.cd * world.stats.cooldown;
+  w.cd = nextWait(w.cd, w.p.cd * world.stats.cooldown);
 }
 
 // --- Minenleger / Singularität ---------------------------------------------------------------
@@ -651,7 +681,7 @@ function updateMineLayer(world, w, dt) {
     w.cd = 0;
     return;
   }
-  w.cd = w.p.cd * world.stats.cooldown;
+  w.cd = nextWait(w.cd, w.p.cd * world.stats.cooldown);
 }
 
 // ---------------------------------------------------------------------------------------------

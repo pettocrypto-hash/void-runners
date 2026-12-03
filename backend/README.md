@@ -98,7 +98,7 @@ Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr),
 
 ## 2.0.1 (Prüfung der Fixes, 03.12.2026): veröffentlichen in dieser Reihenfolge
 
-Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste oder an einem Client in einer Schleife (Abschnitt „Gratis-Kontingent“), erfundene Runs über dem Doppelten der besten ehrlichen Bots werden markiert (Flag 64), der Namensfilter blockt die gemeldeten normalen Namen nicht mehr.
+Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste oder an einem Client in einer Schleife (Abschnitt „Gratis-Kontingent“), erfundene Runs über dem 1,25-Fachen der besten ehrlichen Bots werden markiert (Flag 64; bis zur Entscheidung „Streng“ am 03.12.2026 über dem Doppelten), der Namensfilter blockt die gemeldeten normalen Namen nicht mehr.
 
 1. **Zuerst die Datenbank.** Der laufende 2.0.0-Worker arbeitet mit ihr weiter: Er nutzt die neuen Tabellen nicht, und die Trigger zählen auch seine Bestwerte mit.
    ```bash
@@ -153,8 +153,8 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
     - 8: Extraktion ohne offenes Portal
     - 16: Uhr in der Zukunft
     - 32: länger als 20 Minuten (`LIMITS.longRun`)
-    - 64: mehr als doppelt so viele Punkte, wie die besten ehrlichen Bots zu dieser Zeit und Heat hatten (`ENVELOPE`, seit 2.0.1)
-  - Kills und Level wachsen nur bis 15:00 (`LIMITS.horizon`, länger lebt kein ehrlicher Run). Seit 2.0.1 haben auch die Punkte eine Grenze: das Doppelte der besten ehrlichen Bots zu dieser Zeit und Heat (gemessen mit `node tools/ranking-envelope.mjs`), höchstens 200.000 (Daily 92.000). Die Läufe aus der Prüfung (618.500, 262.700, Daily 145.700) sind damit markiert. Ein erfundener Run knapp darunter landet aber noch vorn – das beste ehrliche Ergebnis lag bei 96.369 (Daily 43.982). Verdächtige Spitzenwerte darum ansehen und den Spieler notfalls sperren; strenger ginge es nur mit einem kleineren `ENVELOPE.factor` oder einer Freigabe neuer Spitzenplätze von Hand (Entscheidung).
+    - 64: mehr als das 1,25-Fache der Punkte, die die besten ehrlichen Bots zu dieser Zeit und Heat hatten (`ENVELOPE`, seit 2.0.1)
+  - Kills wachsen bis 15:00 mit t², danach linear bis 20:00 (`LIMITS.horizon`, `longRun`), das Level nur bis 15:00. Seit 2.0.1 haben auch die Punkte eine Grenze, seit der Entscheidung „Streng“ (03.12.2026) das 1,25-Fache der besten ehrlichen Bots zu dieser Zeit und Heat (gemessen mit `node tools/ranking-envelope.mjs`), höchstens 125.000 (Daily 57.500). Das beste ehrliche Ergebnis lag bei 96.369 (Daily 43.982), ehrliche Bot-Runs kommen auf höchstens das 1,10-Fache. **Darüber wird alles zurückgehalten, auch ein echter Ausnahmespieler:** Die Liste oben darum regelmäßig ansehen (etwa einmal die Woche) und echte Ergebnisse freigeben; erfundene bleiben zurückgehalten, der Spieler wird notfalls gesperrt.
 - **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit (Rang-Zähler und Listen folgen über die Trigger von selbst):
   ```sql
   UPDATE players SET banned = 1 WHERE username = ?;

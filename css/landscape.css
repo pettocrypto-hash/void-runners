@@ -8,15 +8,20 @@
    HUD: one compact block on top – row 1 level + XP bar, row 2 HP, counters, timer, portal, heat;
    the pause button spans both rows on the right. The boss bar sits under it in the middle.
    Its bottom edge (≈ 64 CSS px, ≈ 96 with the boss bar) is what CONFIG.view.landscape.safeUp keeps
-   clear above the player. */
+   clear above the player.
+   2.0.1: row 2 has to fit 612 px (640 px minus padding, and a camera cutout) with 4-digit kills,
+   5-digit credits, an open portal and HEAT 10 or the daily score. Ten tracks with two empty spacers
+   and an XP / HP column of at least 150 px needed ~700–740 px there: the last track, the pause
+   button, was pushed off the right edge. Now eight tracks – one flexible track centres the timer –
+   and the XP / HP column gives way first (the HP bar gets shorter); the labels go below 760 px. */
 
 html.vr-landscape .vr-hud {
   display: grid;
-  grid-template-columns: auto minmax(150px, 230px) auto auto minmax(0, 1fr) auto minmax(0, 1fr) auto auto auto;
+  grid-template-columns: auto minmax(0, 230px) auto auto 1fr auto auto auto;
   grid-template-areas:
-    'lv xp xp xp xp xp xp xp xp pause'
-    'hp hp kills credits . time . portal heat pause'
-    'boss boss boss boss boss boss boss boss boss boss';
+    'lv xp xp xp xp xp xp pause'
+    'hp hp kills credits time portal heat pause'
+    'boss boss boss boss boss boss boss boss';
   align-items: center;
   column-gap: 8px;
   row-gap: 4px;
@@ -31,6 +36,12 @@ html.vr-landscape .vr-hud-row2 {
 
 html.vr-landscape .vr-hud-shade {
   height: calc(var(--vr-sat) + 92px);
+}
+
+/* 2.0.1: during a boss fight as well – the portrait rule .vr-hud.has-boss .vr-hud-shade (162 px, 45 %
+   of a 360 px screen) is more specific than the one above and won in landscape */
+html.vr-landscape .vr-hud.has-boss .vr-hud-shade {
+  height: calc(var(--vr-sat) + 112px);
 }
 
 html.vr-landscape .vr-lv {
@@ -70,12 +81,27 @@ html.vr-landscape .vr-heat {
 
 html.vr-landscape .vr-timebox {
   grid-area: time;
+  justify-self: center;
   flex-direction: row;
   gap: 8px;
 }
 
 html.vr-landscape .vr-timer {
   font-size: 23px;
+}
+
+/* 2.0.1: below 760 px the portal and heat chips show icon + value only and all chips use the tight
+   padding (portrait does the same below 390 px): ~80 px for the row */
+@container vrui (max-width: 759px) {
+  html.vr-landscape .vr-heat small,
+  html.vr-landscape .vr-pchip small {
+    display: none;
+  }
+
+  html.vr-landscape .vr-chip,
+  html.vr-landscape .vr-pchip {
+    padding: 0 8px 0 6px;
+  }
 }
 
 html.vr-landscape .vr-pause-btn {
@@ -196,11 +222,14 @@ html.vr-landscape .vr-zones {
   grid-area: zones;
 }
 
-/* the foot: the progress hub on top, SHOP · extra · settings and START in one row under it */
+/* the foot: the progress hub on top, SHOP · extra · settings and START in one row under it.
+   2.0.1: START is never narrower than its word (minmax(min-content, …)). It used to get only what
+   SHOP + login gift + offer + gear left over and shrank to a sliver on 640–780 px screens, its label
+   running over the gear. */
 html.vr-landscape .vr-menu-foot {
   grid-area: foot;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(min-content, 1fr);
   grid-template-areas:
     'hub hub'
     'row start';
@@ -209,12 +238,18 @@ html.vr-landscape .vr-menu-foot {
   margin: 0;
 }
 
+/* 2.0.1: 4 px between the tiles (portrait: 6), like a 320 px phone – six tiles (RANGLISTE) share the
+   column (≈ 310 px at 640 px), and MISSIONEN still fits at menu.js fitHubLabels' 9 px */
 html.vr-landscape .vr-hub {
   grid-area: hub;
+  gap: 4px;
 }
 
+/* the last resort (gift and offer together below ~800 px): the row takes a second line instead of
+   running under START – the menu then scrolls a little */
 html.vr-landscape .vr-menu-foot > .vr-menu-row {
   grid-area: row;
+  flex-wrap: wrap;
   width: auto;
   margin: 0;
 }
@@ -232,9 +267,40 @@ html.vr-landscape .vr-menu-row .vr-menu-extra .vr-btn {
 
 html.vr-landscape .vr-menu-foot > .vr-btn-start {
   grid-area: start;
+  align-self: end;
   width: 100%;
   min-height: 52px;
   margin: 0;
+}
+
+/* 2.0.1: with the login gift or the starter offer in the row – and below 720 px anyway – SHOP shows
+   its icon only (renderFoot keeps "Shop" as its aria-label), and below 720 px START drops its ▶ for
+   them: row and START then fit side by side from 640 px with one extra button, from ~800 px with
+   both (below that the row takes its second line, see above) */
+html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-shop {
+  flex: none;
+  width: 52px;
+  padding: 0;
+}
+
+html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-shop > span {
+  display: none;
+}
+
+@container vrui (max-width: 719px) {
+  html.vr-landscape .vr-menu-row > .vr-btn-shop {
+    flex: none;
+    width: 52px;
+    padding: 0;
+  }
+
+  html.vr-landscape .vr-menu-row > .vr-btn-shop > span {
+    display: none;
+  }
+
+  html.vr-landscape .vr-menu-foot:has(.vr-menu-extra:not([hidden])) > .vr-btn-start .vr-start-ico {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -385,9 +451,31 @@ html.vr-landscape .vr-res {
   padding-bottom: calc(var(--vr-sab) + 12px);
 }
 
+/* 2.0.1: the head scrolls on its own when the title and up to five notes need more than the room
+   above the buttons (≈ 210 px at 360 px height). Centred in its cell it spilled over the top edge and
+   under NOCHMAL. Still centred while it fits (the two empty pseudo items share the free space); the
+   side padding keeps the title's glow inside the scroll box. */
 html.vr-landscape .vr-res-head {
   grid-area: head;
-  align-self: center;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 -12px;
+  padding: 0 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html.vr-landscape .vr-res-head::-webkit-scrollbar {
+  display: none;
+}
+
+html.vr-landscape .vr-res-head::before,
+html.vr-landscape .vr-res-head::after {
+  content: '';
+  flex: 1 1 0;
 }
 
 html.vr-landscape .vr-res-title {
@@ -498,7 +586,91 @@ html.vr-landscape .vr-of-panel {
   max-width: 760px;
 }
 
-/* START and SHOP a little slimmer, so a fourth button (offer) still leaves START its word */
+/* ------------------------------------------------------------------------------------------------
+   Portal decision. 2.0.1: the portrait column (title, stakes, notes, two stacked buttons) needs
+   ~440–490 px; on a 360–430 px tall screen WEITERKÄMPFEN was cut off, EXTRAHIEREN too at 360 px,
+   and the run waits at the portal (Back and pause are off there). Landscape: the title on top, the
+   stakes on the left with the heat note and the next threat beside them, EXTRAHIEREN and
+   WEITERKÄMPFEN side by side at the bottom – ≈ 300 px at 640 × 360. Should it still not fit (a large
+   system font), the panel scrolls instead of cutting the buttons off. */
+
+html.vr-landscape .vr-portal-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-areas:
+    'head   head'
+    'stakes note'
+    'stakes threat'
+    'foot   foot';
+  align-content: center;
+  align-content: safe center; /* too tall: from the top (plain center would push the title out of reach) */
+  gap: 10px 16px;
+  padding-top: calc(var(--vr-sat) + 10px);
+  padding-bottom: calc(var(--vr-sab) + 10px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html.vr-landscape .vr-portal-in::-webkit-scrollbar {
+  display: none;
+}
+
+html.vr-landscape .vr-portal-head {
+  grid-area: head;
+  margin-top: 0;
+}
+
+html.vr-landscape .vr-portal-title {
+  margin-top: 8px;
+  font-size: 34px;
+}
+
+html.vr-landscape .vr-stakes {
+  grid-area: stakes;
+  align-self: center;
+  margin-top: 0;
+}
+
+/* the note sits on the bottom of its row and the threat on the top of its: the two stay together
+   beside the middle of the stakes, whichever of them is there */
+html.vr-landscape .vr-heat-note {
+  grid-area: note;
+  align-self: end;
+  margin: 0 auto;
+}
+
+html.vr-landscape .vr-threat {
+  grid-area: threat;
+  align-self: start;
+  margin: 0 auto;
+}
+
+html.vr-landscape .vr-portal-foot {
+  grid-area: foot;
+  flex-direction: row;
+  align-items: stretch;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+html.vr-landscape .vr-portal-foot > .vr-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+  min-height: 58px;
+  padding: 0 14px;
+  gap: 8px;
+  font-size: 22px;
+  letter-spacing: 0.1em;
+}
+
+html.vr-landscape .vr-portal-foot > .vr-btn .vr-icon {
+  font-size: 24px;
+}
+
+/* START and SHOP a little slimmer, so the SHOP row still fits beside START's word (the foot above) */
 html.vr-landscape .vr-menu-foot > .vr-btn-start {
   font-size: 24px;
   letter-spacing: 0.14em;
@@ -622,4 +794,65 @@ html.vr-landscape .vr-rv-foot > .vr-btn {
   min-width: 0;
   min-height: 56px;
   font-size: 22px;
+}
+
+/* 2.0.1 revive: the fine print (inside the footer, revive.js) takes its own line under the two
+   buttons – as a third item of the row it squeezed both, and WIEDERBELEBEN ran over NEIN, DANKE.
+   With that line the panel still fits 360 px: a smaller title and ring, tighter gaps. The labels
+   fit their halves (≈ 300 px at 640 px) and would end in "…" before they overlap; should the panel
+   still be too tall (a large system font), it scrolls. */
+html.vr-landscape .vr-rv-in {
+  gap: 8px;
+  padding-top: calc(var(--vr-sat) + 10px);
+  padding-bottom: calc(var(--vr-sab) + 10px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+html.vr-landscape .vr-rv-in::-webkit-scrollbar {
+  display: none;
+}
+
+html.vr-landscape .vr-rv-title {
+  font-size: 34px;
+}
+
+html.vr-landscape .vr-rv-ring {
+  width: 120px;
+  height: 120px;
+  margin: 0;
+}
+
+html.vr-landscape .vr-rv-core .vr-icon {
+  font-size: 20px;
+}
+
+html.vr-landscape .vr-rv-sec {
+  font-size: 42px;
+}
+
+html.vr-landscape .vr-rv-foot {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+html.vr-landscape .vr-rv-foot > .vr-btn {
+  gap: 8px;
+  padding: 0 14px;
+  font-size: 20px;
+  letter-spacing: 0.1em;
+}
+
+html.vr-landscape .vr-rv-foot > .vr-btn > span:first-of-type {
+  min-width: 0;
+  margin: -4px 0;
+  padding: 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html.vr-landscape .vr-rv-fine {
+  flex: 1 0 100%;
 }

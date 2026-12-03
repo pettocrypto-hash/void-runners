@@ -479,7 +479,8 @@
   line-height: 1.25;
   text-align: center;
 }
-.vr-ab-lock .vr-ico {
+/* icons.js draws svg.vr-icon (until 2.0.1 this aimed at .vr-ico, which no element has: 12 px lock) */
+.vr-ab-lock .vr-icon {
   width: 18px;
   height: 18px;
 }
@@ -6334,9 +6335,11 @@
   position: relative;
 }
 
-.vr-credits.is-record::after,
-.vr-stat.is-record::after {
-  content: 'REKORD';
+/* 2.0.1: the ribbon's word comes from results.js (data-rec = t('REKORD')): text in css skips t() and
+   showed German "REKORD" to English players */
+.vr-credits.is-record[data-rec]::after,
+.vr-stat.is-record[data-rec]::after {
+  content: attr(data-rec);
   position: absolute;
   top: -8px;
   right: 8px;
@@ -7242,6 +7245,29 @@
   color: var(--a);
 }
 
+/* 2.0.1: the title gives way to the chip – its text ends in "…" instead of running under the chip.
+   The padding keeps the glow inside the clip box, the negative margin keeps the layout. */
+.vr-sheet-title > span {
+  min-width: 0;
+  margin: -12px;
+  padding: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* below 400 px the 24 px title of the short screens (until 2.0.1 only below 360 px): BATTLE PASS +
+   "12 Tage", ACHIEVEMENTS + "12/40", RANGLISTE + AKTUALISIEREN fit a 360 × 800 phone in full */
+@container vrui (max-width: 399px) {
+  .vr-sheet-title {
+    font-size: 24px;
+    letter-spacing: 0.1em;
+  }
+
+  .vr-sheet-title .vr-icon {
+    font-size: 24px;
+  }
+}
+
 .vr-sheet-chip {
   flex: none;
   display: inline-flex;
@@ -7837,6 +7863,7 @@
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.04em;
+  text-overflow: ellipsis; /* the last resort of menu.js fitHubLabels: "…", never a cut letter */
   white-space: nowrap;
   color: #fff;
 }
@@ -10948,10 +10975,7 @@ a.vr-row-link:focus {
     display: none;
   }
 
-  .vr-sheet-title {
-    font-size: 24px;
-    letter-spacing: 0.1em;
-  }
+  /* .vr-sheet-title: 24 px below 400 px (the shared sheet pieces) */
 
   .vr-dl-hero {
     grid-template-columns: 76px minmax(0, 1fr);
@@ -11829,6 +11853,13 @@ a.vr-row-link:focus {
 
 .vr-hub-label.is-short::after {
   content: attr(data-short);
+}
+
+/* 2.0.1: and one that clips even then – six tiles (RANGLISTE is live) on a 360 px phone or in the
+   landscape menu: MISSIONEN, ERFOLGE, MISSIONS, TROPHIES – loses its letter-spacing (a long label
+   keeps its tighter one); menu.js scales its font down to fit (9 px at least) */
+.vr-hub-label.is-fit:not(.is-long) {
+  letter-spacing: 0;
 }
 
 /* --- results: reward rows enter one by one -------------------------------------------- */

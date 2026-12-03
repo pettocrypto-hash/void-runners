@@ -4724,6 +4724,8 @@ try {
   set('.rotate-hint-portrait', t('Bitte ins Hochformat drehen'));
   set('.rotate-hint-landscape', t('Bitte ins Querformat drehen'));
   set('.rotate-hint-back', t('Hochformat verwenden'));
+  // 2.0.1: the canvas's accessible name too (it sits outside #ui; English screen readers said "Spielfeld")
+  if (canvas) canvas.setAttribute('aria-label', t('Spielfeld'));
 } catch {
   // no document (tools): nothing to set
 }

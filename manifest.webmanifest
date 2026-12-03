@@ -1,7 +1,7 @@
 {
   "name": "VOID RUNNERS",
   "short_name": "VOID RUNNERS",
-  "description": "Survivors-Roguelite im Neon-Look: überleben, extrahieren, aufrüsten.",
+  "description": "Survivors-Roguelite im Neon-Look: überleben, extrahieren, aufrüsten. · Neon survivors roguelite: survive, extract, upgrade.",
   "lang": "de",
   "dir": "ltr",
   "start_url": "./?source=pwa",
@@ -26,14 +26,14 @@
       "sizes": "1170x2532",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Ein Run: Gegnerwellen, Combo und das nächste Extraktionsportal"
+      "label": "Ein Run: Gegnerwellen, Combo und das nächste Extraktionsportal · A run: enemy waves, combo and the next extraction portal"
     },
     {
       "src": "assets/screens/menu.jpg",
       "sizes": "1170x2532",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Das Hauptmenü mit Runnern, Zonen, Daily, Missionen und Battle Pass"
+      "label": "Das Hauptmenü mit Runnern, Zonen, Daily, Missionen und Battle Pass · The main menu with runners, zones, Daily, missions and Battle Pass"
     }
   ]
 }

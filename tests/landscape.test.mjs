@@ -132,3 +132,17 @@ test('the settings screen offers "Ausrichtung" in the menu only, never in the pa
   const pause = S.settingsRowsHtml(state, {});
   assert.doesNotMatch(pause, /data-key="orientation"/);
 });
+
+test('safe areas: the probe measures all four insets – the stick on the right keeps clear of a right cutout (2.0.1)', async () => {
+  const { parseCss } = await import('./css-cascade.mjs');
+  const rules = parseCss(readFileSync(new URL('../css/style.css', import.meta.url), 'utf8'), 'css/style.css');
+  const probe = rules.find((r) => r.selectors.includes('.safe-probe'));
+  assert.ok(probe, '.safe-probe rule');
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const d = probe.decls.find((x) => x.prop === `padding-${side}`);
+    assert.ok(d && d.value === `env(safe-area-inset-${side}, 0px)`, `padding-${side} measures env(safe-area-inset-${side})`);
+  }
+  // main.js hands the right one to the input (input.setLayout(w, h, left, bottom, right))
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /input\.setLayout\(w, h, parseFloat\(cs\.paddingLeft\) \|\| 0, safeBottom, parseFloat\(cs\.paddingRight\) \|\| 0\)/);
+});

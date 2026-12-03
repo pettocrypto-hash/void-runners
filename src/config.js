@@ -42,9 +42,13 @@ export const CONFIG = {
     // 2.0 landscape (setting "Querformat"): the run's frame turns by 90° (world.frame, world.js
     // makeFrame) – spawn frame simHeight × simWidth, leash safeHeight × simWidth, daily auto-aim
     // dailyView h × w. The attack frame is its own: the narrowest supported landscape screen
-    // (640 × 360 CSS px = 711 × 400 units) shows ±355 units sideways; the compact landscape HUD plus
-    // boss bar ends at ≈ 84 CSS px ≈ 90 units, which leaves ≈ 110 units clear above the player,
-    // ≈ 170 below (the off-screen-arrow margin). 680 × 280 ≈ the portrait frame's 400 × 480 in area.
+    // (640 × 360 CSS px = 711 × 400 units) shows ±355 units sideways; the compact landscape HUD ends
+    // at 58 CSS px, with the boss bar at 94 (css/landscape.css grid rows, summed like portrait's
+    // 118 / 156 in tests/landscape.test.mjs), which leaves ≈ 136 units clear above the player, ≈ 96
+    // with the boss bar (≈ 104 on 390 px tall screens), and ≈ 170 below (the off-screen-arrow margin).
+    // safeUp lies between the two: in a boss fight the bar covers its top ≈ 14 units on 360 px tall
+    // screens (portals keep below the bar: portal.landscapeBox). 680 × 280 ≈ the portrait frame's
+    // 400 × 480 in area.
     landscape: { attackHalfWidth: 340, safeUp: 110, safeDown: 170 },
   },
 
@@ -227,11 +231,13 @@ export const CONFIG = {
     // the ≈ 182 units clear above the player on a 360 × 640 phone (see view.safeUp).
     box: { x: 150, up: 150, down: 230 },
     // 2.0 landscape (world.frame.landscape): the same rules in the turned frame (view.landscape) – the
-    // portal top at the HUD (up + radius = safeUp 110), 40 units inside the frame below and 20 at the
-    // sides like the box above, so it is on screen on every landscape phone (400 units high, ≥ 711
-    // wide). up and down are shorter than minDist: extraction.js folds steep directions flatter, so a
-    // portal still opens at least minDist away.
-    landscapeBox: { x: 290, up: 80, down: 100 },
+    // portal top (up + radius = 90) stays inside the ≈ 96 units the HUD with the boss bar leaves clear
+    // above the player on a 360 px tall phone (94 CSS px; ≈ 5 to spare, a larger system font makes the
+    // timer row a few px taller), 40 units inside the frame below and 20 at the sides like the box
+    // above, so it is on screen on every landscape phone (400 units high, ≥ 711 wide). up and down are
+    // shorter than minDist: extraction.js folds steep directions flatter, so a portal still opens at
+    // least minDist away.
+    landscapeBox: { x: 290, up: 60, down: 100 },
     minDist: 120,
     // s with the player's centre inside the portal before the decision opens. A full-speed pass
     // through the middle (60 units at ≤ 165 units/s ≈ 0.36 s) never triggers it.

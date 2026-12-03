@@ -256,8 +256,8 @@ html.vr-landscape .vr-hub {
   gap: 4px;
 }
 
-/* the last resort (gift and offer together below ~800 px): the row takes a second line instead of
-   running under START – the menu then scrolls a little */
+/* the last resort (gift and offer together below 700 px, a locked START with an extra below ~700):
+   the row takes a second line instead of running under START – the menu then scrolls a little */
 html.vr-landscape .vr-menu-foot > .vr-menu-row {
   grid-area: row;
   flex-wrap: wrap;
@@ -285,9 +285,10 @@ html.vr-landscape .vr-menu-foot > .vr-btn-start {
 }
 
 /* 2.0.1: with the login gift or the starter offer in the row – and below 720 px anyway – SHOP shows
-   its icon only (renderFoot keeps "Shop" as its aria-label), and below 720 px START drops its ▶ for
-   them: row and START then fit side by side from 640 px with one extra button, from ~800 px with
-   both (below that the row takes its second line, see above). A locked START keeps its lock
+   its icon only (renderFoot keeps "Shop" as its aria-label), and below 844 px START drops its ▶ for
+   them: row and START then fit side by side from 640 px with one extra button, from 700 px with
+   both (below that the row takes its second line, see above; browser check 03.12.2026: with the ▶
+   the row needed 374 of 367 px at 740 × 360, wrapped, and START sat half under the screen edge). A locked START keeps its lock
    (renderFoot draws it in the same span, review 2.0.1): with an extra button below ~700 px the row
    then takes its second line. */
 html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-shop {
@@ -311,6 +312,9 @@ html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-sho
     display: none;
   }
 
+}
+
+@container vrui (max-width: 843px) {
   html.vr-landscape .vr-menu-foot:has(.vr-menu-extra:not([hidden])) > .vr-btn-start:not(.is-disabled) .vr-start-ico {
     display: none;
   }

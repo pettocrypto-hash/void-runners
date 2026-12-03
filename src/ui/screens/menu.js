@@ -308,13 +308,16 @@ export function createMenu(layer, ctx) {
       (sel && sel.effectText ? `<small>${icon('sparkle', null, { glow: false })}${esc(sel.effectText)}</small>` : '') +
       '</div>' +
       `<div class="vr-skinbar-list">${chips}</div>`;
+    // the strip alone scrolls sideways to the selected chip (2.0.1 browser check: scrollIntoView also
+    // scrolled the menu itself – a landscape menu that needs a little scrolling opened with its top,
+    // credits, heat and mining bot, cut off)
     const on = el.skins.querySelector('.vr-skin-chip.is-selected');
-    if (on && typeof on.scrollIntoView === 'function') {
-      try {
-        on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      } catch {
-        // old engines: no options object
-      }
+    const list = el.skins.querySelector('.vr-skinbar-list');
+    if (on && list && typeof on.getBoundingClientRect === 'function' && typeof list.getBoundingClientRect === 'function') {
+      const lr = list.getBoundingClientRect();
+      const cr = on.getBoundingClientRect();
+      const by = cr.left < lr.left ? cr.left - lr.left : cr.right > lr.right ? cr.right - lr.right : 0;
+      if (by !== 0) list.scrollLeft = (Number(list.scrollLeft) || 0) + by;
     }
   }
 

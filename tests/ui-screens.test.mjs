@@ -350,7 +350,7 @@ test('landscape HUD laid out with Android fonts (German, English; 640 × 360 …
 
 // --- landscape menu (ui-screens #11, #5) ------------------------------------------------------------------
 
-test('landscape menu: START is never narrower than its word; with gift / offer SHOP goes icon-only, below 720 px START drops ▶', () => {
+test('landscape menu: START is never narrower than its word; with gift / offer SHOP goes icon-only, below 844 px START drops ▶', () => {
   const { doc, ui } = page(true);
   ui.showMenu(menuModel(WITH_EXTRAS), handlers());
   assert.ok(doc.querySelector('.vr-btn-gift') && doc.querySelector('.vr-btn-offer'), 'gift and offer are in the row');
@@ -364,7 +364,9 @@ test('landscape menu: START is never narrower than its word; with gift / offer S
   }
   assert.match(doc.querySelector('.vr-btn-shop').getAttribute('aria-label'), /^Shop\b/, 'the icon keeps its name');
   assert.equal(valueOf(CSS, doc.querySelector('.vr-start-ico'), 'display', LAND), 'none');
-  assert.notEqual(valueOf(CSS, doc.querySelector('.vr-start-ico'), 'display', { w: 720, h: 360 }), 'none');
+  // browser check 03.12.2026: with the ▶ the row and START needed 374 of 367 px at 740 × 360
+  for (const w of [720, 740, 800, 843]) assert.equal(valueOf(CSS, doc.querySelector('.vr-start-ico'), 'display', { w, h: 360 }), 'none', w + ' px');
+  assert.notEqual(valueOf(CSS, doc.querySelector('.vr-start-ico'), 'display', { w: 844, h: 390 }), 'none');
   // without gift and offer: SHOP keeps its word from 720 px on, START its ▶ everywhere
   const plain = page(true);
   plain.ui.showMenu(menuModel(NO_EXTRAS), handlers());
@@ -422,13 +424,15 @@ function footRow(doc, env) {
 
 // Below these widths the row takes its second line (START keeps its word, see above). The Roboto bound
 // is a little wider than Android's Roboto Condensed: gift and offer fit there from ~800 px.
-test('landscape menu laid out with Android fonts: the SHOP row beside START from 640 px (also with the gift), with gift and offer from 844 px, a locked START with the gift from 700 px', () => {
+test('landscape menu laid out with Android fonts: the SHOP row beside START from 640 px (also with the gift), with gift and offer from 760 px (Roboto bound), a locked START with the gift from 700 px', () => {
   const SIZES = [[640, 360], [667, 375], [700, 360], [719, 360], [720, 360], [760, 360], [800, 360], [844, 390], [932, 430]];
   const cases = [
     ['plain', NO_EXTRAS, false, 640],
     ['gift', { login: { claimable: true }, offer: null }, false, 640],
     ['gift, locked runner', { login: { claimable: true }, offer: null }, true, 700],
-    ['gift and offer', WITH_EXTRAS, false, 844],
+    // 2.0.1 browser check: START without its ▶ below 844 px – with a condensed font (Bahnschrift SemiCondensed)
+    // the row fits beside it from 700 px; the Roboto bound here proves it from 760 px (720: 361 of 357 px)
+    ['gift and offer', WITH_EXTRAS, false, 760],
   ];
   for (const [name, extras, locked, from] of cases) {
     const { doc, ui } = page(true);
@@ -439,6 +443,29 @@ test('landscape menu laid out with Android fonts: the SHOP row beside START from
       const { need, room } = footRow(doc, { w, h });
       assert.ok(need <= room, `${name}, ${w}×${h}: SHOP row and START need ${need.toFixed(1)} of ${room.toFixed(1)} px`);
     }
+  }
+});
+
+test('menu (browser check 03.12.2026): the skin strip scrolls sideways to the selected skin – never the menu itself', () => {
+  const { doc, ui } = page(true);
+  const proto = Object.getPrototypeOf(doc.createElement('div'));
+  const into = proto.scrollIntoView;
+  let calls = 0;
+  proto.scrollIntoView = () => calls++;
+  const rect = proto.getBoundingClientRect;
+  // the strip shows 0–200 px; the selected chip lies at 260–312 px
+  proto.getBoundingClientRect = function () {
+    if (this.classList && this.classList.contains('vr-skinbar-list')) return { left: 0, right: 200, top: 0, bottom: 60, width: 200, height: 60 };
+    if (this.classList && this.classList.contains('is-selected')) return { left: 260, right: 312, top: 4, bottom: 56, width: 52, height: 52 };
+    return rect.call(this);
+  };
+  try {
+    ui.showMenu(menuModel(), handlers());
+    assert.equal(calls, 0, 'no scrollIntoView: it scrolled every scrolling ancestor, the menu too');
+    assert.equal(doc.querySelector('.vr-skinbar-list').scrollLeft, 112, 'the strip alone, by what the chip lay beyond its edge');
+  } finally {
+    proto.scrollIntoView = into;
+    proto.getBoundingClientRect = rect;
   }
 });
 

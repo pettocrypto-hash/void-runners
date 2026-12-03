@@ -1,0 +1,66 @@
+# Handy-Test VOID RUNNERS 2.0.1 – die echte App aus dem internen Test
+
+Stand 03.12.2026 · versionCode 20001 · Branch `feature/v2.0`
+
+Diesmal testest du nicht die DEV-App, sondern genau die App, die später in den Store geht. Google Play
+installiert sie dir über den **internen Test**. Das ist keine Veröffentlichung: Nur die Konten auf
+deiner Testerliste sehen sie.
+
+## Vorher einrichten (einmalig, das machst du selbst)
+
+1. **Lizenztester eintragen:** Play Console → Einstellungen → Lizenztests. Trag das Google-Konto ein,
+   das auf deinem Handy angemeldet ist, Antwort „LICENSED“. Nur dann sind Käufe im Test kostenlose
+   Testkäufe. **Ohne diesen Schritt kosten Käufe echtes Geld.**
+2. **Handy als AdMob-Testgerät:** AdMob → Einstellungen → Testgeräte → Testgerät hinzufügen. Dafür
+   brauchst du die Werbe-ID des Handys (Android-Einstellungen → Google → Alle Dienste → Werbung). Dann
+   zeigt dir die echte App Test-Anzeigen. Ohne das gilt: **nie auf eine Anzeige tippen.** Klicks auf
+   eigene Anzeigen können das AdMob-Konto sperren.
+3. **Internen Test anlegen:** Play Console → Testen → Interner Test.
+   - Unter „Tester“ eine E-Mail-Liste mit deinem Konto anlegen.
+   - Ein neues Release mit der Datei `app-release.aab` (versionCode 20001) erstellen und für den internen
+     Test freigeben.
+   - Den Teilnahme-Link auf dem Handy öffnen, „Tester werden“ antippen, dann über Google Play aktualisieren.
+
+## Gut zu wissen
+
+- **Dein Spielstand:** Die Test-App ersetzt deine installierte Version, denn es ist dieselbe App. Dein
+  echter 1.1.2-Spielstand wird dabei auf 2.0 umgestellt, und genau das soll der Test prüfen. Mach vorher
+  einen Screenshot vom Menü zum Vergleich. Zurück auf 1.1.2 geht auf diesem Handy danach nicht mehr;
+  beim Release passiert dasselbe.
+- **Rangliste:** Der Server arbeitet noch mit den Regeln von 2.0.0. Die neuen Regeln (Kontingent,
+  Namensfilter) kommen erst mit dem Worker-Update, und das gibt es nur mit deinem OK.
+- **Debug-Overlay:** 5× auf die Versionsnummer zeigt FPS und das LOG (außerhalb eines Runs LOG, dann
+  KOPIEREN). Cheats wie Zeit-Sprung oder Gott-Modus gibt es in dieser App nicht.
+
+## Was zu prüfen ist (wichtigstes zuerst)
+
+1. **Spielstand nach dem Update:** Sind Credits, Upgrades, Runner, Skins, Heat und Rekorde wie vorher?
+2. **Käufe (nur mit Lizenztester):**
+   - Ein Credit-Paket kaufen: Kommen die Credits genau einmal an?
+   - Einen Exklusiv-Skin kaufen (Neon-Geist oder Sonnensturm): Ist er sofort da und gewählt?
+   - Auf dem Google-Blatt abbrechen: Steht dort „Kauf abgebrochen“, und ist nichts gebucht?
+   - Einstellungen → „Käufe wiederherstellen“: Wird nichts doppelt gutgeschrieben?
+3. **Werbung (nur als Testgerät):**
+   - Ein Werbevideo für eine Belohnung ansehen: Kommt die Belohnung genau einmal?
+   - Nach dem Kauf von „Werbefrei“: Kommt keine Werbung mehr?
+4. **Querformat** (Einstellungen → Ausrichtung → Querformat, das geht nur im Menü):
+   - Sind die Level-up-Karten gleich groß, und steht der Text in den Kästchen?
+   - Passt das Menü ganz auf den Bildschirm, mit START unten und der Kopfzeile oben?
+   - Ist der Timer im Run frei?
+5. **Upgrade-Klang:** Kommt beim Level-up wieder der Klang aus 1.x?
+6. **Kernboost** im Shop: Zeigt er „Schaden ×… → ×…“, und erhöht jede gekaufte Stufe die Zahl?
+7. **Grafik:** Einstellungen → Grafik → Maximal. Ist das Bild sichtbar schärfer als auf Hoch?
+8. **Exklusiv-Skins:** Heben sich Neon-Geist und Sonnensturm im Menü und im Run deutlich ab?
+9. **Daily:** Jeder hat dort alle drei Spezialattacken auf Stufe 1, egal was im Shop gekauft ist.
+10. **Ton beim Start:**
+    - Spielt die Musik ohne Tippen?
+    - App gleich nach dem Start in den Hintergrund: Bleibt es still?
+    - Zurück in der App: Ist der Ton wieder da?
+11. **Unterbrechungen:** Benachrichtigung, App-Wechsel, Bildschirm sperren, wie in `TESTANLEITUNG-2.0.md`
+    unter Punkt 1.
+
+## Rückmeldung
+
+Schreib mir, was dir auffällt, am besten mit Screenshot, Gerät und dem Schritt, bei dem es passiert ist.
+Erst nach deinem OK aus diesem Test ersetzt 2.0.1 die genehmigte 2.0.0 in der Produktion, und
+veröffentlicht wird nur mit deiner ausdrücklichen Freigabe.

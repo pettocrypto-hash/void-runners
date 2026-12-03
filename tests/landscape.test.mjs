@@ -1,6 +1,7 @@
 // 2.0 "Ausrichtung: Querformat" (user request 02.12.2026): the run's fixed simulation frame turns by
 // 90° (world.frame), portrait stays exactly as before, the setting lives in the profile, and the
-// landscape stylesheet never touches portrait. Portals and the VOID-HERZ teleport respect the frame.
+// landscape stylesheet never touches portrait. Portals and the VOID-HERZ teleport respect the frame;
+// the portals also stay clear of the HUD with the boss bar, where the stylesheets put its bottom edge.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,9 +13,153 @@ import { spawnPointAt } from '../src/game/spawner.js';
 import { spawnBossAt, updateBosses } from '../src/game/bosses.js';
 import { fitDirection, openFinalPortal, openPortalNow, updateExtraction } from '../src/game/extraction.js';
 import { DEFAULT_SETTINGS, defaultProfile as createProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
+import { createUI } from '../src/ui/ui.js';
+import { createDocument, installDom, matchesSelector } from './fake-dom.mjs';
+import { loadCss, valueOf } from './css-cascade.mjs';
 
 const DT = 1 / 60;
 const V = CONFIG.view;
+const LANDSCAPE_PHONES = [{ w: 640, h: 360 }, { w: 780, h: 360 }, { w: 844, h: 390 }]; // the lowest ones
+
+/**
+ * Where the real HUD (src/ui in tests/fake-dom.mjs, every chip on, the daily score beside the timer)
+ * ends on each w × h screen, in CSS px from the top, without and with the boss bar → [{ env, calm,
+ * boss }]. The stylesheets' cascade (tests/css-cascade.mjs) stacked the way the browser lays the HUD
+ * out: px heights (border-box), padding and margins, a flex row's tallest item, the items of a block
+ * or flex column one under the other, grid rows from grid-template-areas (the tallest one-row item;
+ * one that spans rows must fit them), text lines (font-size × line-height), em-sized icons. Anything
+ * else throws, so a new kind of size in the HUD fails the test instead of measuring wrong. Safe areas
+ * are 0 (a landscape phone's cutout is at the side).
+ */
+function hudBottoms(landscape, screens) {
+  const css = loadCss();
+  const dom = installDom();
+  try {
+    const hud = (boss) => {
+      const doc = createDocument();
+      globalThis.document = doc;
+      if (landscape) doc.documentElement.className = 'vr-landscape';
+      const root = doc.createElement('div');
+      root.id = 'ui';
+      doc.body.appendChild(root);
+      const ui = createUI(root, { config: CONFIG });
+      const w = G.createWorld({ seed: 'hud', landscape, heat: 10 });
+      if (boss) {
+        spawnBossAt(w, 'hunter', 1, w.player.x + 200, w.player.y); // JÄGER, as at 2:00
+        updateBosses(w, 1e-9);
+      }
+      ui.hud.show();
+      ui.hud.update(w);
+      ui.hud.setDailyScore(12345);
+      const el = doc.querySelector('.vr-hud');
+      assert.equal(el.classList.contains('has-boss'), boss, 'the boss bar is shown with a boss');
+      return el;
+    };
+    const calm = hud(false);
+    const boss = hud(true);
+    // a lookup only goes through the rules that can match the element (the same winner, much faster)
+    const mine = new Map();
+    const rules = (el) => {
+      if (!mine.has(el)) mine.set(el, css.filter((r) => r.selectors.some((s) => matchesSelector(el, s, { dynamic: true }))));
+      return mine.get(el);
+    };
+    return screens.map((env) => ({ env, calm: cssBottom(rules, calm, env), boss: cssBottom(rules, boss, env) }));
+  } finally {
+    dom.restore();
+  }
+}
+
+/** The bottom edge (CSS px) of the element `hud` on screen env, see hudBottoms (rules(el): its rules). */
+function cssBottom(rules, hud, env) {
+  const v = (el, prop) => valueOf(rules(el), el, prop, env);
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  const fontSize = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const f = v(e, 'font-size');
+      if (f === undefined) continue;
+      if (!/^[\d.]+px$/.test(f)) throw new Error(`.${e.className}: font-size ${f}`);
+      return parseFloat(f);
+    }
+    return 16;
+  };
+  const len = (el, prop) => {
+    const s = v(el, prop);
+    if (s === undefined || s === 'auto') return null;
+    if (s === '0') return 0;
+    const m = /^(?:calc\(var\(--vr-sa[trbl]\) \+ )?([\d.]+)(px|em)\)?$/.exec(s); // safe-area insets 0
+    if (!m) throw new Error(`.${el.className}: ${prop} ${s}`);
+    return m[2] === 'em' ? Number(m[1]) * fontSize(el) : Number(m[1]);
+  };
+  const lineHeight = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      const l = v(e, 'line-height');
+      if (l !== undefined) return /^[\d.]+$/.test(l) ? Number(l) * fontSize(el) : len(e, 'line-height');
+    }
+    throw new Error(`.${el.className}: line-height normal`);
+  };
+  // the children that take part in the layout (display: contents hands its own over)
+  const flow = (el) =>
+    [...el.children].flatMap((c) => {
+      const d = v(c, 'display');
+      if (d === 'none' || /^(absolute|fixed)$/.test(v(c, 'position') || '')) return [];
+      return d === 'contents' ? flow(c) : [c];
+    });
+  const outer = (el) => (len(el, 'margin-top') || 0) + height(el) + (len(el, 'margin-bottom') || 0);
+  const height = (el) => {
+    const h = len(el, 'height');
+    if (h !== null) return h;
+    for (const b of ['border', 'border-top', 'border-bottom', 'border-width']) {
+      if (!/^(none|0)?$/.test(v(el, b) || '')) throw new Error(`.${el.className}: a border around content`);
+    }
+    return Math.max(len(el, 'min-height') || 0, (len(el, 'padding-top') || 0) + content(el) + (len(el, 'padding-bottom') || 0));
+  };
+  const grid = (el, kids) => {
+    const rows = [...String(v(el, 'grid-template-areas') || '').matchAll(/'([^']*)'|"([^"]*)"/g)].map((m) => (m[1] ?? m[2]).trim().split(/\s+/));
+    if (rows.length === 0) {
+      // no areas: one auto-placed row (portrait .vr-hud-row)
+      const cols = String(v(el, 'grid-template-columns')).trim().split(/\s+(?![^(]*\))/).length;
+      if (kids.length > cols) throw new Error(`.${el.className}: ${kids.length} items in ${cols} columns`);
+      return Math.max(0, ...kids.map(outer));
+    }
+    const gap = len(el, 'row-gap') || 0;
+    const size = rows.map(() => 0);
+    const spans = [];
+    for (const k of kids) {
+      const area = v(k, 'grid-area');
+      const at = rows.flatMap((r, i) => (r.includes(area) ? [i] : []));
+      if (at.length === 0) throw new Error(`.${k.className}: area ${area} not in the template`);
+      if (at.length === 1) size[at[0]] = Math.max(size[at[0]], outer(k));
+      else spans.push([k, at]);
+    }
+    for (const [k, at] of spans) assert.ok(outer(k) <= sum(at.map((i) => size[i])) + gap * (at.length - 1), `.${k.className} fits its rows`);
+    // the visible end: the bottom of the last row with an item (an empty last row adds only its gap)
+    let last = size.length - 1;
+    while (last > 0 && size[last] === 0) last--;
+    return sum(size.slice(0, last + 1)) + gap * last;
+  };
+  const content = (el) => {
+    const d = v(el, 'display') || '';
+    const kids = flow(el);
+    if (d === 'grid') return grid(el, kids);
+    if (kids.length === 0) return el.textContent.trim() ? lineHeight(el) : 0;
+    const hs = kids.map(outer);
+    if (/flex/.test(d)) {
+      if (/column/.test(v(el, 'flex-direction') || '')) return sum(hs) + (len(el, 'row-gap') || 0) * (hs.length - 1);
+      if (/^wrap/.test(v(el, 'flex-wrap') || '')) throw new Error(`.${el.className}: a flex row that wraps`);
+      return Math.max(...hs);
+    }
+    // a block: its items one under the other (none of them inline, none with a bottom margin to collapse)
+    for (const k of kids) {
+      const kd = v(k, 'display') || (k.localName === 'div' ? 'block' : 'inline');
+      if (!/^(block|flex|grid)$/.test(kd) || len(k, 'margin-bottom')) throw new Error(`.${k.className}: not a plain block in .${el.className}`);
+    }
+    return sum(hs);
+  };
+  return (len(hud, 'padding-top') || 0) + content(hud);
+}
+
+/** World units clear above the player (the screen's centre) under a HUD that ends `bottom` CSS px down. */
+const clearAbove = (env, bottom) => ((env.h / 2 - bottom) * V.width) / Math.min(env.w, env.h);
 
 test('frame: portrait is CONFIG.view as in 1.x, landscape the same frame turned by 90°', () => {
   const p = makeFrame(false);
@@ -63,10 +208,10 @@ test('frame: in landscape every spawn point lies outside the screen (no enemy po
 
 test('fitDirection (portals, VOID-HERZ teleport): a direction that fits stays, a steeper one folds flatter in its own quadrant, uniform draws stay uniform', () => {
   const out = { x: 0, y: 0 };
-  // the landscape portal box: 80 up, 100 down, minDist 120
-  const up = 80;
-  const down = 100;
-  const minD = 120;
+  // the landscape portal box: up and down shorter than minDist
+  const { up, down } = CONFIG.portal.landscapeBox;
+  const minD = CONFIG.portal.minDist;
+  assert.ok(up < minD && down < minD, 'the box folds directions in both halves');
   const N = 36000;
   const bins = { up: new Array(12).fill(0), down: new Array(12).fill(0) };
   for (let i = 0; i < N; i++) {
@@ -99,22 +244,42 @@ test('fitDirection (portals, VOID-HERZ teleport): a direction that fits stays, a
   }
 });
 
-test('portals in landscape: on screen, clear of the HUD, at least minDist away – the schedule over many seeds, every direction, the golden final portal', () => {
+test('where the HUD ends, from the stylesheets: portrait at the 118 / 156 CSS px measured in the browser (renderer.js), CONFIG.portal.box clear of it', () => {
+  // the measurement the landscape portal box relies on, checked where the browser measured it
+  const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const constant = (name) => Number(new RegExp(`const ${name} = (\\d+);`).exec(src)[1]);
+  const top = constant('HUD_TOP_CSS');
+  const boss = constant('HUD_BOSS_CSS');
+  for (const m of hudBottoms(false, [{ w: 360, h: 640 }, { w: 390, h: 844 }])) {
+    assert.equal(m.calm, top, `portrait ${m.env.w} × ${m.env.h}: HUD_TOP_CSS`);
+    assert.equal(m.boss, top + boss, `portrait ${m.env.w} × ${m.env.h}: HUD_TOP_CSS + HUD_BOSS_CSS with the boss bar`);
+    const clear = clearAbove(m.env, m.boss);
+    assert.ok(CONFIG.portal.box.up + CONFIG.portal.radius <= clear, `portrait ${m.env.w} × ${m.env.h}: the portal top under the HUD (${clear.toFixed(1)} clear)`);
+  }
+  // landscape: the compact HUD, and the boss bar under it (portals: next test)
+  for (const m of hudBottoms(true, LANDSCAPE_PHONES)) assert.ok(m.calm > 0 && m.boss > m.calm && m.boss < m.env.h / 2, `landscape ${m.env.w} × ${m.env.h}: ${m.calm} / ${m.boss} px`);
+});
+
+test('portals in landscape: on screen, clear of the HUD with the boss bar, at least minDist away – the schedule over many seeds, every direction, the golden final portal', () => {
   const P = CONFIG.portal;
   const L = V.landscape;
   const r = P.radius;
-  // the landscape frame lies inside the narrowest landscape screen (±355 × ±200, see the frame test)
-  // with the compact HUD's clear band (safeUp) above the player
+  // the landscape frame lies inside the narrowest landscape screen (±355 × ±200, see the frame test).
+  // Above the player the HUD with the boss bar decides (JÄGER and PHALANX come with the 2:00 and 4:00
+  // portals, a boss can still be alive at the next one): the band it leaves on the lowest landscape
+  // phones, from the stylesheets (2.0.1: the box reached safeUp 110, up to 14 units under the bar)
+  const band = Math.min(...hudBottoms(true, LANDSCAPE_PHONES).map((m) => clearAbove(m.env, m.boss)));
   const check = (w, pt, what) => {
     const dx = pt.x - w.player.x;
     const dy = pt.y - w.player.y;
-    assert.ok(dy - r >= -L.safeUp - 1e-9, `${what}: top edge ${(dy - r).toFixed(1)} under the HUD`);
+    assert.ok(dy - r >= -band - 1e-9, `${what}: top edge ${(dy - r).toFixed(1)} under the HUD (${band.toFixed(1)} clear above the player)`);
     assert.ok(dy + r <= L.safeDown + 1e-9, `${what}: bottom edge ${(dy + r).toFixed(1)} below the frame`);
     assert.ok(Math.abs(dx) + r <= L.attackHalfWidth + 1e-9, `${what}: side edge ${(Math.abs(dx) + r).toFixed(1)} off the frame`);
     assert.ok(Math.hypot(dx, dy) >= P.minDist - 1e-6, `${what}: ${Math.hypot(dx, dy).toFixed(1)} from the player`);
   };
   const b = P.landscapeBox;
-  assert.ok(b.up + r <= L.safeUp && b.down + r <= L.safeDown && b.x + r <= L.attackHalfWidth, 'landscapeBox inside the landscape frame');
+  assert.ok(b.up + r <= band + 1e-9, `landscapeBox top ${b.up + r} under the HUD with the boss bar (${band.toFixed(1)} clear)`);
+  assert.ok(b.down + r <= L.safeDown && b.x + r <= L.attackHalfWidth, 'landscapeBox inside the landscape frame');
   assert.ok(b.x >= P.minDist, 'room for minDist sideways (fitDirection needs it)');
   // scheduled portals: the real schedule, two rngEvents draws per slot
   for (let i = 0; i < 300; i++) {

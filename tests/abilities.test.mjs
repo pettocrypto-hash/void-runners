@@ -132,7 +132,10 @@ async function mainTests() {
     }
     return JSON.stringify([sim.getRunSummary(w), w.tick, w.player, w.abilities, w.rng, w.rngAI, w.rngCards, w.rngLoot, en]);
   };
-  const expectDmg = (w, key, level) => Math.round(A[key].damage * (1 + A[key].damagePerLevel * (level - 1)) * w.director.hpMul * w.mods.hp * w.stats.damage);
+  // 2.0 QA: a hit is no longer rounded (combat.damageEnemy keeps the fraction on e.hp), so the HP lost is
+  // the exact damage – up to float noise on the 1e7-HP dummies
+  const expectDmg = (w, key, level) => A[key].damage * (1 + A[key].damagePerLevel * (level - 1)) * w.director.hpMul * w.mods.hp * w.stats.damage;
+  const hpLost = (lost, want, msg, tol = 1e-6) => assert.ok(Math.abs(lost - want) < tol, `${msg ? msg + ': ' : ''}lost ${lost}, expected ${want}`);
 
   test('abilities: API and world state follow the contract', () => {
     assert.deepEqual(sim.ABILITY_IDS, ['nova', 'dash', 'storm']);
@@ -191,8 +194,8 @@ async function mainTests() {
     const hp = near.hp;
     assert.equal(sim.useAbility(w, 'nova'), true);
     const d1 = expectDmg(w, 'nova', 1);
-    assert.equal(hp - near.hp, d1);
-    assert.equal(hp - edge.hp, d1, 'an enemy whose body reaches into the radius is hit');
+    hpLost(hp - near.hp, d1);
+    hpLost(hp - edge.hp, d1, 'an enemy whose body reaches into the radius is hit');
     assert.equal(far.hp, hp, 'outside the radius: untouched');
     const kb = A.nova.knockback * w.stats.knockback * (1 - near.kbRes);
     assert.ok(Math.abs(near.kbx - kb) < 1e-6 && Math.abs(near.kby) < 1e-9, `knockback ${near.kbx}, ${near.kby}`);
@@ -214,8 +217,8 @@ async function mainTests() {
     const hp5 = e5.hp;
     sim.useAbility(w5, 'nova');
     assert.ok(w5.mods.hp > 1, 'heat raises enemy HP');
-    const want = Math.round(A.nova.damage * (1 + A.nova.damagePerLevel * 4) * 4 * w5.mods.hp * 1.5);
-    assert.equal(hp5 - e5.hp, want);
+    const want = A.nova.damage * (1 + A.nova.damagePerLevel * 4) * 4 * w5.mods.hp * 1.5;
+    hpLost(hp5 - e5.hp, want);
     assert.equal(abilityDamage(w5, 'nova', 5), A.nova.damage * (1 + A.nova.damagePerLevel * 4) * 4 * w5.mods.hp * 1.5);
     assert.ok(Math.abs(w5.abilities.nova.max - A.nova.cooldown * (1 + A.nova.cooldownPerLevel * 4)) < 1e-9);
     assert.equal(events(w5, 'ability')[0].b, 5);
@@ -246,7 +249,7 @@ async function mainTests() {
     ph2.face = 0; // its back to the player
     const h2 = ph2.hp;
     sim.useAbility(back, 'nova');
-    assert.equal(h2 - ph2.hp, expectDmg(back, 'nova', 1), 'from behind: full damage');
+    hpLost(h2 - ph2.hp, expectDmg(back, 'nova', 1), 'from behind: full damage');
     assert.ok(blocked < (h2 - ph2.hp) * 0.5, `front ${blocked} vs back ${h2 - ph2.hp}`);
     assert.equal(events(front, 'block').length, 1);
   });
@@ -277,9 +280,12 @@ async function mainTests() {
     assert.equal(steps, Math.ceil(A.dash.time / DT - 1e-9), 'the dash takes its time');
     assert.ok(Math.abs(p.x - x0 - A.dash.distance) < 1e-6, `dash distance ${p.x - x0}`);
     assert.ok(Math.abs(p.y - y0) < 1e-9, 'no drift from the steering input');
-    assert.equal(hp - onPath.hp, expectDmg(w, 'dash', 1), 'the enemy on the path is hit exactly once');
+    // the director's HP multiplier grows a little during the dash (stepWorld): each hit is the damage of its
+    // own step – within 0.5 % of the damage now (unrounded since 2.0 QA), never twice
+    const dash = expectDmg(w, 'dash', 1);
+    hpLost(hp - onPath.hp, dash, 'the enemy on the path is hit exactly once', dash * 0.005);
     assert.equal(side.hp, hp, 'an enemy beside the path is not hit');
-    assert.equal(hp - landing.hp, expectDmg(w, 'dash', 1), 'the enemy at the landing point is hit once');
+    hpLost(hp - landing.hp, dash, 'the enemy at the landing point is hit once', dash * 0.005);
     assert.equal(events(w, 'dashHit').length, 2);
     assert.equal(w.damageTaken, 0, 'nothing hurts during the dash');
     // the i-frames last iframes s from the start (step 1 … iframes / dt) …
@@ -313,16 +319,16 @@ async function mainTests() {
     const eh = e.hp;
     assert.equal(sim.useAbility(w2, 'dash'), true);
     while (w2.abilities.dashT > 0) updateAbilities(w2, DT, null);
-    assert.equal(bh - boss.hp, expectDmg(w2, 'dash', 1), 'bosses take the dash too');
-    assert.equal(eh - e.hp, expectDmg(w2, 'dash', 1));
+    hpLost(bh - boss.hp, expectDmg(w2, 'dash', 1), 'bosses take the dash too');
+    hpLost(eh - e.hp, expectDmg(w2, 'dash', 1));
     // second dash back through both (cooldown skipped): hit again
     w2.abilities.dash.cd = 0;
     p2.facing = -Math.PI / 2;
     assert.equal(sim.useAbility(w2, 'dash'), true);
     assert.equal(w2.abilities.dashSeq, 2);
     while (w2.abilities.dashT > 0) updateAbilities(w2, DT, null);
-    assert.equal(eh - e.hp, 2 * expectDmg(w2, 'dash', 1), 'one hit per dash');
-    assert.equal(bh - boss.hp, 2 * expectDmg(w2, 'dash', 1));
+    hpLost(eh - e.hp, 2 * expectDmg(w2, 'dash', 1), 'one hit per dash');
+    hpLost(bh - boss.hp, 2 * expectDmg(w2, 'dash', 1));
     // a recycled enemy slot starts unhit
     e.alive = false;
     w2.enemies.sweep();
@@ -370,8 +376,8 @@ async function mainTests() {
     assert.equal(steps, Math.round(A.storm.duration / DT));
     assert.equal(tickAt[0], 1, 'the first tick lands at the cast');
     for (let i = 1; i < tickAt.length; i++) assert.equal(tickAt[i] - tickAt[i - 1], Math.round(A.storm.tickEvery / DT));
-    assert.equal(ih - inner.hp, want * dmg, 'every tick hits the enemy inside');
-    assert.equal(bh - boss.hp, want * dmg, 'bosses take the ticks');
+    hpLost(ih - inner.hp, want * dmg, 'every tick hits the enemy inside');
+    hpLost(bh - boss.hp, want * dmg, 'bosses take the ticks');
     assert.equal(outer.hp, 1e7, 'outside the radius: untouched');
     assert.deepEqual([boss.x, boss.y], [bx, by], 'bosses are not pulled');
     const d = Math.hypot(inner.x - cx, inner.y - cy);
@@ -390,7 +396,7 @@ async function mainTests() {
     const h = e.hp;
     sim.useAbility(w, 'storm');
     updateAbilities(w, DT, null); // tick 1 + one pull step
-    assert.equal(h - e.hp, Math.round(A.storm.damage * (1 + A.storm.damagePerLevel * 3) * 2.5 * w.mods.hp * w.stats.damage));
+    hpLost(h - e.hp, A.storm.damage * (1 + A.storm.damagePerLevel * 3) * 2.5 * w.mods.hp * w.stats.damage);
     const y0 = e.y;
     for (let i = 0; i < 30; i++) updateAbilities(w, DT, null);
     assert.ok(Math.abs(e.y - y0 - A.storm.pull * 30 * DT) < 1e-6, `moved ${e.y - y0}`);

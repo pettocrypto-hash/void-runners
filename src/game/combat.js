@@ -13,7 +13,10 @@ export const lastHit = { crit: false, killed: false, dealt: 0 };
  * Damages enemy `e` by `amount` (already multiplied by stats.damage; a boss or mini-boss takes it
  * × stats.bossDamage on top – 2.0 Phase 6, the shop's Bossbrecher, 1 without it). (kx, ky) is the knockback
  * direction (any length, normalised here), `kb` the knockback speed, `src` the WeaponInstance
- * (its `damage` counter is credited). Returns the damage dealt.
+ * (its `damage` counter is credited). Returns the damage dealt (≤ the HP the enemy had left).
+ * 2.0 QA: a hit is never rounded (at least 1). One Kernboost level adds 0.2–0.5 to a typical hit, which
+ * Math.round swallowed – the bought damage changed nothing per hit. The fraction stays on e.hp; only
+ * what is shown is rounded (fx damage numbers, the RunSummary totals).
  */
 export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
   if (!e.alive) return 0;
@@ -34,13 +37,15 @@ export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
       }
     }
   }
-  dmg = Math.round(dmg);
   if (dmg < 1) dmg = 1;
   const before = e.hp;
   e.hp -= dmg;
   e.flash = 0.12;
   const dealt = dmg < before ? dmg : before;
   world.damageDealt += dealt;
+  // 2.0 QA: the whole hit, overkill included (results screen). damageDealt stops at the HP that spawned,
+  // so a stronger build showed the same or less "Schaden" – the player's report on Kernboost
+  world.damageOutput += dmg;
   if (src !== null) src.damage += dealt;
   world.events.emit('hit', e.x, e.y - e.r * 0.6, dmg, crit ? 1 : 0, 0, e.color);
   if (kb > 0) {

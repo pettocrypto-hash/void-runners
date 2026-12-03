@@ -559,6 +559,9 @@ export function restoreWorld(data) {
     const template = createWorld(); // fresh pool slots and the shape reference
     const world = new Decoder(data, template).run();
     if (world === null || typeof world !== 'object' || Object.getPrototypeOf(world) !== Object.prototype) return null;
+    // 2.0 QA: a snapshot of an earlier 2.0.0 build has no world.damageOutput yet (the web version already
+    // keeps them) – it continues with the capped total as the start value instead of being booked as a death
+    if (!('damageOutput' in world) && typeof world.damageDealt === 'number') world.damageOutput = world.damageDealt;
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
     if (!STATES.includes(world.state) || !(world.rng instanceof RNG) || !(world.grid instanceof SpatialGrid) || !(world.events instanceof EventQueue)) return null;
     ensureNextPoolId(c.poolId);

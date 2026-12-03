@@ -513,6 +513,24 @@ test('snapshot: bad data gives null and never throws', () => {
   assert.ok(survivors < 400);
 });
 
+test('snapshot: a snapshot of an earlier 2.0.0 build (no world.damageOutput yet) continues instead of being booked as a death', () => {
+  const w = sim.createWorld({ seed: 'pre-output', characterId: 'vex', view: VIEW });
+  w.debug.god = true;
+  runner(w)(1200);
+  const d = JSON.parse(JSON.stringify(sim.snapshotWorld(w)));
+  assert.ok('damageOutput' in d.objs[d.root[0]], 'the world entry holds the field');
+  delete d.objs[d.root[0]].damageOutput; // what an earlier 2.0.0 build wrote
+  const r = sim.restoreWorld(d);
+  assert.ok(r !== null, 'restored');
+  assert.ok(r.damageDealt > 0);
+  assert.equal(r.damageOutput, r.damageDealt, 'continues from the capped total');
+  const before = r.damageOutput;
+  runner(r)(600);
+  assert.ok(Number.isFinite(r.damageOutput) && r.damageOutput > before);
+  const s = sim.getRunSummary(r);
+  assert.ok(s.damageOutput >= s.damageDealt);
+});
+
 test('snapshot: snapshotWorld does not change the world', () => {
   const w = sim.createWorld({ seed: 'pure', characterId: 'krait', zoneIndex: 1, view: VIEW });
   w.debug.god = true;

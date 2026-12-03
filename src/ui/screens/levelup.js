@@ -18,8 +18,9 @@
 // grantRerolls + rerollChoices). Pass onAdReroll only when the offer can change.
 // 2.0 Phase 6: every card shows its numbers from CONFIG (data.cardStats) as chips under the level row –
 // a weapon what its next level(s) change ("Schaden 15 → 20", ≤ 3), a new weapon its values, a passive
-// its bonus before → after (≤ 2, the card text then says what the passive does), an evolution what it
-// adds (≤ 2), heal / credits the HP / run credits before → after.
+// its bonus before → after (≤ 2), an evolution what it adds (≤ 2), heal / credits the HP / run credits
+// before → after. 2.0 QA: weapon numbers as the player fires them (× world.stats: runner, shop upgrades,
+// Kernboost, passives); a weapon or passive card with chips says what the item does instead of its level text.
 
 import { icon } from '../icons.js';
 import { esc, h, hexToRgb, isPrimaryPress, isThenable, nbsp, now, pointInside, safeColor } from '../dom.js';
@@ -34,6 +35,7 @@ import {
   maxLevelOf,
   passiveDesc,
   passiveSlots,
+  weaponDesc,
 } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { t } from '../../core/i18n.js';
@@ -181,7 +183,8 @@ function statsLabel(lines) {
   return ' ' + lines.map((l) => (l.from !== null ? t('{0} {1} auf {2}', l.label, l.from, l.to) : `${l.label} ${l.to}`)).join(', ') + '.';
 }
 
-function cardHtml(c, i, world, n) {
+/** Markup of card `c` (index i of n cards); world = the running world (chips, evolution hint) or null. */
+export function cardHtml(c, i, world, n) {
   const card = c && typeof c === 'object' ? c : {};
   const kind = TYPE_LABEL[card.kind] ? card.kind : 'upgrade';
   const rarity = RARITIES.has(card.rarity) ? card.rarity : 'common';
@@ -190,9 +193,12 @@ function cardHtml(c, i, world, n) {
   const accent = evo ? GOLD : color;
   const name = card.name || itemName(card.id) || t('Unbekannt');
   const stats = cardStats(card, world);
-  // A passive's level text only repeats its numbers ("+10 % Schaden."): with the chips the card says
-  // what the passive does instead (CONFIG.passives[id].desc). Every other card keeps its text.
-  const text = kind === 'passive' && stats.length ? passiveDesc(card.id) || card.desc : card.desc;
+  // With chips a weapon or passive card says what the item does (CONFIG desc) instead of its level text:
+  // a passive's text only repeats its numbers ("+10 % Schaden."), a weapon's states the bare CONFIG delta
+  // ("Schaden +5.") while its chips show what the player fires (× stats, 2.0 QA) – it would contradict
+  // them. Evolution, heal and credits cards keep their text.
+  const general = kind === 'passive' ? passiveDesc(card.id) : kind === 'weapon' || kind === 'upgrade' ? weaponDesc(card.id) : '';
+  const text = stats.length && general ? general : card.desc;
   const desc = nbsp(text || ''); // "+10 %" never wraps away from its unit
   const shine = evo || rarity === 'epic' || rarity === 'legendary';
   const rar = RARITY_LABEL[rarity] ? `<span class="vr-rar">${RARITY_LABEL[rarity]}</span>` : '';

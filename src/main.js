@@ -2181,6 +2181,9 @@ function updateMenuAnchor() {
  * MenuModel for the UI. Stage 3: with a skin selected, the selected runner is shown in the skin's
  * colour (the carousel ship, its halo and card) – that is how it will fly; other runners keep their
  * own colour until picked. The meta model is copied, never mutated; `skin` is extra information.
+ * The tinted runner keeps its own colour as `ownColor`: the skin bar's Werkslack chip (a skin without
+ * a colour of its own) shows that one (2.0.2, a phone after the release: it took the tint and turned
+ * yellow with Sonnensturm on).
  */
 function menuModelNow() {
   const mm = rankTileModel(metaCall('views', 'menuModel', profile, now(), storeProducts())); // 2.0: the offer's store price
@@ -2188,8 +2191,9 @@ function menuModelNow() {
   if (!skin) return mm;
   const sel = isObj(mm.character) ? mm.character.id : profile && profile.selected && profile.selected.character;
   const out = { ...mm, skin: { id: profile.cosmetics && profile.cosmetics.selected, color: skin.color, trail: skin.trail } };
-  if (isObj(mm.character)) out.character = { ...mm.character, color: skin.color };
-  if (Array.isArray(mm.characters)) out.characters = mm.characters.map((c) => (isObj(c) && c.id === sel && c.owned !== false ? { ...c, color: skin.color } : c));
+  const tint = (c) => ({ ...c, color: skin.color, ownColor: c.color });
+  if (isObj(mm.character)) out.character = tint(mm.character);
+  if (Array.isArray(mm.characters)) out.characters = mm.characters.map((c) => (isObj(c) && c.id === sel && c.owned !== false ? tint(c) : c));
   return out;
 }
 

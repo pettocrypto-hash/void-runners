@@ -214,6 +214,47 @@ const SCENARIOS = {
   },
 
   /**
+   * The menu's skin bar: the colour each chip draws its ship in (data-skin → --s) after the boot, then
+   * after each step of job.steps (the selected chip and runner with it): a skin id (its chip tapped),
+   * 'next' (the carousel's ›) or 'buy' (the price of the runner in view tapped twice) – each followed
+   * by 1.5 s of looking, so the menu's once-a-second refresh (main.js liveMenuTick) comes in between.
+   */
+  async 'skin-chips'(vr) {
+    await env.advance(job.waitMs || 1000);
+    const chips = () => {
+      const out = {};
+      for (const b of env.document.querySelectorAll('.vr-skin-chip[data-skin]')) {
+        const m = /--s:([^;]+)/.exec(b.getAttribute('style') || '');
+        out[b.getAttribute('data-skin')] = m ? m[1].trim() : null;
+      }
+      return out;
+    };
+    const selected = () => {
+      const on = $('.vr-skin-chip.is-selected');
+      return on ? on.getAttribute('data-skin') : null;
+    };
+    const runner = () => vr.profile().selected.character;
+    const press = (sel) => {
+      const b = $(sel);
+      if (!b) throw new Error('nothing to tap: ' + sel);
+      b.click();
+    };
+    const facts = { scene: vr.ui.isOpen('menu') ? 'menu' : 'other', boot: { runner: runner(), selected: selected(), chips: chips() }, steps: [] };
+    for (const step of job.steps || []) {
+      if (step === 'next') press('[data-act="next"]');
+      else if (step === 'buy') {
+        press('.vr-hero .vr-price'); // armed: KAUFEN?
+        await env.advance(600); // past the double-tap guard (ui/dom.js CONFIRM_MIN_MS)
+        press('.vr-hero .vr-price');
+      } else press(`.vr-skin-chip[data-skin="${step}"]`);
+      await env.advance(1500);
+      const flash = !!$('.vr-hero .vr-char.is-bought'); // the card's purchase flash
+      facts.steps.push({ step, runner: runner(), selected: selected(), chips: chips(), flash });
+    }
+    return facts;
+  },
+
+  /**
    * late: what the boot did while the meta layer is still away – then WEITER, play on, leave the app
    * and come back (newRun: NEUSTART instead; endFirst: the run then ends before the meta layer is
    * here – fullOnEnd: with the storage full for its end), the meta layer arrives (unless arrive:

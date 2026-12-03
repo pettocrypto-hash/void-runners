@@ -17,12 +17,16 @@ export function normChar(c, i = 0) {
   const sw = src.startWeapon && typeof src.startWeapon === 'object' ? src.startWeapon : {};
   const bars = src.bars && typeof src.bars === 'object' ? src.bars : {};
   const swId = str(sw.id);
+  const color = safeColor(src.color) || '#3ef6ff';
   return {
     id,
     name: str(src.name, id.toUpperCase()),
     title: str(src.title),
     desc: nbsp(str(src.desc)),
-    color: safeColor(src.color) || '#3ef6ff',
+    color,
+    // the runner's own colour while `color` is the selected skin's (main.js menuModelNow): the menu's
+    // Werkslack chip shows it (2.0.2: it took the skin's tint)
+    ownColor: safeColor(src.ownColor) || color,
     owned: src.owned !== false,
     selected: !!src.selected,
     cost: src.cost == null ? null : num(src.cost),

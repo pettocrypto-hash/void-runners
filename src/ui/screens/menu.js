@@ -290,13 +290,22 @@ export function createMenu(layer, ctx) {
     );
   }
 
+  /**
+   * The colour of the runner the skin bar dresses – the one in view once it is picked, else the picked
+   * one. 'Werkslack' (no colour of its own) shows it: the runner's own, never the tint of the skin that
+   * is on (2.0.2, a phone after the release: yellow with Sonnensturm on, cyan again only on Werkslack).
+   */
+  function skinRunnerColor() {
+    const c = chars[viewIdx] && chars[viewIdx].selected ? chars[viewIdx] : chars.find((x) => x.selected) || chars[0];
+    return (c && c.ownColor) || '#3ef6ff';
+  }
+
   function renderSkins() {
     if (!el.skins) return;
     const show = skins.length > 0 && (typeof opts.onSkin === 'function' || typeof opts.onSkinShop === 'function');
     el.skins.hidden = !show;
     if (!show) return;
-    const c = chars[viewIdx] && chars[viewIdx].selected ? chars[viewIdx] : chars.find((x) => x.selected) || chars[0];
-    const runner = (c && c.color) || '#3ef6ff'; // 'Werkslack' (no colour of its own) shows the runner's
+    const runner = skinRunnerColor();
     const sel = skins.find((k) => k.selected) || skins[0];
     let chips = '';
     for (const k of skins) chips += skinChipHtml(k, runner);
@@ -845,7 +854,8 @@ export function createMenu(layer, ctx) {
       renderTop();
     }
     const cs = charSig(chars);
-    if (cs !== sig.chars) {
+    const heroDrawn = cs !== sig.chars;
+    if (heroDrawn) {
       const bought = keep >= 0 && chars[viewIdx].owned && el.card && el.card.classList.contains('is-locked');
       sig.chars = cs;
       renderHero(0);
@@ -856,12 +866,16 @@ export function createMenu(layer, ctx) {
       sig.zones = zs;
       renderZones();
     }
-    const ks = skinSig(skins) + (chars[viewIdx] ? chars[viewIdx].id : '');
+    // the dressed runner's colour too (2.0.2: NOVA looked at for a second – the menu refreshes once a
+    // second – then bought left the Werkslack chip in VEX's blue: skins and runner in view were the same)
+    const ks = skinSig(skins) + (chars[viewIdx] ? chars[viewIdx].id : '') + ':' + skinRunnerColor();
     if (ks !== sig.skins) {
       const shown = !!el.skins && !el.skins.hidden;
       sig.skins = ks;
       renderSkins();
-      renderHero(0); // the card previews the new skin's effect
+      // the card previews the new skin's effect – unless it was just drawn above from this model: a
+      // second draw took its purchase flash (2.0.2: the bar now also redraws when a runner is bought)
+      if (!heroDrawn) renderHero(0);
       if ((!!el.skins && !el.skins.hidden) !== shown) fitHubSoon(); // the bar came or went
     }
     renderFoot();

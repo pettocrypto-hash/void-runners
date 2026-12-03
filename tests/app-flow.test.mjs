@@ -7,12 +7,13 @@
 // and the screen-reader singulars of the revive screen and the menu's SHOP; a kept run and a
 // pending death wait for a session that can book them (meta layer broken); a late meta layer
 // (2.0.1): the kept run goes on at once and is booked once, as it ended; auto quality under a 30-Hz
-// cap and on a GPU-bound phone (2.0.1).
+// cap and on a GPU-bound phone (2.0.1); the menu's Werkslack chip in the runner's own colour (2.0.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { CONFIG } from '../src/config.js';
 import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { countAffordable, countAffordableAbilities } from '../src/meta/shop.js';
 import { parseCss } from './css-cascade.mjs';
@@ -198,6 +199,61 @@ test('menu: the SHOP button tells screen readers „1 Kauf“ in the singular, m
   };
   assert.equal(label(lo), 'Shop – 1 Kauf möglich');
   assert.equal(label(1e6), `Shop – ${badge(1e6)} Käufe möglich`);
+});
+
+test('menu (2.0.2, a phone after the release): the Werkslack chip shows the runner’s own colour – Sonnensturm on never turns it yellow', () => {
+  // The selected runner is drawn in the skin that is on (main.js menuModelNow); Werkslack, the skin
+  // without a colour of its own, took that tinted colour: yellow with Sonnensturm on, cyan again only
+  // with Werkslack itself on. Each runner, bought and picked, shows its own: VEX cyan, NOVA pink, KRAIT green.
+  const solar = CONFIG.cosmetics.skins.solarflare.color;
+  for (const runner of ['vex', 'nova', 'krait']) {
+    const own = CONFIG.characters[runner].color;
+    assert.notEqual(own, solar);
+    const p = JSON.parse(save()['voidrunners.save']);
+    p.characters = ['vex', 'nova', 'krait'];
+    p.selected.character = runner;
+    p.cosmetics = { owned: ['default', 'solarflare'], selected: 'solarflare' };
+    const f = start({ scenario: 'skin-chips', storage: { 'voidrunners.save': JSON.stringify(p) }, steps: ['default', 'solarflare'] });
+    assert.equal(f.scene, 'menu');
+    const chips = { default: own, solarflare: solar };
+    assert.deepEqual(f.boot, { runner, selected: 'solarflare', chips }, `${runner}: opened with Sonnensturm on`);
+    assert.deepEqual(
+      f.steps,
+      [
+        { step: 'default', runner, selected: 'default', chips, flash: false },
+        { step: 'solarflare', runner, selected: 'solarflare', chips, flash: false },
+      ],
+      `${runner}: Werkslack tapped, then Sonnensturm`,
+    );
+  }
+});
+
+test('menu (2.0.2, a phone after the release): a runner bought in the carousel takes over the Werkslack chip at once – NOVA pink, KRAIT green', () => {
+  // The skin bar is redrawn when its signature changes: the skins and the runner in view. A runner
+  // looked at for a second (the menu refreshes once a second) and then bought kept the old runner's
+  // colour on the Werkslack chip – blue after buying NOVA – until the menu was opened again. Redrawn
+  // with the purchase, the bar must not redraw the card a second time: that took its purchase flash.
+  const solar = CONFIG.cosmetics.skins.solarflare.color;
+  const own = (id) => CONFIG.characters[id].color;
+  for (const skin of ['default', 'solarflare']) {
+    const p = JSON.parse(save()['voidrunners.save']);
+    p.credits = 1e6;
+    p.cosmetics = { owned: ['default', 'solarflare'], selected: skin };
+    const f = start({ scenario: 'skin-chips', storage: { 'voidrunners.save': JSON.stringify(p) }, steps: ['next', 'buy', 'next', 'buy'] });
+    assert.equal(f.scene, 'menu');
+    const chips = (id) => ({ default: own(id), solarflare: solar });
+    assert.deepEqual(f.boot, { runner: 'vex', selected: skin, chips: chips('vex') }, `${skin}: opened on VEX`);
+    assert.deepEqual(
+      f.steps,
+      [
+        { step: 'next', runner: 'vex', selected: skin, chips: chips('vex'), flash: false }, // NOVA in view, not bought: the bar is VEX's
+        { step: 'buy', runner: 'nova', selected: skin, chips: chips('nova'), flash: true },
+        { step: 'next', runner: 'nova', selected: skin, chips: chips('nova'), flash: false },
+        { step: 'buy', runner: 'krait', selected: skin, chips: chips('krait'), flash: true },
+      ],
+      `${skin} on: NOVA, then KRAIT bought in the carousel`,
+    );
+  }
 });
 
 test('run snapshot: without a working meta layer the kept run waits – untouched by this session – for the next start', () => {

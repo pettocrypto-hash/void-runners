@@ -345,7 +345,9 @@ console.log('assets/icons/icon.svg');
 
 // Android app (Capacitor), once android/ exists: launcher icons per density – the rounded square and
 // the round legacy icons (Android 7) and the adaptive icon's full-bleed foreground layer (108 dp; its
-// visible circle is the inner 72 dp, so the emblem shrinks to scale 0.82) – and the Play listing icon
+// visible circle is the inner 72 dp, and some launchers – Xiaomi – show only the 66-dp safe zone: 2.0.2,
+// user report 03.12.2026, the emblem at 0.82 filled that circle and the phone showed only its middle; at
+// 0.60 ring, ship, stars and the neon horizon fit even the 66-dp zone, like the Play icon) – and the Play listing icon
 // (512 px, square: Play rounds it itself) into store/, which neither the web build nor the app ships.
 const androidRes = join(root, 'android', 'app', 'src', 'main', 'res');
 if (existsSync(androidRes)) {
@@ -355,7 +357,7 @@ if (existsSync(androidRes)) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'ic_launcher.png'), render(Math.round(48 * k), { scale: 1, rounded: true }));
     writeFileSync(join(dir, 'ic_launcher_round.png'), render(Math.round(48 * k), { scale: 0.92, circle: true }));
-    writeFileSync(join(dir, 'ic_launcher_foreground.png'), render(Math.round(108 * k), { scale: 0.82, rounded: false }));
+    writeFileSync(join(dir, 'ic_launcher_foreground.png'), render(Math.round(108 * k), { scale: 0.6, rounded: false }));
   }
   console.log('android/app/src/main/res/mipmap-*/ic_launcher*.png');
   const storeDir = join(root, 'store');

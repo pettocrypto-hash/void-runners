@@ -29,7 +29,7 @@
 import { CONFIG } from '../config.js';
 import { addPassXp, grantPremium, seasonInfo } from './battlepass.js';
 import { grantSkin, selectSkin } from './cosmetics.js';
-import { MAX_CREDITS } from './profile.js';
+import { MAX_CREDITS, PURCHASE_TX_LEN } from './profile.js';
 import { creditsOf, grantCredits } from './shop.js';
 
 const MAX_XP = 1e9; // pass XP granted at once
@@ -165,7 +165,7 @@ export function applyPurchase(profile, id, now, opts) {
   // same token after an app that died before consuming
   if (CONFIG.products[id] && CONFIG.products[id].type === 'consumable') {
     const o = isObj(opts) ? opts : {};
-    const tx = typeof o.tx === 'string' && o.tx.length > 0 && o.tx.length <= 200 ? o.tx : null;
+    const tx = typeof o.tx === 'string' && o.tx.length > 0 && o.tx.length <= PURCHASE_TX_LEN ? o.tx : null;
     if (tx === null) return out;
     out.ok = true;
     if (pu.tx.indexOf(tx) >= 0) return out; // already credited

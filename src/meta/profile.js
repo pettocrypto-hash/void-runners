@@ -610,6 +610,9 @@ function intList(src, min, max) {
 
 // 2.0: the purchase tokens of the last credited credit packs (each counts once; oldest dropped)
 export const PURCHASE_TX_MAX = 100;
+// … each at most this long: Google's purchase tokens are opaque, of no documented length (about 150
+// characters today) – 2.0 review: a limit of 200 would have refused a longer one, its pack consumed
+export const PURCHASE_TX_LEN = 4096;
 
 function normPurchases(src) {
   const p = isObj(src) ? src : {};
@@ -619,7 +622,7 @@ function normPurchases(src) {
   if (Array.isArray(p.tx)) {
     for (let i = 0; i < p.tx.length && i < 1000; i++) {
       const t = p.tx[i];
-      if (typeof t === 'string' && t.length > 0 && t.length <= 200 && tx.indexOf(t) < 0) tx.push(t);
+      if (typeof t === 'string' && t.length > 0 && t.length <= PURCHASE_TX_LEN && tx.indexOf(t) < 0) tx.push(t);
     }
   }
   if (tx.length > PURCHASE_TX_MAX) tx.splice(0, tx.length - PURCHASE_TX_MAX);

@@ -145,6 +145,7 @@ export default {
   'Lade Rangliste …': 'Loading leaderboard…',
   'Noch keine Einträge – sei die oder der Erste!': 'No entries yet – be the first!',
   'Noch kein gewerteter Run': 'No ranked run yet',
+  'Vorteile aus Testkäufen der Demo: Deine Runs zählen nicht für die Online-Rangliste.': 'Advantages from the demo\'s test purchases: your runs don\'t count for the online leaderboard.',
   'Platz 1 von {0} · {1} Punkte': 'Rank 1 of {0} · {1} points',
   'Platz {0} von {1} · {2} Punkte': 'Rank {0} of {1} · {2} points',
   'noch {0} bis Platz {1}': '{0} more to rank {1}',

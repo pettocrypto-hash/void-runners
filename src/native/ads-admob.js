@@ -16,7 +16,8 @@
 //   and CONFIG.native.admob.testing use Google's test units (cfg.test) and also load when the consent
 //   request failed, so the flow stays testable; release builds use the real units and never skip the
 //   consent.
-// - One rewarded and one interstitial ad stay preloaded (a failed load retries after 15 s … 5 min).
+// - One rewarded and one interstitial ad stay preloaded (a failed load retries after 15 s … 5 min, so
+//   does a failed AdMob.initialize() – 2.0 review: nothing else would try it again in that session).
 //   rewardedAvailable() → a rewarded ad is ready (or Werbefrei); the UI hides ad buttons otherwise.
 // - showRewarded → true only when the SDK reported the reward (its show call resolves, or the Rewarded
 //   event) before the ad ended; false on FailedToShow, a dismissal without reward or when nothing is
@@ -77,6 +78,8 @@ export function createAdService(opts) {
   let P = null; // the plugins, once start() has loaded them
   let started = null;
   let sdk = null; // AdMob.initialize() → Promise<boolean>, started once ads may be requested
+  let sdkTries = 0; // failed AdMob.initialize() calls in a row (the RETRY_MS backoff)
+  let sdkTimer = 0;
   let destroyed = false;
   let consent = null; // the latest AdmobConsentInfo (null: not asked yet, or the request failed)
   let consentFailed = false;
@@ -112,10 +115,19 @@ export function createAdService(opts) {
         p = Promise.reject(err);
       }
       sdk = Promise.resolve(p).then(
-        () => !destroyed,
+        () => {
+          sdkTries = 0;
+          return !destroyed;
+        },
         (err) => {
           warn('initialize', err);
-          sdk = null; // the next preload tries again
+          sdk = null;
+          // tried again after the backoff: preload() otherwise runs only after an ad ended or the privacy
+          // options – with no ad loaded, none can end (2.0 review: no ads until the app restarted)
+          const wait = RETRY_MS[Math.min(sdkTries, RETRY_MS.length - 1)];
+          sdkTries++;
+          clearTimer(sdkTimer);
+          if (!destroyed) sdkTimer = setTimer(preload, wait);
           return false;
         },
       );
@@ -362,6 +374,7 @@ export function createAdService(opts) {
       destroyed = true;
       if (current) finish(current, false);
       for (const s of Object.values(slots)) clearTimer(s.timer);
+      clearTimer(sdkTimer);
       for (const h of handles.splice(0)) {
         try {
           h.remove();

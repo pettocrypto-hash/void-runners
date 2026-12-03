@@ -8,7 +8,7 @@
 // grant, bought any number of times; the grant carries the purchase token as info.tx, the profile
 // credits each token once).
 //
-//   createPurchaseService({ onGrant(id, { season?, restored, tx? }) → changed?, getSeason?() → n })
+//   createPurchaseService({ onGrant(id, { season?, restored, tx? }) → changed? (null: refused), getSeason?() → n })
 //     → { getProducts({ season }?), purchase(id, { season }?), restore(), owns(id, season?), isOpen(),
 //         back(), destroy() }
 //
@@ -18,7 +18,9 @@
 //   sheet). So every NativePurchases call runs in one queue (exclusive): a job starts once the job
 //   before it has settled, and a job's own calls run one after another. A call without an answer after
 //   CALL_MS (a callback lost anyway) counts as failed, so the queue never stalls behind it; only the
-//   Play sheet (purchaseProduct) has no limit – the player takes as long as they need.
+//   Play sheet (purchaseProduct) has no limit – the player takes as long as they need. A getProducts
+//   asked for while one is queued or under way shares its answer (2.0 review: every grant refreshes the
+//   prices, and a purchase waited behind one billing connection per restored product).
 //   restorePurchases() is never called: while the plugin's autoFinishTransactions is on (its default;
 //   capacitor.config.json sets it off) it acknowledges every open purchase, consumables included, and an
 //   acknowledged pack can then only be consumed by an adapter that knows to – getPurchases() is all a
@@ -32,23 +34,38 @@
 //   only then settle it (below): a grant that never ran (app killed) is repeated by recover(), and Play
 //   refunds what stays unacknowledged for 3 days. The pass first syncs Play's list: a pass of an ended
 //   season still on Play is consumed (Play would refuse the new one as already owned), one of this
-//   season the profile lacks is granted instead of sold a second time.
+//   season the profile lacks is granted instead of sold a second time. So do noads, starter and the
+//   bundle (2.0 review: one grants what the others grant, and Play sells them as separate products –
+//   after a failed start-up sync it charged again for what the profile only lacked): 'owned' when Play
+//   holds one of the others, and without Play's list nothing of them is sold ('unavailable').
+//   The plugin hands the open sheet the first purchase of ANY purchase update (onPurchasesUpdated:
+//   a pending payment of another product that went through meanwhile, a promo code): one of another
+//   product is never granted or settled as this one – 'pending', and recover() takes each under its
+//   own id (this sheet's own purchase too, once Play lists it).
 //   Errors, by the plugin's err.code: 'cancelled' (USER_CANCELED), 'owned' (ITEM_ALREADY_OWNED, or this
 //   adapter's record owns it: the restore path then grants what Play still holds and finishes a stuck
 //   pack or an ended season's pass; retry: true when the product can be bought right now – an older
 //   purchase was only finished, nothing of it granted now), 'pending' (the payment is not confirmed yet
-//   – recover() grants it once it completes), 'unavailable' (no connection to Google Play, billing
-//   unavailable, the product not set up – main.js says so), 'busy', 'unknown'.
+//   – recover() grants it once it completes; also when Play's list still holds a pending payment of it,
+//   so Play refuses a second one), 'unavailable' (no connection to Google Play, billing unavailable, the
+//   product not set up, or the restore path could not ask Play – main.js says so), 'busy', 'unknown'.
 // - Settling, only after the grant ran: a pack / the booster is consumed whatever isAcknowledged says
 //   (only a consume lets Play sell it again), a one-time product acknowledged once, the pass
-//   acknowledged while its season runs and consumed once that season is over.
+//   acknowledged while its season runs and consumed once that season is over. A grant main.js refused
+//   (onGrant → null: no profile, a pack token the profile cannot take) is never settled – the next sync
+//   tries again, and Play refunds what stays unsettled for 3 days (2.0 review: such a pack was consumed
+//   without its credits).
 // - recover(), at creation and whenever the app comes back to the foreground: Play's purchase list →
 //   every PURCHASED purchase not settled yet (a pending payment that completed, a grant the app died in,
 //   a pack whose consume failed) is granted (restored: false – this device completes it now), then
 //   settled; settled ones this adapter's record does not know yet (a new phone, cleared data, a quiet
 //   restore that failed offline) are granted as restored – so a failed first sync is simply retried.
 //   A pass counts for the season this device credited it for (its token in the record – the profile
-//   may be ahead of the clock), else for the pass season of its purchaseDate (Play's clock).
+//   may be ahead of the clock), else for the pass season of its purchaseDate (Play's clock). Known
+//   limit (ARCHITECTURE §16): a pending pass payment that completes only after its season ended counts
+//   for the running season once the profile is in it (meta/battlepass.grantPremium), but it is Play's
+//   purchase of the ended one – consumed, so a reinstall or a rolled-back save cannot bring that
+//   season's pass back (Play's purchase carries nothing but its purchaseDate).
 // - restore() → the same sync, granting everything Play still lists; resolves the restored ids (one-time
 //   products, the pass of the running season, a pack credited only now). It REJECTS when Play could not
 //   be asked (offline, billing unavailable, the query failed): a failed query is never "no purchases".
@@ -67,7 +84,8 @@ import { loadPlugins } from './native.js';
 
 export const PLAY_STORE_KEY = 'voidrunners.playstore';
 
-const PURCHASED = '1'; // Purchase.PurchaseState.PURCHASED as the plugin reports it (PENDING is '2')
+const PURCHASED = '1'; // Purchase.PurchaseState.PURCHASED as the plugin reports it
+const PENDING = '2'; // Purchase.PurchaseState.PENDING: the payment is not confirmed yet
 const CALL_MS = 30000; // one plugin call at most: the billing setup alone may take 11 s (2 tries of 5 s + 1 s)
 const PASS_TOKENS_MAX = 20; // pass purchases whose season the record keeps (one per season)
 
@@ -121,6 +139,7 @@ export function createPurchaseService(opts) {
   let destroyed = false;
   let store = {}; // id → Product of the last getProducts
   let recovering = null;
+  let pricing = null; // the getProducts job queued or under way: later callers share its answer
   let queue = Promise.resolve(); // the job in flight (see exclusive)
 
   const P = () => loadPlugins();
@@ -128,6 +147,9 @@ export function createPurchaseService(opts) {
   const isPass = (id) => isObj(defs[id]) && defs[id].type === 'season';
   const isPack = (id) => isObj(defs[id]) && defs[id].type === 'consumable'; // 2.0 credit packs, the booster
   const tokenOf = (t) => (isObj(t) && typeof t.purchaseToken === 'string' ? t.purchaseToken : '');
+  const grantsOf = (id) => (isObj(defs[id]) && isObj(defs[id].grants) ? defs[id].grants : {});
+  // the other products that grant some of what `id` grants: the bundle is noads + starter
+  const sharedWith = (id) => ids.filter((x) => x !== id && (grantsOf(id)[x] === true || grantsOf(x)[id] === true));
 
   /**
    * Runs job() once every job queued before it has settled. A job never waits for another queued job
@@ -207,14 +229,24 @@ export function createPurchaseService(opts) {
     save();
   }
 
-  /** onGrant(id, info) → { changed } (main.js: the profile changed), null when it threw. */
+  /**
+   * onGrant(id, info) → { changed } (main.js: the profile changed), null when it threw or refused the
+   * grant (null: no profile, a pack token the profile cannot take) – never settled then (above).
+   */
   function grant(id, info) {
+    let r;
     try {
-      return { changed: onGrant(id, info) === true };
+      r = onGrant(id, info);
     } catch (err) {
       console.error('[purchases] onGrant failed', err);
       return null;
     }
+    if (r === null) {
+      // the token's length in the log: a license tester's run shows what Play hands out
+      warn('grant refused ' + id, 'token length ' + (isObj(info) && typeof info.tx === 'string' ? info.tx.length : 0));
+      return null;
+    }
+    return { changed: r === true };
   }
 
   /**
@@ -305,8 +337,8 @@ export function createPurchaseService(opts) {
   return {
     getProducts(arg) {
       const s = season(isObj(arg) ? arg.season : undefined);
-      return exclusive(() => P().then((p) => call(p, 'getProducts', { productIdentifiers: ids, productType: type(p) })))
-        .then(
+      if (!pricing) {
+        const job = exclusive(() => P().then((p) => call(p, 'getProducts', { productIdentifiers: ids, productType: type(p) }))).then(
           (r) => {
             store = {};
             for (const prod of isObj(r) && Array.isArray(r.products) ? r.products : []) {
@@ -314,22 +346,28 @@ export function createPurchaseService(opts) {
             }
           },
           (err) => warn('products', err),
-        )
-        .then(() =>
-          ids.map((id) => {
-            const def = defs[id];
-            const prod = store[id];
-            return {
-              id,
-              name: def.name,
-              desc: def.desc,
-              price: prod && typeof prod.priceString === 'string' ? prod.priceString : '',
-              type: def.type || 'nonconsumable',
-              owned: owns(id, s),
-              grants: def.grants || null,
-            };
-          }),
         );
+        pricing = job;
+        job.then(() => {
+          if (pricing === job) pricing = null;
+        });
+      }
+      // ownership as of the answer: a grant while the query ran counts
+      return pricing.then(() =>
+        ids.map((id) => {
+          const def = defs[id];
+          const prod = store[id];
+          return {
+            id,
+            name: def.name,
+            desc: def.desc,
+            price: prod && typeof prod.priceString === 'string' ? prod.priceString : '',
+            type: def.type || 'nonconsumable',
+            owned: owns(id, s),
+            grants: def.grants || null,
+          };
+        }),
+      );
     },
 
     purchase(id, arg) {
@@ -337,24 +375,45 @@ export function createPurchaseService(opts) {
       if (busy) return Promise.resolve({ ok: false, id, error: 'busy' });
       const pass = isPass(id);
       const s = pass ? season(isObj(arg) ? arg.season : undefined) : 0;
+      const shared = sharedWith(id);
       busy = true;
       return exclusive(() =>
         P().then(async (p) => {
+          let waiting = false; // Play's list holds a payment of it (or of a product it shares grants with) not confirmed yet
+          let held = false; // … holds a product it shares grants with (whether its grant ran now or not)
           // the restore path: what Play still holds goes to the profile (a one-time product it lacks, the
           // pass of this season), a stuck pack and an ended season's pass are finished → the ids granted
+          // (null: Play could not be asked)
           const restorePath = () =>
             listPurchases(p).then(
-              (list) => sync(p, list, true),
+              (list) => {
+                const sharing = (t) => isObj(t) && shared.includes(t.productIdentifier);
+                waiting = list.some((t) => (sharing(t) || (isObj(t) && t.productIdentifier === id)) && String(t.purchaseState) === PENDING);
+                held = list.some((t) => sharing(t) && String(t.purchaseState) === PURCHASED);
+                return sync(p, list, true);
+              },
               (err) => {
                 warn('purchases', err);
                 return null;
               },
             );
-          // retry: nothing of this product came now and it is not owned – the finished purchase was
-          // only in the way (a stuck pack, an ended season's pass), so it can be bought right now
-          const owned = (got) => ({ ok: false, id, error: 'owned', retry: !owns(id, s) && !(Array.isArray(got) && got.includes(id)) });
-          const got = pass ? await restorePath() : null; // an ended season's pass still on Play would block this one
-          if (owns(id, s)) return owned(pass ? got : await restorePath());
+          // 2.0 review: a payment still pending (Play refuses a second one meanwhile) says so – not „bitte
+          // noch einmal versuchen“ on every try; Play out of reach says so – never „Schon gekauft“ for what
+          // the profile may lack. retry: nothing of this product came now and it is not owned – the
+          // finished purchase was only in the way (a stuck pack, an ended season's pass), so it can be
+          // bought right now
+          const owned = (got) => {
+            if (waiting) return { ok: false, id, error: 'pending' };
+            if (!Array.isArray(got)) return { ok: false, id, error: 'unavailable' };
+            return { ok: false, id, error: 'owned', retry: !owns(id, s) && !got.includes(id) };
+          };
+          // Play's list first: for the pass (an ended season's pass still on Play would block this one)
+          // and for a product another one shares grants with (Play would charge again for what the profile
+          // only lacks after a failed start-up sync – without the list nothing of them is sold)
+          const got = pass || shared.length > 0 ? await restorePath() : undefined;
+          if (waiting || (shared.length > 0 && got === null)) return owned(got);
+          if (held || shared.some((x) => owns(x))) return { ok: false, id, error: 'owned', retry: false };
+          if (owns(id, s)) return owned(got !== undefined ? got : await restorePath());
           let t;
           try {
             t = await p.NativePurchases.purchaseProduct({
@@ -371,6 +430,13 @@ export function createPurchaseService(opts) {
             return { ok: false, id, error };
           }
           if (!isObj(t) || (t.purchaseState !== undefined && String(t.purchaseState) !== PURCHASED)) return { ok: false, id, error: 'pending' };
+          // 2.0 review: the open sheet got another product's purchase (the plugin answers it with the
+          // first purchase of any update) – never granted or settled as this one: recover() grants and
+          // settles each purchase Play holds under its own id, this sheet's own one once it is there
+          if (typeof t.productIdentifier === 'string' && t.productIdentifier !== '' && t.productIdentifier !== id) {
+            recover();
+            return { ok: false, id, error: 'pending' };
+          }
           const info = infoFor(id, s, t);
           const g = grant(id, info);
           note(id, s, tokenOf(t));

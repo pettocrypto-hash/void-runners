@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { CONFIG } from '../src/config.js';
-import { boostInfo, defaultProfile, normalizeProfile, PURCHASE_TX_MAX } from '../src/meta/profile.js';
+import { boostInfo, defaultProfile, normalizeProfile, PURCHASE_TX_LEN, PURCHASE_TX_MAX } from '../src/meta/profile.js';
 import { applyAdDouble, applyRunResult } from '../src/meta/progression.js';
 import { applyPurchase, boostFullUntil } from '../src/meta/rewards.js';
 import { menuModel, productBlock, productPrice, shopModel } from '../src/meta/views.js';
@@ -67,8 +67,12 @@ test('profile: a pack is credited once per purchase token, never without one', (
   assert.equal(p.purchases.tx.length, PURCHASE_TX_MAX);
   assert.equal(p.purchases.tx[p.purchases.tx.length - 1], 'T' + (PURCHASE_TX_MAX + 4));
   // saved and loaded: the tokens stay, junk goes
-  const back = normalizeProfile(JSON.parse(JSON.stringify({ ...p, purchases: { ...p.purchases, tx: [...p.purchases.tx.slice(-3), 7, '', 'x'.repeat(300), 'T1'] } })));
+  const back = normalizeProfile(JSON.parse(JSON.stringify({ ...p, purchases: { ...p.purchases, tx: [...p.purchases.tx.slice(-3), 7, '', 'x'.repeat(PURCHASE_TX_LEN + 1), 'T1'] } })));
   assert.deepEqual(back.purchases.tx, [...p.purchases.tx.slice(-3), 'T1'], 'valid tokens kept in order, junk dropped');
+  // 2.0 review: a purchase token longer than today's ~150 characters still counts (Google sets no length)
+  const long = 'G'.repeat(300);
+  assert.equal(applyPurchase(p, 'credits5k', 5, { tx: long }).changed, true);
+  assert.equal(normalizeProfile(JSON.parse(JSON.stringify(p))).purchases.tx.includes(long), true, 'and stays after a save');
 });
 
 test('shop: PREMIUM lists the packs with their price and amount, never as owned', () => {

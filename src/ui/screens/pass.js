@@ -10,6 +10,9 @@
 // the update patches only the rows that changed (scroll position stays) and celebrates every
 // newly claimed reward (cell pop + snack). PREMIUM FREISCHALTEN → onBuyPremium() (may return a
 // Promise: the button waits meanwhile); premium arriving via updatePass unlocks the right column.
+// Without onBuyPremium (main.js: no store price – never a guessed one) the button's place says
+// „Gerade nicht verfügbar“, the words of the shop's PREMIUM row; showPass while open adds or drops
+// the button with the handler.
 // A skin the player owns already (the seasons repeat the same skins; tiers[i].freeOwned /
 // premiumOwned) reads "BESITZT DU · +300 Credits" and its claim reports the credits; the premium
 // pitch counts only skins not owned yet (passView.premiumNewSkins).
@@ -155,7 +158,8 @@ export function createPass(layer, ctx) {
           `<span><b>${t('PREMIUM FREISCHALTEN')}</b><small>${esc(premiumPitch())}</small></span>` +
           (data.price ? `<em>${esc(data.price)}</em>` : '') +
           '</button>'
-        : '';
+        : // 2.0.1: not for sale right now (Play did not return the pass) – say so instead of nothing
+          `<div class="vr-ps-prem is-off">${icon('lock', null, { glow: false })}<span><b>${t('PREMIUM')}</b><small>${t('Gerade nicht verfügbar')}</small></span></div>`;
     // with a theme line in the header the season number is said there already
     const season = data.theme
       ? data.maxTier
@@ -254,8 +258,9 @@ export function createPass(layer, ctx) {
     footSig = footSigOf();
   }
 
+  // the buy handler too: an open sheet gets or loses PREMIUM FREISCHALTEN with it (showPass while open)
   const statusSigOf = () =>
-    `${data.tier}|${data.xpInTier}|${data.xpPerTier}|${data.premium}|${data.season}|${data.price}|${buying}|${data.maxTier}|${data.premium ? '' : premiumPitch()}|${data.theme ? 1 : 0}`;
+    `${data.tier}|${data.xpInTier}|${data.xpPerTier}|${data.premium}|${data.season}|${data.price}|${buying}|${data.maxTier}|${data.premium ? '' : premiumPitch()}|${data.theme ? 1 : 0}|${typeof opts.onBuyPremium === 'function' ? 1 : 0}`;
   const footSigOf = () => `${data.claimable}|${typeof opts.onClaim === 'function'}`;
 
   /** Scrolls the track so the first claimable reward, or else the current tier, is in view. */

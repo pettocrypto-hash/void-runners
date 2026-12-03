@@ -886,7 +886,7 @@ function showIndex() {
     ['combo', 'Combo-Meilensteine', '25 · 50 · 100 · 200 · 300 · 500 · 1000'],
     ['settings4', 'Einstellungen (Stufe 4)', 'Vollbild-Zeile'],
     ['pass-theme', 'Pass mit Saison-Thema', 'Thema + ehrliche Wiederholungs-Notiz'],
-    ['shop-overclock', 'Shop – Kernboost', 'Endlose Credit-Senke (&oc=locked|max)'],
+    ['shop-overclock', 'Shop – Kernboost', 'Credit-Senke bis Stufe 25 (&oc=locked|max)'],
     ['hud-daily', 'HUD in der Daily', 'Punkte-Chip unter dem Timer'],
     ['pause-daily', 'Pause in der Daily', 'Bestwert heute'],
   ];
@@ -2810,27 +2810,34 @@ function openPass4() {
 
 let OC = { level: 12 };
 
-/** shopModel + overclock like meta/views (stage 4): locked until every upgrade is at MAX. */
+/**
+ * shopModel + overclock like meta/views (stage 4; 2.0: capped at CONFIG.shop.overclock.maxLevel, the row
+ * shows the run's damage multiplier now → next): locked until every upgrade is at MAX. The mock run starts
+ * at ×1,30 (Waffenkalibrierung at max, a runner without a damage bonus).
+ */
 function shopModel4(mode = params.get('oc') || 'open') {
   const m = shopModel3();
+  const O = CONFIG.shop.overclock;
   const total = m.upgrades.length;
   const maxed = m.upgrades.filter((u) => u.cost === null).length;
-  const look = { id: 'overclock', name: 'Kernboost', desc: '+2 % Schaden je Stufe', icon: 'turbo', color: '#ff3df2', upgradesMaxed: maxed, upgradesTotal: total };
+  const mul = (level) => '×' + (1.3 + O.mods.pct.damage * level).toFixed(2).replace('.', ',');
+  // meta/shop overclockCost
+  const costOf = (level) => (level >= O.maxLevel ? null : Math.max(100, Math.round(((O.baseCost * O.growth ** level) / 100) * (1 + 1e-12)) * 100));
+  const look = { id: 'overclock', name: O.name, desc: O.desc, icon: O.icon, color: O.color, maxLevel: O.maxLevel, upgradesMaxed: maxed, upgradesTotal: total };
   if (mode === 'locked') {
-    m.overclock = { ...look, unlocked: false, level: 0, maxLevel: 100, cost: Math.round(20000 / 100) * 100, affordable: false, totalText: '–', nextText: '+2 % Schaden', needText: `Alle Upgrades auf Max: ${maxed}/${total}` };
+    m.overclock = { ...look, unlocked: false, level: 0, cost: costOf(0), affordable: false, totalText: `Schaden ${mul(0)}`, nextText: mul(1), needText: `Alle Upgrades auf Max: ${maxed}/${total}` };
   } else {
-    const level = mode === 'max' ? 100 : OC.level;
-    const cost = level >= 100 ? null : Math.round((20000 * 1.15 ** level) / 100) * 100;
+    const level = mode === 'max' ? O.maxLevel : OC.level;
+    const cost = costOf(level);
     m.overclock = {
       ...look,
       unlocked: true,
       level,
-      maxLevel: 100,
       cost,
       costText: cost === null ? '' : fmtInt(cost),
       affordable: cost !== null && profile.credits >= cost,
-      totalText: level > 0 ? `+${level * 2} % Schaden` : '–',
-      nextText: cost === null ? null : `+${(level + 1) * 2} % Schaden`,
+      totalText: `Schaden ${mul(level)}`,
+      nextText: cost === null ? null : mul(level + 1),
       needText: null,
     };
   }
@@ -3400,8 +3407,8 @@ async function selfTest4(ok, t) {
   ui.showShop(shopModel4('open'), shop4());
   await sleep(220);
   ok(
-    'shop4: unlocked: KERNBOOST, level, total bonus, price button',
-    txt('.vr-oc .vr-srow-name') === 'KERNBOOST' && txt('.vr-oc-lv') === '12' && txt('.vr-oc-total').includes('+24') && !!oc().querySelector('.vr-price[data-buy="overclock:overclock"]'),
+    'shop4: unlocked: KERNBOOST, level, damage multiplier now → next, price button',
+    txt('.vr-oc .vr-srow-name') === 'KERNBOOST' && txt('.vr-oc-lv') === '12' && txt('.vr-oc-total').includes('×1,54') && txt('.vr-oc-total').includes('×1,56') && !!oc().querySelector('.vr-price[data-buy="overclock:overclock"]'),
     txt('.vr-oc'),
   );
   ok('shop4: the UPGRADES tab shows the dot while it is affordable', $q('.vr-shop [data-tab="upgrades"]').classList.contains('has-dot'));
@@ -3427,7 +3434,7 @@ async function selfTest4(ok, t) {
   await tick();
   ok('shop4: too expensive → "Fehlen …" + [error]', ocPrice().classList.contains('is-miss') && txt('.vr-oc .vr-price-miss').startsWith('Fehlen') && names(m) === 'error', names(m));
   ui.updateShop(shopModel4('max'));
-  ok('shop4: at maxLevel → MAX badge', !!$q('.vr-oc .vr-price.is-max') && txt('.vr-oc-lv') === '100');
+  ok('shop4: at maxLevel → MAX badge', !!$q('.vr-oc .vr-price.is-max') && txt('.vr-oc-lv') === String(CONFIG.shop.overclock.maxLevel));
   ui.hideShop();
   await sleep(240);
 

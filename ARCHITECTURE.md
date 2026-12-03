@@ -1476,8 +1476,9 @@ shopModel(profile, products?, now?) += { skins: [{ id, name, desc, color, trail,
   // (sonst null): validText 'Saison 1 · noch 26 Tage' (feste Angabe), lateText nur ungekauft in den letzten 3 Tagen
   // der Saison; 2.0 blocked / blockedText = productBlock (nicht kaufbar, Text statt Kaufknopf)
 productPrice(id, products?) → string   // 2.0: mit Store-Liste nur deren Preis ('' = fehlt: nie geraten), ohne Liste CONFIG
-productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text }   // 2.0: Booster-Grenze
-  // ('Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.', rewards.boostFullUntil) / kein Store-Preis
+productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text, short }   // 2.0: Booster-Grenze
+  // ('Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.', rewards.boostFullUntil) / kein Store-Preis;
+  // 2.0.1 short = die kurze Zeile des Shops bei einem abgelehnten Kauf ('Wieder kaufbar ab 11.12.')
 dailyModel(profile, now) → { title, day, seed, endsInMs, endsInText, character: { id, name, title, color, borrowed },
   zone: { index, name, palette, bossName, borrowed }, board: [{ rank, score, scoreText, time, timeText, kills, killsText,
   level, extracted, characterId, characterName, at, name }], best, bestText, played, attempts, rewardAvailable,
@@ -2100,8 +2101,13 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   Preise aus dem Store (`priceString`) – 2.0: in der App nur diese (Shop, Angebotskarte, Pass-Blatt; `main.js` `storeProducts()` gibt den
   Views bis zu Plays Antwort `[]`): ein Produkt, das der Store nicht liefert, zeigt keinen geratenen Preis und ist
   nicht kaufbar („Gerade nicht verfügbar“, `views.productBlock`, auch in `purchaseProduct`); fehlt ein Preis, fragt
-  `refreshMissingPrices()` den Store beim Öffnen von Menü, Shop und Pass-Blatt erneut (offline gestartet), und ein
-  offenes Pass-Blatt bekommt den Kaufknopf mit der Antwort; die Web-Demo zeigt die CONFIG-Preise ihres Probe-Stores.
+  `refreshMissingPrices()` den Store beim Öffnen von Menü, Shop und Pass-Blatt erneut (offline gestartet; 2.0.1:
+  höchstens alle 10 s, `PRICE_RETRY_MS`, und `refreshProducts()` stellt immer nur eine Anfrage zugleich), und ein
+  offenes Pass-Blatt bekommt den Kaufknopf mit der Antwort – bis dahin steht dort „Gerade nicht verfügbar“; die
+  Web-Demo zeigt die CONFIG-Preise ihres Probe-Stores. Lehnt `purchaseProduct` einen Kauf über einen vorher
+  gezeichneten Knopf ab, sagt der Bildschirm den Grund (2.0.1): der Shop in der Zeile und als eigene kurze Meldung
+  (`productBlock().short`, nie „Kauf abgebrochen“), das Pass-Blatt in der Statuszeile; die Angebotskarte schließt
+  sich, und ein Hinweis nennt den Grund.
   `purchase` → Play-Kaufblatt →
   `onGrant` → erst danach bestätigen bzw. verbrauchen. 2.0-Audit:
   - **Eine Warteschlange:** Das Plugin hat einen einzigen BillingClient und schließt ihn bei jedem Aufruf –
@@ -2292,7 +2298,8 @@ gedimmt während der Vorwarnung). Formen `spark` und `weaver` in `sprites.js`; S
 wer Zone 3 in 1.x schon geschafft hat, hat Zone 4 sofort). Erfolg `boss4` „Sturmbrecher“ (`zoneClear3`, 2.500
 Credits + Skin „Sturmreiter“ `stormrider`). `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` um `boss4`
 ergänzt (nur anhängen). Menü: `.vr-zones.is-4` 2 × 2 Kacheln. **Daily:** `daily.zoneRotations` – je Eintrag ab
-einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), ION-STURM ab **2026-12-15** (Entscheidung vom
+einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), die Rotation mit ION-STURM ab **2026-12-15** (an dem
+Tag VOID-KERN, die erste ION-STURM-Daily am 16.12.; Entscheidung vom
 03.12.2026, der Release verschiebt sich; rückt er weiter, rückt das Datum mit – ein paar Tage danach); bei teilerfremden Anzahlen (3 Runner, 4 Zonen) einfache Rotation
 (alle 12 Paare in 12 Tagen), bei gleichen Anzahlen die alte versetzte Formel (sonst fiele eine Zone immer aus).
 
@@ -2789,7 +2796,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Credit-Booster** (`booster7`, 4,99 €, Verbrauchsprodukt):
   - **Wirkung:** +100 % auf die behaltenen Credits jedes Runs, 7 Tage lang (`CONFIG.boost`: Faktor 2, höchstens 56 Tage im Voraus).
   - **Gespeichert:** `profile.boostUntil` (ms), abgefragt über `boostInfo(profile, now)`. Ein weiterer Kauf hängt 7 Tage ans Ende.
-  - **Nie Geld für gekappte Tage** (Entscheidung vom 03.12.2026, die Obergrenze bleibt): Solange Restzeit + 7 Tage über 56 Tagen läge, ist der Booster nicht kaufbar – `rewards.boostFullUntil` sagt, ab wann wieder; der Shop zeigt statt des Preises „Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.“ (der erste ganze Tag, nie zu früh), `purchaseProduct` lehnt mit demselben Text ab. Der Produkttext nennt die Grenze.
+  - **Nie Geld für gekappte Tage** (Entscheidung vom 03.12.2026, die Obergrenze bleibt): Solange Restzeit + 7 Tage über 56 Tagen läge, ist der Booster nicht kaufbar – `rewards.boostFullUntil` sagt, ab wann wieder; der Shop zeigt statt des Preises „Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.“ (der erste ganze Tag, nie zu früh), `purchaseProduct` lehnt mit demselben Text ab (im Shop als kurze Meldung „Wieder kaufbar ab 11.12.“, 2.0.1). Der Produkttext nennt die Grenze.
   - **Abrechnung:** `applyRunResult` schreibt den Bonus als eigenen Posten `reward.boostCredits` gut. Die Werbe-Verdopplung verdoppelt weiter nur `reward.credits`.
   - **Anzeige:** „×2“ an der Credit-Anzeige im Menü (mit Restzeit), „Aktiv · noch N Tage“ im Shop, die Zeile „Credit-Booster +X“ im Ergebnis.
 - **Bündel** `bundle` „Werbefrei + Starterpaket“ (5,99 €, einmalig):

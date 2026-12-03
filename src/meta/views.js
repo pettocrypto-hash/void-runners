@@ -12,10 +12,11 @@
 //                                 prices); now (default profile.lastSeenAt) = the pass season shown
 //   productPrice(id, products?) → string   2.0: the store's own price; '' when its list (an array) lacks
 //                                 the product – never a guessed price; without a list the CONFIG price
-//   productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text }
+//   productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text, short }
 //                                 2.0: why it cannot be bought now (PREMIUM row, main.js purchase guard):
 //                                 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.' (the booster's
-//                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar'
+//                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar';
+//                                 short: the shop's one-line note ('Wieder kaufbar ab 11.12.')
 //   portalModel(world, profile?) → PortalModel
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
@@ -781,10 +782,13 @@ function dayFromText(ms) {
 /**
  * 2.0: why product `id` cannot be bought right now, null when it can – the PREMIUM row shows the text
  * instead of a price, main.js refuses the purchase with it (never money for nothing):
- *   { reason: 'boost', until, text: 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.' }
- *        the credit booster's days would not fit under CONFIG.boost.maxDays (rewards.boostFullUntil)
- *   { reason: 'store', until: 0, text: 'Gerade nicht verfügbar' }   the store's list (`products`) has no
- *        price for it (productPrice)
+ *   { reason: 'boost', until, text: 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.',
+ *     short: 'Wieder kaufbar ab 11.12.' }   the credit booster's days would not fit under
+ *        CONFIG.boost.maxDays (rewards.boostFullUntil)
+ *   { reason: 'store', until: 0, text: 'Gerade nicht verfügbar', short: (the same) }   the store's list
+ *        (`products`) has no price for it (productPrice)
+ * short: 2.0.1 – the shop's one-line note when a purchase is refused (its row shows the text; the full
+ * booster text would be cut off there, date and all).
  * Owning a product is no block (the store answers 'owned', the shop shows GEKAUFT).
  */
 export function productBlock(profile, id, now, products) {
@@ -793,9 +797,13 @@ export function productBlock(profile, id, now, products) {
   const until = boostFullUntil(p, id, timeOf(now, p));
   if (until > 0) {
     const maxDays = isObj(CONFIG.boost) && Number(CONFIG.boost.maxDays) > 0 ? Number(CONFIG.boost.maxDays) : 56;
-    return { reason: 'boost', until, text: t('Höchstens {0} Tage im Voraus – wieder kaufbar ab {1}', fmtInt(maxDays), dayFromText(until)) };
+    const day = dayFromText(until);
+    return { reason: 'boost', until, text: t('Höchstens {0} Tage im Voraus – wieder kaufbar ab {1}', fmtInt(maxDays), day), short: t('Wieder kaufbar ab {0}', day) };
   }
-  if (!productPrice(id, products)) return { reason: 'store', until: 0, text: t('Gerade nicht verfügbar') };
+  if (!productPrice(id, products)) {
+    const text = t('Gerade nicht verfügbar');
+    return { reason: 'store', until: 0, text, short: text };
+  }
   return null;
 }
 

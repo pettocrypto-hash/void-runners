@@ -24,8 +24,10 @@
 //   acknowledged pack can then only be consumed by an adapter that knows to – getPurchases() is all a
 //   restore needs on Android.
 // - getProducts → CONFIG.products with the store's localized prices (priceString) and ownership; a
-//   product the store does not know yet (not created in the Play Console, offline) has no price, so the
-//   shop shows the CONFIG price and a purchase fails – never a made-up price at checkout.
+//   product the store does not know yet (not created in the Play Console, offline) has no price: the app
+//   shows „Gerade nicht verfügbar“ instead of a buy button and main.js refuses its purchase before the
+//   Play sheet opens (meta/views productBlock; main.js asks again: refreshMissingPrices) – never a
+//   guessed price, not on screen and not at checkout.
 // - purchase(id, { season }) → the Play sheet. On success onGrant(id, { season, restored: false }) and
 //   only then settle it (below): a grant that never ran (app killed) is repeated by recover(), and Play
 //   refunds what stays unacknowledged for 3 days. The pass first syncs Play's list: a pass of an ended

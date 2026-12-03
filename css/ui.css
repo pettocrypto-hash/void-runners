@@ -9480,6 +9480,13 @@
   color: var(--vr-dim);
 }
 
+/* 2.0.1: the pass cannot be bought right now (no store price) – a quiet line, never mistaken for PREMIUM AKTIV */
+.vr-ps-prem.is-off {
+  color: var(--vr-dim);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
 .vr-ps-head {
   flex: none;
   display: grid;
@@ -11920,7 +11927,7 @@ a.vr-row-link:focus {
   color: var(--vr-orange);
 }
 
-/* --- shop: KERNBOOST (id overclock), the endless credit sink at the end of the upgrades ----- */
+/* --- shop: KERNBOOST (id overclock), the credit sink at the end of the upgrades (up to level 25) ----- */
 
 .vr-oc {
   --c: #ff5ec4;

@@ -19,7 +19,8 @@
 // PREMIUM: real-money products (Werbefrei, Starterpaket, Premium-Pass) → onBuyProduct(id) on one
 // tap (the store / demo dialog is the confirmation); a returned Promise keeps the button busy (in the
 // SKINS tab too). A failed result's note ({ text, kind, icon }, main.js: pending, already owned, no
-// connection) is the snack, otherwise „Kauf abgebrochen“. 2.0 audit: opts.appOnly (product ids the
+// connection, not for sale right now – 'blocked', e.g. „Wieder kaufbar ab 11.12.“) is the snack,
+// otherwise „Kauf abgebrochen“. 2.0 audit: opts.appOnly (product ids the
 // web demo does not sell: packs, booster) shows those rows as „Nur in der Android-App“, no button.
 // No red dot ever points at real-money items.
 // Escape / Backspace / ZURÜCK close the shop (then onClose); ←/→ switch tabs.
@@ -635,8 +636,8 @@ export function createShop(layer, ctx) {
       }
       if (!isFailure(v)) return;
       // main.js names what happened (v.note: payment pending, already owned, no connection to Google
-      // Play …) – only a cancellation is „Kauf abgebrochen“; without a note a pending payment says
-      // nothing here (a toast follows)
+      // Play, not for sale right now …) – only a cancellation is „Kauf abgebrochen“; without a note a
+      // pending payment says nothing here (a toast follows)
       const n = v && typeof v === 'object' && v.note && typeof v.note.text === 'string' && v.note.text ? v.note : null;
       if (n) snack(n.text, n.kind === 'good' ? 'good' : 'warn', n.icon || 'info');
       else if (!(v && v.error === 'pending')) snack(t('Kauf abgebrochen'), 'warn', 'info');

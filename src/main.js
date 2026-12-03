@@ -107,7 +107,7 @@ import { createFx } from './render/fx.js';
 import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
 import { LANG, NUM, t } from './core/i18n.js';
-import { bindLifecycle, createLifecycle } from './core/lifecycle.js';
+import { HIDDEN, INACTIVE, bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
 import { dayOf, suggestName, toRun } from './meta/ranking.js';
@@ -342,6 +342,7 @@ const app = document.getElementById('app');
 const canvas = document.getElementById('game');
 const uiRoot = document.getElementById('ui');
 const debugRoot = document.getElementById('debug');
+const rotateBack = document.querySelector('.rotate-hint-back'); // 2.0: the landscape rotate hint's way back
 
 const meta = {};
 for (const [name] of META_MODULES) meta[name] = null;
@@ -407,6 +408,7 @@ let menuLiveAcc = 0;
 let overlayDepth = 0; // ad / purchase overlays open: the game stands still
 let reviveOffer = false; // the dead run waits for the revive decision (no credit yet)
 let reviveToken = 0; // bumped whenever a pending revive offer / ad becomes stale
+let reviveHeld = false; // the revive offer's countdown waits while the focus is elsewhere (syncReviveHold)
 let adReviveUsed = false; // the rewarded revive of this run is spent
 let runIsDaily = false; // the current run is a daily challenge attempt (NOCHMAL / NEUSTART repeat it)
 let adBusy = false; // a rewarded reroll / double ad is in flight
@@ -2045,6 +2047,7 @@ function openMenu() {
   leaveRunScreens();
   ui.hud.hide();
   scene = 'menu';
+  followOrientation(); // 2.0: one chosen during the run applies now
   phase = 'menu';
   phaseT = 0;
   loop.paused = true; // no simulation in the menu
@@ -2929,6 +2932,7 @@ function enterRun(w) {
   renderer.reset(w); // also builds this run's ship / trail sprites (skin)
   leaveRunScreens();
   scene = 'run';
+  followOrientation(); // 2.0: the run's own frame (a continued run keeps the one it was saved with)
   coveredT = 0; // the new run must be drawn even if a screen opens right away
   loop.paused = overlayDepth > 0;
   loop.timeScale = 1;
@@ -2959,12 +2963,20 @@ function enterRun(w) {
 // app without another frame. Back in the app, the snapshot is dropped again (nothing was lost).
 // The next start after a kill continues the run in the pause screen – WEITER, NEUSTART or RUN
 // AUFGEBEN as usual. A snapshot that cannot be continued (another version, broken data) is booked
-// as a death from the summary kept next to it: a run is never lost.
+// as a death from the summary kept next to it: a run is never lost. Only a session that can book a
+// result consumes it; one that cannot (a meta module failed, or the meta layer is late) leaves it
+// alone until lateMeta() or the next start takes it over (keptRunWaits).
 const RUN_KEY = 'voidrunners.run';
 const RUN_REC_VERSION = 1;
+let keptRunWaits = false; // the kept run waits for a session that can book it: this one never touches it
+
+/** The meta layer can book a run's result: a save and applyRunResult (a stand-in profile is not enough). */
+function canBookRuns() {
+  return !!store && !!profile && !!metaFn('progression', 'applyRunResult');
+}
 
 function saveRunSnapshot() {
-  if (scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
+  if (keptRunWaits || scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
   const s = world.state;
   if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return; // ended runs are credited (commitOnLeave)
   const t0 = performance.now();
@@ -3010,6 +3022,7 @@ function readRunSnapshot() {
 }
 
 function clearRunSnapshot() {
+  if (keptRunWaits) return; // an earlier session's run waits for one that can book it
   try {
     localStorage.removeItem(RUN_KEY);
   } catch {
@@ -3036,9 +3049,18 @@ function resumeSavedRun() {
     clearRunSnapshot(); // missing, or not ours to read
     return false;
   }
-  if (!profile) return false; // 2.0 QA: no profile this start (the meta layer failed) – the run waits for the next one
+  // 2.0 audit: only a session that can book the result takes the run over – a profile alone proves
+  // nothing (initProfile always has one, a stand-in when the meta layer failed). Otherwise the run
+  // waits for lateMeta() or the next start, and nothing of this session overwrites or drops it.
+  if (!canBookRuns()) {
+    keptRunWaits = true;
+    life.note('run-waits');
+    return false;
+  }
+  keptRunWaits = false;
   clearRunSnapshot(); // consumed once, whatever happens below
-  if (typeof rec.runId === 'string' && profile.lastRunId === rec.runId) return false; // already booked
+  // booked already – here, or in another window that continued the same snapshot (the ring of runIds)
+  if (metaCall('progression', 'runBooked', profile, rec.runId) === true) return false;
   let w = null;
   if (rec.version === CONFIG.version && rec.world && typeof sim.restoreWorld === 'function') {
     w = safe(() => sim.restoreWorld(rec.world), 'restoreWorld') || null;
@@ -3053,10 +3075,33 @@ function resumeSavedRun() {
   adReviveUsed = rec.adReviveUsed === true;
   rec = null;
   life.note('run-restored', Math.round(w.time) + ' s ' + w.state);
+  // Continued while the page is still hidden (Android recreated the activity in the background after
+  // its renderer was killed): no hidden transition follows to keep it, so it is kept again right
+  // away – a second kill before the player is back must not lose it (onLifeShow drops it then)
+  if (life.state === HIDDEN) saveRunSnapshot();
   restoredNote = w.runId;
   if (w.state === 'playing') openPause();
   else ui.toast(t('Run wiederhergestellt'), 'restore'); // the level-up cards / the portal decision come first
   return true;
+}
+
+/**
+ * lateMeta(): the meta layer a kept run waited for (resumeSavedRun) has arrived. Without a run on
+ * screen it continues as at a normal start. The boot has started a run in its place, though, as a
+ * rule: that one stays, and the kept run is booked as ended (like a snapshot that cannot be
+ * continued) – never two runs at once, never a run lost or booked twice.
+ */
+function takeOverKeptRun() {
+  keptRunWaits = false;
+  if (scene !== 'run') {
+    resumeSavedRun();
+    return;
+  }
+  const rec = readRunSnapshot();
+  clearRunSnapshot();
+  if (rec === null || metaCall('progression', 'runBooked', profile, rec.runId) === true) return;
+  life.note('run-lost', 'meta layer late');
+  bookLostRun(rec);
 }
 
 /** Daily challenge (UTC day): seed, character and zone of the day, heat 0, no shop bonuses. */
@@ -3387,6 +3432,7 @@ function canOfferRevive(w) {
 }
 
 function hideReviveUI() {
+  reviveHeld = false; // the next offer starts with a running countdown
   ui.call('hideRevive');
 }
 
@@ -3397,7 +3443,8 @@ function showReviveOffer() {
   const token = ++reviveToken;
   try {
     ui.showRevive(
-      { seconds: reviveSeconds(), noAds: isNoAds(), hpPct: Math.round(REVIVE_HP * 100) },
+      // 2.0: "(Demo)" in the fine print only in the web demo – the app shows real AdMob ads
+      { seconds: reviveSeconds(), noAds: isNoAds(), hpPct: Math.round(REVIVE_HP * 100), demo: !NATIVE_APP },
       {
         onAccept: () => acceptRevive(token),
         onDecline: () => declineRevive(token),
@@ -3407,6 +3454,21 @@ function showReviveOffer() {
     reportError(err, 'showRevive');
     declineRevive(token);
   }
+  syncReviveHold(); // the focus may be elsewhere already (the shade pulled down during the death)
+}
+
+/**
+ * The revive offer's countdown stands still while the focus is elsewhere (lifecycle 'inactive': the
+ * notification shade, a system dialog, a heads-up notification) – for the whole time, also past the
+ * hold's grace, when a run in play gets its pause panel – and goes on from where it stood once the
+ * focus is back; main.js's own backstop (updateFlow) waits as well. Before, the offer ran out
+ * meanwhile and the death was booked without a decision. Hidden still books it at once (commitOnLeave).
+ */
+function syncReviveHold() {
+  const held = phase === 'revive' && !botEnabled && life.state === INACTIVE;
+  if (held === reviveHeld) return;
+  reviveHeld = held;
+  ui.call('holdRevive', held);
 }
 
 function acceptRevive(token) {
@@ -3514,6 +3576,7 @@ function creditPendingDeath() {
     rec = null;
   }
   if (rec === null) return;
+  if (!canBookRuns()) return; // 2.0 audit: kept until a session can book it (lateMeta, the next start)
   clearPendingDeath();
   if (!profile || !isObj(rec) || !isObj(rec.summary) || !metaFn('progression', 'applyRunResult')) return;
   syncProfile();
@@ -3712,6 +3775,7 @@ function finishRun() {
   reviveOffer = false;
   phase = 'results';
   scene = 'results';
+  followOrientation(); // 2.0: one chosen during the run applies from now on
   phaseT = 0;
   slowT = 0;
   loop.timeScale = 1;
@@ -3855,7 +3919,7 @@ function openPause() {
  */
 function rotateBlocked() {
   if (botEnabled) return false;
-  const mq = landscapeOn() ? PORTRAIT_MQ : ROTATE_MQ;
+  const mq = landscapeShown() ? PORTRAIT_MQ : ROTATE_MQ;
   return mq !== null && mq.matches;
 }
 
@@ -3864,23 +3928,45 @@ function landscapeOn() {
   return settingsNow().orientation === 'landscape';
 }
 
+/**
+ * 2.0: the orientation on screen. A run keeps the one its frame was made for (world.frame: spawn,
+ * attack and leash frames are fixed for the run, §28) – a change made meanwhile (the rotate hint's
+ * „Hochformat verwenden“, another window's settings) is saved and applies from the next run on.
+ * Elsewhere (menu, results) the setting.
+ */
+function landscapeShown() {
+  if (scene === 'run' && world && world.frame) return world.frame.landscape === true;
+  return landscapeOn();
+}
+
 let orientationShown = null;
 /**
  * 2.0: applies "Ausrichtung": the landscape layout (html.vr-landscape: full-width app, the
  * landscape arrangement of HUD and screens), the lock (app: VrSystemPlugin; web: fullscreen or an
- * installed app only) and a fresh layout. The setting lives in the menu only: a run keeps its frame.
+ * installed app only) and a fresh layout. The setting lives in the menu only: a run keeps its frame
+ * (landscapeShown), and the rotate hint's button says when its choice waits for the next run.
  */
 function applyOrientation() {
-  const land = landscapeOn();
+  const land = landscapeShown();
   document.documentElement.classList.toggle('vr-landscape', land);
   if (typeof renderer.setLandscape === 'function') renderer.setLandscape(land); // the off-screen arrows under the compact HUD
   nativeCall('setOrientation', { landscape: land });
   if (pwa && typeof pwa.setOrientation === 'function') pwa.setOrientation(land);
+  const waits = land && !landscapeOn(); // „Hochformat verwenden“ was chosen during a landscape run
+  if (rotateBack && rotateBack.disabled !== waits) {
+    rotateBack.disabled = waits;
+    rotateBack.textContent = waits ? t('Hochformat ab dem nächsten Run') : t('Hochformat verwenden');
+  }
   if (orientationShown !== land) {
     const first = orientationShown === null;
     orientationShown = land;
     if (!first) setTimer(() => layout(true), 0); // the app's box changes with the class
   }
+}
+
+/** A run began or ended: an orientation chosen during the last one applies now. */
+function followOrientation() {
+  if (orientationShown !== null && orientationShown !== landscapeShown()) applyOrientation();
 }
 
 /**
@@ -4101,6 +4187,7 @@ function updateFlow(dt) {
         ui.hideResults();
         ui.hud.show();
         scene = 'run';
+        followOrientation(); // back to the run's own frame
       }
       phase = 'play';
       phaseT = 0;
@@ -4165,6 +4252,7 @@ function updateFlow(dt) {
       }
       return;
     }
+    if (phase === 'revive' && reviveHeld) return; // the offer's countdown waits for the focus (syncReviveHold)
     phaseT += dt;
     if (phase === 'end' && phaseT >= (s === 'dead' ? DEATH_DELAY : EXTRACT_DELAY)) {
       if (reviveOffer && s === 'dead') showReviveOffer();
@@ -4427,7 +4515,9 @@ function sampleQuality() {
     qualityFrameAt = 0;
     return;
   }
-  if (dtMs > 0 && quality.frame(dtMs)) {
+  // the frames' own work (step + draw, smoothed) next to their interval: a 30-Hz cap (iOS Low Power
+  // Mode, battery savers) with cheap frames is no reason to step down (render/quality.js)
+  if (dtMs > 0 && quality.frame(dtMs, loop.stats.frameMs)) {
     applyQuality();
     persistQuality();
     life.note('quality-' + quality.params.id);
@@ -4591,12 +4681,14 @@ function onLifeHold() {
   if (scene !== 'run' || !world || botEnabled) return;
   softHold = true;
   input.dropKeys(); // keyup goes elsewhere now; fingers on the glass stay
+  syncReviveHold(); // a revive offer's countdown waits too
 }
 
 /** Focus is back. late = the grace was over: the pause (or a kept request) already took over. */
 function onLifeRelease(ms, late) {
   clearAutoPause();
   loop.kick();
+  syncReviveHold(); // a held revive offer counts down again from where it stood
   if (!softHold) return;
   softHold = false;
   if (!late && ms >= HOLD_EASE_MS && scene === 'run' && world && world.state === 'playing' && phase === 'play' && !paused) {
@@ -4626,7 +4718,11 @@ function leaveApp(pageGone) {
 /** Visible again: one frame on its way without a time debt, then the usual return bookkeeping. */
 function onLifeShow() {
   loop.kick();
-  clearRunSnapshot(); // the app was not killed: the run is still here
+  // the app was not killed: the run is still here. Not during the boot, though: a kept run then is
+  // the last session's, and resumeSavedRun() has not taken it over yet (2.0 audit: a page booting
+  // hidden – Android recreated it in the background – and shown before the meta layer was loaded
+  // dropped it unbooked)
+  if (scene !== 'boot') clearRunSnapshot();
   onReturn();
   flushOnline(); // results that waited for the network (outside the run frame, async)
 }
@@ -4728,11 +4824,9 @@ try {
   // no document (tools): nothing to set
 }
 // 2.0: the landscape rotate hint offers the way back ("Hochformat verwenden") for a browser tab that
-// cannot lock: the menu's settings are under the hint while the phone is upright
-{
-  const back = document.querySelector('.rotate-hint-back');
-  if (back) back.addEventListener('click', () => onSetting('orientation', 'portrait'));
-}
+// cannot lock: the menu's settings are under the hint while the phone is upright. During a run the
+// choice is saved for the next run (applyOrientation: the run keeps its frame, the button says so).
+if (rotateBack) rotateBack.addEventListener('click', () => onSetting('orientation', 'portrait'));
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 // ---------------------------------------------------------------------------------------------
@@ -5051,7 +5145,8 @@ function prepareProfile() {
 /**
  * The meta layer arrived after META_TIMEOUT (slow first load on a flaky connection): adopt it now.
  * The real save replaces the in-memory stand-in, so the current run is credited and saved as usual
- * and the menu works from its results on. Still no storage (a module failed) → one toast.
+ * and the menu works from its results on; a pending death and a kept run of the last session, which
+ * waited for it, are booked or continued now. Still no storage (a module failed) → one toast.
  */
 function lateMeta(mods) {
   if (store || !Array.isArray(mods)) return;
@@ -5060,6 +5155,7 @@ function lateMeta(mods) {
   prepareProfile();
   applySettings();
   if (!botEnabled && (firstLaunch || loadIssue || storeOwnsMore())) silentRestore(); // the services exist only now
+  if (keptRunWaits && canBookRuns()) takeOverKeptRun(); // the run of the last session waited for this
   if (!store) onSaveError(null);
   else console.info('[VOID RUNNERS] meta layer arrived late – saving enabled');
 }

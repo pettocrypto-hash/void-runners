@@ -2,7 +2,12 @@
 // (seconds in the middle), "WIEDERBELEBEN ▶" (with the ad icon; with Werbefrei just
 // "WIEDERBELEBEN") and "NEIN, DANKE" – same size, equally easy to hit. At 0 it declines itself.
 //
-//   ui.showRevive({ seconds, noAds, hpPct? }, { onAccept, onDecline });  ui.hideRevive();
+//   ui.showRevive({ seconds, noAds, hpPct?, demo? }, { onAccept, onDecline });  ui.hideRevive();
+//   ui.holdRevive(on)   2.0: main.js – the focus is elsewhere (notification shade, system dialog): the
+//                       countdown and its ring stand still; false = on from where they stood
+//
+// demo (2.0): the fine print says "(Demo)" only for the web demo's mock ads (default); main.js passes
+// demo: false in the app, which shows real AdMob ads.
 //
 // Same tap safety as the portal decision: the steering thumb is still on the glass when the
 // ship dies, so taps count only after ARM_MS and a choice needs pointerdown + pointerup on the
@@ -22,6 +27,11 @@ import { t } from '../../core/i18n.js';
 const ARM_MS = 550;
 const KEY_ARM_MS = 300;
 
+/** The ring's label for screen readers (2.0: "Noch 1 Sekunde", never "1 Sekunden"). */
+function secondsLeft(sec) {
+  return sec === 1 ? t('Noch 1 Sekunde') : t('Noch {0} Sekunden', sec);
+}
+
 export function createRevive(layer, ctx) {
   const shell = createShell(layer, ctx, { cls: 'vr-revive', label: t('Wiederbeleben?'), armMs: ARM_MS, leaveMs: 200 });
   const root = shell.root;
@@ -32,9 +42,10 @@ export function createRevive(layer, ctx) {
   let timer = 0;
   let secNode = null;
   let lastSec = -1;
+  let heldLeft = -1; // ms the countdown had left when it was held (−1 = running)
   let down = null; // { el, id }
 
-  function render(seconds, noAds, hpPct) {
+  function render(seconds, noAds, hpPct, demo) {
     const hp = Number.isFinite(hpPct) && hpPct > 0 ? t('Weiter mit {0}&nbsp;% HP', Math.round(hpPct > 1 ? hpPct : hpPct * 100)) : t('Weiterspielen, wo du warst');
     root.className = 'vr-screen vr-revive';
     root.innerHTML =
@@ -44,7 +55,7 @@ export function createRevive(layer, ctx) {
       `<div class="vr-rv-kicker">${t('SIGNAL KRITISCH')}</div>` +
       `<h2 class="vr-rv-title">${t('WIEDERBELEBEN?')}</h2>` +
       '</header>' +
-      `<div class="vr-rv-ring" style="--d:${seconds}s" role="timer" aria-label="${t('Noch {0} Sekunden', seconds)}">` +
+      `<div class="vr-rv-ring" style="--d:${seconds}s" role="timer" aria-label="${secondsLeft(seconds)}">` +
       '<span class="vr-rv-track" aria-hidden="true"></span>' +
       '<span class="vr-rv-half is-r" aria-hidden="true"><i></i></span>' +
       '<span class="vr-rv-half is-l" aria-hidden="true"><i></i></span>' +
@@ -57,7 +68,7 @@ export function createRevive(layer, ctx) {
       // keyboard hints (mouse + keyboard only, css): 1 / 2 – Enter alone does nothing here
       '<span class="vr-key" aria-hidden="true">1</span></button>' +
       `<button type="button" class="vr-btn vr-btn-ghost vr-btn-big vr-rv-no" data-pick="decline"><span>${t('NEIN, DANKE')}</span><span class="vr-key" aria-hidden="true">2</span></button>` +
-      `<p class="vr-rv-fine">${noAds ? `${icon('check', null, { glow: false })}<span>${t('Werbefrei: sofort, ohne Video')}</span>` : `${icon('ad', null, { glow: false })}<span>${t('Freiwilliges Werbevideo (Demo)')}</span>`}</p>` +
+      `<p class="vr-rv-fine">${noAds ? `${icon('check', null, { glow: false })}<span>${t('Werbefrei: sofort, ohne Video')}</span>` : `${icon('ad', null, { glow: false })}<span>${demo ? t('Freiwilliges Werbevideo (Demo)') : t('Freiwilliges Werbevideo')}</span>`}</p>` +
       '</footer>' +
       '</div>';
     const s = root.querySelector('.vr-rv-sec');
@@ -68,13 +79,13 @@ export function createRevive(layer, ctx) {
   }
 
   function tick() {
-    if (!shell.isOpen()) return;
+    if (!shell.isOpen() || heldLeft >= 0) return;
     const left = endAt - now();
     const sec = Math.max(0, Math.ceil(left / 1000));
     if (sec !== lastSec && secNode) {
       lastSec = sec;
       secNode.data = String(sec);
-      root.querySelector('.vr-rv-ring').setAttribute('aria-label', t('Noch {0} Sekunden', sec));
+      root.querySelector('.vr-rv-ring').setAttribute('aria-label', secondsLeft(sec));
       if (sec <= 2) root.classList.add('is-late');
     }
     if (left <= 0) {
@@ -91,7 +102,8 @@ export function createRevive(layer, ctx) {
     total = Number.isFinite(sec) && sec > 0 ? Math.min(30, sec) : reviveSeconds();
     clearTimer(timer);
     down = null;
-    render(Math.ceil(total), s.noAds === true, Number(s.hpPct));
+    heldLeft = -1;
+    render(Math.ceil(total), s.noAds === true, Number(s.hpPct), s.demo !== false);
     shell.enter(ARM_MS);
     shownAt = now();
     endAt = shownAt + total * 1000;
@@ -102,7 +114,28 @@ export function createRevive(layer, ctx) {
     clearTimer(timer);
     down = null;
     secNode = null;
+    heldLeft = -1;
     shell.hide();
+  }
+
+  /**
+   * 2.0 (main.js syncReviveHold): the focus is elsewhere – the countdown and the ring stand still, so
+   * the offer never runs out while the player reads a notification; false = on from where they
+   * stood. The touch that brings the focus back is no choice (taps re-armed).
+   */
+  function hold(on) {
+    const want = on === true;
+    if (!shell.isOpen() || want === heldLeft >= 0) return;
+    clearTimer(timer);
+    if (want) {
+      heldLeft = Math.max(0, endAt - now());
+    } else {
+      endAt = now() + heldLeft;
+      heldLeft = -1;
+      shell.rearm();
+      timer = setTimer(tick, 16);
+    }
+    for (const el of root.querySelectorAll('.vr-rv-half i')) el.style.animationPlayState = want ? 'paused' : '';
   }
 
   /** WIEDERBELEBEN 'pick' / NEIN, DANKE 'close'; the countdown running out declines silently. */
@@ -170,6 +203,7 @@ export function createRevive(layer, ctx) {
   return {
     show,
     hide,
+    hold,
     isOpen: shell.isOpen,
     onKey,
   };

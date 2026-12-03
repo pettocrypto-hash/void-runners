@@ -22,6 +22,8 @@
 //                                                     with opts.hints) + nearMissNotes (≤ 3),
 //                 adDouble: { available, credits, done } }   "CREDITS VERDOPPELN": available when the
 //                                                     run credited something and was not doubled yet
+//   runBooked(profile, runId) → boolean   2.0: the run is among the booked ones (lastRunId or the ring
+//        profile.recentRunIds) – main.js never continues a kept run that another window booked
 //   applyAdDouble(profile, reward, { ad = true }?) → { ok, credits, balance, achievements }
 //        rewarded ad "Credits verdoppeln": credits the run's kept credits once more – once per runId
 //        (profile.ads.doubled) and once per reward object; updates reward.balance / reward.adDouble
@@ -49,9 +51,10 @@
 //   RECORD_KEYS = ['time', 'kills', 'level', 'combo', 'credits']
 //
 // applyRunResult rules:
-// - summary.runId equal to profile.lastRunId → nothing changes, { duplicate: true, credits: 0 } (all
-//   stage-3 lists empty, adDouble unavailable). Without a runId every call counts (main.js always
-//   passes one). Not an object → no change.
+// - summary.runId already booked (profile.lastRunId, or 2.0 one of the last RECENT_RUNS in
+//   profile.recentRunIds: a run continued in a second window may end there after other runs) →
+//   nothing changes, { duplicate: true, credits: 0 } (all stage-3 lists empty, adDouble unavailable).
+//   Without a runId every call counts (main.js always passes one). Not an object → no change.
 // - credits += summary.creditsKept (whole credits ≥ 0; missing → ⌊credits × retention⌋), the
 //   balance is capped at MAX_CREDITS; stats.creditsEarned counts what was credited for the run.
 // - heat (not for daily runs): extraction CONFIG.heat.extract (+1), death heat.death (−1), clamped
@@ -75,7 +78,8 @@
 //   daily board + daily reward (recordDaily, daily runs) → collection (updateCollection) → run pass XP
 //   (runPassXp → addPassXp) → achievements (checkAchievements, after stats / records / collection) →
 //   ads.runsSinceInterstitial + 1 → notes.
-// - lastRunId = summary.runId, updatedAt = now, lastSeenAt follows.
+// - lastRunId = summary.runId (2.0: also the newest entry of recentRunIds), updatedAt = now, lastSeenAt
+//   follows.
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey } from '../core/time.js';
@@ -85,7 +89,7 @@ import { collectionCount, updateCollection } from './collection.js';
 import { recordDaily } from './daily.js';
 import { applyRunToMissions, ensureMissions } from './missions.js';
 import { nearMissNotes } from './nearmiss.js';
-import { MAX_CREDITS, boostInfo, normalizeRunId, touchClock } from './profile.js';
+import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
 import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
 
@@ -184,6 +188,28 @@ function seasonResult(sync) {
   return isObj(sync) && sync.rolledOver ? { endedSeason: sync.endedSeason, season: sync.season, granted: Array.isArray(sync.granted) ? sync.granted : [] } : null;
 }
 
+/**
+ * 2.0: the run was booked already – it is the lastRunId or in the ring of the last RECENT_RUNS. A run
+ * continued in a second window ends there after other runs, past the single lastRunId slot.
+ */
+export function runBooked(profile, runId) {
+  const id = normalizeRunId(runId);
+  if (id === null || !isObj(profile)) return false;
+  return profile.lastRunId === id || (Array.isArray(profile.recentRunIds) && profile.recentRunIds.includes(id));
+}
+
+/**
+ * 2.0: a booked run joins the ring, newest last. The lastRunId it replaces stays in it – also when the
+ * profile has no ring yet (an older save) or lacks it there (like profile.js normalizes it).
+ */
+function rememberRun(profile, runId) {
+  const ring = Array.isArray(profile.recentRunIds) ? profile.recentRunIds.filter((id) => id !== runId) : [];
+  const last = normalizeRunId(profile.lastRunId);
+  if (last !== null && last !== runId && !ring.includes(last)) ring.push(last);
+  ring.push(runId);
+  profile.recentRunIds = ring.length > RECENT_RUNS ? ring.slice(ring.length - RECENT_RUNS) : ring;
+}
+
 /** First death (once per profile, not daily): what death costs and how to avoid it. */
 function deathExplanation(profile, summary) {
   if (summary.outcome === 'extracted' || summary.daily === true) return null;
@@ -229,7 +255,7 @@ export function applyRunResult(profile, summary, opts) {
   if (!isObj(profile) || !isObj(summary)) return reward;
   const runId = normalizeRunId(summary.runId);
   reward.runId = runId;
-  if (runId !== null && profile.lastRunId === runId) {
+  if (runId !== null && runBooked(profile, runId)) {
     reward.duplicate = true;
     return reward;
   }
@@ -346,7 +372,10 @@ export function applyRunResult(profile, summary, opts) {
   const ads = adsOf(profile);
   ads.runsSinceInterstitial = Math.min(MAX_ADS_COUNTER, count(ads.runsSinceInterstitial) + 1);
 
-  if (runId !== null) profile.lastRunId = runId;
+  if (runId !== null) {
+    rememberRun(profile, runId);
+    profile.lastRunId = runId;
+  }
   if (now !== null) profile.updatedAt = now;
   touchClock(profile, t);
 

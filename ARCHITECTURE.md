@@ -1520,7 +1520,8 @@ ui.showCollection(view, { onClose });  ui.hideCollection()
 ui.showAchievements(list, { onClose });  ui.hideAchievements()
 ui.showPass(view, { onClaim(tier?, track?), onBuyPremium → Promise, onClose });  ui.updatePass(view);  ui.hidePass()
 ui.showOffer(product, { onBuy → Promise, onClose });  ui.hideOffer()
-ui.showRevive({ seconds, noAds, hpPct? }, { onAccept, onDecline });  ui.hideRevive()   // bei 0 = Ablehnen
+ui.showRevive({ seconds, noAds, hpPct?, demo? }, { onAccept, onDecline });  ui.hideRevive()   // bei 0 = Ablehnen
+ui.holdRevive(on)   // 2.0: Fokus woanders – Countdown und Ring stehen; false = weiter mit dem Rest (§17)
 ui.showResults(summary, { …, reward, onDouble? → Promise, doubleAvailable?, noAds? });  ui.updateResults(reward)
 ui.showLevelUp(choices, { …, onAdReroll? → Promise, adRerollsLeft?, noAds? })
 ui.showShop(model, { …, onBuy('skin', id), onSelectSkin(id), onBuyProduct(id) → Promise, tab })   // + SKINS, PREMIUM
@@ -2078,7 +2079,7 @@ fortgesetzt (Android, `@capacitor/app` `pause`/`resume`):
 | Zustand | Bedeutung | main.js |
 |---|---|---|
 | `active` | sichtbar, Fokus, Activity läuft | Spiel läuft |
-| `inactive` | sichtbar, aber Fokus woanders (Benachrichtigungsleiste, Banner auf manchen Geräten, Systemdialog, anderes Fenster) oder Activity pausiert | **Halten:** `softHold` – `step()` macht nichts, FX/Zeitlupe stehen, keine Render-Extrapolation, kein Pause-Panel, Finger bleiben; nur gehaltene Tasten werden losgelassen. Zurück innerhalb von 1,5 s (`HOLD_GRACE_MS`): weiter, ab 250 ms gehalten mit kurzer Zeitlupe (0,2 → 1 über 0,35 s). Länger: `autoPause()` wie bisher (Pause-Panel bzw. Wunsch während Karten/Portal) |
+| `inactive` | sichtbar, aber Fokus woanders (Benachrichtigungsleiste, Banner auf manchen Geräten, Systemdialog, anderes Fenster) oder Activity pausiert | **Halten:** `softHold` – `step()` macht nichts, FX/Zeitlupe stehen, keine Render-Extrapolation, kein Pause-Panel, Finger bleiben; nur gehaltene Tasten werden losgelassen. Zurück innerhalb von 1,5 s (`HOLD_GRACE_MS`): weiter, ab 250 ms gehalten mit kurzer Zeitlupe (0,2 → 1 über 0,35 s). Länger: `autoPause()` wie bisher (Pause-Panel bzw. Wunsch während Karten/Portal). Ein Wiederbelebungsangebot hält seinen Countdown samt Ring und Rückfallgrenze in main.js, solange der Fokus fehlt (`syncReviveHold` → `ui.holdRevive`), und läuft danach mit dem Rest weiter |
 | `hidden` | Seite nicht zu sehen (Hintergrund, Bildschirm aus, anderer Tab) | `leaveApp()`: Pause, `commitOnLeave`, `flushSave`, Audio `suspend`, Protokoll speichern; zurück: `loop.kick()` + `onReturn()`. `pagehide` = dasselbe mit `pageGone` |
 
 Der Bot ignoriert den Fokus (DevTools anklicken stoppt `?bot=1` nicht). **Selbstheilung**, weil Ereignisse auf
@@ -2114,12 +2115,20 @@ der WebView-Renderer, beendet Android die App wie bisher).
 `SNAPSHOT_VERSION` 1): Beim Verlassen der App (`hidden` / `pagehide`) legt `main.js` einen laufenden Run
 (`playing`, `levelup`, `portal`; nie mit Bot) unter `voidrunners.run` ab: `{ v: 1, version, at, runId,
 adReviveUsed, summary, world }` – etwa 10–35 KB, späte volle Runs ~130 KB, alle Pools voll ~300 KB, 1–4 ms.
-Kommt die Seite zurück, wird er wieder gelöscht (nichts ging verloren); ebenso bei jedem neuen Run und sobald
+Kommt die Seite zurück, wird er wieder gelöscht (nichts ging verloren; nie während des Boots – dann gehört er
+noch der Sitzung davor); ebenso bei jedem neuen Run und sobald
 ein Run gebucht ist (`commitRun`). Beendet Android die App im Hintergrund, setzt der nächste Start den Run fort
 (`resumeSavedRun()` vor Menü/Erststart, einmal verbraucht): im Pause-Fenster mit „Run wiederhergestellt“
-(`opts.note` der Pause), bzw. direkt mit den wartenden Karten / der Portal-Entscheidung. Lässt er sich nicht
-fortsetzen (andere Version, kaputte Daten, Speicher voll – dann nur `summary`), wird er aus `summary` als Tod
-gebucht (30 %, Toast) – ein Run geht nie verloren; schon gebucht (`lastRunId`) → nichts. Die Sicherung ist ein
+(`opts.note` der Pause), bzw. direkt mit den wartenden Karten / der Portal-Entscheidung. Läuft dieser Start noch
+verborgen (Android baut die Activity nach einem beendeten Renderer im Hintergrund neu), wird der Run sofort
+wieder gesichert – es folgt kein `hidden`, und ein zweites Beenden darf ihn nicht kosten. Verbraucht wird er nur
+von einer Sitzung, die buchen kann (`canBookRuns`: Speicher und `applyRunResult`; ein Ersatzprofil reicht
+nicht). Fehlt ein Meta-Modul, lässt die Sitzung ihn unberührt (`keptRunWaits`: kein Löschen, kein Überschreiben)
+bis zum nächsten Start; kommt die Meta-Schicht verspätet (`lateMeta`), wird er fortgesetzt oder – läuft schon der
+Run des Boots – als beendet gebucht. Ebenso wartet ein offener Tod (`voidrunners.pendingDeath`). Lässt er sich
+nicht fortsetzen (andere Version, kaputte Daten, Speicher voll – dann nur `summary`), wird er aus `summary` als
+Tod gebucht (30 %, Toast) – ein Run geht nie verloren; schon gebucht (`lastRunId` oder einer der letzten 50 in
+`recentRunIds`, auch aus einem zweiten Fenster, das denselben Run fortgesetzt hat) → nichts. Die Sicherung ist ein
 Graph mit Identitätstabelle: CONFIG-Bezüge als Pfad, Pools spaltenweise (Zahlen als Base64-Float64), RNG über
 `a, b, c, d`, Gitter und Ereignisse leer neu, `world.bot` = `null`; modulweite Zähler (`core/pool.js`
 `getNextPoolId`/`ensureNextPoolId`, `extraction.js` `getPortalSeq`/`ensurePortalSeq`) reisen mit und werden
@@ -2144,6 +2153,11 @@ Aktionen (`tests/snapshot-drive.mjs`) ergibt denselben `worldDigest` wie ohne Un
 Karten, Truhe, Portal offen/Entscheidung, JÄGER, Evolutionen mit Meta, spät und voll, Zonen-Boss, Tod mit
 Wiederbelebung, Daily, endlos; alle Figuren und Zonen); Werte-Arten-Wanderer über echte Welten, −0/NaN/±∞,
 Identität (Boss, Bossleiste, Geschoss → Waffe), ~400 zufällig verdorbene Daten ohne Ausnahme.
+`tests/app-flow.test.mjs` (2.0-Prüfung) startet das ganze Spiel (`src/main.js`) auf einem kleinen Schein-Browser
+(`tests/app-harness.mjs`, falsche Uhr), je App-Start ein frischer Prozess (`tests/app-child.mjs`): verborgen
+fortgesetzter Run übersteht ein zweites Beenden, Sichtbarkeitswechsel während des Boots, zwei Fenster mit
+demselben Run zahlen einmal, Countdown hält bei fehlendem Fokus, fehlende oder verspätete Meta-Schicht,
+Ausrichtung bleibt beim Run, „(Demo)“ nur im Web, Einzahl für Screenreader („Noch 1 Sekunde“, „1 Kauf“).
 
 ## 18. Vierte Zone ION-STURM – 2.0, Phase 2
 
@@ -2491,6 +2505,7 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 
 - **Messung:** `main.js sampleQuality()` misst jedes Display-Frame (`performance.now()`), aber nur in aktivem Spiel. Ausgenommen sind Menü, Pause, Halten, Overlay, gedrosselter Leerlauf und Aussetzer über 250 ms (Rückkehr aus dem Hintergrund).
 - **Runter:** wenn 3 Sekunden in Folge im Schnitt unter 48 FPS lagen oder mehr als ein Viertel der Frames über 25 ms. Danach 8 s Sperre.
+- **Bildraten-Deckel ist kein langsames Gerät** (2.0-Prüfung): Neben dem Abstand bekommt der Regler die eigene Arbeit eines Frames (`loop.stats.frameMs`, Schritt + Zeichnen, geglättet). Eine langsame Sekunde mit gleichmäßigen Abständen (Streuung ≤ 15 %, `CAP_SPREAD`) und wenig Arbeit (≤ 10 ms, `CAP_WORK_MS`) zählt als gedeckelt – iOS-Stromsparmodus und Akkusparer halten rAF bei 30 Hz, eine kleinere Auflösung hebt das nicht auf. Sie schaltet nie herunter und fällt aus der Run-Bewertung (zählt weder als flüssig noch setzt sie die Zählung zurück). Grenze: eine GPU, die bei wenig JavaScript-Arbeit gleichmäßig 30 Hz liefert, sieht genauso aus und behält ihre Stufe.
 - **Hoch:** nie während eines Runs (ein Resize baut alle Sprites neu). Erst nach 3 Runs in Folge mit mindestens 10 s Spiel, ≥ 57 FPS und < 3 % langsamen Frames startet der nächste Run eine Stufe höher. Ein Run mit Herunterschalten setzt die Zählung zurück.
 - **Speicher:** Stufe und Zählung liegen je Gerät in `voidrunners.quality` (nicht im Profil).
 - **Einstellung „Grafik“** (`settings.quality`: `auto` | `high` | `medium` | `low`, Segment im Einstellungs- und Pause-Bildschirm): Bei Auto zeigt die Notiz „gerade: Mittel“; eine feste Wahl hält die Stufe.
@@ -2536,7 +2551,7 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 - **Kein Kompressor:** Web Audios Kompressor hebt den Pegel automatisch wieder an und wurde deshalb verworfen.
 - **Ergebnis:** früh −29,7, Mitte −26,8, spät −31,5 LUFS. Die Mitte liegt damit 2,9 LU über dem Scharmützel; `problems: []`.
 
-**Tests:** `tests/quality.test.mjs` (6). Die Profil-Tests enthalten `quality: 'auto'`.
+**Tests:** `tests/quality.test.mjs` (9, darunter 30- und 20-Hz-Deckel mit wenig und viel Arbeit). Die Profil-Tests enthalten `quality: 'auto'`.
 
 ## 26. Spielstände – 2.0, Phase 9
 
@@ -2550,6 +2565,7 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
   - 1.1.2 behält das Feld bei einem Rückweg (unbekanntes Feld eines „zukünftigen“ Spielstands).
   - Tests: `progression2` (2 Tests), `saves` (der späte 1.1.2-Spielstand kauft weiter, der Rückweg behält das Feld).
 - **Zone 4:** Eine in 1.1.2 geschaffte Zone 3 öffnet den ION-STURM (Kette wie bisher).
+- **`recentRunIds`** (2.0-Prüfung, ohne Versionssprung): die letzten 50 gebuchten Run-IDs (`RECENT_RUNS`), älteste zuerst, `lastRunId` immer dabei. `applyRunResult` lehnt jede davon ab (`runBooked`). Vorher merkte sich nur `lastRunId` einen Run: Setzte ein zweites Fenster einen gesicherten Run fort und buchte ihn, zahlte das erste ihn nach einem weiteren Run noch einmal. Ein Spielstand ohne Ring (1.1.2, 2.0 vor der Prüfung) beginnt ihn mit seinem `lastRunId`; 1.1.2 behält das Feld auf dem Rückweg und setzt nur `lastRunId`.
 - **Warum die Nummer zählt:** 1.1.2 kennt Version 2. Einen Spielstand mit Version 3 behandelt es als „zukünftig“ und behält jedes Feld, das es nicht kennt, statt es wegzunormalisieren. So übersteht ein Rückweg auf 1.1.2 den 2.0-Fortschritt.
 - **Unverändert:** App-ID `io.github.pettocrypto_hash.voidrunners` und WebView-Herkunft (Capacitor-Standard `https://localhost`, kein `server`-Block). Damit bleibt derselbe localStorage. Debug-Builds heißen `.dev` und teilen ihn nie.
 - **Speicher-Schlüssel:** Alle 7 Schlüssel von 1.1.2 liest 2.0 weiter (`voidrunners.save` und `.bak`, `pendingDeath`, `settings`, `hints`, `playstore`, `mockstore`, `swReload`). 2.0 fügt nur neue hinzu (`run`, `quality`, `lifelog`, `lbId`, `lbOutbox`).
@@ -2644,6 +2660,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Querformat** (Einstellung „Ausrichtung: Hochformat | Querformat“, Wunsch vom 02.12.2026):
   - **Nur im Menü umstellbar:** Die Zeile steht nur in den Einstellungen des Hauptmenüs (`settingsRowsHtml(…, { orientation: true })`), nie in der Pause. Damit steht die Ausrichtung für einen ganzen Run fest. Das Drehen des Handys allein ändert nichts.
   - **Sperre:** In der App setzt `VrSystemPlugin.setOrientation({ landscape })` die Activity auf PORTRAIT oder SENSOR_LANDSCAPE (beide Querseiten) und merkt sich die Wahl. `MainActivity.applySavedOrientation` öffnet beim nächsten Start gleich so. Im Web versucht `pwa.setOrientation` die Sperre (nur Vollbild oder installierte App). Sonst zeigt der Dreh-Hinweis „Bitte ins Querformat drehen“ mit dem Knopf „Hochformat verwenden“ (main.js `PORTRAIT_MQ`, `rotateBlocked`).
+  - **Ein Run behält seine Ausrichtung** (2.0-Prüfung): Anzeige, Sperre und Dreh-Hinweis folgen im Run dem Rahmen des Runs (`landscapeShown()` = `world.frame.landscape`), sonst der Einstellung. Tippt man im Querformat-Run auf „Hochformat verwenden“ oder stellt ein anderes Fenster die Ausrichtung um, wird die Wahl gespeichert und gilt ab dem Ergebnis bzw. dem nächsten Run (`followOrientation` bei jedem Szenenwechsel). Der Knopf sagt dann „Hochformat ab dem nächsten Run“. Vorher wechselte die Anzeige mitten im Run ins Hochformat, während Spawn-, Angriffs- und Leinen-Rahmen quer blieben: Gegner erschienen im Bild und griffen von außerhalb an.
   - **Renderer:** `CONFIG.view.width` (400) Einheiten auf der kurzen Seite. Im Hochformat ist das wie bisher die Breite. Im Querformat sieht man dieselbe Fläche gedreht (844 × 390 CSS px = 866 × 400 Einheiten). Die Pfeile für Gegner außerhalb des Bildes richten sich nach der flacheren Anzeige (`renderer.setLandscape`).
   - **Simulation:** `world.frame` (`makeFrame`, world.js) ersetzt die festen `CONFIG.view`-Werte in Spawner, Gegnern, Bossen, Gefahren und dem Daily-Zielbereich. Hochformat = exakt die alten Werte (alle Seeds spielen gleich, Tests unverändert grün). Querformat dreht Spawn-Rahmen, Boss-Leine und Daily-Zielbereich um 90°. Der Angriffsrahmen ist eigen (`CONFIG.view.landscape`: ±340 × 110 oben / 170 unten, etwa dieselbe Fläche wie 400 × 480 im Hochformat). Der Rahmen reist mit der Run-Sicherung.
   - **Oberfläche:** `css/landscape.css`; jede Regel steht unter `html.vr-landscape`, das Hochformat bleibt unberührt (Test). Die Anordnung:
@@ -2693,7 +2710,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - die Zahlen in Englisch.
   - **Store:** `store/eintrag-en.md` enthält Kurzbeschreibung, Beschreibung, Neuigkeiten und die Produkttexte auf Englisch. Englische Bilder erzeugt `node tools/store-shots.mjs --lang en`; die deutschen Bilder sind fest auf Deutsch.
   - **Rechtliches:** Die Datenschutzerklärung gibt es zusätzlich auf Englisch (`privacy.html`, Übersetzung von `datenschutz.html`; die deutsche Fassung ist maßgeblich und verlinkt die englische). Die englischen Einstellungen öffnen sie über `CONFIG.legal.privacyUrlEn`. Das Impressum bleibt deutsch („Legal notice (German)“). Ändert sich `datenschutz.html`, muss `privacy.html` mitziehen.
-- **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“.
+- **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“. Ebenso das Wiederbelebungsangebot (2.0-Prüfung): „Freiwilliges Werbevideo (Demo)“ nur in der Web-Demo, in der App mit echter AdMob-Werbung „Freiwilliges Werbevideo“ (`ui.showRevive({ …, demo })`).
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):
   - Das Spielschiff ist in den Portal-Ring einbeschrieben. Der Umkreismittelpunkt der drei Spitzen liegt im Ringmittelpunkt, der Radius ist der Ring-Innenrand.

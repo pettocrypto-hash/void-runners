@@ -605,7 +605,8 @@ export function createMenu(layer, ctx) {
     sig.foot = s;
     el.badge.textContent = badge > 9 ? '9+' : String(badge);
     el.badge.hidden = badge <= 0;
-    el.shop.setAttribute('aria-label', badge > 0 ? t('Shop – {0} Käufe möglich', badge) : t('Shop'));
+    // 2.0: the singular for one purchase (screen readers read "1 Käufe" otherwise)
+    el.shop.setAttribute('aria-label', badge === 1 ? t('Shop – 1 Kauf möglich') : badge > 0 ? t('Shop – {0} Käufe möglich', badge) : t('Shop'));
     el.start.classList.toggle('is-disabled', !st.ok);
     el.start.setAttribute('aria-disabled', String(!st.ok));
     el.startIco.innerHTML = icon(st.ok ? 'play' : 'lock');

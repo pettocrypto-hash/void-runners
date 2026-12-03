@@ -20,6 +20,7 @@ import {
   MAX_CREDITS,
   NAME_MAX,
   PROFILE_VERSION,
+  RECENT_RUNS,
   SAVE_KEY,
   createProfileStorage,
   defaultProfile,
@@ -65,6 +66,7 @@ import {
   noteInterstitial,
   noteRewardedAd,
   refreshMeta,
+  runBooked,
 } from '../src/meta/progression.js';
 import {
   characterBars,
@@ -586,7 +588,7 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
     'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'overclockOpen', 'characters', 'weapons',
-    'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'settings', 'hints',
+    'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'recentRunIds', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'boostUntil', 'ads', 'seen',
   ]);
   assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
@@ -1387,6 +1389,52 @@ test('progression: idempotent per runId', () => {
   applyRunResult(p, summary({ runId: 17, creditsKept: 5 }), { now: NOW });
   assert.equal(applyRunResult(p, summary({ runId: 17, creditsKept: 5 }), { now: NOW }).duplicate, true);
   assert.equal(p.credits, 255);
+});
+
+test('progression: 2.0 audit – a run booked before other runs came in between is still refused (ring of run ids)', () => {
+  // a second window continued the kept run x and booked it, then a run y – the first window ends x
+  const p = quiet(defaultProfile(NOW));
+  applyRunResult(p, summary({ runId: 'x', creditsKept: 100 }), { now: NOW });
+  applyRunResult(p, summary({ runId: 'y', creditsKept: 7 }), { now: NOW + 1 });
+  const snap = clone(p);
+  const again = applyRunResult(p, summary({ runId: 'x', creditsKept: 100 }), { now: NOW + 2 });
+  assert.equal(again.duplicate, true);
+  assert.equal(again.credits, 0);
+  assert.deepEqual(p, snap, 'no second credit, no second run');
+  assert.equal(p.lastRunId, 'y');
+  assert.deepEqual(p.recentRunIds, ['x', 'y'], 'oldest first');
+  assert.deepEqual([runBooked(p, 'x'), runBooked(p, 'y'), runBooked(p, 'z'), runBooked(p, null), runBooked(null, 'x')], [true, true, false, false, false]);
+  // the newest RECENT_RUNS stay: the oldest drop out, lastRunId always stays in
+  for (let i = 0; i < RECENT_RUNS + 5; i++) applyRunResult(p, summary({ runId: 'r' + i, creditsKept: 0 }), { now: NOW + 10 + i });
+  assert.equal(p.recentRunIds.length, RECENT_RUNS);
+  assert.equal(p.recentRunIds.at(-1), p.lastRunId);
+  assert.deepEqual([runBooked(p, 'r5'), runBooked(p, 'r4'), runBooked(p, 'x')], [true, false, false]);
+  assert.deepEqual(normalizeProfile(clone(p), { now: NOW }).recentRunIds, p.recentRunIds, 'saved and loaded');
+  // a profile without a ring (main.js's stand-in, an unnormalized one) keeps its lastRunId refused
+  const bare = quiet(defaultProfile(NOW));
+  delete bare.recentRunIds;
+  bare.lastRunId = 'old';
+  applyRunResult(bare, summary({ runId: 'new' }), { now: NOW });
+  assert.deepEqual(bare.recentRunIds, ['old', 'new']);
+  assert.equal(applyRunResult(bare, summary({ runId: 'old' }), { now: NOW }).duplicate, true);
+});
+
+test('profile: 2.0 audit – an older save starts the ring of booked runs with its lastRunId; a broken ring is cleaned', () => {
+  const old = defaultProfile(NOW);
+  delete old.recentRunIds; // 1.1.2 and the 2.0 builds before the audit
+  old.lastRunId = 'r-40';
+  const p = normalizeProfile(old, { now: NOW });
+  assert.deepEqual(p.recentRunIds, ['r-40']);
+  assert.equal(applyRunResult(quiet(p), summary({ runId: 'r-40' }), { now: NOW }).duplicate, true, 'its last run stays refused');
+  const messy = normalizeProfile({ ...defaultProfile(NOW), lastRunId: 'last', recentRunIds: ['a', 'a', '', null, { id: 1 }, 7, 'x'.repeat(500), 'b'] }, { now: NOW });
+  assert.deepEqual(messy.recentRunIds, ['a', 7, 'b', 'last'], 'valid ids, each once, lastRunId always in');
+  assert.deepEqual(normalizeProfile({ ...defaultProfile(NOW), recentRunIds: 'nope' }, { now: NOW }).recentRunIds, []);
+  const long = normalizeProfile({ ...defaultProfile(NOW), lastRunId: 'z', recentRunIds: Array.from({ length: 300 }, (_, i) => 'id' + i) }, { now: NOW });
+  assert.equal(long.recentRunIds.length, RECENT_RUNS, 'the newest only');
+  assert.deepEqual(long.recentRunIds.slice(-2), ['id299', 'z']);
+  const odd = normalizeProfile({ ...defaultProfile(NOW), lastRunId: 'id3', recentRunIds: Array.from({ length: 80 }, (_, i) => 'id' + i) }, { now: NOW });
+  assert.equal(odd.recentRunIds.length, RECENT_RUNS);
+  assert.equal(odd.recentRunIds.at(-1), 'id3', 'lastRunId is the newest booked run: kept, and last');
 });
 
 test('progression: zone boss unlocks the next zone (capped, not from locked zones)', () => {

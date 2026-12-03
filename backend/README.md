@@ -5,12 +5,13 @@ Plan und Entscheidungen stehen in [`PLAN-LEADERBOARD.md`](../PLAN-LEADERBOARD.md
 | Datei | Inhalt |
 |---|---|
 | `src/worker.js` | der Worker: Schnittstellen `/v1/…`, Anmeldung per Geräteschlüssel, Rangvergabe, Rate-Limits, CORS |
-| `schema.sql` | die Tabellen in D1 (SQLite) |
+| `schema.sql` | die Tabellen in D1 (SQLite), Stand 2.0.0 |
+| `migrations/0002_quota.sql` | 2.0.1: Rang-Zähler je Punktebereich, Listen-Schnappschuss, Index für das Löschen (Trigger halten beides aktuell) |
 | `wrangler.toml` | Worker-Einstellungen, **ohne Geheimnisse** |
 | `../src/meta/ranking.js` | Regeln, die Spiel und Server teilen: Namen, Sperrliste, Punkteformel, Plausibilität |
 
 Getestet wird ohne Konto:
-- Die Tests `tests/lb-backend.test.mjs` und `tests/ranking.test.mjs` laufen mit `npm test`. Sie nutzen eine echte SQLite-Datenbank (`tools/d1-sqlite.mjs` mit `node:sqlite`, denn D1 ist SQLite).
+- Die Tests `tests/lb-backend.test.mjs` und `tests/ranking.test.mjs` laufen mit `npm test`. Sie nutzen eine echte SQLite-Datenbank (`tools/d1-sqlite.mjs` mit `node:sqlite`, denn D1 ist SQLite) mit `schema.sql` und allen Migrationen.
 - `node tools/lb-dev-server.mjs` startet einen lokalen Server auf Port 8787.
 - Das Spiel nutzt ihn auf dem Entwicklungsrechner mit `http://localhost:5173/?lb=http://localhost:8787`.
 
@@ -27,9 +28,12 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
    ```bash
    npx wrangler d1 create void-runners-lb --location=weur
    ```
-4. Die Tabellen anlegen:
+4. Die Tabellen anlegen, dann die Migrationen in ihrer Reihenfolge:
    ```bash
    npx wrangler d1 execute void-runners-lb --remote --file=backend/schema.sql
+   ```
+   ```bash
+   npx wrangler d1 execute void-runners-lb --remote --file=backend/migrations/0002_quota.sql
    ```
 5. `ALLOWED_ORIGINS` in `wrangler.toml` setzen: die GitHub-Pages-Adresse des Spiels und `https://localhost` für die App.
 6. Optional ein Salz für die IP-Hashes der Rate-Limits. Es steht nur bei Cloudflare, nie im Repo:
@@ -69,9 +73,9 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
 ## Vor dem Release (Phase 12, L7)
 
 1. **Mindestversion:** `MIN_VERSION = "2.0.0"` in `wrangler.toml` (seit dem 02.12.2026). Das Spiel meldet seine Version selbst: Das hält ehrliche alte Builds fern, schützt aber vor nichts.
-2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden.
+2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden. Vorher die vergebenen Namen prüfen, falls der Wipe ausfällt (2.0-Audit, Punkt 4).
    ```sql
-   DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits;
+   DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits; DELETE FROM rank_buckets; DELETE FROM list_cache;
    ```
 3. **Datenschutz:** übernommen. Maßgeblich sind jetzt `datenschutz.html`, `privacy.html` und `konto-loeschen.html` im Hauptverzeichnis (seit dem 2.0-Audit genauer bei Zählern, Sicherungen und Löschen per E-Mail); die Entwürfe in `docs/rangliste/` sind überholt.
 4. **Play Console:** Datensicherheit und Kontolöschung nach `store/datensicherheit.md` („Neu in 2.0“). Den IARC-Fragebogen neu einreichen (öffentliche Namen).
@@ -86,20 +90,62 @@ Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr),
    ```
 2. **Den Worker veröffentlichen** (`npx wrangler deploy --config backend/wrangler.toml`). Das legt auch den Cron Trigger aus `wrangler.toml` an (stündlich, Minute 17; im Dashboard unter „Settings → Triggers“ prüfen). Alte Spielversionen laufen weiter: gleiche Schnittstelle; ohne neuen Bestwert fehlt im Ergebnis nur der Rang (den nutzt das Spiel nur für den Toast), und über den neuen Limits antwortet der Server mit 429, worauf jeder Build wartet.
 3. **Danach das Spiel:** Web (Merge nach `main`, GitHub Pages) und ein neuer App-Build. Erst dann den Test-Wipe aus „Vor dem Release“, Punkt 2.
-4. **Vergebene Namen prüfen:** Namen, die vor dem Audit angelegt wurden, prüft niemand nach. Liste holen und mit den neuen Regeln prüfen, Treffer umbenennen (Pflege, unten):
+4. **Vergebene Namen prüfen:** Namen, die vor dem Audit angelegt wurden, prüft niemand nach. Nötig nur, wenn der Test-Wipe („Vor dem Release“, Punkt 2) ausfällt – danach gibt es keine alten Namen mehr; also vor dem Wipe oder gar nicht. Liste holen und mit den neuen Regeln prüfen, Treffer umbenennen (Pflege, unten). In **Git Bash**: Windows PowerShell schreibt mit `>` UTF-16 oder ein BOM, dann liest `JSON.parse` die Datei nicht (das BOM nimmt der zweite Befehl auch so heraus):
    ```bash
    npx wrangler d1 execute void-runners-lb --remote --command "SELECT username FROM players" --json > names.json
-   node -e "import('./src/meta/ranking.js').then(({checkName})=>{const r=JSON.parse(require('fs').readFileSync('names.json','utf8'));for(const {username} of r[0].results)if(!checkName(username).ok)console.log(username)})"
+   node -e "import('./src/meta/ranking.js').then(({checkName})=>{const r=JSON.parse(require('fs').readFileSync('names.json','utf8').replace(/^﻿/,''));for(const {username} of r[0].results)if(!checkName(username).ok)console.log(username)})"
    ```
+
+## 2.0.1 (Prüfung der Fixes, 03.12.2026): veröffentlichen in dieser Reihenfolge
+
+Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste oder an einem Client in einer Schleife (Abschnitt „Gratis-Kontingent“), erfundene Runs über dem Doppelten der besten ehrlichen Bots werden markiert (Flag 64), der Namensfilter blockt die gemeldeten normalen Namen nicht mehr.
+
+1. **Zuerst die Datenbank.** Der laufende 2.0.0-Worker arbeitet mit ihr weiter: Er nutzt die neuen Tabellen nicht, und die Trigger zählen auch seine Bestwerte mit.
+   ```bash
+   npx wrangler d1 execute void-runners-lb --remote --file=backend/migrations/0002_quota.sql
+   ```
+   Prüfen – bei jedem `w` ist `SUM(n)` die Zahl der Einträge in `best_scores`:
+   ```sql
+   SELECT w, COUNT(*), SUM(n) FROM rank_buckets GROUP BY w; SELECT COUNT(*) FROM best_scores;
+   ```
+   Meldet wrangler bei den Triggern „incomplete input“, teilt eine alte Version die Datei an den Semikolons in `BEGIN … END`: mit aktuellem wrangler wiederholen (die Migration darf zweimal laufen).
+2. **Dann den Worker** (`npx wrangler deploy --config backend/wrangler.toml`). Andersherum fände der neue Worker `rank_buckets` und `list_cache` nicht: Fehler 500, das Spiel wartet und sendet später.
+3. **Alte Spielversionen laufen weiter:** gleiche Schnittstelle. Anders ist nur: Die Antwort auf einen wiederholten Run enthält keine Ränge mehr (kein Build nutzt sie), Liste und eigener Rang gibt es nur noch für Allzeit und die Daily von gestern, heute und morgen (mehr fragt kein Build), und über den Tagesbudgets antwortet der Server mit 429 samt Wartezeit, auf die jeder Build wartet.
+4. **Danach das Spiel** (Web und App-Build) mit den Fixes im Client (Postausgang, 401, Version verlorener Runs, eigene Zeile bei 429).
+
+## Gratis-Kontingent (seit 2.0.1)
+
+D1 gratis: 5 Mio. gelesene und 100.000 geschriebene Zeilen am Tag, für alle zusammen. Vorher brauchte ein einzelner Client in einer Schleife mehr als das: Der eigene Rang zählte jeden Eintrag davor (bei 1.000 Einträgen ≈ 28,8 Mio. Zeilen am Tag), und Namensprüfungen schrieben ≈ 260.000 Zähler-Zeilen.
+
+- **Rang:** eine Summe über `rank_buckets` (Einträge je 10.000-, 1.000-, 100- und 10-Punkte-Bereich, je Stufe höchstens etwa zehn Zeilen) und eine Einzelzählung nur im eigenen 10-Punkte-Bereich. Am Ende einer Liste mit 100.000 Einträgen ≈ 140 Zeilen. Exakt; erst ab über 50 Einträgen vor einem im selben 10-Punkte-Bereich wird dieser Teil geschätzt.
+- **Liste:** ein Schnappschuss je Board (`list_cache`), den die Trigger bei jeder Änderung, die ihn erreicht, leeren – auch bei SQL von Hand. Neu gelesen wird er nach einer solchen Änderung, spätestens nach einer Stunde.
+- **Im Speicher des Workers, ohne Zeile:** Namensprüfung 2/s und 30/min je Netz, Listen 60/min je Netz, Runs 30/min, Wiederholungen 10/min, ein Ergebnis je 20 s, eigener Rang 20/min je Spieler. Antworten für den eigenen Rang und wiederholte Runs hält er eine Minute, das Konto für Lesezugriffe 30 s. Das gilt je Isolate (Instanz); gebunden wird das Kontingent durch die Budgets unten.
+- **In D1 gezählt (`rate_limits`):** Anmeldungen 5 je Netz und Stunde, Ergebnisse 300 je Spieler und Tag und 300 je Netz und Tag, gezählte Ränge 150 je Spieler und Tag und 600 je Netz und Tag. Eine Ablehnung schreibt nichts und wird im Speicher gemerkt, danach liest sie auch keine Zeile mehr.
+
+Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, je ein Tag (Anteil am Tageskontingent):
+
+| Client | gelesen | geschrieben |
+|---|---|---|
+| ein Schlüssel fragt in einer Schleife seinen Rang ab, ganz unten in der Liste (der Fall aus der Prüfung) | 0,8 % | 0,3 % |
+| ein Schlüssel schickt denselben Run immer wieder | 0,2 % | 0,0 % |
+| ein Netz prüft Namen, so schnell es darf | 1,7 % | 0 % |
+| ein Netz lädt beide Listen in einer Schleife | 0,4 % | 0,1 % |
+| ein Netz mit 5 neuen Schlüsseln pro Stunde, neuen Bestwerten an der Spitze, Rang und Listen | 3,6 % | 6,6 % |
+| Obergrenze für ein Netz: alle Budgets voll, dazu 100.000 Anfragen | 17 % | 8 % |
+
+**Was kein Code verhindert:** Der Worker selbst hat im Gratis-Tarif 100.000 Anfragen am Tag, abgelehnte eingeschlossen. Ein Client mit etwa einer Anfrage pro Sekunde verbraucht sie; dann antwortet Cloudflare bis 0:00 UTC allen mit einem Fehler, und das Spiel sendet später. Dagegen hilft nur etwas bei Cloudflare selbst, vor dem Worker (eine Rate-Limiting-Regel; sie braucht eine eigene Domain statt `workers.dev`, die Bedingungen des Tarifs vorher prüfen).
 
 ## Pflege
 
-- **Auffällige Ergebnisse** (`scores.flags > 0`) prüfen. Im D1-Dashboard: `SELECT * FROM scores WHERE flags <> 0`.
-  - Ein Ergebnis freigeben: Die Flags auf 0 setzen und den Bestwert neu berechnen.
+- **Auffällige Ergebnisse** (`scores.flags > 0`) prüfen. Im D1-Dashboard: `SELECT * FROM scores WHERE flags <> 0`. Sie stehen in keiner Liste, bleiben aber gespeichert (beim Besitzer, bis er sein Konto löscht); nichts löscht sie von selbst.
+  - Ein Ergebnis freigeben: die Flags auf 0 setzen und den Bestwert eintragen, wie im Worker (für eine Daily `'daily-' || daily_day` statt `'alltime'`). Rang-Zähler und Listen halten die Trigger aktuell.
     ```sql
     UPDATE scores SET flags = 0 WHERE score_id = ?;
+    INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
+      SELECT 'alltime', player_id, score, created_at, score_id, zone, character FROM scores WHERE score_id = ?
+      ON CONFLICT (board, player_id) DO UPDATE SET best_score = excluded.best_score, best_at = excluded.best_at,
+      score_id = excluded.score_id, zone = excluded.zone, character = excluded.character WHERE excluded.best_score > best_scores.best_score;
     ```
-    Danach ein eigenes `INSERT … ON CONFLICT` in `best_scores`, wie im Worker.
   - Die Bits stehen in `FLAG` in `src/meta/ranking.js`:
     - 1: zu viele Kills pro Minute
     - 2: Level zu hoch für die Zeit
@@ -107,8 +153,9 @@ Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr),
     - 8: Extraktion ohne offenes Portal
     - 16: Uhr in der Zukunft
     - 32: länger als 20 Minuten (`LIMITS.longRun`)
-  - Die Grenzen wachsen nur bis 15:00 (`LIMITS.horizon`, länger lebt kein ehrlicher Run). Ein erfundener Run bleibt so unter etwa 263.000 Punkten (Daily: 146.000), kann aber immer noch vorn landen. Verdächtige Spitzenwerte darum ansehen und den Spieler notfalls sperren.
-- **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit:
+    - 64: mehr als doppelt so viele Punkte, wie die besten ehrlichen Bots zu dieser Zeit und Heat hatten (`ENVELOPE`, seit 2.0.1)
+  - Kills und Level wachsen nur bis 15:00 (`LIMITS.horizon`, länger lebt kein ehrlicher Run). Seit 2.0.1 haben auch die Punkte eine Grenze: das Doppelte der besten ehrlichen Bots zu dieser Zeit und Heat (gemessen mit `node tools/ranking-envelope.mjs`), höchstens 200.000 (Daily 92.000). Die Läufe aus der Prüfung (618.500, 262.700, Daily 145.700) sind damit markiert. Ein erfundener Run knapp darunter landet aber noch vorn – das beste ehrliche Ergebnis lag bei 96.369 (Daily 43.982). Verdächtige Spitzenwerte darum ansehen und den Spieler notfalls sperren; strenger ginge es nur mit einem kleineren `ENVELOPE.factor` oder einer Freigabe neuer Spitzenplätze von Hand (Entscheidung).
+- **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit (Rang-Zähler und Listen folgen über die Trigger von selbst):
   ```sql
   UPDATE players SET banned = 1 WHERE username = ?;
   DELETE FROM best_scores WHERE player_id = (SELECT player_id FROM players WHERE username = ?);
@@ -119,9 +166,14 @@ Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr),
   UPDATE players SET username = ?, normalized_username = lower(?) WHERE player_id = ?;
   ```
 - **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse und die Zähler mit der Spieler-ID.
-- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die nur der Besitzer kennt – der Name ist öffentlich. Das Konto zum Code finden:
+- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit und Daily, mit Tag und Punkten) auch. Also nach einem Run fragen, der **kein** Bestwert war: seine Punkte oder Dauer, oder Runner, Zone und ungefähres Datum. Das Konto zum Code finden:
   ```sql
   SELECT player_id, username, created_at FROM players WHERE upper(substr(replace(player_id, '-', ''), 1, 8)) = ?;
+  ```
+  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores` (nur dort stehen die Runs, die keine Bestwerte sind):
+  ```sql
+  SELECT s.created_at, s.score, s.time_s, s.zone, s.character FROM scores s JOIN players p ON p.player_id = s.player_id
+  WHERE p.username = ? AND s.score_id NOT IN (SELECT score_id FROM best_scores WHERE player_id = s.player_id) ORDER BY s.created_at DESC LIMIT 30;
   ```
   Dann wie der Worker löschen (`?` = die `player_id`):
   ```sql

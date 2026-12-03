@@ -2,13 +2,15 @@
 // boards, hard checks – and L4: honest bot runs (real simulation, the shop's real maximum with the
 // Kernboost, abilities, Phönix-Protokoll and the ad revive, every runner × zone, extractions, daily
 // runs) must never be flagged, while the god-mode envelope (a player that cannot die) stays under the
-// limits with headroom, and the limits stop growing where no honest run is still alive.
+// limits with headroom, and the limits stop growing where no honest run is still alive. 2.0.1: the
+// points have their own limit (ENVELOPE: twice the best honest bots at that time and heat), so the
+// audit's forged runs (618.500, 262.700, the daily 145.700) are flagged.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { CONFIG } from '../src/config.js';
-import { FLAG, LIMITS, boardsFor, checkName, checkRun, currentBoard, normalizeName, runScore, suggestName, toRun } from '../src/meta/ranking.js';
+import { ENVELOPE, FLAG, LIMITS, boardsFor, checkName, checkRun, currentBoard, normalizeName, runScore, scoreLimit, suggestName, toRun } from '../src/meta/ranking.js';
 import { dailyScore } from '../src/meta/daily.js';
 
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -41,6 +43,19 @@ test('names: rules, case, blocklist without false alarms, suggestions from the l
     'Retardant', 'Pedometer', 'Rapeseed', 'Peacock', 'Juergen_Gross', 'Neon_Fox', 'Runner_77', 'Nebula_9', 'Plasma_Pia', 'Sturmjaeger',
     'Dev1988', 'Android18', 'System32', 'VR46', 'Team_1', 'Void1', 'Root66', 'Nazir', 'Nazim88', 'Ignazio_7', 'RUNNER_5357',
   ]) assert.ok(checkName(good).ok, good);
+  // 2.0.1 review: a number is no word (Agent_55 is no „ss“), ss and kkk count only as letters (a phone
+  // or a car model: GalaxyS5, Audi_S5), Aryan is a first name, the weak staff words are ordinary in a
+  // compound (HomeOwner, SupportMain, Mod_Squad, Mod3rn) …
+  for (const good of [
+    'Agent_55', 'Runner_55', 'Player_55', 'Room_55', 'Mustang_55', 'GalaxyS5', 'Audi_S5', 'Aryan18', 'Aryan_14', 'Aryan88',
+    'HomeOwner', 'DogOwner', 'SupportMain', 'Mod_Squad', 'Mod3rn', 'Rappe', 'Zzz_Sleepy', 'xXSniperXx', 'Kiss_Me', 'Pass55',
+  ]) assert.ok(checkName(good).ok, good);
+  // … but alone, with a number, an article or a decoration they still pose as the operator; plurals,
+  // long forms and stretched letters no longer pass
+  for (const bad of [
+    'Pedophile', 'KuKluxKlan', 'Spasti', 'Admins', 'Mods', 'Moderators', 'Fvck', 'Naaazi', 'NAAAZI', 'Fuuuck',
+    'Support24', 'VR_Mod', 'TheOwner', 'xXModXx', 'Mod_1', 'TheMods', 'Owners', 'GameAdmin', 'RealAdmin', 'Support_Bot',
+  ]) assert.equal(checkName(bad).reason, 'blocked', bad);
   assert.equal(suggestName('Runner 1234'), 'Runner_1234');
   assert.equal(suggestName('Neo  Runner!'), 'Neo_Runner');
   assert.equal(suggestName('Jürgen Groß'), 'Juergen_Gross');
@@ -121,12 +136,42 @@ test('limits stop at the measured horizon: a made-up endless run can no longer t
   }
   assert.equal(LIMITS.levelAt(LIMITS.horizon + 600), LIMITS.levelAt(LIMITS.horizon));
   assert.ok(LIMITS.horizon < LIMITS.longRun);
-  // what a forger can still reach without a flag (it was 618.500 all-time and 302.457 daily): the
-  // plausibility check limits the damage, only replaying the run would prevent it (PLAN §4)
+  assert.equal(v.flags & FLAG.SCORE_RATE, FLAG.SCORE_RATE, 'and its points are far above the envelope');
+  // 2.0.1 review: kills and level at those limits still made 262.700 points (20:00, heat 10) and a
+  // daily 145.700 – three times the best honest run, first place on ALLZEIT and DAILY HEUTE. The points
+  // have their own limit now: twice the best honest bots at that time and heat (ENVELOPE)
+  const B = CONFIG.bosses;
+  const atLimits = (heat, daily) => {
+    const t = LIMITS.longRun;
+    const run = {
+      runId: 'audit-limits', version: '2.0.0', endedAt: T0, time: t, kills: Math.floor(LIMITS.killsAt(t, heat)), level: Math.floor(LIMITS.levelAt(t)),
+      miniBossKills: 1 + Math.floor((t + 1 - B.miniFirstAt) / B.miniEvery), bossKilled: true, extracted: true, zoneIndex: 0, characterId: 'vex', heat, daily, day: daily ? '2026-12-02' : null,
+    };
+    run.score = runScore(run);
+    return run;
+  };
+  for (const [run, points] of [[atLimits(CONFIG.heat.max, false), 262700], [atLimits(0, true), 145700]]) {
+    assert.equal(run.score, points);
+    const verdict = checkRun(run, { now: T0 });
+    assert.equal(verdict.ok, true, 'stored for its owner (and a review) …');
+    assert.equal(verdict.flags, FLAG.SCORE_RATE, `… but ${points} points are flagged: off the lists`);
+  }
+  // what a forger can still reach without a flag (it was 618.500 all-time and 302.457 daily, then
+  // 262.700 and 145.700): about twice the best honest result (96.369, the daily 43.982) – only
+  // replaying the run would prevent it (PLAN §4)
   const all = forgedBest(false);
   const daily = forgedBest(true);
-  assert.ok(all.score <= 263000, `all-time ${JSON.stringify(all)}`);
-  assert.ok(daily.score <= 146000, `daily ${JSON.stringify(daily)}`);
+  assert.ok(all.score <= 2 * ENVELOPE.best && all.score > 190000, `all-time ${JSON.stringify(all)}`);
+  assert.ok(daily.score <= 2 * ENVELOPE.bestDaily && daily.score > 85000, `daily ${JSON.stringify(daily)}`);
+  // the limit follows the time and heat: a short run is judged by what honest runs had by then
+  assert.equal(scoreLimit(300, 0, false), 2 * (ENVELOPE.points[5] + CONFIG.daily.score.extract));
+  assert.ok(scoreLimit(300, 10, false) > scoreLimit(300, 0, false), 'more heat, more points');
+  assert.ok(scoreLimit(120, 0, false) < scoreLimit(600, 0, false), 'longer, more points');
+  assert.equal(scoreLimit(LIMITS.longRun, CONFIG.heat.max, false), 2 * ENVELOPE.best, 'never above twice the best honest result');
+  assert.equal(scoreLimit(LIMITS.longRun, 0, true), 2 * ENVELOPE.bestDaily);
+  const short = { ...atLimits(0, false), time: 300, kills: 12000, level: 80, miniBossKills: 2 };
+  short.score = runScore(short);
+  assert.ok(checkRun(short, { now: T0 }).flags & FLAG.SCORE_RATE, `a 5-minute run with ${short.score} points`);
 });
 
 function runBots(jobs) {
@@ -183,7 +228,10 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
   const lines = [];
   for (const r of results) {
     const j = r.job;
-    lines.push(`${j.seed.padEnd(22)} ${r.state.padEnd(9)} t ${Math.round(r.time)} kills ${r.kills} (limit ${Math.round(LIMITS.killsAt(r.time, j.heat))}) level ${r.level} (limit ${Math.round(LIMITS.levelAt(r.time))})`);
+    const limit = scoreLimit(r.time, j.heat, !!j.daily);
+    lines.push(
+      `${j.seed.padEnd(22)} ${r.state.padEnd(9)} t ${Math.round(r.time)} kills ${r.kills} (limit ${Math.round(LIMITS.killsAt(r.time, j.heat))}) level ${r.level} (limit ${Math.round(LIMITS.levelAt(r.time))}) points ${r.run.score} (limit ${limit})`,
+    );
     assert.equal(r.run.score, r.dailyScore, `${j.seed}: the submitted score is the daily formula`);
     assert.equal(r.verdict.ok, true, `${j.seed}: ${r.verdict.error}`);
     if (j.god) {
@@ -193,6 +241,9 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
       assert.equal(r.verdict.flags & ~FLAG.LONG_RUN, 0, `${j.seed}: flags ${r.verdict.flags}`);
     } else {
       assert.equal(r.verdict.flags, 0, `${j.seed}: an honest run flagged ${r.verdict.flags} (${r.state} at ${Math.round(r.time)} s)`);
+      // 2.0.1: the points envelope still describes the game – an honest run above 1.5 × the measured
+      // best (¾ of the flag limit) means the game got stronger: re-measure (tools/ranking-envelope.mjs)
+      assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.5, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${j.heat} (limit ${limit})`);
       // the limits stop growing at the horizon because nobody honest lives that long – a stronger
       // game (new upgrades, a rebalance) that outlives it needs new measurements
       assert.ok(r.time < LIMITS.horizon, `${j.seed}: an honest run lasted ${Math.round(r.time)} s (horizon ${LIMITS.horizon} s)`);

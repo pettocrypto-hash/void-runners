@@ -112,9 +112,9 @@ Zusätzlich zu den Angaben oben (Quelle: `docs/rangliste/play-datensicherheit.md
 - **Löschung anfordern?** Das ganze Profil: in der App (Einstellungen → Online-Profil löschen) und über die Web-Adresse
   aus Punkt 2. Die freiwillige Frage nach dem Löschen einzelner Daten ohne Kontolöschung bleibt leer (gibt es nicht).
 - **IP-Adresse:** Sie wird nicht zur Standortbestimmung genutzt. Der Dienst speichert sie nicht im Klartext (nur
-  gehashte Zähler je IP-Adresse bzw. IPv6-/64-Netz, je nach Art 1 s bis 1 h gültig, stündlich gelöscht; die Zähler
-  für Ergebnisse und den eigenen Rang laufen über die Spieler-ID, bis 24 h). Deshalb gibt es keinen eigenen Eintrag
-  „Ungefährer Standort“.
+  gehashte Zähler je IP-Adresse bzw. IPv6-/64-Netz; die kurzen bis 1 min nur im Arbeitsspeicher, die übrigen bis 24 h
+  gültig und stündlich nach Ablauf gelöscht; die Zähler für Ergebnisse und den eigenen Rang zusätzlich über die
+  Spieler-ID, bis 24 h). Deshalb gibt es keinen eigenen Eintrag „Ungefährer Standort“.
 
 ### 2. Kontolöschung (App-Inhalte → Kontolöschung)
 
@@ -123,8 +123,8 @@ Google verlangt bei Apps, in denen man ein Konto anlegen kann, eine Löschung in
 - **In der App:** Einstellungen → „Online-Rangliste“ → „Online-Profil löschen“.
 - **Web-Adresse:** https://pettocrypto-hash.github.io/void-runners/konto-loeschen.html (liegt seit 2.0 im Hauptverzeichnis).
 - **Was gelöscht wird:** Name, Spieler-ID, alle Ergebnisse und die Zugriffszähler mit der Spieler-ID, sofort (in der
-  App) oder innerhalb von 30 Tagen (per E-Mail, nur mit dem Spieler-Code oder Angaben, die nur der Besitzer kennt –
-  der Name ist öffentlich).
+  App) oder innerhalb von 30 Tagen (per E-Mail, nur mit dem Spieler-Code oder Angaben, die auf keiner Liste stehen,
+  etwa zu einem Run, der kein Bestwert war – Name und Bestwerte sind öffentlich).
 - **Was bleibt:** bis zu 7 Tage in den automatischen Sicherungen von D1 (Time Travel), danach nichts auf dem Server.
   Der lokale Spielstand auf dem Gerät bleibt. Steht in der Play Console noch „nichts“, dort ergänzen.
 

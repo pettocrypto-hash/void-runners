@@ -33,7 +33,15 @@ if (j.god) w.debug.god = true;
 const input = { mx: 0, my: 0 };
 let guard = 0;
 let adRevived = false;
+// j.trace (tools/ranking-envelope.mjs): the running counts once per second – [s, kills, level,
+// mini-bosses, zone boss 0/1] – so the points a run had at every moment can be measured
+const trace = j.trace ? [] : null;
+let traced = -1;
 while (w.time < j.maxTime) {
+  if (trace && Math.floor(w.time) > traced) {
+    traced = Math.floor(w.time);
+    trace.push([traced, w.kills, w.level, w.miniBossKills, w.bossKilled ? 1 : 0]);
+  }
   if (w.state === 'levelup') {
     if (++guard > 500) break;
     G.applyChoice(w, G.botChoose(w));
@@ -71,4 +79,5 @@ parentPort.postMessage({
   verdict,
   dailyScore: dailyScore(summary).score,
   version: CONFIG.version,
+  trace,
 });

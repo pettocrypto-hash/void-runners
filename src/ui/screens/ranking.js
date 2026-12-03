@@ -13,7 +13,7 @@
 // model = { view: 'register' | 'list', suggestion, lost (the server no longer knows the device's
 //           account: a note), board, boards: [{ id, label }], loading, error,
 //           entries: [{ rank, name, score, characterId, zoneIndex }], me: { name, rank, best, gapUp,
-//           total } | null, code, pending }
+//           total, error? (the rank could not be read: its reason instead of a rank) } | null, code, pending }
 // Never waits for the network itself: main.js answers the callbacks (src/services/online-board.js).
 import { icon } from '../icons.js';
 import { esc, fmtInt } from '../dom.js';
@@ -99,7 +99,8 @@ export function createRanking(layer, ctx) {
     const me = m.me;
     if (!me) return '';
     let line;
-    if (!me.rank) line = t('Noch kein gewerteter Run');
+    if (me.error) line = errText(me.error); // the own rank could not be read (a 429, offline): not „no run yet“
+    else if (!me.rank) line = t('Noch kein gewerteter Run');
     else if (me.rank === 1) line = t('Platz 1 von {0} · {1} Punkte', fmtInt(me.total), fmtInt(me.best));
     else {
       line = t('Platz {0} von {1} · {2} Punkte', fmtInt(me.rank), fmtInt(me.total), fmtInt(me.best));

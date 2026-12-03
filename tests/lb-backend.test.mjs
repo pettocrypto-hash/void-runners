@@ -1,34 +1,49 @@
 // Global leaderboard backend (backend/src/worker.js) against a real SQLite (tools/d1-sqlite.mjs –
 // D1 is SQLite): the server-side scenarios of the leaderboard brief (PLAN-LEADERBOARD.md §7),
-// auth, rate limits, rename, deletion, bans, daily boards, CORS.
+// auth, rate limits, rename, deletion, bans, daily boards, CORS – and (2.0.1 audit) the free D1
+// quota: ranks from rank_buckets, the list snapshot, and the day of looping clients on a big board.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
-import { createD1 } from '../tools/d1-sqlite.mjs';
-import { handle, netOf } from '../backend/src/worker.js';
-import { runScore } from '../src/meta/ranking.js';
+import { createHash, randomBytes } from 'node:crypto';
+import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
+import { BUDGETS, SQL, handle, netOf } from '../backend/src/worker.js';
+import { dayOf, runScore } from '../src/meta/ranking.js';
 
-const SCHEMA = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8');
+const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
 const BASE = 'https://lb.test';
+// the D1 free plan per day, for every player together (Cloudflare's pricing page)
+const FREE = { read: 5000000, written: 100000 };
 
-function setup() {
-  const env = { DB: createD1(SCHEMA), ALLOWED_ORIGINS: 'https://game.test,https://localhost' };
+/** opts.meter: every statement is counted – h.cost() → { read, written, statements } since h.resetCost(). */
+function setup(opts = {}) {
+  const log = [];
+  const env = { ALLOWED_ORIGINS: 'https://game.test,https://localhost' };
+  env.DB = createD1(SCHEMA, ':memory:', opts.meter ? { onStatement: (s) => log.push({ ...s, read: rowsRead(env.DB.raw, s) }) } : {});
   let now = T0;
   let ip = 0;
-  async function call(method, path, { body, key, origin, from } = {}) {
+  async function call(method, path, { body, key, origin, from, db } = {}) {
     const headers = { 'CF-Connecting-IP': from || `10.0.0.${(ip++ % 200) + 1}` };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (key) headers.Authorization = 'Bearer ' + key;
     if (origin) headers.Origin = origin;
-    const res = await handle(new Request(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), env, null, { now });
+    // db: another isolate on the same database (its own memory: the worker keys it by the binding)
+    const res = await handle(new Request(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), db ? { ...env, DB: db } : env, null, { now });
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
   }
   return {
     env,
     call,
+    log,
+    resetCost() {
+      log.length = 0;
+    },
+    cost() {
+      return { read: log.reduce((a, s) => a + s.read, 0), written: log.reduce((a, s) => a + s.written, 0), statements: log.length };
+    },
+    isolate: () => ({ ...env.DB }),
     tick(s) {
       now += s * 1000;
     },
@@ -36,6 +51,66 @@ function setup() {
       return now;
     },
   };
+}
+
+/**
+ * The rows D1 bills as read for one statement of the worker (SQL): its own rows, its index probes and
+ * its triggers' lookups – derived from the statement and the data, because SQLite does not show them
+ * from outside. Generous where it guesses (an index entry and its row count twice). An unknown
+ * statement fails the test: a new query needs its cost here first.
+ */
+function rowsRead(raw, s) {
+  const p = s.params;
+  const lists = () => raw.prepare('SELECT COUNT(*) AS n FROM list_cache').get().n;
+  switch (s.sql) {
+    case SQL.nameTaken:
+    case SQL.dup:
+    case SQL.total:
+    case SQL.listGet:
+    case SQL.listNew:
+    case SQL.listGen:
+    case SQL.listPut:
+    case SQL.allow:
+      return 2;
+    case SQL.byKey:
+    case SQL.auth:
+    case SQL.best:
+      return 2;
+    case SQL.register:
+      return 4; // three unique checks and the row
+    case SQL.insertScore:
+      return 3; // the unique check, the player (foreign key), the row
+    case SQL.rename:
+      return 4 + lists(); // the row, the name's index, the trigger's snapshots
+    case SQL.upsertBest:
+      return 12; // the conflict, the player, the trigger: three ranges (old and new) and the snapshot
+    case SQL.rank: {
+      const [board, , , , , b4, b3, b2, b1] = p;
+      const ranges = raw
+        .prepare(
+          'SELECT (SELECT COUNT(*) FROM rank_buckets WHERE board = ?1 AND w = 10000 AND b > ?2) + ' +
+            '(SELECT COUNT(*) FROM rank_buckets WHERE board = ?1 AND w = 1000 AND b > ?3 AND b < (?2 + 1) * 10) + ' +
+            '(SELECT COUNT(*) FROM rank_buckets WHERE board = ?1 AND w = 100 AND b > ?4 AND b < (?3 + 1) * 10) + ' +
+            '(SELECT COUNT(*) FROM rank_buckets WHERE board = ?1 AND w = 10 AND b > ?5 AND b < (?4 + 1) * 10) AS n',
+        )
+        .get(board, b4, b3, b2, b1).n;
+      const r = s.rows[0] || { near: 0, ties: 0 };
+      return ranges + r.near + r.ties + 12; // the ranges, the entries counted, the ends of each range, here, up, total
+    }
+    case SQL.top:
+      return 4 * s.rows.length + 2; // index entry, row, the player's index entry and row
+    case SQL.deleteBest:
+    case SQL.deleteScores:
+    case SQL.deleteCounters:
+    case SQL.deletePlayer:
+      return 2 + 3 * s.changed; // index entry and row of each, the triggers' lookups
+    case SQL.sweep:
+      return 1 + s.changed + raw.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n; // a full scan
+    case SQL.sweepLists:
+      return 1 + s.changed + lists();
+    default:
+      throw new Error('rowsRead: no cost for ' + s.sql);
+  }
 }
 
 const newKey = () => randomBytes(32).toString('base64url');
@@ -63,8 +138,8 @@ function run(over = {}) {
   return r;
 }
 
-async function register(h, name, key = newKey()) {
-  const r = await h.call('POST', '/v1/players', { body: { key, name } });
+async function register(h, name, key = newKey(), from) {
+  const r = await h.call('POST', '/v1/players', { body: { key, name }, from });
   return { ...r, key };
 }
 
@@ -257,29 +332,61 @@ test('names: digit and case variants of blocked words are refused by the server 
   assert.equal((await register(h, 'Classic88')).status, 201, 'a birth year stays allowed');
 });
 
-test('quotas: own-rank reads and repeated runs are limited per player; a 429 says how long the window still runs', async () => {
-  const h = setup();
+test('quotas: an own rank is counted once a minute and up to a daily budget; repeated runs are limited; a refused request costs no row', async () => {
+  const h = setup({ meter: true });
   const a = await register(h, 'Viel_Leser');
   const r = run();
   await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } });
   h.tick(5);
-  for (let i = 0; i < 20; i++) assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 200, `read ${i + 1}`);
+  h.resetCost();
+  // 2.0.1 review: 20 answers a minute each counted the board – now one count answers the minute
+  for (let i = 0; i < 30; i++) assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 200, `read ${i + 1}`);
+  assert.equal(h.log.filter((s) => s.sql === SQL.rank).length, 1, '30 reads in a minute: one count, the same answer');
+  assert.ok(h.log.filter((s) => s.sql === SQL.auth).length <= 1, 'and the account from memory');
+  // new bests of others clear this isolate's answers: still at most 20 counted reads a minute
+  const others = [];
+  for (let i = 0; i < 20; i++) others.push(await register(h, 'Andere_' + i));
+  let status = 0;
+  for (let i = 0; i < others.length && status !== 429; i++) {
+    await h.call('POST', '/v1/scores', { key: others[i].key, body: { run: run({ kills: 500 + i }) } });
+    status = (await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status;
+  }
+  assert.equal(status, 429, 'at most 20 own-rank counts a minute');
+  h.resetCost();
   const over = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
-  assert.equal(over.status, 429, 'at most 20 own-rank reads per minute');
+  assert.equal(over.status, 429);
   assert.equal(over.body.retryAfter, 55, 'the rest of the minute, not a whole one');
   assert.equal(over.headers.get('Retry-After'), '55');
-  // a refused request writes nothing: a loop of them cannot use up the daily writes of the free plan
-  for (let i = 0; i < 5; i++) await h.call('GET', '/v1/leaderboard/me', { key: a.key });
-  const meCount = h.env.DB.raw.prepare("SELECT count FROM rate_limits WHERE bucket LIKE 'me:' || ? || ':%'").get(a.body.playerId).count;
-  assert.equal(meCount, 20, 'the counter stops at the limit');
-  const b = await register(h, 'Andere_Leserin');
-  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: b.key })).status, 200, 'per player: someone else still reads');
-  for (let i = 0; i < 10; i++) assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).body.duplicate, true, `repeat ${i + 1}`);
+  assert.deepEqual(h.cost(), { read: 0, written: 0, statements: 0 }, 'a refused request costs no row at all (the window is in memory)');
+  // a repeated run: answered without the standings, at most 10 times a minute
+  h.tick(60);
+  h.resetCost();
+  for (let i = 0; i < 10; i++) {
+    const again = await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } });
+    assert.deepEqual(again.body, { duplicate: true, flagged: false, boards: {} }, `repeat ${i + 1}`);
+  }
   assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).status, 429, 'at most 10 answers to a repeated run per minute');
+  assert.equal(h.cost().written, 0, 'repeats write nothing');
+  assert.ok(h.cost().read <= 6, `and read the run once (${h.cost().read} rows)`);
   h.tick(60);
   assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).body.duplicate, true, 'the next minute answers again');
-  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 200);
-  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores').get().n, 1, 'never a second entry');
+  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores').get().n, 21, 'never a second entry');
+  // the daily budget of counted ranks (D1, the same in every isolate): then 429 until the UTC day ends,
+  // and the refusal is remembered – the loop reads no row either
+  status = 0;
+  for (let i = 0; i < BUDGETS.rankDay.n + 5 && status !== 429; i++) {
+    h.tick(61);
+    status = (await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status;
+  }
+  assert.equal(status, 429);
+  const day = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.equal(day.body.retryAfter, Math.ceil((Date.UTC(2026, 11, 3) - h.now) / 1000), 'until the end of the UTC day');
+  h.tick(61);
+  h.resetCost();
+  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: a.key })).status, 429);
+  assert.ok(!h.log.some((s) => s.sql === SQL.rank || s.sql === SQL.allow) && h.cost().written === 0, `refused by the remembered budget: ${JSON.stringify(h.cost())}`);
+  const counted = h.env.DB.raw.prepare("SELECT count FROM rate_limits WHERE bucket LIKE 'rankDay:' || ? || ':%'").get(a.body.playerId).count;
+  assert.equal(counted, BUDGETS.rankDay.n, 'the counter stops at the budget');
 });
 
 test('quotas: a run without a new best is answered without counting the board; a new best gets its rank', async () => {
@@ -348,10 +455,12 @@ test('deletion: the player id leaves no rate-limit counter behind; the hourly cr
   await h.call('GET', '/v1/leaderboard/me', { key: a.key });
   await h.call('POST', '/v1/scores', { key: b.key, body: { run: run() } });
   const rows = (id) => h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket LIKE '%' || ? || '%'").get(id).n;
-  assert.equal(rows(a.body.playerId), 4, 'submit, submitDay, dup, me');
+  assert.equal(rows(a.body.playerId), 2, 'submitDay, rankDay (the short windows live in memory: no row)');
+  // a counter of the 2.0.0 worker, still in the database when 2.0.1 goes live
+  h.env.DB.raw.prepare('INSERT INTO rate_limits (bucket, count, expires) VALUES (?, 1, ?)').run(`me:${a.body.playerId}:${Math.floor(T0 / 60000)}`, T0 + 60000);
   assert.equal((await h.call('DELETE', '/v1/players/me', { key: a.key })).status, 200);
   assert.equal(rows(a.body.playerId), 0, 'nothing with the deleted id');
-  assert.equal(rows(b.body.playerId), 2, 'other players keep theirs');
+  assert.equal(rows(b.body.playerId), 1, 'other players keep theirs');
   assert.ok(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n > 0);
   // all of them expired a few days later (no request swept them): the hourly cron deletes them
   const worker = (await import('../backend/src/worker.js')).default;
@@ -361,30 +470,281 @@ test('deletion: the player id leaves no rate-limit counter behind; the hourly cr
   assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n, 0, 'every expired counter is gone');
 });
 
-test('lists: a fresh list costs no database row; a new record, a rename or a deletion shows at once; a ban hides the player', async () => {
-  const h = setup();
+test('lists: from memory, else one snapshot row in any isolate; a new record, a rename, a deletion or a ban by hand shows at once', async () => {
+  const h = setup({ meter: true });
+  const names = async (db) => (await h.call('GET', '/v1/leaderboard/top', { db })).body.entries.map((e) => e.name);
   const a = await register(h, 'Erste');
   await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ kills: 500 }) } });
-  const reads = () => h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket LIKE 'read:%'").get().n;
+  h.resetCost();
   assert.equal((await h.call('GET', '/v1/leaderboard/top', { from: '10.7.7.7' })).body.entries.length, 1);
-  assert.equal(reads(), 1);
-  for (let i = 0; i < 5; i++) await h.call('GET', '/v1/leaderboard/top', { from: '10.7.7.8' });
-  assert.equal(reads(), 1, 'served from memory: no rate-limit row, no list query');
+  assert.equal(h.log.filter((s) => s.sql === SQL.top).length, 1, 'the first list reads the board once');
+  h.resetCost();
+  for (let i = 0; i < 5; i++) await h.call('GET', '/v1/leaderboard/top?n=' + (5 + i), { from: '10.7.7.8' });
+  assert.equal(h.cost().statements, 0, 'served from memory, whatever n: no row (before: a query and a counter row per n)');
+  // another isolate (its own memory): the snapshot – one row instead of 100 entries and their players
+  const other = h.isolate();
+  assert.deepEqual(await names(other), ['Erste']);
+  assert.deepEqual(h.log.map((s) => s.sql), [SQL.listGet]);
   const b = await register(h, 'Zweite');
   h.tick(1);
   await h.call('POST', '/v1/scores', { key: b.key, body: { run: run({ kills: 900 }) } });
-  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Zweite', 'Erste'], 'the new record at once');
+  assert.deepEqual(await names(), ['Zweite', 'Erste'], 'the new record at once');
+  h.tick(31); // the other isolate's memory is old now: its snapshot was marked by the trigger
+  assert.deepEqual(await names(other), ['Zweite', 'Erste'], 'every isolate within 30 s');
   await h.call('PATCH', '/v1/players/me', { key: b.key, body: { name: 'Zweite_Neu' } });
-  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Zweite_Neu', 'Erste'], 'the new name at once');
+  assert.deepEqual(await names(), ['Zweite_Neu', 'Erste'], 'the new name at once');
+  h.tick(31);
+  assert.deepEqual(await names(other), ['Zweite_Neu', 'Erste']);
   const meA = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
   assert.deepEqual([meA.body.rank, meA.body.total], [2, 2]);
-  // a ban (backend/README.md): the flag, and the player's best_scores rows go
+  // a ban by hand (backend/README.md): the flag, and the player's best_scores rows go – the triggers
+  // mark the snapshots, nobody has to remember them
   h.env.DB.raw.prepare('UPDATE players SET banned = 1 WHERE player_id = ?').run(b.body.playerId);
   h.env.DB.raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run(b.body.playerId);
   h.tick(61);
   const after = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
   assert.deepEqual([after.body.rank, after.body.total], [1, 1], 'the banned player counts no more');
-  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => e.name), ['Erste']);
+  assert.deepEqual(await names(), ['Erste']);
+  assert.deepEqual(await names(other), ['Erste']);
   await h.call('DELETE', '/v1/players/me', { key: a.key });
-  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries, [], 'the deleted name at once');
+  assert.ok(!h.env.DB.raw.prepare('SELECT body FROM list_cache').all().some((r) => r.body.includes('Erste')), 'no snapshot keeps the deleted name');
+  assert.deepEqual(await names(), [], 'the deleted name at once');
+  h.tick(31);
+  assert.deepEqual(await names(other), [], 'and everywhere within 30 s');
+  // the boards the game shows: all-time and the daily of yesterday, today and tomorrow (a device
+  // clock a day off); any other day is no public archive and would cost a full read each time
+  const today = dayOf(h.now);
+  for (const board of ['alltime', 'daily-' + today, 'daily-' + dayOf(h.now - 86400000), 'daily-' + dayOf(h.now + 86400000)]) {
+    assert.equal((await h.call('GET', '/v1/leaderboard/top?board=' + board)).status, 200, board);
+  }
+  assert.equal((await h.call('GET', '/v1/leaderboard/top?board=daily-2026-11-01')).status, 400);
+  assert.equal((await h.call('GET', '/v1/leaderboard/me?board=daily-2026-11-01', { key: b.key })).status, 400);
+});
+
+// --- 2.0.1 audit: ranks without counting the board, the migration, a day of looping clients -----
+
+const sha256hex = (s) => createHash('sha256').update(s).digest('hex');
+
+/**
+ * n players with a best on `board`, straight into the tables (the triggers count them into
+ * rank_buckets) → their device keys. scoreOf(i), at(i): best_score and best_at of player i.
+ */
+function fill(raw, n, scoreOf, { board = 'alltime', prefix = 'f', at = (i) => T0 - 86400000 + i * 1000 } = {}) {
+  const player = raw.prepare('INSERT INTO players (player_id, key_hash, username, normalized_username, created_at) VALUES (?, ?, ?, ?, ?)');
+  const best = raw.prepare('INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character) VALUES (?, ?, ?, ?, ?, 0, ?)');
+  const keys = [];
+  raw.exec('BEGIN');
+  for (let i = 0; i < n; i++) {
+    const key = createHash('sha256').update(prefix + i).digest('base64url');
+    const id = `${prefix}-${String(i).padStart(6, '0')}`;
+    player.run(id, sha256hex(key), `${prefix}_${i}`, `${prefix}_${i}`, T0 - 2 * 86400000);
+    best.run(board, id, scoreOf(i), at(i), i + 1, 'vex');
+    keys.push(key);
+  }
+  raw.exec('COMMIT');
+  return keys;
+}
+
+/** rank_buckets against a count of best_scores per board and range: the number of rows that differ (0 = right). */
+function bucketDrift(raw) {
+  let off = 0;
+  for (const w of [0, 10000, 1000, 100, 10]) {
+    const b = w === 0 ? '0' : `best_score / ${w}`;
+    const kept = new Map(raw.prepare('SELECT board, b, n FROM rank_buckets WHERE w = ? AND n <> 0').all(w).map((r) => [r.board + ':' + r.b, r.n]));
+    const real = raw.prepare(`SELECT board, ${b} AS b, COUNT(*) AS n FROM best_scores GROUP BY board${w === 0 ? '' : ', ' + b}`).all();
+    for (const r of real) if (kept.get(r.board + ':' + r.b) !== r.n) off++;
+    if (real.length !== kept.size) off += Math.abs(real.length - kept.size);
+  }
+  return off;
+}
+
+test('ranks: summed from rank_buckets – the same place as counting every entry ahead, with ties, range edges, new bests and deletions', async () => {
+  const h = setup();
+  const raw = h.env.DB.raw;
+  // scores on and around the edges of every range level, ties (and equal times), a dense cluster
+  const edges = [0, 9, 10, 99, 100, 101, 999, 1000, 1009, 1010, 9999, 10000, 10009, 54321, 99990, 99999, 100000, 123456];
+  let x = 7;
+  const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
+  const scores = [];
+  for (let i = 0; i < 900; i++) scores.push(i % 4 === 0 ? edges[(i / 4) % edges.length] : i % 20 === 3 ? 5000 + (i % 7) : Math.floor(rnd() * 120000));
+  const keys = fill(raw, scores.length, (i) => scores[i], { at: (i) => T0 - 86400000 + (i % 50) * 1000 });
+  const idOf = (i) => `f-${String(i).padStart(6, '0')}`;
+  const exact = (i) => {
+    const r = raw.prepare("SELECT best_score AS s, best_at AS t FROM best_scores WHERE board = 'alltime' AND player_id = ?").get(idOf(i));
+    if (!r) return null;
+    const ahead = "SELECT COUNT(*) AS n FROM best_scores WHERE board = 'alltime' AND (best_score > ?1 OR (best_score = ?1 AND (best_at < ?2 OR (best_at = ?2 AND player_id < ?3))))";
+    return raw.prepare(ahead).get(r.s, r.t, idOf(i)).n + 1;
+  };
+  const check = async (label) => {
+    const total = raw.prepare("SELECT COUNT(*) AS n FROM best_scores WHERE board = 'alltime'").get().n;
+    let checked = 0;
+    for (let i = 0; i < keys.length; i += 3) {
+      const want = exact(i);
+      if (want === null) continue;
+      const me = await h.call('GET', '/v1/leaderboard/me', { key: keys[i] });
+      assert.equal(me.body.rank, want, `${label}: player ${i} with ${me.body.best}`);
+      assert.equal(me.body.total, total, label);
+      checked++;
+    }
+    assert.ok(checked > 200, `${label}: ${checked} ranks checked`);
+    assert.equal(bucketDrift(raw), 0, `${label}: the counts per range are those of best_scores`);
+  };
+  await check('filled');
+  // new bests through the worker, across range edges
+  for (let i = 1; i < keys.length; i += 9) {
+    const r = run({ time: 600, kills: 2000 + ((i * 131) % 20000), heat: 4, endedAt: h.now });
+    const res = await h.call('POST', '/v1/scores', { key: keys[i], body: { run: r } });
+    assert.equal(res.status, 200);
+    if (res.body.boards.alltime.improved) assert.equal(res.body.boards.alltime.rank, exact(i), `new best of player ${i}`);
+  }
+  h.tick(61);
+  await check('after new bests');
+  // a ban and deletions by hand (backend/README.md), the top of the board among them
+  raw.exec("DELETE FROM best_scores WHERE player_id IN (SELECT player_id FROM best_scores WHERE board = 'alltime' ORDER BY best_score DESC LIMIT 40)");
+  raw.prepare('DELETE FROM players WHERE player_id = ?').run(idOf(5)); // the foreign key takes its best along
+  h.tick(61);
+  await check('after deletions');
+  // more than NEAR_MAX entries inside one 10-point range (a board of many thousands): estimated,
+  // never off by more than that range holds
+  const day = 'daily-' + dayOf(h.now);
+  const dense = fill(raw, 400, (i) => 7000 + (i % 10), { board: day, prefix: 'd' });
+  for (const i of [0, 3, 9, 155, 399]) {
+    const me = await h.call('GET', '/v1/leaderboard/me?board=' + day, { key: dense[i] });
+    const r = raw.prepare('SELECT best_score AS s, best_at AS t FROM best_scores WHERE board = ? AND player_id = ?').get(day, `d-${String(i).padStart(6, '0')}`);
+    const want = raw.prepare('SELECT COUNT(*) AS n FROM best_scores WHERE board = ?1 AND (best_score > ?2 OR (best_score = ?2 AND best_at < ?3))').get(day, r.s, r.t).n + 1;
+    assert.ok(Math.abs(me.body.rank - want) < 400 && me.body.rank >= 1 && me.body.rank <= 400, `dense range: ${me.body.rank} for ${want}`);
+  }
+});
+
+test('migration 0002: on a 2.0.0 database with entries the counts match; a second run changes nothing; the 2.0.0 statements keep them right', () => {
+  const db = createD1(readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8')); // as it is live: no migration yet
+  const raw = db.raw;
+  fill(raw, 700, (i) => (i * 7919) % 150000);
+  fill(raw, 90, (i) => i * 37, { board: 'daily-2026-12-02', prefix: 'd' });
+  const migration = readFileSync(new URL('../backend/migrations/0002_quota.sql', import.meta.url), 'utf8');
+  raw.exec(migration);
+  assert.equal(bucketDrift(raw), 0, 'the entries already there are counted');
+  assert.equal(raw.prepare("SELECT n FROM rank_buckets WHERE board = 'alltime' AND w = 0").get().n, 700);
+  const before = JSON.stringify(raw.prepare('SELECT * FROM rank_buckets ORDER BY board, w, b').all());
+  raw.exec(migration);
+  assert.equal(JSON.stringify(raw.prepare('SELECT * FROM rank_buckets ORDER BY board, w, b').all()), before, 'a second run changes nothing');
+  // the statements of the 2.0.0 worker (the same upsert, its deletions) on the migrated database
+  const upsert = raw.prepare(SQL.upsertBest);
+  for (let i = 0; i < 700; i += 13) upsert.run('alltime', `f-${String(i).padStart(6, '0')}`, 150000 + i, T0, 1, 0, 'vex');
+  upsert.run('daily-2026-12-02', 'f-000001', 99, T0, 2, 0, 'nova'); // a first daily result
+  raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run('f-000002');
+  raw.exec("DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players WHERE player_id LIKE 'd-%'"); // the test-data wipe
+  assert.equal(bucketDrift(raw), 0, 'kept right by the triggers');
+  assert.equal(raw.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM rank_buckets').get().n, 0);
+});
+
+test('quotas: looping clients stay far below the free D1 quota for a whole day – on a board of 100.000 entries', { timeout: 600000 }, async () => {
+  const h = setup({ meter: true });
+  const raw = h.env.DB.raw;
+  // the board: 100.000 all-time bests, many low and few high, even scores only (ties)
+  let x = 11;
+  const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
+  fill(raw, 100000, () => 200 + 2 * Math.floor(45000 * rnd() ** 3), { prefix: 'big' });
+  const worker = (await import('../backend/src/worker.js')).default;
+  const DAY = 86400;
+  const share = (c) => `${((100 * c.read) / FREE.read).toFixed(2)} % read, ${((100 * c.written) / FREE.written).toFixed(2)} % written`;
+  const report = [];
+  const nextDay = () => h.tick((Math.floor(h.now / 86400000) + 1) * 86400 - h.now / 1000);
+  // a client loop: fn every `every` s for `seconds` s, the hourly cron included (it reads rate_limits)
+  async function day(label, seconds, every, fn) {
+    nextDay();
+    h.resetCost();
+    for (let t = 0; t < seconds; t += every) {
+      if (t % 3600 === 0) await worker.scheduled({ scheduledTime: h.now }, h.env, null);
+      await fn(t);
+      h.tick(every);
+    }
+    const c = h.cost();
+    report.push(`${label.padEnd(62)} ${String(c.read).padStart(8)} rows read ${String(c.written).padStart(6)} written  (${share(c)})`);
+    return c;
+  }
+  const weak = () => run({ kills: 1, time: 30, level: 1, miniBossKills: 0, heat: 0, endedAt: h.now });
+
+  // A – the review's case: one key with a single weak run (rank ≈ 100.000) asks for its rank in a loop
+  const A = await register(h, 'Ganz_Unten', undefined, '10.20.0.1');
+  await h.call('POST', '/v1/scores', { key: A.key, from: '10.20.0.1', body: { run: weak() } });
+  const a = await day('A  one key, its rank in a loop (one request every 10 s)', DAY, 10, () => h.call('GET', '/v1/leaderboard/me', { key: A.key, from: '10.20.0.1' }));
+  // … and a ten times faster loop costs no more: in between, everything comes from memory
+  const A2 = await register(h, 'Noch_Tiefer', undefined, '10.20.0.2');
+  await h.call('POST', '/v1/scores', { key: A2.key, from: '10.20.0.2', body: { run: weak() } });
+  const slow = await day('A2 the same for an hour, every 10 s', 3600, 10, () => h.call('GET', '/v1/leaderboard/me', { key: A2.key, from: '10.20.0.2' }));
+  const fast = await day('A2 … every second', 3600, 1, () => h.call('GET', '/v1/leaderboard/me', { key: A2.key, from: '10.20.0.2' }));
+  assert.ok(fast.read <= slow.read + 40 && fast.written <= slow.written + 4, `a faster loop: ${JSON.stringify(fast)} vs ${JSON.stringify(slow)}`);
+  // B – one key sends the same run again and again
+  const B = await register(h, 'Immer_Wieder', undefined, '10.20.0.3');
+  const same = weak();
+  await h.call('POST', '/v1/scores', { key: B.key, from: '10.20.0.3', body: { run: same } });
+  const b = await day('B  one key, the same run again (every 5 s)', DAY, 5, () => h.call('POST', '/v1/scores', { key: B.key, from: '10.20.0.3', body: { run: same } }));
+  // C – name checks from one network (no account needed): periodic, so 3 hours stand for 8 times as many
+  let n = 0;
+  const c3 = await day('C  one network, name checks (every 2 s) – 3 h', 3 * 3600, 2, () => h.call('GET', '/v1/names/Name_' + n++, { from: '10.20.0.4' }));
+  const c = { read: c3.read * 8, written: c3.written * 8 };
+  report.push(`${'C  … for the day (8 × 3 h)'.padEnd(62)} ${String(c.read).padStart(8)} rows read ${String(c.written).padStart(6)} written  (${share(c)})`);
+  // D – the lists from one network, both tabs
+  const tabs = () => ['alltime', 'daily-' + dayOf(h.now)];
+  const d = await day('D  one network, both lists in a loop (every 5 s)', DAY, 5, (t) => h.call('GET', '/v1/leaderboard/top?board=' + tabs()[(t / 5) % 2], { from: '10.20.0.5' }));
+  // E – the worst mix of one network: as many keys as it may register (5 an hour), new bests as fast
+  // as allowed (every 20 s, at the top of the board: each one rebuilds the list), the rank every
+  // minute (every second key at the bottom of the board: the most rows a rank costs), the lists
+  const keysE = [];
+  let kills = 25000;
+  const top = () => {
+    const r = run({ time: 899, kills: (kills += 7), level: 120, miniBossKills: 7, bossKilled: true, extracted: true, heat: 10, endedAt: h.now });
+    return r;
+  };
+  const e = await day('E  one network, 5 keys an hour, new bests, ranks and lists', DAY, 5, async (t) => {
+    if (t % 720 === 0) {
+      const k = await register(h, 'Netz_' + t, undefined, '10.20.0.6');
+      if (k.status === 201) {
+        keysE.push(k.key);
+        if (keysE.length % 2 === 0) await h.call('POST', '/v1/scores', { key: k.key, from: '10.20.0.6', body: { run: weak() } });
+      }
+    }
+    const key = keysE[keysE.length - 1];
+    const climber = keysE.length % 2 === 1;
+    if (t % 20 === 0 && climber) await h.call('POST', '/v1/scores', { key, from: '10.20.0.6', body: { run: top() } });
+    if (t % 60 === 0) await h.call('GET', '/v1/leaderboard/me', { key, from: '10.20.0.6' });
+    if (t % 15 === 0) await h.call('GET', '/v1/leaderboard/top', { from: '10.20.0.6' });
+  });
+  assert.equal(keysE.length, 120, 'five registrations an hour');
+  // what one request costs at most without a budget (the cheap ones above), and the budgets' work
+  const unit = async (label, fn) => {
+    h.resetCost();
+    await fn();
+    return h.cost();
+  };
+  h.tick(3600);
+  const U = await register(h, 'Teuerste', undefined, '10.20.0.7');
+  await h.call('POST', '/v1/scores', { key: U.key, from: '10.20.0.7', body: { run: weak() } });
+  h.tick(61);
+  const rankCost = await unit('rank', () => h.call('GET', '/v1/leaderboard/me', { key: U.key, from: '10.20.0.8' }));
+  h.tick(61);
+  const meNoEntry = await unit('me', () => h.call('GET', '/v1/leaderboard/me?board=daily-' + dayOf(h.now), { key: U.key, from: '10.20.0.8' }));
+  const submitCost = await unit('submit', () => h.call('POST', '/v1/scores', { key: U.key, from: '10.20.0.7', body: { run: top() } }));
+  const listCost = await unit('list', () => h.call('GET', '/v1/leaderboard/top', { from: '10.20.0.9' }));
+  const regCost = await unit('register', () => register(h, 'Neu_Hier', undefined, '10.20.0.10'));
+  const perRequest = Math.max(meNoEntry.read, 6);
+  assert.ok(meNoEntry.written === 0, 'a read without a budget writes nothing');
+  // one network, every budget used up, and the rest of the Worker's 100.000 free requests a day on
+  // the dearest request without a budget – the Worker itself stops there (backend/README.md)
+  const extreme = {
+    read: 100000 * perRequest + BUDGETS.register.n * 24 * regCost.read + BUDGETS.submitNet.n * (submitCost.read + listCost.read) + BUDGETS.rankNet.n * rankCost.read + 24 * 4 * listCost.read,
+    written: BUDGETS.register.n * 24 * regCost.written + BUDGETS.submitNet.n * (submitCost.written + listCost.written) + BUDGETS.rankNet.n * rankCost.written + 24 * 4 * listCost.written,
+  };
+  report.push(`${'max one network: every budget + 100.000 requests (the Worker quota)'.padEnd(62)} ${String(extreme.read).padStart(8)} rows read ${String(extreme.written).padStart(6)} written  (${share(extreme)})`);
+  report.push(`unit costs: rank ${rankCost.read}/${rankCost.written}, result ${submitCost.read}/${submitCost.written}, list rebuilt ${listCost.read}/${listCost.written}, registration ${regCost.read}/${regCost.written}, cheapest-but-dearest request ${perRequest}/0 (read/written)`);
+  console.log(report.join('\n'));
+  // before (2.0.0 review): scenario A alone read ≈ 28.8 M rows a day, the name loop wrote ≈ 260.000
+  for (const [label, cost] of Object.entries({ a, b, c, d })) {
+    assert.ok(cost.read < FREE.read * 0.02, `${label}: ${share(cost)}`);
+    assert.ok(cost.written < FREE.written * 0.01, `${label}: ${share(cost)}`);
+  }
+  assert.ok(e.read < FREE.read * 0.1 && e.written < FREE.written * 0.1, `E: ${share(e)}`);
+  assert.ok(extreme.read < FREE.read * 0.25 && extreme.written < FREE.written * 0.1, `extreme: ${share(extreme)}`);
+  assert.ok(rankCost.read < 200, `a rank at the bottom of 100.000 entries: ${rankCost.read} rows`);
 });

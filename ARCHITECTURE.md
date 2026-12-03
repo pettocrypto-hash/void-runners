@@ -428,7 +428,8 @@ CONFIG.characters[id]     // { name, title, desc, color, startWeapon, cost, mods
 CONFIG.run                // { freeRerolls, deathRetention 0.3, retentionMax 0.5, weaponSlots, passiveSlots, … }
 CONFIG.heat               // { max 10, extract +1, death −1, spawnRate, hp, speed, damage, credits } (Wirkung je Stufe)
 CONFIG.portal             // { firstAt 60, interval 60, life 20, finalLife 30, radius, box { x, up, down }, minDist,
-                          //   channel 0.5, chargeDecay, warnAt 5, resumeIframes, pushRadius, pushSpeed }
+                          //   landscapeBox { x, up, down } (2.0 Querformat, §28), channel 0.5, chargeDecay,
+                          //   warnAt 5, resumeIframes, pushRadius, pushSpeed }
 CONFIG.bosses             // Zeitplan miniFirstAt 120 / miniEvery 120 / zoneAt 300, Regie-Dämpfung, enrage, phaseRate,
                           //   phaseCount, bulletBudget, summonCap, leash …; je Boss (hunter, boss1..3): { name, title,
                           //   desc, color, accent, shape, radius, hp, hpRepeat?, dmgRepeat?, speed, damage, credits,
@@ -974,7 +975,8 @@ API, Felder, Entities und Events: §5. Beim Bau festgelegt:
 - Auto-Zielen bevorzugt Bosse (`targeting.bossBias`) – ohne das bekamen Bosse nur 8–17 % des Schadens.
 - Bosse: immun gegen Stun, Verlangsamung und Sog; außerhalb des Bildes holen sie mindestens mit
   Spielertempo auf; Angriffe und Boss-Teleports nur in `simWidth × [−safeUp 180, +safeDown 300]` (oben
-  verdeckt der HUD mehr als unten der Rand), `safeHeight` nur für die Boss-Leine; höchstens 4 gleichzeitig,
+  verdeckt der HUD mehr als unten der Rand; das Teleport-Ziel liegt mindestens 120 vom Spieler, `TELE_MIN`
+  in bosses.js, im Querformat siehe §28), `safeHeight` nur für die Boss-Leine; höchstens 4 gleichzeitig,
   `bulletBudget` 150 Boss-Geschosse, `summonCap` 30 Beschwörungen.
 - Zonen 2/3 wurden entschärft (`hpMul`/`damageMul` 1,4/1,1 und 2,0/1,2) und haben `bossHpMul` sowie
   `xpMul` 1,3 / 1,7 (≈ hpMul^0,75, nur normale Gegner; Elites skalieren mit, Bosse und Teiler-Kinder nicht) –
@@ -2317,7 +2319,7 @@ Wirkung je Attacke. Stufe L wirkt mit `× (1 + …PerLevel × (L − 1))`. Schad
 **Bedienung:**
 - **Knöpfe:** Drei runde Knöpfe unten rechts (`.vr-abil`, `hud.js`) mit Abklingring (`--p`), Sekunden und Bereit-Leuchten. Sie reagieren auf `pointerdown` → `ui.onAbility(id)` → `main.requestAbility` → `input.ab` des nächsten Schritts, nur in `play` ohne Pause oder Halten.
 - **Richtung halten:** Springt der Lenk-Daumen zum Knopf (Stick vor < 300 ms losgelassen), hält `input.holdDir(380)` die letzte Richtung.
-- **Einstellung „Spezial automatisch“** (`settings.autoAbility`, Standard aus): NOVA bei ≥ 7 Gegnern nah, STORM bei ≥ 16 Gegnern oder einem Boss in Reichweite. DASH bleibt von Hand.
+- **Einstellung „Spezial automatisch“** (`settings.autoAbility`, Standard aus): NOVA bei ≥ 7 Gegnern nah, STORM bei ≥ 16 Gegnern oder einem Boss in Reichweite. Gefragt wird nur eine freigeschaltete, bereite Fähigkeit (`abilityReady`): Eine gesperrte STORM (Stufe 0, Abklingzeit 0) schluckte vorher bei jedem Boss und jeder großen Gruppe in Reichweite die automatische NOVA (Audit 03.12.2026). DASH bleibt von Hand.
 
 **Darstellung und Klang:**
 - **FX:** NOVA Ringe, Blitz, Wackeln; DASH Funken und Nachbilder des Schiffs; STORM Wirbel aus Ringen und zwei Spiralarmen, solange `stormT` läuft, mit Puls je Treffer.
@@ -2327,7 +2329,7 @@ Wirkung je Attacke. Stufe L wirkt mit `× (1 + …PerLevel × (L − 1))`. Schad
 **Balance** (Bot, mittleres Meta): Überleben mit Attacken in Zone 1 ×1,06, in Zone 4 ×1,19. Zone 1 reagiert kaum, weil späte
 Läufe dort am Gegner-Limit stehen. Der Test verlangt je Zone ×0,97…×1,6.
 
-**Tests:** `tests/abilities.test.mjs` (13), `tests/shop-abilities.test.mjs` (13), eine Szenario-Lage in `tests/snapshot.test.mjs`
+**Tests:** `tests/abilities.test.mjs` (15, darunter „Spezial automatisch“ mit gesperrten Fähigkeiten), `tests/shop-abilities.test.mjs` (13), eine Szenario-Lage in `tests/snapshot.test.mjs`
 (Sturm aktiv, DASH im Flug, Bot nutzt alle drei).
 
 **Hinweis:** Run-Sicherungen von vor dieser Phase passen nicht mehr. Sie werden wie vorgesehen als Tod gebucht. Für Spieler gibt
@@ -2646,6 +2648,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - **Sperre:** In der App setzt `VrSystemPlugin.setOrientation({ landscape })` die Activity auf PORTRAIT oder SENSOR_LANDSCAPE (beide Querseiten) und merkt sich die Wahl. `MainActivity.applySavedOrientation` öffnet beim nächsten Start gleich so. Im Web versucht `pwa.setOrientation` die Sperre (nur Vollbild oder installierte App). Sonst zeigt der Dreh-Hinweis „Bitte ins Querformat drehen“ mit dem Knopf „Hochformat verwenden“ (main.js `PORTRAIT_MQ`, `rotateBlocked`).
   - **Renderer:** `CONFIG.view.width` (400) Einheiten auf der kurzen Seite. Im Hochformat ist das wie bisher die Breite. Im Querformat sieht man dieselbe Fläche gedreht (844 × 390 CSS px = 866 × 400 Einheiten). Die Pfeile für Gegner außerhalb des Bildes richten sich nach der flacheren Anzeige (`renderer.setLandscape`).
   - **Simulation:** `world.frame` (`makeFrame`, world.js) ersetzt die festen `CONFIG.view`-Werte in Spawner, Gegnern, Bossen, Gefahren und dem Daily-Zielbereich. Hochformat = exakt die alten Werte (alle Seeds spielen gleich, Tests unverändert grün). Querformat dreht Spawn-Rahmen, Boss-Leine und Daily-Zielbereich um 90°. Der Angriffsrahmen ist eigen (`CONFIG.view.landscape`: ±340 × 110 oben / 170 unten, etwa dieselbe Fläche wie 400 × 480 im Hochformat). Der Rahmen reist mit der Run-Sicherung.
+    - **Portale** (Audit 03.12.2026): Im Querformat gilt `CONFIG.portal.landscapeBox` (±290 × 80 oben / 100 unten), damit Portal und goldenes End-Portal ganz im Bild bleiben und nicht unter dem HUD liegen. Die Box ist oben und unten kürzer als `minDist`: Zu steile Richtungen klappen flacher (`fitDirection`, extraction.js), ein gekapptes End-Portal rückt seitlich auf `minDist`. Hochformat platziert genau wie vorher.
+    - **VOID-HERZ-Teleport** (Audit 03.12.2026): Zu steile Richtungen klappen ebenso flacher (gleiche Seite, gleiche Hälfte), bevor x und y wie bisher gekappt werden. So liegt das Ziel in beiden Ausrichtungen mindestens 120 vom Spieler. Vorher landete es im Querformat bis auf 50 heran (Körperkontakt ab 61). Im Hochformat passt jede Richtung, die Ziele bleiben exakt wie vorher.
   - **Oberfläche:** `css/landscape.css`; jede Regel steht unter `html.vr-landscape`, das Hochformat bleibt unberührt (Test). Die Anordnung:
     - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“).
     - **Hauptmenü:** zwei Hälften: links Runner und Skins, rechts Mining, Zonen, Hub sowie SHOP, Einstellungen und START in einer Zeile.
@@ -2655,7 +2659,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Pass:** links der Stand, rechts der Stufen-Pfad.
     - **Pause und Einstellungen:** zweispaltig.
     - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander.
-  - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
+  - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, `fitDirection` (gleiche Seite und Hälfte, gleichmäßig verteilt), Portale (Zeitplan über 300 Seeds, jede Richtung, End-Portal; Hochformat wie in 1.x), VOID-HERZ-Teleport in beiden Ausrichtungen, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
 - **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000).
 - **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores, sonst den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.

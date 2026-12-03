@@ -4194,7 +4194,10 @@ function requestAbility(id) {
 /**
  * 2.0 Phase 5 setting „Spezial automatisch" (one hand on the phone): NEON NOVA fires when a crowd
  * closes in, VOID STORM when a big crowd or a boss is within its reach. PHANTOM DASH stays manual
- * (only the player knows where to go). Checked about four times a second.
+ * (only the player knows where to go). Checked about four times a second. Only an unlocked, ready
+ * ability is asked for: a locked slot is { level 0, cd 0 } (abilities.js), so its cooldown alone reads
+ * ready forever – a locked STORM was requested (and refused) near every boss and big crowd, and the
+ * NOVA check after it never ran.
  */
 let autoAbAcc = 0;
 function autoAbility(w, dt) {
@@ -4204,7 +4207,6 @@ function autoAbility(w, dt) {
   autoAbAcc = 0;
   const A = CONFIG.abilities;
   const p = w.player;
-  const ab = w.abilities;
   const near = (R) => {
     let n = 0;
     let boss = false;
@@ -4222,14 +4224,14 @@ function autoAbility(w, dt) {
     }
     return { n, boss };
   };
-  if (ab.storm && ab.storm.cd <= 0) {
+  if (sim.abilityReady(w, 'storm')) {
     const c = near(A.storm.radius * 0.85);
     if (c.n >= 16 || c.boss) {
       pendingAbility = 3;
       return;
     }
   }
-  if (ab.nova && ab.nova.cd <= 0) {
+  if (sim.abilityReady(w, 'nova')) {
     const c = near(A.nova.radius * 0.75);
     if (c.n >= 7) pendingAbility = 1;
   }

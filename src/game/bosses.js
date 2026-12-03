@@ -17,13 +17,18 @@ import { TAU } from '../core/math.js';
 import { isLive } from '../core/pool.js';
 import { spawnBossEntity, spawnEnemy, spawnEnemyBullet } from './enemies.js';
 import { dropXp, spawnBossLoot, spawnPickup } from './pickups.js';
-import { openFinalPortal } from './extraction.js';
+import { fitDirection, openFinalPortal } from './extraction.js';
 import { spawnBeam, spawnEye, spawnStrike } from './hazards.js';
 
 const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
 const AIM_LEN = 90; // teleLen of an 'aim' telegraph (< 100: never mistaken for a dash lane)
+// 2.0: a teleport never lands nearer to the player than this (centre to centre) – what the portrait
+// frame gives straight up (safeUp 180 − VOID-HERZ r 48 − 12), well clear of body contact (r + 13 = 61)
+// and of the ring it fires on landing
+const TELE_MIN = 120;
 const spot = { x: 0, y: 0 };
+const dir = { x: 0, y: 0 };
 
 /** 2.0: the mini-boss of the n-th scheduled mini spawn (0-based): CONFIG.bosses.miniTypes in turn. */
 export function miniTypeAt(n) {
@@ -224,15 +229,26 @@ function startAction(world, e, s, k, nx, ny) {
   e.teleAngle = Math.atan2(ny, nx);
   if (pat.kind === 'teleport') {
     // target: pat.dist from the player in a random direction, inside the attack frame (clear of the
-    // top HUD: view.safeUp above the player, view.safeDown below)
+    // top HUD: frame.up above the player, frame.down below). 2.0 landscape: the frame leaves only 50
+    // units above the player, and clamping a steep blink there put it next to (or on top of) a player
+    // who stood still – body contact, the ring point-blank. A direction too steep for the frame is
+    // folded flatter first (fitDirection: same side, same half), so the clamped target always lies at
+    // least TELE_MIN away (pat.dist and the half-width are larger). Portrait fits every direction, its
+    // targets stay exactly as before.
     const F = world.frame;
     const p = world.player;
     const a = world.rngBoss.angle();
-    let tx = Math.cos(a) * pat.dist;
-    let ty = Math.sin(a) * pat.dist;
     const hx = F.attackHW - e.r - 12;
     const hyUp = F.up - e.r - 12;
     const hyDown = F.down - e.r - 12;
+    let c = Math.cos(a);
+    let sn = Math.sin(a);
+    if (fitDirection(c, sn, hyUp, hyDown, TELE_MIN, dir)) {
+      c = dir.x;
+      sn = dir.y;
+    }
+    let tx = c * pat.dist;
+    let ty = sn * pat.dist;
     if (tx > hx) tx = hx;
     else if (tx < -hx) tx = -hx;
     if (ty > hyDown) ty = hyDown;

@@ -76,7 +76,7 @@ export default {
   'Bitte ins Hochformat drehen': 'Please rotate to portrait',
   'Bitte ins Querformat drehen': 'Please rotate to landscape',
   'Hochformat verwenden': 'Use portrait',
-  'Hochformat ab dem nächsten Run': 'Portrait from the next run',
+  'Hochformat nach diesem Run': 'Portrait after this run',
   'Spielfeld': 'Game area',
   // --- main.js: diagnosis log and the debug clock (development hosts)
   'Sitzung davor': 'previous session',

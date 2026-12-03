@@ -628,7 +628,8 @@ function persistQuality() {
   if (!quality.auto) return; // a fixed „Grafik" choice never overwrites what Auto found for this device
   try {
     const st = quality.state();
-    localStorage.setItem(QUALITY_KEY, JSON.stringify({ level: st.level, smoothRuns: st.smoothRuns }));
+    // 2.0.1: keep, not the level on screen – a step down on trial (a steady 30 Hz could be a cap) is never saved
+    localStorage.setItem(QUALITY_KEY, JSON.stringify({ level: st.keep, smoothRuns: st.smoothRuns }));
   } catch {
     // storage blocked: the device starts on high next time
   }
@@ -3190,6 +3191,12 @@ function startRun(opts = {}) {
  * snapshot (resumeSavedRun): every presentation layer starts fresh, the run's song from its start.
  */
 function enterRun(w) {
+  // 2.0.1: the kept run continued while the meta layer is late makes way for a new one (NEUSTART):
+  // given up as at any start – its snapshot goes and nothing books it
+  if (keptRunId !== null && w.runId !== keptRunId) {
+    keptRunId = null;
+    keptRunWaits = false;
+  }
   clearRunSnapshot(); // a new run (or the continued one) replaces whatever was kept
   world = w;
   ended = null;
@@ -3236,11 +3243,14 @@ function enterRun(w) {
 // The next start after a kill continues the run in the pause screen – WEITER, NEUSTART or RUN
 // AUFGEBEN as usual. A snapshot that cannot be continued (another version, broken data) is booked
 // as a death from the summary kept next to it: a run is never lost. Only a session that can book a
-// result consumes it; one that cannot (a meta module failed, or the meta layer is late) leaves it
-// alone until lateMeta() or the next start takes it over (keptRunWaits).
+// result consumes it; one that cannot leaves it alone until lateMeta() or the next start takes it
+// over (keptRunWaits). A meta module failed: the run waits as it is. The meta layer is only late
+// (2.0.1): the run goes on all the same (keptRunId) – kept, and replaced only by its own newer state
+// or by its end, which then waits to be booked (keepRunEnd).
 const RUN_KEY = 'voidrunners.run';
 const RUN_REC_VERSION = 1;
-let keptRunWaits = false; // the kept run waits for a session that can book it: this one never touches it
+let keptRunWaits = false; // the kept run waits for a session that can book it: this one never drops it
+let keptRunId = null; // … and is on screen all the same (the meta layer is late): the runId it is kept under
 
 /** The meta layer can book a run's result: a save and applyRunResult (a stand-in profile is not enough). */
 function canBookRuns() {
@@ -3248,7 +3258,8 @@ function canBookRuns() {
 }
 
 function saveRunSnapshot() {
-  if (keptRunWaits || scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
+  if (scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
+  if (keptRunWaits && world.runId !== keptRunId) return; // a run of this session never replaces the waiting one
   const s = world.state;
   if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return; // ended runs are credited (commitOnLeave)
   const t0 = performance.now();
@@ -3284,6 +3295,23 @@ function saveRunSnapshot() {
   }
 }
 
+/**
+ * 2.0.1: the kept run continued while the meta layer is late ended before it came – nothing could
+ * book it. Its end replaces its snapshot (summary, no world, ended), so lateMeta() or the next start
+ * books it as it ended: a death is never undone by continuing from before it. → true when kept.
+ */
+function keepRunEnd(w, summary) {
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify({ v: RUN_REC_VERSION, version: CONFIG.version, at: Date.now(), runId: w.runId, adReviveUsed, summary, world: null, ended: true }));
+  } catch {
+    life.note('run-save-failed', 'end');
+    return false; // storage full or blocked: the snapshot from before stays – continued, never lost
+  }
+  keptRunId = null; // no run on screen any more: its end waits like a snapshot that cannot be continued
+  life.note('run-saved', 'end');
+  return true;
+}
+
 function readRunSnapshot() {
   try {
     const rec = JSON.parse(localStorage.getItem(RUN_KEY) || 'null');
@@ -3302,14 +3330,17 @@ function clearRunSnapshot() {
   }
 }
 
-/** The kept run cannot go on: it ends as a death (its summary), like a run given up. */
+/**
+ * The kept run cannot go on: it ends as a death (its summary), like a run given up – or it had ended
+ * already (keepRunEnd: its end, as its results showed it; no toast then).
+ */
 function bookLostRun(rec) {
   if (!profile || !isObj(rec.summary) || !metaFn('progression', 'applyRunResult')) return;
   syncProfile();
   const reward = metaCall('progression', 'applyRunResult', profile, rec.summary, { now: now(), hints: false });
   saveNow();
   if (reward && !reward.duplicate) {
-    ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
+    if (rec.ended !== true) ui.toast(t('Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet'), 'warn');
     queueOnline(rec.summary, rec.at); // 2.0 global leaderboard: it counts there too
   }
 }
@@ -3317,8 +3348,9 @@ function bookLostRun(rec) {
 /**
  * Boot: a run the OS ended while the app was in the background continues – in the pause screen
  * (a pending level-up or portal decision shows its screen). → true when a run is on screen now.
+ * metaLate: the meta layer missed the boot's timeout (it may still come: lateMeta).
  */
-function resumeSavedRun() {
+function resumeSavedRun(metaLate = false) {
   let rec = readRunSnapshot();
   if (rec === null) {
     clearRunSnapshot(); // missing, or not ours to read
@@ -3327,25 +3359,31 @@ function resumeSavedRun() {
   // 2.0 audit: only a session that can book the result takes the run over – a profile alone proves
   // nothing (initProfile always has one, a stand-in when the meta layer failed). Otherwise the run
   // waits for lateMeta() or the next start, and nothing of this session overwrites or drops it.
-  if (!canBookRuns()) {
+  const own = canBookRuns();
+  if (own) {
+    keptRunWaits = false;
+    clearRunSnapshot(); // consumed once, whatever happens below
+    // booked already – here, or in another window that continued the same snapshot (the ring of runIds)
+    if (metaCall('progression', 'runBooked', profile, rec.runId) === true) return false;
+  } else {
     keptRunWaits = true;
     life.note('run-waits');
-    return false;
+    // A meta module failed: the run waits as it is. 2.0.1: the meta layer is only late – the run goes
+    // on all the same (a stand-in run in its place, on a stand-in profile, would make lateMeta book
+    // this one as ended), still kept until lateMeta() takes it over
+    if (!metaLate) return false;
   }
-  keptRunWaits = false;
-  clearRunSnapshot(); // consumed once, whatever happens below
-  // booked already – here, or in another window that continued the same snapshot (the ring of runIds)
-  if (metaCall('progression', 'runBooked', profile, rec.runId) === true) return false;
   let w = null;
   if (rec.version === CONFIG.version && rec.world && typeof sim.restoreWorld === 'function') {
     w = safe(() => sim.restoreWorld(rec.world), 'restoreWorld') || null;
     if (w && w.runId !== rec.runId) w = null;
   }
   if (w === null) {
-    life.note('run-lost', rec.version === CONFIG.version ? 'restore failed' : 'version ' + rec.version);
-    bookLostRun(rec);
+    life.note(rec.ended === true ? 'run-ended' : 'run-lost', rec.version === CONFIG.version ? 'restore failed' : 'version ' + rec.version);
+    if (own) bookLostRun(rec); // (else lateMeta books it)
     return false;
   }
+  if (!own) keptRunId = w.runId; // before enterRun: the kept run stays kept
   enterRun(w);
   adReviveUsed = rec.adReviveUsed === true;
   rec = null;
@@ -3361,13 +3399,30 @@ function resumeSavedRun() {
 }
 
 /**
- * lateMeta(): the meta layer a kept run waited for (resumeSavedRun) has arrived. Without a run on
- * screen it continues as at a normal start. The boot has started a run in its place, though, as a
- * rule: that one stays, and the kept run is booked as ended (like a snapshot that cannot be
- * continued) – never two runs at once, never a run lost or booked twice.
+ * lateMeta(): the meta layer a kept run waited for (resumeSavedRun) has arrived – this session can
+ * book now. The kept run on screen (the boot continued it) is this session's run from here on:
+ * nothing is started or booked, its end books it like any run's (once – the ring of runIds). It
+ * ended meanwhile: its end is booked now, its results show the reward. Without a run on screen the
+ * kept run continues as at a normal start. A run of this session in its place (the kept one could
+ * not be continued, or its end waits): that one stays, the kept one is booked as ended – never two
+ * runs at once, never a run lost or booked twice.
  */
 function takeOverKeptRun() {
   keptRunWaits = false;
+  const id = keptRunId;
+  keptRunId = null;
+  // its end is still on screen, unbooked (kept by keepRunEnd – or not even that, storage full)
+  if (ended !== null && world && ended.world === world && (ended.waits === true || world.runId === id)) {
+    ended = null; // booked now, like any run's end
+    if (scene === 'results' && phase === 'results') finishRun(); // and its results again, with the reward
+    else commitRun(); // (its death or extraction is still on screen: the results follow with it)
+    return;
+  }
+  if (id !== null && world && world.runId === id) {
+    if (life.state === HIDDEN) saveRunSnapshot(); // kept again at once, as a run continued hidden is
+    else clearRunSnapshot(); // kept again when the app is left
+    return;
+  }
   if (scene !== 'run') {
     resumeSavedRun();
     return;
@@ -3375,7 +3430,7 @@ function takeOverKeptRun() {
   const rec = readRunSnapshot();
   clearRunSnapshot();
   if (rec === null || metaCall('progression', 'runBooked', profile, rec.runId) === true) return;
-  life.note('run-lost', 'meta layer late');
+  life.note(rec.ended === true ? 'run-ended' : 'run-lost', 'meta layer late');
   bookLostRun(rec);
 }
 
@@ -4028,10 +4083,13 @@ function commitRun() {
   if (real && reward && !reward.duplicate) queueOnline(summary); // 2.0 global leaderboard (async, never blocks)
   const notes = buildNotes(summary, reward);
   saveNow();
+  // 2.0.1: the kept run continued while the meta layer is late ended before it came: its end waits
+  // to be booked (lateMeta, the next start) – nothing of it is lost on closing
+  const waits = real && keptRunId === w.runId && !canBookRuns() && keepRunEnd(w, summary);
   // ui.showResults() drops the run's toasts – the „Speichern nicht möglich" a failed save just
   // raised included – so the results screen says it itself (a 'warn' note under the title).
-  if (!store || !store.available) notes.push({ text: t('Speichern nicht möglich – Fortschritt geht beim Schließen verloren'), kind: 'warn' });
-  ended = { world: w, revives, summary, reward, notes };
+  if ((!store || !store.available) && !waits) notes.push({ text: t('Speichern nicht möglich – Fortschritt geht beim Schließen verloren'), kind: 'warn' });
+  ended = { world: w, revives, summary, reward, notes, waits };
   clearRunSnapshot(); // booked: a kept snapshot of this run must never continue it
   qualityRunEnd(); // 2.0 Phase 8
   return ended;
@@ -4212,8 +4270,8 @@ function landscapeOn() {
 /**
  * 2.0: the orientation on screen. A run keeps the one its frame was made for (world.frame: spawn,
  * attack and leash frames are fixed for the run, §28) – a change made meanwhile (the rotate hint's
- * „Hochformat verwenden“, another window's settings) is saved and applies from the next run on.
- * Elsewhere (menu, results) the setting.
+ * „Hochformat verwenden“, another window's settings) is saved and applies once the run is over (its
+ * results). Elsewhere (menu, results) the setting.
  */
 function landscapeShown() {
   if (scene === 'run' && world && world.frame) return world.frame.landscape === true;
@@ -4225,7 +4283,7 @@ let orientationShown = null;
  * 2.0: applies "Ausrichtung": the landscape layout (html.vr-landscape: full-width app, the
  * landscape arrangement of HUD and screens), the lock (app: VrSystemPlugin; web: fullscreen or an
  * installed app only) and a fresh layout. The setting lives in the menu only: a run keeps its frame
- * (landscapeShown), and the rotate hint's button says when its choice waits for the next run.
+ * (landscapeShown), and the rotate hint's button says that its choice waits until the run is over.
  */
 function applyOrientation() {
   const land = landscapeShown();
@@ -4236,7 +4294,8 @@ function applyOrientation() {
   const waits = land && !landscapeOn(); // „Hochformat verwenden“ was chosen during a landscape run
   if (rotateBack && rotateBack.disabled !== waits) {
     rotateBack.disabled = waits;
-    rotateBack.textContent = waits ? t('Hochformat ab dem nächsten Run') : t('Hochformat verwenden');
+    // 2.0.1: it applies from the run's results on (finishRun → followOrientation), not the next run
+    rotateBack.textContent = waits ? t('Hochformat nach diesem Run') : t('Hochformat verwenden');
   }
   if (orientationShown !== land) {
     const first = orientationShown === null;
@@ -4798,13 +4857,15 @@ function sampleQuality() {
     qualityFrameAt = 0;
     return;
   }
-  // the frames' own work (step + draw, smoothed) next to their interval: a 30-Hz cap (iOS Low Power
-  // Mode, battery savers) with cheap frames is no reason to step down (render/quality.js)
+  // the frames' own work (step + draw, smoothed) next to their interval: under a steady 30 Hz with
+  // cheap frames (a cap – iOS Low Power Mode, battery savers – or the GPU) a step down is on trial
+  // and undone when it gained nothing (render/quality.js); true = the level changed
+  const keep = quality.keep;
   if (dtMs > 0 && quality.frame(dtMs, loop.stats.frameMs)) {
     applyQuality();
     persistQuality();
     life.note('quality-' + quality.params.id);
-  }
+  } else if (quality.keep !== keep) persistQuality(); // the step on trial proved itself: saved now
 }
 
 /** Run over: an upgrade after three smooth runs; a sprite cache grown past its budget is rebuilt now (no fight on screen). */
@@ -5114,7 +5175,7 @@ try {
 }
 // 2.0: the landscape rotate hint offers the way back ("Hochformat verwenden") for a browser tab that
 // cannot lock: the menu's settings are under the hint while the phone is upright. During a run the
-// choice is saved for the next run (applyOrientation: the run keeps its frame, the button says so).
+// choice is saved for after the run (applyOrientation: the run keeps its frame, the button says so).
 if (rotateBack) rotateBack.addEventListener('click', () => onSetting('orientation', 'portrait'));
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
@@ -5435,7 +5496,8 @@ function prepareProfile() {
  * The meta layer arrived after META_TIMEOUT (slow first load on a flaky connection): adopt it now.
  * The real save replaces the in-memory stand-in, so the current run is credited and saved as usual
  * and the menu works from its results on; a pending death and a kept run of the last session, which
- * waited for it, are booked or continued now. Still no storage (a module failed) → one toast.
+ * waited for it, are booked or taken over now (takeOverKeptRun). Still no storage (a module failed)
+ * → one toast.
  */
 function lateMeta(mods) {
   if (store || !Array.isArray(mods)) return;
@@ -5479,7 +5541,8 @@ async function boot() {
   // (activateWaitingWorker bounds its own waits: ≤ 0.6 s lookup + ≤ 3 s takeover – and it never
   // reloads after it gave up, so the run or menu started below is never interrupted)
   if ((await pwaTakeover) === true) return; // reloading into the new version
-  if (!botEnabled && resumeSavedRun()) return; // the OS ended the app during a run: it goes on
+  // the OS ended the app during a run: it goes on (2.0.1: also while the meta layer is late)
+  if (!botEnabled && resumeSavedRun(!Array.isArray(mods))) return;
   if (botEnabled || !menuAvailable()) startRun();
   else if (firstLaunch) startRun({ characterId: 'vex', zoneIndex: 0 }); // first launch ever
   else {

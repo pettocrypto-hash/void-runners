@@ -375,6 +375,13 @@ html.vr-landscape #app {
     text-transform: uppercase;
   }
 
+  /* „Hochformat nach diesem Run“: the choice is saved, the button rests until the run is over */
+  html.vr-landscape .rotate-hint-back:disabled {
+    opacity: 0.45;
+    text-shadow: none;
+    cursor: default;
+  }
+
   html.vr-landscape .rotate-hint-icon {
     width: 30px;
     height: 50px;

@@ -5,7 +5,9 @@
 // the page is still hidden is kept again, a page shown during the boot never drops it; a run
 // continued in two windows pays once; the revive offer waits while the focus is elsewhere; „(Demo)“
 // and the screen-reader singulars of the revive screen and the menu's SHOP; a kept run and a
-// pending death wait for a session that can book them (meta layer broken or late).
+// pending death wait for a session that can book them (meta layer broken); a late meta layer
+// (2.0.1): the kept run goes on at once and is booked once, as it ended; auto quality under a 30-Hz
+// cap and on a GPU-bound phone (2.0.1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -13,13 +15,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { countAffordable, countAffordableAbilities } from '../src/meta/shop.js';
+import { parseCss } from './css-cascade.mjs';
 
 const CHILD = fileURLToPath(new URL('./app-child.mjs', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const NOW = Date.UTC(2026, 11, 3, 12); // the fake browser's clock (tests/app-harness.mjs)
 
 /** A returning player: five runs behind them (menu, revive offers), every hint learned, today's login claimed. */
-function save(settings = {}) {
+function save(settings = {}, fields = {}) {
   const p = defaultProfile(NOW - 86400000);
   p.stats.runs = 5;
   p.stats.deaths = 5;
@@ -27,6 +30,7 @@ function save(settings = {}) {
   for (const k of Object.keys(p.hints)) p.hints[k] = true;
   p.login = { lastDay: '2026-12-03', claims: 3 };
   Object.assign(p.settings, settings);
+  Object.assign(p, fields);
   return { 'voidrunners.save': JSON.stringify(p) };
 }
 
@@ -53,19 +57,47 @@ function keptRun() {
   return kept;
 }
 
-test('orientation: „Hochformat verwenden“ in a landscape run is saved for the next run – the run keeps frame and layout', () => {
+// The audit's probe: a run worth 500 credits on heat 3, left and killed in the background.
+let keptRich = null;
+function keptRichRun() {
+  if (keptRich === null) {
+    const f = start({ scenario: 'leave-run', storage: save({}, { heat: 3, bestHeat: 3 }), credits: 500 });
+    assert.equal(f.kept, f.runId);
+    assert.equal(f.heat, 3);
+    keptRich = f;
+  }
+  return keptRich;
+}
+
+const LOST = 'Der letzte Run ließ sich nicht fortsetzen – er wurde als beendet gewertet';
+/** No step of a scenario showed the "could not be resumed" toast. */
+function noLostToast(facts, how) {
+  for (const [k, v] of Object.entries(facts)) if (v && Array.isArray(v.toasts)) assert.ok(!v.toasts.includes(LOST), `${how} (${k}): no „ließ sich nicht fortsetzen“`);
+}
+
+test('orientation: „Hochformat verwenden“ in a landscape run is saved and applies after the run – the run keeps frame and layout', () => {
   const f = start({ scenario: 'landscape-hint', storage: save({ orientation: 'landscape' }) });
   assert.equal(f.during.sameRun, true);
   assert.equal(f.during.frame, true, 'the landscape frame (spawn, attack, leash)');
   assert.equal(f.during.cls, true, 'and the landscape layout stay for the whole run');
   assert.equal(f.during.setting, 'portrait', 'the choice is taken …');
   assert.equal(f.during.saved, 'portrait', '… and saved');
-  assert.equal(f.during.button, 'Hochformat ab dem nächsten Run', 'the button says when it applies');
+  assert.equal(f.during.button, 'Hochformat nach diesem Run', 'the button says when it applies');
   assert.equal(f.during.disabled, true);
   assert.equal(f.after.results, true);
-  assert.equal(f.after.cls, false, 'the results already show portrait');
+  assert.equal(f.after.cls, false, 'from the results on: portrait – as the button said');
   assert.deepEqual([f.after.button, f.after.disabled], ['Hochformat verwenden', false]);
   assert.deepEqual(f.next, { frame: false, cls: false }, 'the next run is a portrait run');
+  // the resting button looks it: dimmed, without the glow (the hint's text shadow), no live cursor
+  const rules = parseCss(readFileSync(new URL('../css/style.css', import.meta.url), 'utf8'), 'css/style.css');
+  const live = rules.find((r) => r.selectors.includes('html.vr-landscape .rotate-hint-back'));
+  const off = rules.find((r) => r.selectors.includes('html.vr-landscape .rotate-hint-back:disabled'));
+  assert.ok(off, 'a style for the disabled button');
+  assert.deepEqual(off.conds, live.conds, 'where the button shows');
+  const d = Object.fromEntries(off.decls.map((x) => [x.prop, x.value]));
+  assert.ok(Number(d.opacity) <= 0.5, 'dimmed');
+  assert.equal(d['text-shadow'], 'none', 'no glow');
+  assert.equal(d.cursor, 'default');
 });
 
 test('orientation: another window switching „Ausrichtung“ never turns a running run', () => {
@@ -180,17 +212,149 @@ test('run snapshot: without a working meta layer the kept run waits – untouche
   assert.equal(next.kept, null);
 });
 
-test('run snapshot: a meta layer that arrives late books the kept run once; the run started in its place stays', () => {
-  const k = keptRun();
-  const f = start({ scenario: 'look', storage: k.storage, late: true });
-  assert.notEqual(f.runId, null);
-  assert.notEqual(f.runId, k.runId, 'the run the boot started without the meta layer stays on screen');
-  assert.equal(f.kept, null, 'the kept run is taken over …');
-  assert.equal(f.runs, 6, '… and booked as ended');
-  assert.equal(f.lastRunId, k.runId);
-  assert.deepEqual(f.recentRunIds, [k.runId]);
+test('run snapshot: a meta layer that arrives late – the kept run goes on at once, stays kept until then and is booked once, at its end', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true });
+  // the boot can book nothing yet: the kept run is on screen all the same, never a stand-in run in its place
+  assert.equal(f.boot.runId, k.runId, 'the kept run goes on');
+  assert.equal(f.boot.heat, 3, 'on its own heat (the stand-in profile has 0)');
+  assert.equal(f.boot.pause, true, 'in the pause, as at any start');
+  assert.deepEqual([f.boot.kept.runId, f.boot.kept.world], [k.runId, true], 'and stays kept until the meta layer is here');
+  assert.equal(f.boot.runs, 5);
+  // played on and left meanwhile: its own newer state replaces the kept one; back, it is not dropped
+  assert.equal(f.left.kept.runId, k.runId);
+  assert.ok(f.left.kept.time > f.boot.kept.time, 'the newer state is kept');
+  assert.equal(f.back.kept.runId, k.runId, 'still kept after the return');
+  // the meta layer arrives: the run is this session's now – nothing started, nothing booked
+  assert.equal(f.arrived.runId, k.runId, 'the same run goes on');
+  assert.equal(f.arrived.kept, null, 'taken over (kept again when the app is left)');
+  assert.equal(f.arrived.runs, 5, 'not booked as ended');
+  // its end books it once, like any run
+  assert.equal(f.died, true);
+  assert.equal(f.end.runs, 6);
+  assert.equal(f.end.savedHeat, 2, 'the death costs one heat, once');
+  assert.equal(f.end.lastRunId, k.runId);
+  assert.ok(f.end.reward && f.end.reward.credits >= 150, '30 % of its 500 credits (and what it collected)');
+  assert.equal(f.end.credits, f.end.reward.balance, 'booked as its results show');
+  noLostToast(f, 'late');
+  const again = start({ scenario: 'look', storage: f.storage });
+  assert.equal(again.scene, 'menu', 'not continued again');
+  assert.deepEqual([again.runs, again.credits, again.savedHeat], [6, f.end.credits, 2], 'never twice');
+});
+
+test('run snapshot: the kept run ends before the late meta layer – its end waits, is booked once, and its results get the reward', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true, endFirst: true });
+  assert.equal(f.endedFirst, true);
+  assert.equal(f.ended.results, true);
+  assert.equal(f.ended.runs, 5, 'nothing could book it yet');
+  assert.equal(f.ended.kept.runId, k.runId);
+  assert.deepEqual([f.ended.kept.world, f.ended.kept.ended, f.ended.kept.outcome], [false, true, 'dead'], 'its end replaces the snapshot: never continued from before it');
+  assert.ok(!f.ended.notes.some((n) => /Fortschritt geht beim Schließen verloren/.test(n)), 'nothing of it is lost on closing');
+  assert.equal(f.arrived.runs, 6, 'the meta layer books it');
+  assert.equal(f.arrived.savedHeat, 2);
+  assert.equal(f.arrived.lastRunId, k.runId);
+  assert.equal(f.arrived.results, true);
+  assert.ok(f.arrived.reward && f.arrived.reward.credits >= 150, 'its results show the reward now');
+  assert.equal(f.arrived.credits, f.arrived.reward.balance);
+  assert.equal(f.arrived.kept, null);
+  noLostToast(f, 'ended first');
+  const again = start({ scenario: 'look', storage: f.storage });
+  assert.deepEqual([again.runs, again.credits], [6, f.arrived.credits], 'never twice');
+});
+
+test('run snapshot: the storage is full just as the kept run ends before the late meta layer – the meta layer still books its end once', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true, endFirst: true, fullOnEnd: true });
+  assert.equal(f.ended.runs, 5);
+  assert.deepEqual([f.ended.kept.runId, f.ended.kept.world], [k.runId, true], 'its end could not be kept: the snapshot from before stays');
+  assert.equal(f.arrived.runs, 6, 'booked from the end still on screen');
+  assert.equal(f.arrived.lastRunId, k.runId);
+  assert.ok(f.arrived.reward && f.arrived.reward.credits >= 150);
+  assert.equal(f.arrived.kept, null, 'and the snapshot from before its end is gone');
+  const again = start({ scenario: 'look', storage: f.storage });
+  assert.deepEqual([again.scene, again.runs], ['menu', 6], 'never continued, never twice');
+});
+
+test('run snapshot: the meta layer never arrives – the next start books the kept run’s end once and never continues it', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true, endFirst: true, arrive: false });
+  assert.deepEqual([f.ended.kept.runId, f.ended.kept.ended], [k.runId, true]);
+  const next = start({ scenario: 'look', storage: f.storage });
+  assert.equal(next.scene, 'menu', 'its end is not continued');
+  assert.equal(next.runs, 6, 'booked by the next start');
+  assert.equal(next.savedHeat, 2);
+  assert.equal(next.lastRunId, k.runId);
+  assert.equal(next.kept, null);
+  assert.ok(!next.toasts.includes(LOST), 'it ended as it was seen ending – no „ließ sich nicht fortsetzen“');
+  const again = start({ scenario: 'look', storage: next.storage });
+  assert.equal(again.runs, 6, 'once');
+});
+
+test('run snapshot: rebuilt in the background with a late meta layer – the kept run waits in the pause, kept for a second kill', () => {
+  const k = keptRichRun();
+  const away = start({ scenario: 'late-hidden', storage: k.storage, late: true, hidden: true, arrive: false });
+  assert.equal(away.boot.hidden, true);
+  assert.equal(away.boot.runId, k.runId, 'continued');
+  assert.equal(away.boot.kept.runId, k.runId, 'and kept');
+  assert.equal(away.boot.runs, 5);
+  // killed again before the meta layer came: the next start still has it
+  const next = start({ scenario: 'look', storage: away.storage });
+  assert.equal(next.runId, k.runId);
+  assert.equal(next.runs, 5);
+  // the meta layer arrives while hidden: the run is this session's now and kept again at once
+  const f = start({ scenario: 'late-hidden', storage: k.storage, late: true, hidden: true });
+  assert.equal(f.arrived.runId, k.runId);
+  assert.equal(f.arrived.kept.runId, k.runId, 'kept again (no hidden transition will come)');
+  assert.equal(f.arrived.runs, 5);
+  assert.deepEqual([f.shown.runId, f.shown.kept, f.shown.runs], [k.runId, null, 5], 'shown: taken over, nothing booked');
+});
+
+test('run snapshot: a kept run that cannot be continued waits for the late meta layer and is booked once as ended', () => {
+  const k = keptRichRun();
+  const rec = JSON.parse(k.storage['voidrunners.run']);
+  const storage = { ...k.storage, 'voidrunners.run': JSON.stringify({ ...rec, version: '1.9.9' }) }; // another version's
+  const f = start({ scenario: 'late-meta', storage, late: true, end: false });
+  assert.notEqual(f.boot.runId, null);
+  assert.notEqual(f.boot.runId, k.runId, 'the boot plays a run of its own');
+  assert.equal(f.boot.kept.runId, k.runId, 'the kept one waits');
+  assert.equal(f.arrived.kept, null);
+  assert.equal(f.arrived.runs, 6, 'booked as ended');
+  assert.equal(f.arrived.lastRunId, k.runId);
+  assert.ok(f.arrived.toasts.includes(LOST), 'the toast says it could not be resumed – true here');
+  assert.equal(f.arrived.runId, f.boot.runId, 'the run of this session stays');
   const again = start({ scenario: 'look', storage: f.storage });
   assert.equal(again.runs, 6, 'never twice');
+});
+
+test('run snapshot: NEUSTART on the kept run before the late meta layer gives it up as at any start – never booked', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true, newRun: true, end: false });
+  assert.equal(f.boot.runId, k.runId);
+  assert.notEqual(f.newRun.runId, k.runId, 'a new run');
+  assert.equal(f.newRun.kept, null, 'the run given up is kept no longer');
+  assert.equal(f.arrived.runId, f.newRun.runId);
+  assert.deepEqual([f.arrived.runs, f.arrived.lastRunId], [5, null], 'nor booked when the meta layer arrives');
+  noLostToast(f, 'NEUSTART');
+});
+
+test('auto quality in the app: a 30-Hz cap is tried and undone, never saved – a GPU-bound phone keeps the step that helped', () => {
+  const bot = 'http://localhost:5173/?bot=1';
+  const cap = start({ scenario: 'quality-device', url: bot, device: 'cap' });
+  assert.deepEqual(cap.levels, ['high', 'medium', 'low', 'high'], 'down as before, nothing gained down to Sparsam: back to Hoch');
+  assert.deepEqual(cap.saved, ['high'], 'voidrunners.quality never held a step down');
+  assert.equal(cap.quality.capped, true, 'and the session stops trying');
+  const gpu = start({ scenario: 'quality-device', url: bot, device: 'gpu' });
+  assert.deepEqual(gpu.levels, ['high', 'medium'], 'Mittel reaches 60 fps: the step stays');
+  assert.deepEqual(gpu.saved, ['high', 'medium'], 'saved once it proved itself');
+  assert.equal(gpu.quality.capped, false);
+});
+
+test('test harness: the fake media queries remove a listener in both styles', () => {
+  const f = start({ scenario: 'media-listeners' });
+  assert.deepEqual(f.both, ['a', 'b']);
+  assert.deepEqual(f.after, [], 'removeListener and removeEventListener both remove');
+  assert.equal(f.listeners, 0);
 });
 
 test('pending death: waits for a session that can book it, then is booked once', () => {

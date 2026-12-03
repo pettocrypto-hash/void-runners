@@ -1,10 +1,11 @@
 // Child process of tests/app-flow.test.mjs: one start of the game – src/main.js on the fake browser of
 // tests/app-harness.mjs, a fresh process each time like an app that was killed and opened again
 // (main.js and the simulation keep module-wide state). stdin: { scenario, storage, hidden?, broken?,
-// late?, shownDuringBoot? }. stdout: the facts the scenario collected, the storage it left behind and
-// the errors.
+// late?, shownDuringBoot?, … }. stdout: the facts the scenario collected, the storage it left behind
+// and the errors.
 //   broken: a META module path main.js imports ('./meta/progression.js') that fails to load
-//   late: the meta layer misses the boot's 6 s timeout and arrives afterwards (lateMeta)
+//   late: the meta layer misses the boot's 6 s timeout – main.js's import of ./meta/progression.js
+//         waits until the scenario lets it arrive (arrive(): lateMeta), or for good
 //   shownDuringBoot: the page turns visible (a hidden boot) or is hidden and shown again while the
 //            boot still waits for the meta layer
 import { registerHooks } from 'node:module';
@@ -25,17 +26,26 @@ process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) input += chunk;
 const job = JSON.parse(input);
 
-if (job.broken) {
+// late: main.js gets a stand-in for the module that waits for arrive() before it re-exports the real
+// one – the whole meta layer (Promise.all) waits with it, however fast the disk is
+let letMetaArrive = () => {};
+if (job.late) globalThis.__vrMetaHeld = new Promise((r) => (letMetaArrive = r));
+if (job.broken || job.late) {
   registerHooks({
     resolve(specifier, context, next) {
-      if (specifier === job.broken && context.parentURL && context.parentURL.endsWith('/src/main.js')) throw new Error('broken on purpose (tests/app-child.mjs)');
+      if (!context.parentURL || !context.parentURL.endsWith('/src/main.js')) return next(specifier, context);
+      if (specifier === job.broken) throw new Error('broken on purpose (tests/app-child.mjs)');
+      if (job.late && specifier === './meta/progression.js') {
+        const real = next(specifier, context).url;
+        return { url: 'data:text/javascript,' + encodeURIComponent(`await globalThis.__vrMetaHeld; export * from ${JSON.stringify(real)};`), shortCircuit: true };
+      }
       return next(specifier, context);
     },
   });
 }
 
 const { installBrowser } = await import('./app-harness.mjs');
-const env = installBrowser({ storage: job.storage || {}, hidden: job.hidden === true });
+const env = installBrowser({ storage: job.storage || {}, hidden: job.hidden === true, url: job.url });
 const html = env.document.documentElement;
 const $ = (sel) => env.document.querySelector(sel);
 const runKept = () => {
@@ -43,6 +53,15 @@ const runKept = () => {
   return text ? JSON.parse(text).runId : null;
 };
 const saved = () => JSON.parse(env.storage.get('voidrunners.save') || 'null');
+/** The kept run as stored: its runId, whether a world is inside, whether it is a run's end (kept to be booked). */
+const keptRec = () => {
+  const text = env.storage.get('voidrunners.run');
+  if (!text) return null;
+  const r = JSON.parse(text);
+  return { runId: r.runId, world: !!r.world, ended: r.ended === true, time: r.summary ? r.summary.time : null, outcome: r.summary ? r.summary.outcome : null };
+};
+/** The texts of the toasts on screen (also those a blocking screen holds back). */
+const toasts = () => [...env.document.querySelectorAll('.vr-toast span')].map((el) => el.textContent);
 
 // The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics): they
 // load from disk with real I/O, which takes longer on a busy machine than any fixed number of turns.
@@ -56,21 +75,49 @@ async function settleUntil(test) {
 }
 
 async function boot() {
-  // late: core/pwa.js is already here, so the boot decides (resumeSavedRun, its own run) right after the
-  // timeout, before the meta layer – which still loads from disk – can arrive; never the other way round
+  // late: core/pwa.js is already here, so its takeover check is settled when the timeout fires below
   if (job.late) await import('../src/core/pwa.js');
   await import('../src/main.js');
   if (job.shownDuringBoot) {
     if (!job.hidden) env.setHidden(true); // switched away …
     env.setHidden(false); // … and back (or a hidden boot shown) while the meta layer still loads
   }
-  if (job.late) env.jump(6001); // the timeout wins: the meta modules are still loading from disk
-  // the same module instances main.js waits for: once they are here, so is its meta layer (lateMeta too)
+  if (job.late) env.jump(6001); // the timeout wins: the meta layer is held back until arrive()
+  // the same module instances main.js waits for: once they are here, so is its meta layer (unless late)
   await Promise.all(DYNAMIC.map((m) => import(`../src/${m}.js`).catch(() => null)));
   if (!(await settleUntil(() => globalThis.__vrBooted === true))) throw new Error('the boot did not finish');
   await env.settle(50);
   await env.advance(300);
   return globalThis.__vr;
+}
+
+/** late: the held meta layer arrives now (lateMeta) – once it has, there is a save. */
+async function arrive(vr) {
+  letMetaArrive();
+  if (!(await settleUntil(() => vr.store !== null))) throw new Error('the late meta layer did not arrive');
+  await env.settle(10);
+}
+
+/** What is on screen and in storage right now (the late scenarios). */
+function lookAt(vr) {
+  const w = vr.world();
+  const p = saved();
+  const r = vr.lastResult();
+  return {
+    runId: w ? w.runId : null,
+    heat: w ? w.heat : null,
+    hidden: env.document.hidden,
+    pause: vr.ui.isOpen('pause'),
+    results: vr.ui.isOpen('results'),
+    kept: keptRec(),
+    runs: p.stats.runs,
+    savedHeat: p.heat,
+    credits: p.credits,
+    lastRunId: p.lastRunId,
+    reward: r && r.reward ? { credits: r.reward.credits, balance: r.reward.balance, duplicate: r.reward.duplicate === true } : null,
+    notes: r ? r.notes.map((n) => n.text) : [],
+    toasts: toasts(),
+  };
 }
 
 /** Waits (fake time, in steps) until test() holds; false after maxMs. */
@@ -131,18 +178,21 @@ const SCENARIOS = {
     return { frame: vr.world().frame.landscape, cls: html.classList.contains('vr-landscape'), setting: vr.profile().settings.orientation };
   },
 
-  /** A run played for a few seconds, then the app goes to the background (the run is kept). */
+  /** A run played for a few seconds (job.credits: worth that much more), then the app goes to the background (the run is kept). */
   async 'leave-run'(vr) {
     vr.startRun();
     await env.advance(job.playMs || 4000);
+    if (job.credits) vr.cheats.addCredits(job.credits);
     const runId = vr.world().runId;
+    const heat = vr.world().heat;
     env.setHidden(true);
     await env.advance(200);
-    return { runId, kept: runKept() };
+    return { runId, heat, kept: runKept() };
   },
 
   /** Whatever this start did with a kept run: on screen, still kept, what the profile booked. */
   async 'look'(vr) {
+    const shown = toasts(); // the boot's toasts, before they time out
     await env.advance(job.waitMs || 2000);
     const w = vr.world();
     const p = saved();
@@ -155,10 +205,72 @@ const SCENARIOS = {
       pendingDeath: env.storage.has('voidrunners.pendingDeath'),
       runs: p ? p.stats.runs : null,
       credits: p ? p.credits : null,
+      savedHeat: p ? p.heat : null,
       lastRunId: p ? p.lastRunId : null,
       recentRunIds: p ? p.recentRunIds : null,
+      toasts: shown,
       shopLabel: $('.vr-btn-shop') ? $('.vr-btn-shop').getAttribute('aria-label') : null, // the menu's SHOP for screen readers
     };
+  },
+
+  /**
+   * late: what the boot did while the meta layer is still away – then WEITER, play on, leave the app
+   * and come back (newRun: NEUSTART instead; endFirst: the run then ends before the meta layer is
+   * here – fullOnEnd: with the storage full for its end), the meta layer arrives (unless arrive:
+   * false) and the run on screen ends (unless end: false).
+   */
+  async 'late-meta'(vr) {
+    const facts = { boot: lookAt(vr) };
+    if (job.newRun) {
+      env.tap($('.vr-btn-restart'));
+      await env.advance(500);
+      env.tap($('.vr-btn-restart')); // WIRKLICH NEUSTARTEN?
+      await env.advance(1000);
+      facts.newRun = lookAt(vr);
+    } else if (vr.ui.isOpen('pause')) {
+      env.key('Escape'); // WEITER
+      await env.advance(2000);
+      env.setHidden(true); // away …
+      await env.advance(200);
+      facts.left = lookAt(vr);
+      env.setHidden(false); // … and back: the pause again
+      await env.advance(800);
+      env.key('Escape');
+      await env.advance(300);
+      facts.back = lookAt(vr);
+    }
+    if (job.endFirst) {
+      if (job.fullOnEnd) {
+        // the storage is full just when the run's end is to be kept
+        const set = globalThis.localStorage.setItem;
+        globalThis.localStorage.setItem = (k, v) => {
+          if (k === 'voidrunners.run' && String(v).includes('"ended":true')) throw new Error('QuotaExceededError (tests/app-child.mjs)');
+          return set(k, v);
+        };
+      }
+      facts.endedFirst = await dieAndDecline(vr);
+      facts.ended = lookAt(vr);
+    }
+    if (job.arrive === false) return facts;
+    await arrive(vr);
+    facts.arrived = lookAt(vr);
+    if (job.end !== false && !job.endFirst) {
+      facts.died = await dieAndDecline(vr);
+      facts.end = lookAt(vr);
+    }
+    return facts;
+  },
+
+  /** late and hidden (Android rebuilt the app in the background): the meta layer arrives meanwhile, then the page is shown. */
+  async 'late-hidden'(vr) {
+    const facts = { boot: lookAt(vr) };
+    if (job.arrive === false) return facts;
+    await arrive(vr);
+    facts.arrived = lookAt(vr);
+    env.setHidden(false);
+    await env.advance(500);
+    facts.shown = lookAt(vr);
+    return facts;
   },
 
   /** The broken meta layer: a run of this session is played and left – the kept run stays as it was. */
@@ -256,11 +368,51 @@ const SCENARIOS = {
     await env.advance(1000);
     return { demoDefault, app, whileHeld, openBefore, labels, picks };
   },
+
+  /**
+   * Auto quality on a device model (job.url ?bot=1: the bot plays and picks the cards; god mode): every
+   * display frame 33.3 ms – job.device 'cap', a 30-Hz cap – or 33.3 ms on Hoch only and 16.7 ms below
+   * – 'gpu', a GPU slow at its fill rate. The fake clock makes a frame's own work 0 ms (cheap frames).
+   */
+  async 'quality-device'(vr) {
+    vr.cheats.toggleGod();
+    const levels = [];
+    const saved = [];
+    const note = (list, v) => {
+      if (v !== undefined && list[list.length - 1] !== v) list.push(v);
+    };
+    for (let t = 0; t < (job.seconds || 30) * 1000; t += 100) {
+      const q = vr.report().quality;
+      note(levels, q.level);
+      const s = JSON.parse(env.storage.get('voidrunners.quality') || 'null');
+      note(saved, s ? s.level : undefined);
+      env.frameMs = job.device === 'gpu' && q.level !== 'high' ? 1000 / 60 : 1000 / 30;
+      await env.advance(100);
+    }
+    return { levels, saved, quality: vr.report().quality, state: vr.world() ? vr.world().state : null };
+  },
+
+  /** The fake browser's media queries on their own: both listener styles add and remove (no game). */
+  async 'media-listeners'() {
+    const q = '(orientation: portrait)';
+    const mq = env.window.matchMedia(q);
+    const heard = [];
+    const a = () => heard.push('a');
+    const b = () => heard.push('b');
+    mq.addListener(a);
+    mq.addEventListener('change', b);
+    env.setMedia(q, true);
+    const both = heard.splice(0);
+    mq.removeListener(a);
+    mq.removeEventListener('change', b);
+    env.setMedia(q, false);
+    return { both, after: heard.splice(0), listeners: mq.listeners.length };
+  },
 };
 
 let facts;
 try {
-  const vr = job.scenario === 'revive-screen' ? null : await boot();
+  const vr = job.scenario === 'revive-screen' || job.scenario === 'media-listeners' ? null : await boot();
   facts = await SCENARIOS[job.scenario](vr);
 } catch (err) {
   facts = { failed: String(err && err.stack ? err.stack : err) };

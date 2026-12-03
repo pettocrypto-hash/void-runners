@@ -77,6 +77,16 @@ nichts an die Rangliste und zeigt nur Test-Werbung.
    Stufe zählt hoch (n/25), der Preis steigt, bei 25 steht „MAX“. Im Run steigen die Schadenszahlen
    leicht mit.
 
+## Kurztest 2.0.2 (versionCode 20002)
+
+2.0.2 bringt nur zwei Korrekturen aus diesem Test. Über den internen Test geprüft:
+
+1. **App-Icon:** Auf dem Startbildschirm und in der App-Übersicht sind Ring, Schiff, Sterne und
+   Horizont ganz zu sehen, nichts ist abgeschnitten. Manche Launcher merken sich das alte Icon; dann
+   hilft ein Neustart des Handys.
+2. **Dreh-Hinweis:** Im Querformat einen Kauf antippen. Hinter dem Google-Blatt steht kein „Bitte ins
+   Querformat drehen“ mehr. Nach dem Kauf oder Abbruch dreht das Spiel von selbst zurück ins Querformat.
+
 ## Rückmeldung
 
 Schreib mir, was dir auffällt, am besten mit Screenshot, Gerät und dem Schritt, bei dem es passiert ist.

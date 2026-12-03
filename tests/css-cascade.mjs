@@ -80,8 +80,9 @@ export function loadCss(root = new URL('..', import.meta.url)) {
 }
 
 /**
- * One container / media condition for a screen (w × h CSS px; touch phone: no hover, no fine
- * pointer; motion allowed). Size features combined with "and"; anything else is false.
+ * One container / media condition for a screen (w × h CSS px; touch phone: no hover, a coarse
+ * pointer – env.finePointer: a mouse; motion allowed; the orientation from w × h). Size features
+ * combined with "and"; anything else is false.
  */
 export function condHolds(c, env) {
   if (c.kind === 'supports') return true;
@@ -94,6 +95,10 @@ export function condHolds(c, env) {
     }
     if (/^\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)$/i.test(q.trim())) return !!env.reducedMotion;
     if (/^\(\s*hover\s*:\s*hover\s*\)$/i.test(q.trim()) || /^\(\s*pointer\s*:\s*fine\s*\)$/i.test(q.trim())) return !!env.finePointer;
+    // 2.0.2: the rotate hint's queries (css/style.css) – portrait while the screen is at least as high as wide
+    const o = /^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$/i.exec(q.trim());
+    if (o) return (o[1].toLowerCase() === 'portrait') === (env.h >= env.w);
+    if (/^\(\s*pointer\s*:\s*coarse\s*\)$/i.test(q.trim())) return !env.finePointer;
     return false;
   });
 }

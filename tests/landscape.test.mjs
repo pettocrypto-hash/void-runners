@@ -512,3 +512,46 @@ test('safe areas: the probe measures all four insets – the stick on the right 
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(main, /input\.setLayout\(w, h, parseFloat\(cs\.paddingLeft\) \|\| 0, safeBottom, parseFloat\(cs\.paddingRight\) \|\| 0\)/);
 });
+
+test('2.0.2: under a native window (the Google Play purchase sheet, an ad) the app shows no rotate hint – without one it shows as before', () => {
+  // the phone test of 2.0.1: in landscape the Play sheet turned the screen upright, and behind it the
+  // game asked „Bitte ins Querformat drehen“ (the installed app is locked: such a turn is never the player's)
+  const css = loadCss();
+  const dom = installDom();
+  try {
+    const doc = createDocument();
+    globalThis.document = doc;
+    const hint = doc.createElement('div');
+    hint.className = 'rotate-hint';
+    doc.body.appendChild(hint);
+    const html = doc.documentElement;
+    const shows = (cls, env) => {
+      html.className = cls;
+      return valueOf(css, hint, 'display', env);
+    };
+    const upright = { w: 390, h: 844 }; // a touch phone (css-cascade: coarse pointer)
+    const sideways = { w: 844, h: 390 };
+    assert.equal(shows('vr-landscape', upright), 'flex', 'landscape setting, phone upright: the hint asks to turn it (web)');
+    assert.equal(shows('vr-landscape vr-native-overlay', upright), 'none', 'under the Play sheet: it rests');
+    assert.equal(shows('', sideways), 'flex', 'portrait setting, phone sideways: the hint (web)');
+    assert.equal(shows('vr-native-overlay', sideways), 'none', 'under an ad: it rests');
+    assert.equal(shows('vr-landscape', { w: 844, h: 390 }), 'none', 'held the right way: no hint at all');
+    assert.equal(shows('', upright), 'none');
+  } finally {
+    dom.restore();
+  }
+  // main.js sets the class in the app only, for exactly as long as an overlay (a purchase, an ad) is open,
+  // and no run pauses for the turn (the harness boots no native app, so the wiring is read from the source)
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const body = (name) => {
+    const at = main.indexOf('\nfunction ' + name + '(');
+    assert.ok(at >= 0, name);
+    return main.slice(at, main.indexOf('\n}\n', at));
+  };
+  assert.match(body('syncNativeOverlay'), /\n  if \(NATIVE_APP\) document\.documentElement\.classList\.toggle\('vr-native-overlay', overlayDepth > 0\);/);
+  assert.match(body('runOverlay'), /\n  overlayDepth\+\+;\n  syncNativeOverlay\(\);/, 'set when a purchase sheet or an ad opens');
+  assert.match(body('endOverlay'), /\n  overlayDepth = Math\.max\(0, overlayDepth - 1\);\n  syncNativeOverlay\(\);/, 'cleared when it closes');
+  const changes = [...main.matchAll(/\n[ \t]*overlayDepth(?:\+\+|--|\s*[-+]?=(?!=))[^\n]*\n[ \t]*([^\n]*)/g)].map((m) => m[1].trim());
+  assert.deepEqual(changes, ['syncNativeOverlay();', 'syncNativeOverlay();'], 'the depth changes nowhere else (the class could stick)');
+  assert.match(body('rotateBlocked'), /\n  if \(botEnabled \|\| \(NATIVE_APP && overlayDepth > 0\)\) return false;/, 'no run pauses under a native window');
+});

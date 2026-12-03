@@ -2,7 +2,8 @@
 
 Mobiles Neon-Roguelite: Canvas 2D und DOM-Overlays, native ES-Module, kein Build-Schritt. Es läuft als
 Web-Demo/PWA und als Android-App (Capacitor 8). Stand: 2.0.0 (versionCode 20000) ist von Google
-genehmigt, aber **nicht veröffentlicht**; 2.0.1 (versionCode 20001) ist in Arbeit. Arbeitszweig: `feature/v2.0`.
+genehmigt, aber **nicht veröffentlicht**; 2.0.1 (versionCode 20001) läuft im internen Test,
+2.0.2 (versionCode 20002: kleineres App-Icon, Dreh-Hinweis) ist in Arbeit. Arbeitszweig: `feature/v2.0`.
 
 Für die meisten Aufgaben reicht diese Datei. `ARCHITECTURE.md` (≈ 2.900 Zeilen) nur abschnittsweise
 lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den passenden § öffnen.

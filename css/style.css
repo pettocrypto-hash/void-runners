@@ -332,7 +332,12 @@ html.vr-landscape #app {
 }
 
 /* 2.0: with "Ausrichtung: Querformat" the hint asks for landscape instead (main.js PORTRAIT_MQ) and
-   offers the way back; the installed app is locked to the setting and never shows it */
+   offers the way back; the installed app is locked to the setting and never shows it – 2.0.2: not even
+   while Google's purchase sheet or an ad turns the screen (main.js syncNativeOverlay) */
+html.vr-native-overlay .rotate-hint {
+  display: none !important;
+}
+
 @media (orientation: portrait) and (pointer: coarse) {
   html.vr-landscape .rotate-hint {
     position: fixed;

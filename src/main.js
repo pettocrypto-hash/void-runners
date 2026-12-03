@@ -236,7 +236,8 @@ const HINT_STICK_TEXT = FINE_POINTER ? t('Joystick ziehen oder WASD') : t('Joyst
 // be narrower than the 320 px UI minimum, so the run pauses and the CSS hint asks to rotate back.
 const ROTATE_MQ = media('(orientation: landscape) and (pointer: coarse) and (max-height: 540px)');
 // 2.0: with "Ausrichtung: Querformat" the other way round – a touch device held upright (css/style.css
-// html.vr-landscape .rotate-hint); the installed app is locked and never shows it
+// html.vr-landscape .rotate-hint); the installed app is locked and never shows it – 2.0.2: not even
+// while Google's purchase sheet or an ad turns the screen (syncNativeOverlay)
 const PORTRAIT_MQ = media('(orientation: portrait) and (pointer: coarse)');
 const REDUCED_MOTION_MQ = media('(prefers-reduced-motion: reduce)');
 
@@ -1757,6 +1758,7 @@ function silenceForAd(on) {
  */
 function runOverlay(fn) {
   overlayDepth++;
+  syncNativeOverlay();
   loop.paused = true;
   input.reset();
   let p;
@@ -1778,8 +1780,20 @@ function runOverlay(fn) {
   );
 }
 
+/**
+ * 2.0.2 (the user's phone test, 03.12.2026): in the app a purchase or an ad opens Google's own window,
+ * and the Play purchase sheet is portrait only – the screen turned, and behind the sheet the landscape
+ * game showed its rotate hint („Bitte ins Querformat drehen“, „Hochformat verwenden“). The installed
+ * app is locked to its orientation, so a turn under such a window is never the player's: the hint
+ * rests (css/style.css html.vr-native-overlay) and rotateBlocked() pauses no run for it.
+ */
+function syncNativeOverlay() {
+  if (NATIVE_APP) document.documentElement.classList.toggle('vr-native-overlay', overlayDepth > 0);
+}
+
 function endOverlay() {
   overlayDepth = Math.max(0, overlayDepth - 1);
+  syncNativeOverlay();
   if (overlayDepth > 0) return;
   loop.paused = scene === 'menu' || paused; // in a run the sim only steps in 'playing' anyway
   input.reset();
@@ -4352,7 +4366,7 @@ function openPause() {
  * upright, PORTRAIT_MQ): the run stays paused under the CSS hint. The bot plays on regardless.
  */
 function rotateBlocked() {
-  if (botEnabled) return false;
+  if (botEnabled || (NATIVE_APP && overlayDepth > 0)) return false; // a native window turned the screen (syncNativeOverlay)
   const mq = landscapeShown() ? PORTRAIT_MQ : ROTATE_MQ;
   return mq !== null && mq.matches;
 }

@@ -7,7 +7,10 @@
 // another portal still open is skipped (the open one stays the exit).
 // Placement: exactly two rngEvents draws per scheduled slot (also when skipped), so the event stream
 // of a seed never depends on how the player plays (daily challenge). Final portals and cheats draw
-// nothing from rngEvents.
+// nothing from rngEvents. 2.0 landscape (world.frame.landscape): CONFIG.portal.landscapeBox instead of
+// box – the turned screen is only 400 units high – with directions too steep for it folded flatter
+// (fitDirection), so a portal opens on screen, clear of the HUD and at least minDist away there too.
+// Portrait places exactly as before.
 // Charge: rises while the player's centre is inside the portal (channel s to full), decays outside;
 // a full charge sets state 'portal' at the end of the step (world.checkPortal, after the death check).
 import { CONFIG } from '../config.js';
@@ -35,16 +38,48 @@ function advanceSchedule(world) {
   while (isBossSlot(world.nextPortalAt)) world.nextPortalAt += P.interval;
 }
 
+/** 2.0: the run's placement box – the turned landscape frame has its own (CONFIG.portal.landscapeBox). */
+function boxOf(world) {
+  const P = CONFIG.portal;
+  return world.frame.landscape === true ? P.landscapeBox : P.box;
+}
+
 /**
- * Maps two uniform draws (u, v) to a point inside CONFIG.portal.box around the player, at least
+ * 2.0: direction (c, s) made flat enough that the frame edge along it lies at least minD from the
+ * player – `up` / `down`: how far the frame reaches above / below the player (its half-width must be
+ * ≥ minD). A direction that fits stays as it is (returns false, out untouched). A steeper one is
+ * folded back below the steepest direction that fits (angle `top` from the horizontal: top … 90° maps
+ * linearly onto top … 0°), inside its own quadrant (returns true, the unit direction in out): left
+ * stays left, up stays up, and uniform draws stay uniform over the fitting directions of each
+ * quadrant. Only the low landscape frame needs it; portrait fits every direction. Shared with the
+ * boss teleport.
+ */
+export function fitDirection(c, s, up, down, minD, out) {
+  const k = (s < 0 ? up : down) / minD; // sine of the steepest direction that fits
+  const as = s < 0 ? -s : s;
+  if (k >= 1 || as <= k) return false;
+  const top = k > 0 ? Math.asin(k) : 0;
+  const b = top - ((Math.asin(as) - top) * top) / (Math.PI / 2 - top);
+  out.x = c < 0 ? -Math.cos(b) : Math.cos(b);
+  out.y = s < 0 ? -Math.sin(b) : Math.sin(b);
+  return true;
+}
+
+/**
+ * Maps two uniform draws (u, v) to a point inside the portal box (boxOf) around the player, at least
  * minDist away: u picks the direction, v the distance between minDist and the box edge.
  */
 function placeInBox(world, u, v, out) {
   const P = CONFIG.portal;
-  const b = P.box;
+  const b = boxOf(world);
   const a = u * TAU;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
+  let c = Math.cos(a);
+  let s = Math.sin(a);
+  // 2.0 landscape: the box is lower than minDist above and below the player
+  if (fitDirection(c, s, b.up, b.down, P.minDist, out)) {
+    c = out.x;
+    s = out.y;
+  }
   const tx = Math.abs(c) > 1e-6 ? b.x / Math.abs(c) : Infinity;
   const ty = Math.abs(s) > 1e-6 ? (s < 0 ? b.up : b.down) / Math.abs(s) : Infinity;
   const dmax = tx < ty ? tx : ty;
@@ -55,10 +90,10 @@ function placeInBox(world, u, v, out) {
   return out;
 }
 
-/** Clamps (x, y) into the portal box around the player and keeps it at least minDist away. */
+/** Clamps (x, y) into the portal box (boxOf) around the player and keeps it at least minDist away. */
 function clampIntoReach(world, x, y, out) {
   const P = CONFIG.portal;
-  const b = P.box;
+  const b = boxOf(world);
   const p = world.player;
   let dx = x - p.x;
   let dy = y - p.y;
@@ -74,8 +109,20 @@ function clampIntoReach(world, x, y, out) {
   }
   if (dx > b.x) dx = b.x;
   else if (dx < -b.x) dx = -b.x;
-  if (dy < -b.up) dy = -b.up;
-  else if (dy > b.down) dy = b.down;
+  let cut = false;
+  if (dy < -b.up) {
+    dy = -b.up;
+    cut = true;
+  } else if (dy > b.down) {
+    dy = b.down;
+    cut = true;
+  }
+  // 2.0 landscape: the box is lower than minDist above and below the player – a spot cut there moves
+  // sideways until it is minDist away again (portrait: every cut stays farther than minDist)
+  if (cut && dx * dx + dy * dy < P.minDist * P.minDist) {
+    const side = Math.sqrt(P.minDist * P.minDist - dy * dy);
+    dx = dx < 0 ? -side : side;
+  }
   out.x = p.x + dx;
   out.y = p.y + dy;
   return out;

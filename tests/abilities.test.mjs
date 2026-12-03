@@ -667,6 +667,51 @@ async function mainTests() {
     assert.equal(JSON.stringify(sim.snapshotWorld(back).objs), JSON.stringify(JSON.parse(a.mid).objs));
   });
 
+  test('Spezial automatisch (main.js autoAbility): only an unlocked, ready ability is asked for – a locked STORM never swallows NOVA', async () => {
+    // the shipped function itself, cut out of main.js (there it reads profile, pendingAbility, CONFIG and
+    // sim): from its accumulator to the function's closing brace
+    const { readFileSync } = await import('node:fs');
+    const vm = (await import('node:vm')).default;
+    const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+    const from = src.indexOf('let autoAbAcc = 0;');
+    const fn = src.indexOf('\nfunction autoAbility(w, dt) {', from);
+    const to = src.indexOf('\n}\n', fn) + 2;
+    assert.ok(from > 0 && fn > from && to > fn, 'autoAbility found in main.js');
+    const ctx = vm.createContext({ CONFIG, sim, profile: { settings: { autoAbility: true } } });
+    vm.runInContext(`let pendingAbility = 0;\n${src.slice(from, to)}\nglobalThis.ask = (w) => { pendingAbility = 0; autoAbility(w, 0.25); return pendingAbility; };`, ctx);
+    const ask = ctx.ask;
+    const ring = (w, n) => {
+      for (let i = 0; i < n; i++) dummy(w, Math.cos((i / n) * Math.PI * 2) * 60, Math.sin((i / n) * Math.PI * 2) * 60);
+      return w;
+    };
+    // a big crowd (inside both reaches), or a mini-boss with a small crowd
+    const crowd = (locked) => ring(bare({ lockedAbilities: locked }), 20);
+    const boss = (locked) => {
+      const w = ring(bare({ lockedAbilities: locked }), 8);
+      spawnBossAt(w, 'hunter', 1, w.player.x + 120, w.player.y);
+      return w;
+    };
+    // NEON-DISTRIKT's boss beaten, SYNTH-WÜSTE's not yet: only NOVA is unlocked
+    for (const make of [crowd, boss]) {
+      const w = make(['dash', 'storm']);
+      assert.equal(w.abilities.storm.level, 0);
+      assert.equal(ask(w), 1, `${make.name}: NOVA, not the locked STORM`);
+      sim.stepWorld(w, DT, { mx: 0, my: 0, ab: ask(w) });
+      assert.deepEqual(w.abilities.used, { nova: 1, dash: 0, storm: 0 }, `${make.name}: NOVA fired`);
+      assert.equal(ask(w), 0, `${make.name}: NOVA cooling down – nothing to ask for, never the locked STORM`);
+    }
+    // everything unlocked: STORM first for a big crowd or a boss, NOVA while STORM cools down
+    const all = crowd([]);
+    assert.equal(ask(all), 3);
+    sim.stepWorld(all, DT, { mx: 0, my: 0, ab: 3 });
+    assert.equal(all.abilities.used.storm, 1);
+    assert.equal(ask(all), 1, 'STORM cooling down: NOVA');
+    assert.equal(ask(boss([])), 3);
+    // a new profile (nothing unlocked): never a request
+    assert.equal(ask(crowd(['nova', 'dash', 'storm'])), 0);
+    assert.equal(ask(boss(['nova', 'dash', 'storm'])), 0);
+  });
+
   test('balance: the bot with abilities survives at least as long as without, not absurdly longer (zone 1 and 4, mid meta)', async () => {
     const res = await balance;
     const median = (arr) => {

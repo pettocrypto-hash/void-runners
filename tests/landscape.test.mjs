@@ -1,13 +1,16 @@
 // 2.0 "Ausrichtung: Querformat" (user request 02.12.2026): the run's fixed simulation frame turns by
 // 90° (world.frame), portrait stays exactly as before, the setting lives in the profile, and the
-// landscape stylesheet never touches portrait.
+// landscape stylesheet never touches portrait. Portals and the VOID-HERZ teleport respect the frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONFIG } from '../src/config.js';
+import { TAU } from '../src/core/math.js';
 import * as G from '../src/game/index.js';
 import { makeFrame } from '../src/game/world.js';
 import { spawnPointAt } from '../src/game/spawner.js';
+import { spawnBossAt, updateBosses } from '../src/game/bosses.js';
+import { fitDirection, openFinalPortal, openPortalNow, updateExtraction } from '../src/game/extraction.js';
 import { DEFAULT_SETTINGS, defaultProfile as createProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
 
 const DT = 1 / 60;
@@ -55,6 +58,204 @@ test('frame: in landscape every spawn point lies outside the screen (no enemy po
     const dx = Math.abs(out.x - w.player.x);
     const dy = Math.abs(out.y - w.player.y);
     assert.ok(dx > 433 || dy > 200, `angle ${i}°: ${dx.toFixed(0)}, ${dy.toFixed(0)} is on screen`);
+  }
+});
+
+test('fitDirection (portals, VOID-HERZ teleport): a direction that fits stays, a steeper one folds flatter in its own quadrant, uniform draws stay uniform', () => {
+  const out = { x: 0, y: 0 };
+  // the landscape portal box: 80 up, 100 down, minDist 120
+  const up = 80;
+  const down = 100;
+  const minD = 120;
+  const N = 36000;
+  const bins = { up: new Array(12).fill(0), down: new Array(12).fill(0) };
+  for (let i = 0; i < N; i++) {
+    const c = Math.cos(((i + 0.5) / N) * TAU);
+    const s = Math.sin(((i + 0.5) / N) * TAU);
+    const fits = Math.abs(s) * minD <= (s < 0 ? up : down);
+    assert.equal(fitDirection(c, s, up, down, minD, out), !fits, `draw ${i}`);
+    const x = fits ? c : out.x;
+    const y = fits ? s : out.y;
+    assert.ok(Math.abs(Math.hypot(x, y) - 1) < 1e-12, `draw ${i}: a unit direction`);
+    assert.ok(x * c >= 0 && y * s >= 0, `draw ${i}: side or half changed`);
+    const edge = y < 0 ? up : down;
+    assert.ok(Math.abs(y) * minD <= edge + 1e-9, `draw ${i}: still too steep`);
+    // elevation over the fitting range of its half, in 12 bins
+    const h = y < 0 ? bins.up : bins.down;
+    h[Math.min(11, Math.floor((Math.asin(Math.abs(y)) / Math.asin(edge / minD)) * 12))]++;
+  }
+  for (const half of ['up', 'down']) {
+    const n = bins[half].reduce((p, q) => p + q, 0);
+    for (const b of bins[half]) assert.ok(Math.abs(b / (n / 12) - 1) < 0.02, `${half}: ${bins[half]} not uniform`);
+  }
+  // portrait: the portal box (150 / 230) and the teleport frame (120 / 240: the attack frame minus
+  // VOID-HERZ's radius and 12, see bosses.js) fit every direction
+  const m = CONFIG.bosses.boss3.radius + 12;
+  for (let i = 0; i < 3600; i++) {
+    const c = Math.cos((i / 3600) * TAU);
+    const s = Math.sin((i / 3600) * TAU);
+    assert.equal(fitDirection(c, s, CONFIG.portal.box.up, CONFIG.portal.box.down, CONFIG.portal.minDist, out), false);
+    assert.equal(fitDirection(c, s, V.safeUp - m, V.safeDown - m, 120, out), false);
+  }
+});
+
+test('portals in landscape: on screen, clear of the HUD, at least minDist away – the schedule over many seeds, every direction, the golden final portal', () => {
+  const P = CONFIG.portal;
+  const L = V.landscape;
+  const r = P.radius;
+  // the landscape frame lies inside the narrowest landscape screen (±355 × ±200, see the frame test)
+  // with the compact HUD's clear band (safeUp) above the player
+  const check = (w, pt, what) => {
+    const dx = pt.x - w.player.x;
+    const dy = pt.y - w.player.y;
+    assert.ok(dy - r >= -L.safeUp - 1e-9, `${what}: top edge ${(dy - r).toFixed(1)} under the HUD`);
+    assert.ok(dy + r <= L.safeDown + 1e-9, `${what}: bottom edge ${(dy + r).toFixed(1)} below the frame`);
+    assert.ok(Math.abs(dx) + r <= L.attackHalfWidth + 1e-9, `${what}: side edge ${(Math.abs(dx) + r).toFixed(1)} off the frame`);
+    assert.ok(Math.hypot(dx, dy) >= P.minDist - 1e-6, `${what}: ${Math.hypot(dx, dy).toFixed(1)} from the player`);
+  };
+  const b = P.landscapeBox;
+  assert.ok(b.up + r <= L.safeUp && b.down + r <= L.safeDown && b.x + r <= L.attackHalfWidth, 'landscapeBox inside the landscape frame');
+  assert.ok(b.x >= P.minDist, 'room for minDist sideways (fitDirection needs it)');
+  // scheduled portals: the real schedule, two rngEvents draws per slot
+  for (let i = 0; i < 300; i++) {
+    const w = G.createWorld({ seed: `land-portal-${i}`, landscape: true, view: { w: 866, h: 400 } });
+    for (let slot = 0; slot < 4; slot++) {
+      w.portal = null;
+      w.time = w.nextPortalAt;
+      updateExtraction(w, 0);
+      check(w, w.portal, `seed ${i} portal ${slot + 1}`);
+    }
+  }
+  // every direction and distance draw (the cheat portal takes its draws from the rng it is given)
+  const w = G.createWorld({ seed: 'land-portal', landscape: true });
+  let below = 0;
+  for (let a = 0; a < 720; a++) {
+    for (const v of [0, 0.5, 0.999999]) {
+      const draws = [a / 720, v];
+      const pt = openPortalNow(w, { next: () => draws.shift() });
+      check(w, pt, `u ${a / 720}, v ${v}`);
+      if (pt.y > w.player.y) below++;
+      w.events.clear();
+    }
+  }
+  assert.ok(below > 720 && below < 1440, `${below}/2160 below the player: the portals still open all around`);
+  // the golden final portal: wherever the zone boss dies around the player
+  for (let a = 0; a < 360; a += 2) {
+    for (const d of [0, 20, 80, 130, 200, 320, 600]) {
+      const x = w.player.x + Math.cos((a * Math.PI) / 180) * d;
+      const y = w.player.y + Math.sin((a * Math.PI) / 180) * d;
+      const pt = openFinalPortal(w, x, y);
+      assert.equal(pt.final, true);
+      check(w, pt, `final portal, boss dead at ${a}° / ${d}`);
+      w.events.clear();
+    }
+  }
+  // a death spot inside the box stays where it is
+  const pt = openFinalPortal(w, w.player.x - 200, w.player.y + 40);
+  assert.deepEqual([pt.x - w.player.x, pt.y - w.player.y], [-200, 40]);
+});
+
+test('portals in portrait: CONFIG.portal.box, the placement and the golden final portal exactly as in 1.x', () => {
+  const P = CONFIG.portal;
+  const b = P.box;
+  const w = G.createWorld({ seed: 'portrait-portal' });
+  for (let a = 0; a < 360; a++) {
+    const u = a / 360;
+    const v = ((a * 7) % 10) / 10;
+    const draws = [u, v];
+    const pt = openPortalNow(w, { next: () => draws.shift() });
+    const c = Math.cos(u * TAU);
+    const s = Math.sin(u * TAU);
+    const tx = Math.abs(c) > 1e-6 ? b.x / Math.abs(c) : Infinity;
+    const ty = Math.abs(s) > 1e-6 ? (s < 0 ? b.up : b.down) / Math.abs(s) : Infinity;
+    const dmax = Math.min(tx, ty);
+    const dmin = Math.min(P.minDist, dmax);
+    const d = dmin + v * (dmax - dmin);
+    assert.equal(pt.x, w.player.x + c * d, `u ${u}`);
+    assert.equal(pt.y, w.player.y + s * d, `u ${u}`);
+    w.events.clear();
+  }
+  // the golden final portal: the 1.x clamp (out to minDist, then x and y into the box)
+  const p = w.player;
+  for (let a = 0; a < 360; a += 3) {
+    for (const dist of [0, 20, 80, 130, 200, 320, 600]) {
+      const x = p.x + Math.cos((a * Math.PI) / 180) * dist;
+      const y = p.y + Math.sin((a * Math.PI) / 180) * dist;
+      const pt = openFinalPortal(w, x, y);
+      let dx = x - p.x;
+      let dy = y - p.y;
+      let d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 1e-3) {
+        dx = 0;
+        dy = -1;
+        d = 1;
+      }
+      if (d < P.minDist) {
+        dx *= P.minDist / d;
+        dy *= P.minDist / d;
+      }
+      dx = Math.max(-b.x, Math.min(b.x, dx));
+      dy = Math.max(-b.up, Math.min(b.down, dy));
+      assert.deepEqual([pt.x, pt.y], [p.x + dx, p.y + dy], `final portal, boss dead at ${a}° / ${dist}`);
+      w.events.clear();
+    }
+  }
+});
+
+test('VOID-HERZ teleport: towards the drawn side and half, inside the attack frame, at least 120 from the player – portrait exactly as before, landscape too', () => {
+  const zi = CONFIG.zones.findIndex((z) => z.boss === 'boss3');
+  const k = CONFIG.bosses.boss3.patterns.findIndex((pat) => pat.kind === 'teleport');
+  const dist = CONFIG.bosses.boss3.patterns[k].dist;
+  for (const landscape of [false, true]) {
+    const w = G.createWorld({ seed: 'blink', zoneIndex: zi, landscape });
+    for (let i = 0; i < w.enemies.count; i++) w.enemies.items[i].alive = false;
+    w.enemies.sweep();
+    const p = w.player;
+    const e = spawnBossAt(w, 'boss3', 2, p.x + 130, p.y);
+    const s = w.bossState.slots[e.bossSlot];
+    let drawn = NaN;
+    const angle = w.rngBoss.angle.bind(w.rngBoss);
+    w.rngBoss.angle = () => (drawn = angle());
+    const F = w.frame;
+    const hx = F.attackHW - e.r - 12;
+    const up = F.up - e.r - 12;
+    const down = F.down - e.r - 12;
+    let exact = 0;
+    let folded = 0;
+    let above = 0;
+    for (let i = 0; i < 4000; i++) {
+      // the boss idle beside the player with only the teleport ready: the next update starts it
+      e.x = p.x + 130;
+      e.y = p.y;
+      s.cds.fill(99);
+      s.cds[k] = 0;
+      s.act = -1;
+      s.gap = 0;
+      updateBosses(w, 1e-9);
+      assert.equal(s.act, k, 'the teleport started');
+      const dx = e.teleX - p.x;
+      const dy = e.teleY - p.y;
+      const d = Math.hypot(dx, dy);
+      const where = `${landscape ? 'landscape' : 'portrait'}: drawn ${drawn.toFixed(4)}, target (${dx.toFixed(1)}, ${dy.toFixed(1)})`;
+      assert.ok(d >= 120 - 1e-9 && d <= dist + 1e-9, `${where}: ${d.toFixed(1)} from the player`);
+      assert.ok(Math.abs(dx) <= hx + 1e-9 && dy >= -up - 1e-9 && dy <= down + 1e-9, `${where}: outside the attack frame`);
+      if (dy < 0) above++;
+      const c = Math.cos(drawn);
+      const sn = Math.sin(drawn);
+      // always on the drawn side (left / right) and in the drawn half (above / below)
+      assert.ok(dx * c >= 0 && dy * sn >= 0, `${where}: side or half changed`);
+      if (Math.abs(sn) * 120 <= (sn < 0 ? up : down)) {
+        // the drawn direction fits the frame: the 1.x placement exactly (dist along it, x and y clamped)
+        const tx = Math.max(-hx, Math.min(hx, Math.cos(drawn) * dist));
+        const ty = Math.max(-up, Math.min(down, Math.sin(drawn) * dist));
+        assert.equal(e.teleX, p.x + tx, `${where}: x as before`);
+        assert.equal(e.teleY, p.y + ty, `${where}: y as before`);
+        exact++;
+      } else folded++; // too steep for the frame: folded flatter
+    }
+    assert.ok(above > 1600 && above < 2400, `${landscape ? 'landscape' : 'portrait'}: ${above}/4000 above the player`);
+    if (landscape) assert.ok(exact > 1000 && folded > 1000, `landscape: ${exact} exact, ${folded} folded`);
+    else assert.equal(folded, 0, 'portrait fits every direction');
   }
 });
 

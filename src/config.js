@@ -223,6 +223,12 @@ export const CONFIG = {
     // with the boss bar (JÄGER at 2:00 and 4:00): the portal top (up + radius = 180) stays inside
     // the ≈ 182 units clear above the player on a 360 × 640 phone (see view.safeUp).
     box: { x: 150, up: 150, down: 230 },
+    // 2.0 landscape (world.frame.landscape): the same rules in the turned frame (view.landscape) – the
+    // portal top at the HUD (up + radius = safeUp 110), 40 units inside the frame below and 20 at the
+    // sides like the box above, so it is on screen on every landscape phone (400 units high, ≥ 711
+    // wide). up and down are shorter than minDist: extraction.js folds steep directions flatter, so a
+    // portal still opens at least minDist away.
+    landscapeBox: { x: 290, up: 80, down: 100 },
     minDist: 120,
     // s with the player's centre inside the portal before the decision opens. A full-speed pass
     // through the middle (60 units at ≤ 165 units/s ≈ 0.36 s) never triggers it.

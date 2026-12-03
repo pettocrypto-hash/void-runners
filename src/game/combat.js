@@ -9,6 +9,11 @@ import { bossKilled } from './bosses.js';
 /** Result of the last damageEnemy() call: true when it was a critical hit. */
 export const lastHit = { crit: false, killed: false, dealt: 0 };
 
+// 2.0.1: HP left below this after a hit is float noise of an exact kill and counts as 0. Hits keep their
+// fraction (2.0 QA), so 25 hits of 7.2 on 180 HP left 4.4e-14 HP: the enemy walked and shot on until the
+// next hit (up to 1.5 s measured). A hit takes at least 1 HP, so real HP is never this small; no rng draw.
+const DEAD_HP = 1e-6;
+
 /**
  * Damages enemy `e` by `amount` (already multiplied by stats.damage; a boss or mini-boss takes it
  * × stats.bossDamage on top – 2.0 Phase 6, the shop's Bossbrecher, 1 without it). (kx, ky) is the knockback
@@ -59,7 +64,7 @@ export function damageEnemy(world, e, amount, kx, ky, kb, src = null) {
   lastHit.crit = crit;
   lastHit.dealt = dealt;
   lastHit.killed = false;
-  if (e.hp <= 0) {
+  if (e.hp < DEAD_HP) {
     killEnemy(world, e, true);
     lastHit.killed = true;
   }

@@ -17,10 +17,12 @@
 // and the cards wait until it settles or main.js deals new cards (showLevelUp after
 // grantRerolls + rerollChoices). Pass onAdReroll only when the offer can change.
 // 2.0 Phase 6: every card shows its numbers from CONFIG (data.cardStats) as chips under the level row –
-// a weapon what its next level(s) change ("Schaden 15 → 20", ≤ 3), a new weapon its values, a passive
-// its bonus before → after (≤ 2), an evolution what it adds (≤ 2), heal / credits the HP / run credits
-// before → after. 2.0 QA: weapon numbers as the player fires them (× world.stats: runner, shop upgrades,
-// Kernboost, passives); a weapon or passive card with chips says what the item does instead of its level text.
+// a weapon what its next level(s) change ("Schaden 15 → 20", ≤ 3, a chest jump ≤ 4), a new weapon its
+// values, a passive its bonus before → after (≤ 2), an evolution what it adds (≤ 2), heal / credits the
+// HP / run credits before → after. 2.0 QA: weapon numbers as the player fires them (× world.stats: runner,
+// shop upgrades, Kernboost, passives); a weapon or passive card with chips says what the item does instead
+// of its level text. 2.0.1: on a short phone an upgrade with three or more chips keeps them all and drops
+// that text (.keep-stats) – every change of a pick stays on its card.
 
 import { icon } from '../icons.js';
 import { esc, h, hexToRgb, isPrimaryPress, isThenable, nbsp, now, pointInside, safeColor } from '../dom.js';
@@ -200,6 +202,10 @@ export function cardHtml(c, i, world, n) {
   const general = kind === 'passive' ? passiveDesc(card.id) : kind === 'weapon' || kind === 'upgrade' ? weaponDesc(card.id) : '';
   const text = stats.length && general ? general : card.desc;
   const desc = nbsp(text || ''); // "+10 %" never wraps away from its unit
+  // 2.0.1: an upgrade's changes then show only in its chips. A short phone (landscape too) shows two chips
+  // per card – an upgrade with three or more keeps them all there and drops its text instead (css
+  // .vr-card.keep-stats): Drohnen-Orbit 4 → 5 hid "Größe 8 → 10" and named it nowhere.
+  const keep = kind === 'upgrade' && stats.length > 2;
   const shine = evo || rarity === 'epic' || rarity === 'legendary';
   const rar = RARITY_LABEL[rarity] ? `<span class="vr-rar">${RARITY_LABEL[rarity]}</span>` : '';
   const hint = evoHint(card, kind, world);
@@ -207,7 +213,7 @@ export function cardHtml(c, i, world, n) {
   const label = `${TYPE_LABEL[kind]}: ${name}. ${desc}${statsLabel(stats)}${hintLabel}`;
   return (
     `<span class="vr-card-slot" style="--i:${i};--d:${cardDelay(i, n)}ms" role="listitem">` +
-    `<button type="button" class="vr-card k-${kind} r-${rarity}${evo ? ' is-evo' : ''}" data-pick="${i}"` +
+    `<button type="button" class="vr-card k-${kind} r-${rarity}${evo ? ' is-evo' : ''}${keep ? ' keep-stats' : ''}" data-pick="${i}"` +
     ` style="--c:${accent};--c-rgb:${hexToRgb(accent)};--ic:${color}" aria-label="${esc(label)}">` +
     (evo ? '<span class="vr-evo-frame" aria-hidden="true"><span class="vr-evo-spin"></span></span>' : '') +
     `<span class="vr-card-bg" aria-hidden="true">${shine ? '<span class="vr-sheen"></span>' : ''}</span>` +

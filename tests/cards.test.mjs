@@ -2,15 +2,19 @@
 // weapon's numbers as the running world fires them – × the player's stats (runner, shop upgrades,
 // Kernboost, passives) – checked here against what game/weapons.js really fires; and the card text
 // never contradicts the chips (no bare level text like "Schaden +5." next to scaled numbers).
+// 2.0.1: so every change of a weapon pick has its chip (a chest jump up to four), and a short phone keeps
+// an upgrade's chips (its text gives way) instead of hiding the third one.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import * as G from '../src/game/index.js';
 import { spawnEnemy } from '../src/game/enemies.js';
 import { addWeapon, setWeaponLevel } from '../src/game/upgrades.js';
-import { cardStats, setConfig, weaponDesc } from '../src/ui/data.js';
+import { cardStats, setConfig, weaponDesc, weaponParams } from '../src/ui/data.js';
 import { cardHtml } from '../src/ui/screens/levelup.js';
 import { esc, nbsp } from '../src/ui/dom.js';
+import { createDocument } from './fake-dom.mjs';
+import { loadCss, valueOf } from './css-cascade.mjs';
 
 setConfig(CONFIG);
 const DT = 1 / 60;
@@ -195,4 +199,80 @@ test('cards: with scaled chips the text says what the weapon does – never a ba
   // an evolution keeps its own text (what it does, no damage numbers)
   const evo = CONFIG.weapons.plasma.evolution;
   assert.equal(cardText({ kind: 'evolution', id: evo.id, weaponId: 'plasma', level: 5, maxLevel: 5, name: evo.name, desc: evo.desc }, w), esc(nbsp(evo.desc)));
+});
+
+test('cards: every change of a weapon pick has its chip – level-ups and chest jumps (2.0.1: Drohnen-Orbit 3 → 5 lost "Größe")', () => {
+  let checked = 0;
+  for (const id in CONFIG.weapons) {
+    const def = CONFIG.weapons[id];
+    for (let level = 2; level <= def.maxLevel; level++) {
+      for (const steps of [1, CONFIG.chest.levels]) {
+        const from = level - steps;
+        if (from < 1) continue;
+        const a = weaponParams(id, from);
+        const b = weaponParams(id, level);
+        const changed = Object.keys(b).filter((k) => Math.abs(b[k] - a[k]) > 1e-9);
+        const chips = cardStats({ kind: 'upgrade', id, level, steps }, null).map((l) => l.label);
+        assert.equal(chips.length, changed.length, `${id} ${from} → ${level} changes ${changed.join(', ')}, chips: ${chips.join(', ')}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked >= 40, `${checked} cards`);
+  // the one jump over four values: the 3-chip cap dropped the drone size, and the text names no change
+  assert.deepEqual(cardStats({ kind: 'upgrade', id: 'drones', level: 5, steps: 2 }, null).map((l) => l.label), ['Schaden', 'Orbit-Radius', 'Rotation', 'Größe']);
+  assert.equal(cardStats({ kind: 'upgrade', id: 'drones', level: 5, steps: 1 }, null).length, 3, 'a level-up keeps its cap of three');
+});
+
+test('cards on a short phone (landscape too): an upgrade with three or more chips keeps them all and drops its text (2.0.1)', () => {
+  // ui.css hides every chip after the second below 600 px of height – every landscape phone. Since 2.0 QA
+  // a weapon card's text says what the weapon does, so "Größe 8 → 10" of Drohnen-Orbit 4 → 5 was shown nowhere.
+  const CSS = loadCss();
+  const render = (card, landscape) => {
+    const doc = createDocument();
+    if (landscape) doc.documentElement.className = 'vr-landscape';
+    const box = doc.createElement('div');
+    box.className = 'vr-cards';
+    box.innerHTML = cardHtml(card, 0, null, 1);
+    doc.body.appendChild(box);
+    return { card: box.querySelector('.vr-card'), chips: box.querySelectorAll('.vr-st'), desc: box.querySelector('.vr-card-desc') };
+  };
+  const shown = (el, env) => valueOf(CSS, el, 'display', env) !== 'none';
+  const drones = CONFIG.weapons.drones;
+  const plasma = CONFIG.weapons.plasma;
+  const up = { kind: 'upgrade', id: 'drones', level: 5, steps: 1, maxLevel: 5, name: drones.name, desc: drones.levels[4].desc };
+  const chest = { ...up, steps: 2, desc: `${drones.levels[3].desc} ${drones.levels[4].desc}` };
+  const fresh = { kind: 'weapon', id: 'plasma', level: 1, maxLevel: 5, name: plasma.name, desc: plasma.levels[0].desc };
+  const small = { kind: 'upgrade', id: 'plasma', level: 4, steps: 1, maxLevel: 5, name: plasma.name, desc: plasma.levels[3].desc };
+  for (const [env, landscape] of [
+    [{ w: 640, h: 360 }, true],
+    [{ w: 740, h: 360 }, true],
+    [{ w: 844, h: 390 }, true],
+    [{ w: 320, h: 568 }, false],
+  ]) {
+    const at = `${env.w} × ${env.h}`;
+    for (const card of [up, chest]) {
+      const r = render(card, landscape);
+      assert.ok(r.card.classList.contains('keep-stats'), `${at}: ${card.steps} step(s)`);
+      assert.equal(r.chips.length, card.steps > 1 ? 4 : 3);
+      assert.deepEqual(r.chips.map((c) => shown(c, env)), r.chips.map(() => true), `${at}: every change of ${card.steps} step(s) shows`);
+      assert.equal(shown(r.desc, env), false, `${at}: the general text gives way`);
+    }
+    // a new weapon: its two most important numbers, and its text says what it does
+    const n = render(fresh, landscape);
+    assert.ok(!n.card.classList.contains('keep-stats'));
+    assert.deepEqual(n.chips.map((c) => shown(c, env)), [true, true, false], `${at}: a new weapon`);
+    assert.equal(shown(n.desc, env), true);
+    // an upgrade with two chips keeps its text
+    const s = render(small, landscape);
+    assert.ok(!s.card.classList.contains('keep-stats'));
+    assert.equal(s.chips.length, 2);
+    assert.equal(shown(s.desc, env), true);
+  }
+  // a tall phone shows every chip and the text
+  const tall = render(chest, false);
+  for (const env of [{ w: 360, h: 780 }, { w: 412, h: 915 }]) {
+    assert.ok(tall.chips.every((c) => shown(c, env)), `${env.h} px: four chips`);
+    assert.equal(shown(tall.desc, env), true);
+  }
 });

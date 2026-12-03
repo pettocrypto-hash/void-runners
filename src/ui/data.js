@@ -733,18 +733,21 @@ export function weaponDesc(id) {
 /**
  * The number lines of a level-up / chest card (2.0 Phase 6); world = the running world (weapon values
  * × its stats, see FIRED; the heal and credits cards show the player's HP and the run's credits).
- * Weapon / upgrade: what the next level(s) change (≤ 3), a new weapon its values at the card's level;
- * passive: its bonus before → after (≤ 2); evolution: what it adds on top of the max level (≤ 2).
- * → [{ label, from (null: no arrow), to }], [] when the config lacks the item.
+ * Weapon / upgrade: what the next level(s) change (≤ 3, a chest jump over two levels ≤ 4), a new weapon
+ * its values at the card's level; passive: its bonus before → after (≤ 2); evolution: what it adds on top
+ * of the max level (≤ 2). → [{ label, from (null: no arrow), to }], [] when the config lacks the item.
+ * 2.0.1: an upgrade's chips are the only place its changes show (since 2.0 QA its text says what the
+ * weapon does), so a chest jump gets a fourth one – Drohnen-Orbit 3 → 5 also makes the drones bigger.
  */
 export function cardStats(card, world) {
   if (!isObj(card)) return [];
   const level = Math.max(0, card.level | 0);
-  const from = Math.max(0, level - Math.max(1, card.steps | 0));
+  const steps = Math.max(1, card.steps | 0);
+  const from = Math.max(0, level - steps);
   switch (card.kind) {
     case 'weapon':
     case 'upgrade':
-      return weaponLines(card.id, from > 0 ? weaponParams(card.id, from) : null, weaponParams(card.id, level), 3, fireStats(world));
+      return weaponLines(card.id, from > 0 ? weaponParams(card.id, from) : null, weaponParams(card.id, level), steps > 1 ? 4 : 3, fireStats(world));
     case 'passive':
       return passiveLines(card.id, from, level, 2);
     case 'evolution': {

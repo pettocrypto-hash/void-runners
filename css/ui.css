@@ -12173,9 +12173,15 @@ a.vr-row-link:focus {
   }
 }
 
-/* short phones: the two most important numbers (the level text names the rest) */
+/* short phones (landscape too): the two most important numbers – a new weapon's text says what it does.
+   2.0.1: an upgrade's chips are its changes (its text no longer names them, levelup.js): with three or
+   more it keeps them all and drops the text instead – the third change was shown nowhere */
 @container vrui (max-height: 600px) {
-  .vr-st:nth-child(n + 3) {
+  .vr-card:not(.keep-stats) .vr-st:nth-child(n + 3) {
+    display: none;
+  }
+
+  .vr-card.keep-stats .vr-card-desc {
     display: none;
   }
 }
@@ -12297,6 +12303,11 @@ a.vr-row-link:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--vr-cyan);
+}
+
+/* 2.0.1: the damage total's short form ("694K", "1,00M") – only landscape shows it (css/landscape.css) */
+.vr-stat .vr-stat-short {
+  display: none;
 }
 
 /* an achievement's skin: its own line under the name, "NEU" when it was not owned */

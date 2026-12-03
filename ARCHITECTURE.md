@@ -835,7 +835,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
 - `npm test` → `node --test tests/*.test.mjs` (Node ≥ 22, §15.5; 238 Tests: sim 31, meta 82, rewards 24, services 14, pwa 26,
   2.0: lifecycle 20, snapshot 23 (§17), zone4 9 (§18), skins 5 (§19), phalanx 5 (§20), abilities 13 +
   shop-abilities 13 (§21); 265 Tests insgesamt, ~85 s,
-  unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s). Stufe 3 im Detail: §14.9,
+  unter Last bis ~120 s, fast alles in `sim.test.mjs`; die anderen Dateien zusammen < 4 s; 2.0.1: die Zonen-Tore mit
+  36 Seeds kosten `sim.test.mjs` rund 40 % mehr Rechenzeit, ohne Last ≈ 120 s). Stufe 3 im Detail: §14.9,
   Stufe 4: §15.7.
 - `tests/sim.test.mjs` simuliert headless viele Seeds im Handy-Ausschnitt 400×866: lange Runs bis
   15 Min. (Bot, 0,2-s-Bot, mit Zufallskarten; NOVA/KRAIT; volle Runs mit Extraktion; maximales Meta-Profil)
@@ -846,10 +847,12 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   eines nie extrahierenden VEX-Bots 5:30–8:30, Level bei 5:00 24–44, Kampfdauer JÄGER 10–28 s und
   OVERSEER 38–85 s (Ziele 12–25 / 40–75 s), Credit-Kurve (Ziel ≈ 40 / 120 / 250 bei 1:00 / 2:00 / 3:00,
   voller Run ≈ 650), NOVA/KRAIT-Median ±20 % von VEX, maximales Meta-Profil stärker, jeder Run endet;
-  Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (JÄGER@2:00-Median ≤ 45 s, Zonen-Boss ≥ 25 %
-  besiegt, behaltene Credits/min ≥ Zone 1; 2.0 QA: 12 Seeds messen nur grob – mit 48 Seeds braucht der VOID-KERN-JÄGER
-  ≈ 28–30 s und der ION-STURM-Boss fällt in 51–57 %, die alten Grenzen ≤ 28 s / ≥ 50 % hielt nur etwa jeder
-  siebte Seed-Satz ein); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
+  Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (volle Runs der Zonen 2+ mit 36 Seeds: JÄGER@2:00 im
+  Mittel ≤ 48 s, Zonen-Boss ≥ 35 % besiegt; behaltene Credits/min ≥ Zone 1; 2.0.1, gemessen mit 240 Seeds je Zone: die
+  JÄGER-Kämpfe zerfallen in 5–15 s und 20–70 s, der Median liegt in der Lücke und sprang selbst bei 48 Seeds
+  zwischen 21 und 41 s, bei 12 Seeds zwischen 11 und 54 s – kein Median-Tor war stabil und scharf. Das Mittel aus 36
+  Seeds: VOID-KERN ≈ 35 s, SYNTH-WÜSTE und ION-STURM ≈ 25 s; das Tor hält 99,7 % der neu gewürfelten Seed-Sätze und
+  fängt einen 50 % längeren VOID-KERN-JÄGER in drei von vier; Zonen-Boss besiegt 83 / 67 / 58 %); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
   späten Runs in Zone 3 mit Heat 10 und vollem Meta (mindestens 4 von 6 extrahiert), Preise steigen je Stufe,
   billigste erste Stufe ≤ 150); Regie; Karten/Slots/Evolution; Rerolls/Revive/Summary; Cheats; Portale (Zeitplan ohne 5:00,
   Lebenszeit, Warnung, finales Portal); Extraktion (Ladung → 'portal', beide Wege, Summary); Bosse
@@ -2444,12 +2447,20 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - `bossBreaker` Bossbrecher: +6 % Schaden an Bossen je Stufe, in `damageEnemy`.
   - ~~Kernboost sperrt sich wieder, bis auch diese voll sind~~ – geändert am 02.12.2026 (deine Entscheidung, §26): Wer Kernboost einmal frei hatte, behält ihn (`profile.overclockOpen`). Neue Spieler brauchen weiter alle Upgrades auf Max. Gekaufte Kernboost-Stufen wirken immer.
 - **Oberfläche:**
-  - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ (Waffe bis 3, Passiv bis 2, Evolution 2, Heilung/Credits).
+  - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ (Waffe bis 3, Truhen-Sprung über zwei Stufen bis 4, Passiv
+    bis 2, Evolution 2, Heilung/Credits).
     2.0 QA (Meldung „Kernboost: Schaden steigt nicht“): Waffenwerte so, wie die Waffe feuert – Schaden × `stats.damage`,
     Abklingzeit × `stats.cooldown`, Flächenwerte × `stats.area`, Anzahl + `stats.amount` (`data.js` FIRED, geprüft in
     `tests/cards.test.mjs`). Mit Chips sagt eine Waffen- oder Passiv-Karte, was das Teil tut, statt des Stufen-Texts
     („Schaden +5.“ widerspräche den Chips). Treffer werden nicht mehr gerundet (`combat.js`), jede Kernboost-Stufe zählt.
     Die Ergebnis-Kachel „Schaden“ zeigt `damageOutput` und „×2,30 pro Treffer“ (`damageMult`).
+    2.0.1: Jede Änderung einer Waffen-Wahl hat ihren Chip (Drohnen-Orbit 3 → 5 verlor „Größe“ an die Grenze von 3).
+    Kurze Bildschirme (unter 600 px Höhe, also jedes Querformat) zeigen zwei Chips je Karte; ein Upgrade mit drei oder
+    mehr behält dort alle und lässt seinen Text weg (`.keep-stats`). HP unter 1e-6 nach einem Treffer gilt als 0 (Rest
+    der Gleitkomma-Rechnung, sonst lief der Gegner bis zum nächsten Treffer weiter). Einen Kauf belegt nur die ×-Zeile:
+    Die Summe folgt der Horde, die der Run erzeugt (gemessen in VOID-KERN, Heat 3, volles Meta: eine Kernboost-Stufe
+    −0,2 %, alle 25 Stufen +5 % in 300 s und +0,4 % im vollen Run, bei +28 % pro Treffer). Im Querformat zeigt die
+    Kachel Summen ab 100.000 kurz („694K“, „1,00M“).
   - Ergebnis-Bildschirm mit Zeile **NÄCHSTES ZIEL**: Bezahlbares im Shop, dann die nächste Zone, dann der nächste Kauf mit Balken.
   - Rekord-Kacheln mit „bisher …“, Hinweis „Neue Rekorde“, Erfolgs-Skin mit „NEU“.
   - Bekannte Lücke: Das Kaufziel kennt Preise nur aus der zuletzt gesehenen Shop-Ansicht. Ein `reward.nextGoal` aus `progression.js` würde das schließen.

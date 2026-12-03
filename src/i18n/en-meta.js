@@ -56,6 +56,7 @@ export default {
   'Saison {0} · noch {1}': 'Season {0} · {1} left',
   'Aktiv · noch {0}': 'Active · {0} left',
   'Höchstens {0} Tage im Voraus – wieder kaufbar ab {1}': 'At most {0} days ahead – buy again from {1}',
+  'Wieder kaufbar ab {0}': 'Buy again from {0}',
   'Gerade nicht verfügbar': 'Not available right now',
   'Gegner': 'Enemies',
   'Zeit': 'Time',

@@ -3,24 +3,38 @@
 // picked level, Kernboost shows the run's real damage multiplier, the level texts match their config,
 // the portal names the mini-boss that really comes, the daily keeps 1.1.2's zones until its new from-day,
 // one record unit reads singular, and main.js never sells what the shop would not (store price, booster cap).
+// 2.0.1 review: a refused purchase names its reason on the screen it came from (shop line, pass sheet, offer
+// card), the pass sheet without a store price says so, and the store is asked once at a time, a missing
+// price at most every PRICE_RETRY_MS.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
+import { t } from '../src/core/i18n.js';
 import { DAY_MS, dayIndex, keyOfIndex } from '../src/core/time.js';
 import * as sim from '../src/game/index.js';
 import { miniTypeAt } from '../src/game/bosses.js';
 import { recomputeStats } from '../src/game/stats.js';
+import { passView } from '../src/meta/battlepass.js';
 import { dailyInfo } from '../src/meta/daily.js';
 import { nearMissNotes } from '../src/meta/nearmiss.js';
 import { defaultProfile } from '../src/meta/profile.js';
 import { computeMetaBonuses } from '../src/meta/shop.js';
-import { nextThreat, shopModel } from '../src/meta/views.js';
+import { nextThreat, productBlock, shopModel } from '../src/meta/views.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const near = (a, b) => Math.abs(a - b) < 1e-9;
+const isObj = (v) => v !== null && typeof v === 'object';
+const flush = () => new Promise((r) => setImmediate(r));
+
+/** The whole text of the top-level `function name(` in main.js (up to its closing brace at a line start). */
+function fnText(src, name) {
+  const at = src.indexOf('\nfunction ' + name + '(');
+  assert.ok(at >= 0, name + ' found');
+  return src.slice(at, src.indexOf('\n}\n', at) + 2);
+}
 
 test('cooldown floor: every Kühlsystem and Übertakter level counts for every runner (nothing capped away)', () => {
   const kuehl = CONFIG.shop.upgrades.cooldown;
@@ -75,9 +89,17 @@ test('Kernboost: the shop row shows the run’s real damage multiplier now → a
   assert.equal(O.maxLevel, 25);
   const shopUi = readFileSync(ROOT + 'src/ui/screens/shop.js', 'utf8');
   assert.match(shopUi, /t\('Stufe \{0\}\/\{1\}', fmtInt\(o\.level\), fmtInt\(o\.maxLevel\)\)/, 'the unlocked row says "Stufe n/25"');
-  for (const f of ['src/config.js', 'src/meta/shop.js', 'src/ui/screens/shop.js', 'src/ui/data.js', 'README.md']) {
-    assert.ok(!/endless credit sink|sink is endless|endlose Credit-Senke|endless shop/.test(readFileSync(ROOT + f, 'utf8')), f);
+  // 2.0.1 review: also the comments of its icon, its CSS and the debug keys, and the dev UI preview
+  const files = ['src/config.js', 'src/meta/shop.js', 'src/ui/screens/shop.js', 'src/ui/data.js', 'README.md', 'src/ui/icons.js', 'css/ui.css', 'src/debug/debug.js', 'dev/ui-preview.js'];
+  for (const f of files) {
+    assert.ok(!/endless credit sink|sink is endless|endlose Credit-Senke|endless shop/i.test(readFileSync(ROOT + f, 'utf8')), f);
   }
+  // the preview's mock card is the real one: its text, its cap and the multiplier now → next
+  const preview = readFileSync(ROOT + 'dev/ui-preview.js', 'utf8');
+  const mock = preview.slice(preview.indexOf('function shopModel4('), preview.indexOf('function shopHandlers4('));
+  assert.match(mock, /desc: O\.desc/);
+  assert.match(mock, /maxLevel: O\.maxLevel/);
+  assert.doesNotMatch(mock, /maxLevel: 100|% Schaden/);
 });
 
 test('weapon level texts: "Abklingzeit -N %" is the real cut of that level (Blitzkette 5: 1,4 s → 1,0 s = -29 %)', () => {
@@ -229,4 +251,174 @@ test('prices: a list without a price is asked for again where prices show; no sc
   assert.match(shopUi, /:\$\{k\.product \? skinProductPrice\(d, k\.product\) : ''\}\|`;/);
   // merged with the purchases package: the blocked-aware store price and the row's busy state
   assert.match(shopUi, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\)\)/);
+});
+
+test('prices: one store request at a time; a list without a price is asked for again at most every PRICE_RETRY_MS', async () => {
+  const main = readFileSync(ROOT + 'src/main.js', 'utf8');
+  const retry = /^const PRICE_RETRY_MS = (\d+);/m.exec(main);
+  assert.ok(retry, 'main.js: PRICE_RETRY_MS');
+  const ms = Number(retry[1]);
+  assert.ok(ms >= 5000 && ms <= 30000, 'a few seconds: ' + ms);
+  // main.js's own state and refreshProducts / storeProducts / refreshMissingPrices on a scripted store
+  const decl = (name) => {
+    const m = new RegExp(`^(?:let|const) ${name} = [^;\\n]*;`, 'm').exec(main);
+    assert.ok(m, 'main.js: ' + name);
+    return m[0];
+  };
+  const asks = [];
+  const errors = [];
+  let clock = 1000;
+  let menus = 0;
+  const store = { getProducts: (arg) => new Promise((resolve, reject) => asks.push({ arg, resolve, reject })) };
+  const code =
+    ['productsCache', 'productsAsk', 'PRICE_RETRY_MS', 'priceRetryAt'].map(decl).join('\n') +
+    '\n' +
+    ['refreshProducts', 'storeProducts', 'refreshMissingPrices'].map((name) => fnText(main, name)).join('\n') +
+    '\nreturn { refreshProducts, refreshMissingPrices, cache: () => productsCache };';
+  const names = ['purchases', 'currentSeason', 'reportError', 'refreshMenus', 'isObj', 'NATIVE_APP', 'performance'];
+  const app = new Function(...names, code)(store, () => 3, (err) => errors.push(err), () => menus++, isObj, true, { now: () => clock });
+  // the app start: initServices asks, the menu opens and a restored purchase is granted before Play answered
+  app.refreshProducts();
+  app.refreshMissingPrices();
+  app.refreshProducts();
+  assert.equal(asks.length, 1, 'one request in flight – the others wait for its answer');
+  assert.deepEqual(asks[0].arg, { season: 3 });
+  // Play answers without one product (not set up in the Play Console)
+  const list = Object.keys(CONFIG.products).map((id) => ({ id, price: id === 'skinghost' ? '' : '1 €' }));
+  asks[0].resolve(list);
+  await flush();
+  assert.equal(app.cache(), list);
+  assert.equal(menus, 1, 'the answer refreshes the screens');
+  // menu, shop and pass sheet opened one after another: the missing price is asked for at most every ms
+  clock += ms / 2;
+  app.refreshMissingPrices();
+  assert.equal(asks.length, 1, 'not again within PRICE_RETRY_MS');
+  clock += ms / 2;
+  app.refreshMissingPrices();
+  assert.equal(asks.length, 2, 'again after PRICE_RETRY_MS');
+  app.refreshMissingPrices();
+  assert.equal(asks.length, 2);
+  // offline: the request fails – the next one may start (a grant is never held back by the retry limit)
+  asks[1].reject(new Error('offline'));
+  await flush();
+  assert.equal(errors.length, 1);
+  app.refreshProducts();
+  assert.equal(asks.length, 3);
+  asks[2].resolve(list.map((p) => ({ ...p, price: '1 €' })));
+  await flush();
+  assert.equal(menus, 2);
+  clock += 10 * ms;
+  app.refreshMissingPrices();
+  assert.equal(asks.length, 3, 'every price there: nothing to ask');
+  // the web demo before its mock store answered: the views show the CONFIG prices, nothing to ask either
+  const web = new Function(...names, code)(store, () => 3, (err) => errors.push(err), () => menus++, isObj, false, { now: () => clock });
+  web.refreshMissingPrices();
+  assert.equal(asks.length, 3);
+});
+
+test('purchase refused (booster cap, no store price): the screen it came from says why – never „Kauf abgebrochen“', async () => {
+  const main = readFileSync(ROOT + 'src/main.js', 'utf8');
+  const NOW = Date.UTC(2026, 11, 3, 12);
+  const capped = defaultProfile(0);
+  capped.boostUntil = NOW + CONFIG.boost.maxDays * DAY_MS; // another 7 days would not fit under the cap
+  const all = Object.keys(CONFIG.products).map((id) => ({ id, price: '1 €' }));
+  const without = (id) => all.filter((p) => p.id !== id);
+  /** main.js purchaseProduct with recorded effects; the Play sheet must never open for a blocked product. */
+  function buy(id, source, { profile = defaultProfile(0), products = all, popup = null } = {}) {
+    const calls = [];
+    const deps = {
+      t,
+      ui: { toast: (text, kind, o) => calls.push(['toast', text, kind, o && o.icon]) },
+      purchases: { purchase: () => assert.fail('the Play sheet opened') },
+      purchaseBusy: false,
+      overlayDepth: 0,
+      metaCall: (mod, fn, ...args) => (mod === 'views' && fn === 'productBlock' ? productBlock(...args) : assert.fail(mod + '.' + fn)),
+      profile,
+      now: () => NOW,
+      storeProducts: () => products,
+      isObj,
+      refreshProducts: () => calls.push(['refreshProducts']),
+      refreshMenus: () => calls.push(['refreshMenus']),
+      popup,
+      closePopup: () => calls.push(['closePopup']),
+    };
+    const fn = new Function(...Object.keys(deps), fnText(main, 'purchaseProduct') + '\nreturn purchaseProduct;')(...Object.values(deps));
+    return { res: fn(id, source), calls };
+  }
+  // the shop: its own short line (main.js toasts wait while it is open); its row shows the full text
+  const boost = productBlock(capped, 'booster7', NOW, all);
+  assert.equal(boost.reason, 'boost');
+  assert.match(boost.short, /^Wieder kaufbar ab \d\d\.\d\d\.$/);
+  assert.ok(boost.text.endsWith(boost.short.slice('Wieder kaufbar ab '.length)), 'the same day as the row: ' + boost.text);
+  let b = buy('booster7', 'shop', { profile: capped });
+  assert.deepEqual(await b.res, { ok: false, id: 'booster7', error: 'blocked', note: { text: boost.short, kind: 'info', icon: 'clock' } });
+  assert.deepEqual(b.calls, [['refreshMenus']], 'the stale row shows the block now – no toast after the shop, no store request');
+  b = buy('pass', 'shop', { products: without('pass') });
+  assert.deepEqual(await b.res, { ok: false, id: 'pass', error: 'blocked', note: { text: 'Gerade nicht verfügbar', kind: 'info', icon: 'info' } });
+  assert.deepEqual(b.calls, [['refreshProducts'], ['refreshMenus']], 'no store price: asked again');
+  // the pass sheet: its status line says it (main.js refreshes it without the buy button) – no toast behind it
+  b = buy('pass', 'pass', { products: without('pass'), popup: 'pass' });
+  assert.deepEqual(await b.res, { ok: false, id: 'pass', error: 'blocked' });
+  assert.deepEqual(b.calls, [['refreshProducts'], ['refreshMenus']]);
+  // the offer card has no line for it: it closes, and the toast says why right away
+  b = buy('starter', 'offer', { products: without('starter'), popup: 'offer' });
+  assert.deepEqual(await b.res, { ok: false, id: 'starter', error: 'blocked' });
+  assert.deepEqual(b.calls, [['refreshProducts'], ['closePopup'], ['toast', 'Gerade nicht verfügbar', 'info', 'info']]);
+  // anywhere else (debug): the full text as a toast
+  b = buy('booster7', 'debug', { profile: capped });
+  assert.deepEqual(await b.res, { ok: false, id: 'booster7', error: 'blocked' });
+  assert.deepEqual(b.calls, [['refreshMenus'], ['toast', boost.text, 'info', 'clock']]);
+});
+
+test('pass sheet without the store’s price: „Gerade nicht verfügbar“ where PREMIUM FREISCHALTEN was; the shop names a refused purchase', async () => {
+  const { fakeEvent, installDom } = await import('./fake-dom.mjs');
+  const dom = installDom();
+  try {
+    const { createUI } = await import('../src/ui/ui.js');
+    const app = document.createElement('div');
+    app.id = 'app';
+    document.body.appendChild(app);
+    const root = document.createElement('div');
+    root.id = 'ui';
+    app.appendChild(root);
+    const ui = createUI(root, { config: CONFIG });
+    const NOW = Date.UTC(2026, 11, 3, 12);
+    // no countdown chip: the fake DOM cannot replace it (outerHTML) – the status line is what counts here
+    const view = { ...passView(defaultProfile(NOW), NOW), price: '', endsInMs: null };
+    const status = () => document.querySelector('.vr-pass .vr-ps-status');
+    const button = () => document.querySelector('.vr-pass [data-act="premium"]');
+    // booleans in the asserts: a failing one must never carry the fake DOM in its message
+    const hasButton = () => button() !== null;
+    const opts = (o = {}) => ({ onClaim() {}, onClose() {}, ...o });
+    // main.js passOpts: no onBuyPremium without the store's price (Play did not return the pass)
+    ui.showPass(view, opts());
+    assert.equal(hasButton(), false, 'nothing to tap');
+    assert.match(status().textContent, /PREMIUM\s*Gerade nicht verfügbar/, 'the reason, in the words of the PREMIUM row');
+    assert.equal(status().querySelector('.vr-ps-prem.is-off') !== null, true, 'a quiet line (css), not PREMIUM AKTIV');
+    // Play answers while the sheet is open: main.js shows it again with the price and the handler
+    ui.showPass({ ...view, price: '4,99 €' }, opts({ onBuyPremium: () => new Promise(() => {}) }));
+    assert.equal(hasButton(), true, 'the buy button comes with the price');
+    assert.match(button().textContent, /PREMIUM FREISCHALTEN[^]*4,99 €/);
+    assert.doesNotMatch(status().textContent, /Gerade nicht verfügbar/);
+    // the handler decides, not the price alone: the same view without one cannot be bought here
+    ui.showPass({ ...view, price: '4,99 €' }, opts());
+    assert.equal(hasButton(), false, 'an open sheet drops the button with its handler');
+    assert.match(status().textContent, /Gerade nicht verfügbar/);
+    ui.hidePass();
+    // premium: PREMIUM AKTIV, never the reason
+    ui.showPass({ ...view, premium: true }, opts());
+    assert.match(status().textContent, /PREMIUM AKTIV/);
+    assert.doesNotMatch(status().textContent, /Gerade nicht verfügbar/);
+    ui.hidePass();
+    // the shop: a refused purchase (main.js: error 'blocked' with its note) is named in the shop's own line
+    const list = Object.keys(CONFIG.products).map((id) => ({ id, price: '1 €' }));
+    const note = { text: 'Wieder kaufbar ab 11.12.', kind: 'info', icon: 'clock' };
+    const onBuyProduct = (id) => Promise.resolve({ ok: false, id, error: 'blocked', note });
+    ui.showShop(shopModel(defaultProfile(NOW), list, NOW), { tab: 'premium', armMs: 0, onBuyProduct, onClose() {} });
+    document.querySelector('.vr-shop .vr-money[data-product="booster7"]').dispatchEvent(fakeEvent('click', { detail: 1 }));
+    await flush();
+    assert.equal(document.querySelector('.vr-shop .vr-snack span').textContent, note.text);
+  } finally {
+    dom.restore();
+  }
 });

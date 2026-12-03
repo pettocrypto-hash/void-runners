@@ -440,7 +440,7 @@ const S = {
     '<path d="M13.4 5.6 8.8 12.4h3.4l-1.6 6 4.6-6.8h-3.4z"/>' +
     `<circle cx="12" cy="12" r="11" opacity=".35"/>`,
 
-  // Stage 4: KERNBOOST (endless credit sink) – a spinning turbine with a spark; Vollbild (settings)
+  // Stage 4: KERNBOOST (credit sink, 2.0: up to level 25) – a spinning turbine with a spark; Vollbild (settings)
   turbo:
     `<path d="${arc(12, 12, 9, -28, 242)}"/>` +
     [0, 72, 144, 216, 288]

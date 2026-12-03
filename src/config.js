@@ -1234,7 +1234,9 @@ export const CONFIG = {
     // 2.0: later rotations, each from a UTC day on (the newest that has begun wins). A version that
     // adds a zone schedules it a few days after its release, so no player sees the daily change in
     // the middle of a day. Positional: only ever append.
-    zoneRotations: [{ from: '2026-12-15', zones: [0, 1, 2, 3] }], // release 2.0: ION-STURM in the daily from Tuesday 15.12.2026 (the release moved; was 07.12.)
+    // release 2.0: the 4-zone rotation (with ION-STURM) from Tuesday 15.12.2026 – that day VOID-KERN, the first
+    // ION-STURM daily Wednesday 16.12. (the release moved; was 07.12.)
+    zoneRotations: [{ from: '2026-12-15', zones: [0, 1, 2, 3] }],
     reward: 150, // credits for the first finished daily run of a UTC day
     passXp: 80,
     // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract

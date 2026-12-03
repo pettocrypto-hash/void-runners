@@ -373,7 +373,13 @@ let lbHeldRank = 0; // a new rank that arrived during a run: its toast waits for
 let lbHeldTimer = 0;
 const lbWaiting = []; // runs credited at the start before the board exists (creditPendingDeath, bookLostRun)
 const lbView = { board: 'alltime', loaded: null, entries: [], me: null, meBy: {}, loading: false, error: null, seq: 0 }; // meBy: the own row last seen per board
-let productsCache = null; // purchases.getProducts() (shop PREMIUM tab)
+// purchases.getProducts(): the store's prices for the shop (PREMIUM, SKINS), the starter offer card and the pass
+// sheet – through storeProducts(), the app never shows a guessed one
+let productsCache = null;
+let productsAsk = null; // 2.0 audit: the getProducts request in flight – one at a time (refreshProducts)
+// 2.0 audit: a list without a price is asked for again at most this often (refreshMissingPrices)
+const PRICE_RETRY_MS = 10000;
+let priceRetryAt = -Infinity; // performance.now() of the last such ask
 
 let scene = 'boot'; // 'boot' | 'menu' | 'run' | 'results'
 let world = null;
@@ -1801,6 +1807,11 @@ function rewardedAvailable(placement) {
 
 function refreshProducts() {
   if (!purchases || typeof purchases.getProducts !== 'function') return;
+  // 2.0 audit: one request at a time – a call while one is in flight leaves it to that answer (the start, the
+  // menu, the shop, the pass sheet and every grant ask; the Play adapter runs each as its own billing call,
+  // and a purchase tapped meanwhile waits behind all of them). A grant needs no newer answer: the prices
+  // stay, and what is owned the views take from the profile.
+  if (productsAsk) return;
   let p;
   try {
     p = purchases.getProducts({ season: currentSeason() });
@@ -1808,13 +1819,17 @@ function refreshProducts() {
     reportError(err, 'getProducts');
     return;
   }
-  Promise.resolve(p).then(
+  productsAsk = Promise.resolve(p).then(
     (list) => {
+      productsAsk = null;
       if (!Array.isArray(list)) return;
       productsCache = list;
       refreshMenus(); // shop, pass sheet and the menu's starter offer show the store's prices (2.0)
     },
-    (err) => reportError(err, 'getProducts'),
+    (err) => {
+      productsAsk = null;
+      reportError(err, 'getProducts');
+    },
   );
 }
 
@@ -1838,11 +1853,17 @@ function storePrice(id) {
 /**
  * 2.0: asks the store again while its list lacks a price (Play not reached at the start, offline): such a
  * product has no buy button, so nothing else would ever retry. Called where prices are shown – the menu,
- * the shop and the pass sheet; the answer refreshes them (refreshProducts → refreshMenus).
+ * the shop and the pass sheet; the answer refreshes them (refreshProducts → refreshMenus). 2.0 audit: at
+ * most every PRICE_RETRY_MS – a product Play never returns (not set up in the Play Console) would else cost
+ * a billing call on every visit.
  */
 function refreshMissingPrices() {
   const list = storeProducts();
-  if (Array.isArray(list) && (list.length === 0 || list.some((p) => !isObj(p) || typeof p.price !== 'string' || !p.price))) refreshProducts();
+  if (!Array.isArray(list) || !(list.length === 0 || list.some((p) => !isObj(p) || typeof p.price !== 'string' || !p.price))) return;
+  const at = performance.now();
+  if (at - priceRetryAt < PRICE_RETRY_MS) return;
+  priceRetryAt = at;
+  refreshProducts();
 }
 
 function passSeasonOf(id, info) {
@@ -1956,8 +1977,16 @@ function purchaseProduct(id, source) {
   // not return (no guessed price); the shop shows the same text instead of a buy button
   const block = metaCall('views', 'productBlock', profile, pid, now(), storeProducts());
   if (isObj(block)) {
-    ui.toast(String(block.text), 'info', { icon: block.reason === 'boost' ? 'clock' : 'info' });
+    const icon = block.reason === 'boost' ? 'clock' : 'info';
     if (block.reason === 'store') refreshProducts(); // offline at start, say: ask the store again
+    // 2.0 audit: only a button drawn before the block gets here – its screen says why. The shop shows the
+    // block in the row and the short text in its own line, the pass sheet in its status line (global toasts
+    // wait while they are open and would only come after them); the offer card has no place for it: it
+    // closes, and the toast says why
+    if (source === 'offer' && popup === 'offer') closePopup();
+    else refreshMenus();
+    if (source !== 'shop' && source !== 'pass') ui.toast(String(block.text), 'info', { icon });
+    if (source === 'shop') return Promise.resolve({ ok: false, id: pid, error: 'blocked', note: { text: String(block.short || block.text), kind: 'info', icon } });
     return Promise.resolve({ ok: false, id: pid, error: 'blocked' });
   }
   purchaseBusy = true;

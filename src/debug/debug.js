@@ -196,7 +196,7 @@ export function createDebug(root, opts = {}) {
         KeyD: ['D', '+1 Tag', () => sayResult(onTimeShift(DAY_MS), 'Kein Profil'), true],
         KeyN: ['N', '+8 h', () => sayResult(onTimeShift(8 * HOUR_MS), 'Kein Profil'), true],
         KeyP: ['P', '+500 XP', () => sayResult(onPassXp(500), 'Kein Pass'), true],
-        // stage 4: highlights and the endless credit sink
+        // stage 4: highlights and the Kernboost credit sink (V: every upgrade at max unlocks it)
         KeyE: ['E', 'Evo', () => report(call('evolveAll'), 'Evolution!', 'Keine Evolution möglich')],
         KeyQ: ['Q', 'Combo', () => sayResult(onCombo(), 'Kein Run aktiv')],
         KeyV: ['V', 'Upg max', () => sayResult(onMaxUpgrades(), 'Kein Profil')],

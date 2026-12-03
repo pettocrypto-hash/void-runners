@@ -259,7 +259,8 @@ test('booster: never sold while a purchase would add fewer than its 7 days – t
     assert.deepEqual([e.blocked, e.owned, e.validText], [true, false, 'Aktiv · noch 56 Tage'], 'still active, not owned, no buy button');
     // the date: the first whole day on which it can be bought (10.12. 13:00 → "ab 11.12.", never too early)
     assert.equal(e.blockedText, `Höchstens ${max} Tage im Voraus – wieder kaufbar ab 11.12.`);
-    assert.deepEqual(productBlock(p, 'booster7', T), { reason: 'boost', until: again, text: e.blockedText });
+    // 2.0.1: short = the shop's one-line note when a purchase is refused (the full text would be cut off there)
+    assert.deepEqual(productBlock(p, 'booster7', T), { reason: 'boost', until: again, text: e.blockedText, short: 'Wieder kaufbar ab 11.12.' });
     assert.equal(boostFullUntil(p, 'booster7', Date.UTC(2026, 11, 10, 23)), 0, '11.12. 00:00 in Berlin: buyable');
     // 50 days left (only 6 would fit): blocked; with 49 days left it can be bought and adds all 7
     const t50 = p.boostUntil - 50 * DAY;
@@ -294,7 +295,7 @@ test('prices: with the store’s list only its own prices – nothing is sold wi
   for (const id of ['noads', 'credits5k', 'booster7', 'skinghost']) {
     assert.deepEqual([e(id).price, e(id).blocked, e(id).blockedText], ['', true, 'Gerade nicht verfügbar'], id);
   }
-  assert.deepEqual(productBlock(p, 'noads', 0, list), { reason: 'store', until: 0, text: 'Gerade nicht verfügbar' });
+  assert.deepEqual(productBlock(p, 'noads', 0, list), { reason: 'store', until: 0, text: 'Gerade nicht verfügbar', short: 'Gerade nicht verfügbar' });
   assert.equal(productBlock(p, 'starter', 0, list), null);
   assert.equal(productBlock(p, 'nope', 0, list), null);
   // the app before Play answered (main.js passes []): nothing for sale, nothing with a price

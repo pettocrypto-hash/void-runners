@@ -12254,6 +12254,20 @@ a.vr-row-link:focus {
   color: #e9cf7f;
 }
 
+/* 2.0 QA: the damage tile's multiplier per hit ("×2,30 pro Treffer") – the number first, so a narrow
+   landscape tile cuts the words, never the number */
+.vr-stat-sub {
+  display: block;
+  overflow: hidden;
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vr-cyan);
+}
+
 /* an achievement's skin: its own line under the name, "NEU" when it was not owned */
 .vr-pg-newskin {
   display: flex;

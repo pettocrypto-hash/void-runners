@@ -464,8 +464,10 @@ export function applyTheme(root) {
 // Computed from CONFIG the way the simulation does it: a weapon's parameters at level L are
 // base + levels[1..L-1].add (+ evolution.add when evolved, game/weapons.refreshWeapon); a passive's
 // bonus at level L is the sum of levels[0..L-1].add / .pct (they stack additively, game/stats.js).
-// The weapon's own values, before the player's stats multiply them – like the level texts
-// ("Schaden +5."). Unknown parameters are left out; an id or level the config lacks yields [].
+// 2.0 QA (player report "Kernboost: you keep buying, the damage does not go up"): weapon values are
+// shown as the running world fires them – × the player's stats (runner, shop upgrades, Kernboost,
+// passives; FIRED below), not the bare CONFIG values every player saw alike. Passive bonuses stay the
+// passive's own (+10 % → +20 %). Unknown parameters are left out; an id or level the config lacks yields [].
 
 /**
  * Number in the page's language (core/i18n.js NUM): at most `dec` decimals, no trailing zeros –
@@ -557,6 +559,50 @@ const PASSIVE_STAT = {
   'add:moveSpeed': [t('Tempo'), 'int'],
 };
 
+// How game/weapons.js applies the player's stats at fire time, per weapon kind and parameter (keep the
+// two in step – tests/cards.test.mjs checks the chips against what a running world fires):
+//   dmg × damage · cd × cooldown · area × area · areaK × (1 + (area − 1) / 2)
+//   durK × (1 + (duration − 1) / 2) · kb × knockback (combat.damageEnemy) · amount + amount
+// count + amount is capped like the sim (MAX_TARGETS, MAX_ORBS, MAX_BEAMS, MAX_MINES_PER_DROP). A
+// parameter not listed is fired as it is (pierce, falloff, stun, pulses, rotation …).
+const FIRED = {
+  bolt: { dmg: 'dmg', cd: 'cd', count: 'amount', range: 'durK', size: 'areaK', kb: 'kb' },
+  orbit: { dmg: 'dmg', needleDmg: 'dmg', count: 'amount', radius: 'area', size: 'areaK', kb: 'kb' },
+  chain: { dmg: 'dmg', cd: 'cd', jumps: 'amount', range: 'areaK', jumpRange: 'areaK', kb: 'kb' },
+  pulse: { dmg: 'dmg', cd: 'cd', radius: 'area', kb: 'kb' },
+  beam: { dmg: 'dmg', cd: 'cd', count: 'amount', width: 'areaK', kb: 'kb' },
+  mine: { dmg: 'dmg', cd: 'cd', count: 'amount', max: 'amount', radius: 'area', kb: 'kb' },
+};
+const COUNT_CAP = { bolt: 16, orbit: 12, beam: 7, mine: 6 };
+
+/** The stats game/weapons.js fires with, from world.stats (neutral for a missing world or key), or null. */
+function fireStats(world) {
+  const s = world && isObj(world.stats) ? world.stats : null;
+  if (!s) return null;
+  const f = (k, d) => (typeof s[k] === 'number' && Number.isFinite(s[k]) ? s[k] : d);
+  return { damage: f('damage', 1), cooldown: f('cooldown', 1), area: f('area', 1), duration: f('duration', 1), knockback: f('knockback', 1), amount: f('amount', 0) };
+}
+
+/** Weapon parameters `p` (weaponParams) as fired with the stats `st` – a new object; `p` itself without stats. */
+function firedParams(kind, p, st) {
+  const map = FIRED[kind];
+  if (!p || !st || !map) return p;
+  const out = {};
+  for (const k in p) {
+    const mode = map[k];
+    let v = p[k];
+    if (mode === 'dmg') v *= st.damage;
+    else if (mode === 'cd') v *= st.cooldown;
+    else if (mode === 'area') v *= st.area;
+    else if (mode === 'areaK') v *= 1 + (st.area - 1) * 0.5;
+    else if (mode === 'durK') v *= 1 + (st.duration - 1) * 0.5;
+    else if (mode === 'kb') v *= st.knockback;
+    else if (mode === 'amount') v = k === 'count' && COUNT_CAP[kind] ? Math.min(COUNT_CAP[kind], v + st.amount) : v + st.amount;
+    out[k] = v;
+  }
+  return out;
+}
+
 function weaponDef(id) {
   const w = cfgGroup('weapons')?.[id];
   return isObj(w) && isObj(w.base) && Array.isArray(w.levels) ? w : null;
@@ -594,13 +640,16 @@ function weaponLabel(key, kind) {
 
 /**
  * Lines of a weapon card, at most `max`: the parameters that change from `fromP` to `toP` (priority
- * order), or – fromP null, a new weapon – its headline values at `toP`. → [{ label, from, to }]
+ * order), or – fromP null, a new weapon – its headline values at `toP`; both as fired with the player's
+ * stats `st` (fireStats, null: the CONFIG values). → [{ label, from, to }]
  */
-function weaponLines(id, fromP, toP, max) {
+function weaponLines(id, fromP, toP, max, st = null) {
   const w = weaponDef(id);
   if (!w || !toP) return [];
   const kind = str(w.kind);
-  const base = weaponParams(id, 1);
+  const base = firedParams(kind, weaponParams(id, 1), st);
+  fromP = firedParams(kind, fromP, st);
+  toP = firedParams(kind, toP, st);
   const out = [];
   if (!fromP) {
     for (const key of WEAPON_HEADLINE[kind] || WEAPON_HEADLINE['']) {
@@ -675,12 +724,18 @@ export function passiveDesc(id) {
   return (isObj(p) && str(p.desc)) || '';
 }
 
+/** CONFIG.weapons[id].desc (what the weapon does in general) or ''. */
+export function weaponDesc(id) {
+  const w = cfgGroup('weapons')?.[id];
+  return (isObj(w) && str(w.desc)) || '';
+}
+
 /**
- * The number lines of a level-up / chest card (2.0 Phase 6); world = the running world (the heal and
- * credits cards show the player's HP and the run's credits). Weapon / upgrade: what the next level(s)
- * change (≤ 3), a new weapon its values at the card's level; passive: its bonus before → after (≤ 2);
- * evolution: what it adds on top of the max level (≤ 2). → [{ label, from (null: no arrow), to }],
- * [] when the config lacks the item.
+ * The number lines of a level-up / chest card (2.0 Phase 6); world = the running world (weapon values
+ * × its stats, see FIRED; the heal and credits cards show the player's HP and the run's credits).
+ * Weapon / upgrade: what the next level(s) change (≤ 3), a new weapon its values at the card's level;
+ * passive: its bonus before → after (≤ 2); evolution: what it adds on top of the max level (≤ 2).
+ * → [{ label, from (null: no arrow), to }], [] when the config lacks the item.
  */
 export function cardStats(card, world) {
   if (!isObj(card)) return [];
@@ -689,13 +744,13 @@ export function cardStats(card, world) {
   switch (card.kind) {
     case 'weapon':
     case 'upgrade':
-      return weaponLines(card.id, from > 0 ? weaponParams(card.id, from) : null, weaponParams(card.id, level), 3);
+      return weaponLines(card.id, from > 0 ? weaponParams(card.id, from) : null, weaponParams(card.id, level), 3, fireStats(world));
     case 'passive':
       return passiveLines(card.id, from, level, 2);
     case 'evolution': {
       const base = str(card.weaponId) || evolutionBase(card.id);
       const max = maxLevelOf(base);
-      return weaponLines(base, weaponParams(base, max), weaponParams(base, max, true), 2);
+      return weaponLines(base, weaponParams(base, max), weaponParams(base, max, true), 2, fireStats(world));
     }
     case 'heal': {
       const p = world && isObj(world.player) ? world.player : null;

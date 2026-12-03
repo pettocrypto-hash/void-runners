@@ -13,7 +13,8 @@
 //   chooseExtraction(world, extract) → boolean   state 'portal' only: true = EXTRAHIEREN, false = WEITERKÄMPFEN
 //   abandonRun(world) → boolean            'playing' | 'levelup' | 'portal' → 'dead' (no auto-revive)
 //   isWeaponUnlocked(world, id) → boolean  arsenal weapons only after purchase (opts.meta.weapons)
-//   getRunSummary(world) → RunSummary      stage 3: + deathContext (outcome 'dead' only)
+//   getRunSummary(world) → RunSummary      stage 3: + deathContext (outcome 'dead' only); 2.0 QA: + damageOutput
+//                                          (every hit in full, overkill included) and damageMult (stats.damage)
 //   botInput / botChoose / botPortal       autoplay (bot.js); botPortal returns the decision, the caller applies it
 //   snapshotWorld(world) → data            2.0: JSON-safe run snapshot (throws on a value kind without codec)
 //   restoreWorld(data) → World|null        2.0: continue a snapshotted run (null: corrupt / other version); never throws

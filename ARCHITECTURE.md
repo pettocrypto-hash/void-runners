@@ -208,6 +208,7 @@ world = {
   kills: 0, credits: 0,                      // credits = im Run gesammelt (vor Todesabzug)
   combo: { count: 0, timer: 0, best: 0 },    // Treffer am Spieler setzen count zurück (CONFIG.combo.breakOnHurt)
   damageDealt: 0, damageTaken: 0, enemyKills: { [type]: n }, evolutions: [], revives: 0,
+  damageOutput: 0,                           // 2.0 QA: jeder Treffer voll, mit Overkill (damageDealt endet bei den übrigen HP)
   retention,                                 // Credit-Anteil bei Tod in diesem Run (0,3 + Meta-Bonus, max. 0,5)
   autoRevives, abandoned: false,             // übrige Phönix-Wiederbelebungen; Run aufgegeben
   // Extraktion (extraction.js)
@@ -303,7 +304,7 @@ Gegner-Projektile 300, Pickups 600 (darüber werden XP-Kristalle zusammengelegt)
 
 | type | x, y | v | a | ref |
 |---|---|---|---|---|
-| `hit` | Trefferpunkt | Schaden | 1 = Crit | Gegnerfarbe |
+| `hit` | Trefferpunkt | Schaden (ungerundet, mind. 1; die Schadenszahl rundet beim Zeichnen) | 1 = Crit | Gegnerfarbe |
 | `kill` | Gegner | Radius | Flags: 1 Elite, 2 Mini-Boss, 4 Zonen-Boss | Gegnerfarbe |
 | `hurt` | Spieler | Schaden | – | – |
 | `xp` | Pickup | Menge (ohne xpGain) | Kristall-Stufe 0/1/2 | – |
@@ -393,6 +394,8 @@ Credits-Füllkarte × `chest.creditsMul`.
 ```js
 { outcome: 'dead' | 'extracted', time, kills, level, credits, creditsKept, retention, heat,
   bestCombo, damageDealt, zoneIndex, characterId, seed, daily,
+  damageOutput, damageMult,       // 2.0 QA: Gesamtschaden mit Overkill (Ergebnis-Kachel „Schaden“) und
+                                  //   stats.damage am Ende (2 Nachkommastellen: Runner, Upgrades, Kernboost, Passive)
   weapons: [{ id, level, evolved, damage }], passives: { id: level }, evolutions: [id],
   enemyKills: { type: n },        // inkl. hunter, boss1..boss3
   miniBossKills, bossKilled,      // echt (Stufe 2)
@@ -841,8 +844,10 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   eines nie extrahierenden VEX-Bots 5:30–8:30, Level bei 5:00 24–44, Kampfdauer JÄGER 10–28 s und
   OVERSEER 38–85 s (Ziele 12–25 / 40–75 s), Credit-Kurve (Ziel ≈ 40 / 120 / 250 bei 1:00 / 2:00 / 3:00,
   voller Run ≈ 650), NOVA/KRAIT-Median ±20 % von VEX, maximales Meta-Profil stärker, jeder Run endet;
-  Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (JÄGER@2:00-Median ≤ 28 s, Zonen-Boss ≥ 50 %
-  besiegt, behaltene Credits/min ≥ Zone 1); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
+  Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (JÄGER@2:00-Median ≤ 45 s, Zonen-Boss ≥ 25 %
+  besiegt, behaltene Credits/min ≥ Zone 1; 2.0 QA: 12 Seeds messen nur grob – mit 48 Seeds braucht der VOID-KERN-JÄGER
+  ≈ 28–30 s und der ION-STURM-Boss fällt in 51–57 %, die alten Grenzen ≤ 28 s / ≥ 50 % hielt nur etwa jeder
+  siebte Seed-Satz ein); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
   späten Runs in Zone 3 mit Heat 10 und vollem Meta (mindestens 4 von 6 extrahiert), Preise steigen je Stufe,
   billigste erste Stufe ≤ 150); Regie; Karten/Slots/Evolution; Rerolls/Revive/Summary; Cheats; Portale (Zeitplan ohne 5:00,
   Lebenszeit, Warnung, finales Portal); Extraktion (Ladung → 'portal', beide Wege, Summary); Bosse
@@ -2152,7 +2157,8 @@ Graph mit Identitätstabelle: CONFIG-Bezüge als Pfad, Pools spaltenweise (Zahle
 nur angehoben. `snapshotWorld` wirft bei unbekannten Werte-Arten (neue Felder brauchen einen Codec – der Test
 meldet es), `restoreWorld` wirft nie (→ `null`). Nach dem Wiederherstellen setzt `syncView()` die aktuelle
 Bildschirmgröße. Grenze: nur eine Welt pro Sitzung darf laufen (gemeinsame Zähler); die Sicherung prüft Form,
-nicht Sinn.
+nicht Sinn. Ausnahme (2.0 QA): einer Sicherung eines früheren 2.0.0-Builds fehlt `world.damageOutput` – sie läuft
+weiter, mit `damageDealt` als Startwert, statt als Tod gebucht zu werden (die Web-Version hält solche Sicherungen schon).
 
 **Protokoll:** Ein Ring von 80 Einträgen `[Uhrzeit, Ereignis, Zustand, Detail]` (`life.log`): Start, jedes
 Lebenszyklus-Ereignis (auch doppelte als `same`), Halten/Ablauf, Berührungs-Heilung, `freeze`/`resume`
@@ -2377,7 +2383,12 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
   - `bossBreaker` Bossbrecher: +6 % Schaden an Bossen je Stufe, in `damageEnemy`.
   - ~~Kernboost sperrt sich wieder, bis auch diese voll sind~~ – geändert am 02.12.2026 (deine Entscheidung, §26): Wer Kernboost einmal frei hatte, behält ihn (`profile.overclockOpen`). Neue Spieler brauchen weiter alle Upgrades auf Max. Gekaufte Kernboost-Stufen wirken immer.
 - **Oberfläche:**
-  - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ aus CONFIG (Waffe bis 3, Passiv bis 2, Evolution 2, Heilung/Credits).
+  - Level-up-Karten zeigen Zahlen-Chips „vorher → nachher“ (Waffe bis 3, Passiv bis 2, Evolution 2, Heilung/Credits).
+    2.0 QA (Meldung „Kernboost: Schaden steigt nicht“): Waffenwerte so, wie die Waffe feuert – Schaden × `stats.damage`,
+    Abklingzeit × `stats.cooldown`, Flächenwerte × `stats.area`, Anzahl + `stats.amount` (`data.js` FIRED, geprüft in
+    `tests/cards.test.mjs`). Mit Chips sagt eine Waffen- oder Passiv-Karte, was das Teil tut, statt des Stufen-Texts
+    („Schaden +5.“ widerspräche den Chips). Treffer werden nicht mehr gerundet (`combat.js`), jede Kernboost-Stufe zählt.
+    Die Ergebnis-Kachel „Schaden“ zeigt `damageOutput` und „×2,30 pro Treffer“ (`damageMult`).
   - Ergebnis-Bildschirm mit Zeile **NÄCHSTES ZIEL**: Bezahlbares im Shop, dann die nächste Zone, dann der nächste Kauf mit Balken.
   - Rekord-Kacheln mit „bisher …“, Hinweis „Neue Rekorde“, Erfolgs-Skin mit „NEU“.
   - Bekannte Lücke: Das Kaufziel kennt Preise nur aus der zuletzt gesehenen Shop-Ansicht. Ein `reward.nextGoal` aus `progression.js` würde das schließen.

@@ -29,7 +29,8 @@
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
 // records name the old value ("bisher 4:12") and get a header note, an achievement's skin gets its
-// own line with "NEU" (not when the MenuModel listed it as owned).
+// own line with "NEU" (not when the MenuModel listed it as owned). 2.0 QA: the damage tile shows the
+// whole output and the build's multiplier per hit ("×2,30 pro Treffer", damageTile).
 // Stage 4 (§15.4): every count-up frame that shows a new number ticks onSfx('count', progress)
 // (throttled to ≈ 15 per second in ui/sfx.js); the reward rows (pass XP, missions, achievements, new
 // collection entries) appear one after another ROW_GAP_MS apart and each plays its sound when it
@@ -47,6 +48,7 @@ import {
   easeOutCubic,
   esc,
   fmtBig,
+  fmtDec,
   fmtDur,
   fmtHeat,
   fmtInt,
@@ -157,6 +159,23 @@ function passivesHtml(s) {
       `${icon(itemIcon(id), color, { glow: false })}<b>${lvl}</b></span>`;
   }
   return out;
+}
+
+/**
+ * 2.0 QA (player report on Kernboost): the damage tile shows the run's whole output (summary.damageOutput,
+ * every hit in full – the overkill-capped damageDealt stays flat or even drops with more damage: a
+ * stronger build kills the same horde and ends the run sooner) and the build's multiplier per hit
+ * (summary.damageMult = stats.damage: runner, shop upgrades, Kernboost, passives), so more Kernboost is
+ * visible. A summary without them (main.js fallbackSummary) shows damageDealt and no multiplier.
+ */
+export function damageTile(s) {
+  const total = s.damageOutput != null && Number.isFinite(Number(s.damageOutput)) ? Number(s.damageOutput) : num(s.damageDealt);
+  const mult = num(s.damageMult);
+  return (
+    `<div class="vr-stat is-wide" style="--i:4"><span>${t('Schaden')}</span><b>${fmtBig(total)}</b>` +
+    (mult > 0 ? `<small class="vr-stat-sub">${t('×{0} pro Treffer', fmtDec(mult, 2))}</small>` : '') +
+    '</div>'
+  );
 }
 
 /** "Heat 2 → 3" with direction (extraction raises heat: amber, risk and reward; death lowers it: red). */
@@ -616,7 +635,7 @@ export function createResults(layer, ctx) {
     const passives = passivesHtml(s);
     const menu = typeof opts.onMenu === 'function';
     const kicker = s.daily
-      ? `<span class="vr-daily">${t('TAGES-CHALLENGE')}</span>`
+      ? `<span class="vr-daily">${t('DAILY CHALLENGE')}</span>`
       : extracted && zoneDone
         ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
         : t('RUN BEENDET');
@@ -658,7 +677,7 @@ export function createResults(layer, ctx) {
       tile(1, t('Kills'), fmtInt(s.kills), 'kills') +
       tile(2, t('Level'), fmtInt(s.level || 1), 'level') +
       tile(3, t('Beste Combo'), `<small>×</small>${fmtInt(s.bestCombo)}`, 'combo') +
-      `<div class="vr-stat is-wide" style="--i:4"><span>${t('Schaden')}</span><b>${fmtBig(s.damageDealt)}</b></div>` +
+      damageTile(s) +
       '</div>' +
       (weapons
         ? `<div class="vr-res-section"><div class="vr-res-label">${t('Waffen')}</div>` +

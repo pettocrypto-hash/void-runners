@@ -19,7 +19,7 @@ export default {
   'Platz {0}': 'Rank {0}',
   'HEAT {0}': 'HEAT {0}',
   'Heat {0} → {1}': 'Heat {0} → {1}',
-  'TAGES-CHALLENGE': 'DAILY CHALLENGE',
+  'DAILY CHALLENGE': 'DAILY CHALLENGE', // 2.0 QA: the German UI says Daily everywhere (was TAGES-CHALLENGE)
   'ZONE GESCHAFFT': 'ZONE CLEARED',
   'Werbefrei aktiv – danke!': 'No Ads active – thanks!',
 
@@ -280,6 +280,7 @@ export default {
   'Credit-Booster': 'Credit Booster',
   'Beste Combo': 'Best combo',
   'Schaden': 'Damage',
+  '×{0} pro Treffer': '×{0} per hit',
   'Waffen': 'Weapons',
   'NOCHMAL': 'AGAIN',
   'MENÜ': 'MENU',

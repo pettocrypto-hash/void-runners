@@ -486,6 +486,8 @@ test('Bossbrecher: hits on bosses and mini-bosses × stats.bossDamage (before th
     ];
   };
   const block = CONFIG.bosses.phalanx.shield.block;
-  assert.deepEqual(hit(null), [100, 100, Math.round(100 * (1 - block)), 100, 10]);
-  assert.deepEqual(hit({ add: {}, pct: { bossDamage: 0.3 } }), [130, 130, Math.round(130 * (1 - block)), 130, 10]);
+  // 2.0 QA: hits are no longer rounded – a shielded hit keeps its fraction (compared without float noise)
+  const r6 = (a) => a.map((v) => Math.round(v * 1e6) / 1e6);
+  assert.deepEqual(r6(hit(null)), r6([100, 100, 100 * (1 - block), 100, 10]));
+  assert.deepEqual(r6(hit({ add: {}, pct: { bossDamage: 0.3 } })), r6([130, 130, 130 * (1 - block), 130, 10]));
 });

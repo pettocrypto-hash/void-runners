@@ -136,7 +136,7 @@ export function createPortal(layer, ctx) {
       '<div class="vr-backdrop" aria-hidden="true"><span class="vr-portal-swirl"></span></div>' +
       '<div class="vr-portal-in">' +
       '<header class="vr-portal-head">' +
-      `<div class="vr-portal-kicker">${kicker}${daily ? `<i class="vr-daily-tag">${t('TAGES-CHALLENGE')}</i>` : ''}</div>` +
+      `<div class="vr-portal-kicker">${kicker}${daily ? `<i class="vr-daily-tag">${t('DAILY CHALLENGE')}</i>` : ''}</div>` +
       `<h2 class="vr-portal-title">${t('NOCH EINE MINUTE?')}</h2>` +
       `<p class="vr-portal-sub">${sub}</p>` +
       '</header>' +

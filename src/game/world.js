@@ -159,7 +159,8 @@ export function createWorld(opts = {}) {
     kills: 0,
     credits: 0,
     combo: { count: 0, timer: 0, best: 0 },
-    damageDealt: 0,
+    damageDealt: 0, // capped at the HP each enemy had left (balance tests)
+    damageOutput: 0, // 2.0 QA: every hit in full, overkill included (results screen, combat.js)
     damageTaken: 0,
     enemyKills,
     evolutions: [],
@@ -336,6 +337,11 @@ export function getRunSummary(world) {
     heat: world.heat,
     bestCombo: world.combo.best,
     damageDealt: Math.round(world.damageDealt),
+    // 2.0 QA (Kernboost): what the results screen shows – the whole output (a stronger build kills the
+    // same horde, so the capped damageDealt stays flat) and the build's damage multiplier at the end
+    // (stats.damage: runner, upgrades, Kernboost, passives; 1 in a fresh daily)
+    damageOutput: Math.round(world.damageOutput),
+    damageMult: Math.round(world.stats.damage * 100) / 100,
     zoneIndex: world.zoneIndex,
     characterId: world.characterId,
     seed: world.seed,

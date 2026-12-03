@@ -61,6 +61,22 @@ deiner Testerliste sehen sie.
 11. **Unterbrechungen:** Benachrichtigung, App-Wechsel, Bildschirm sperren, wie in `TESTANLEITUNG-2.0.md`
     unter Punkt 1.
 
+## Spätspiel testen mit der DEV-App (Cheats)
+
+Für alles, was viele Credits braucht – etwa den Kernboost Stufe für Stufe bis 25 (zusammen 4.255.800
+Credits) –, gibt es die DEV-App `android/app/build/outputs/apk/debug/app-debug.apk` („VOID RUNNERS DEV“,
+2.0.1). Sie ist eine eigene App mit eigenem Spielstand neben der Play-Version, kauft nichts, schickt
+nichts an die Rangliste und zeigt nur Test-Werbung.
+
+1. **Installieren:** Die Datei (35 MB) vom PC aufs Handy bringen (USB-Kabel, Google Drive) und antippen;
+   „Unbekannte Apps installieren“ einmalig erlauben. Steht eine ältere DEV-App drauf, wird sie ersetzt.
+2. **Cheats öffnen:** In den Einstellungen 5× auf die Versionsnummer tippen. Das Debug-Overlay zeigt
+   die Knöpfe, unter anderem **Y +1 Mio** (Credits), **V Upg max** (alle Upgrades auf Max, schaltet den
+   Kernboost frei), **G Gott**, **T +30s**, **X Boss**.
+3. **Kernboost:** Jede Stufe einzeln kaufen und prüfen: „Schaden ×… → ×…“ steigt pro Stufe um 0,02, die
+   Stufe zählt hoch (n/25), der Preis steigt, bei 25 steht „MAX“. Im Run steigen die Schadenszahlen
+   leicht mit.
+
 ## Rückmeldung
 
 Schreib mir, was dir auffällt, am besten mit Screenshot, Gerät und dem Schritt, bei dem es passiert ist.

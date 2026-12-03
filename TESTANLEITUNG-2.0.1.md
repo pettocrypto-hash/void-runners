@@ -48,9 +48,11 @@ deiner Testerliste sehen sie.
    - Passt das Menü ganz auf den Bildschirm, mit START unten und der Kopfzeile oben?
    - Ist der Timer im Run frei?
 5. **Upgrade-Klang:** Kommt beim Level-up wieder der Klang aus 1.x?
-6. **Kernboost** im Shop: Zeigt er „Schaden ×… → ×…“, und erhöht jede gekaufte Stufe die Zahl?
+6. **Kernboost und Waffenkalibrierung** im Shop: Zeigen beide „Schaden ×… → ×…“, und erhöht jede gekaufte
+   Stufe die Zahl? Die Titanhülle nennt die Regel „ein Treffer kostet immer mindestens 1 HP“.
 7. **Grafik:** Einstellungen → Grafik → Maximal. Ist das Bild sichtbar schärfer als auf Hoch?
 8. **Exklusiv-Skins:** Heben sich Neon-Geist und Sonnensturm im Menü und im Run deutlich ab?
+   - **NOVA mit gekauftem Kühlsystem:** Kreisen die Drohnen spürbar schneller als ohne?
 9. **Daily:** Jeder hat dort alle drei Spezialattacken auf Stufe 1, egal was im Shop gekauft ist.
 10. **Ton beim Start:**
     - Spielt die Musik ohne Tippen?

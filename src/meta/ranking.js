@@ -60,11 +60,14 @@ const RESERVED = new Set([
 // every staff word blocked any name it was part of, and the plurals passed.
 const STAFF_STRONG = new Set(['admin', 'admins', 'administrator', 'administrators', 'moderator', 'moderators', 'staff', 'official', 'officials']);
 const STAFF_WEAK = new Set(['mod', 'mods', 'support', 'owner', 'owners', 'developer', 'developers']);
-const STAFF_FILLER = new Set(['the', 'real', 'bot', 'x', 'xx', 'xxx', 'der', 'die', 'das']);
+// 2.0.1 review: with a word of a game's service team they pose as the operator too (TechSupport,
+// CustomerSupport, GameMod, GameDeveloper, KundenSupport)
+const STAFF_FILLER = new Set(['the', 'real', 'bot', 'x', 'xx', 'xxx', 'der', 'die', 'das', 'tech', 'customer', 'game', 'kunden', 'spiel']);
 // Long, unambiguous words are blocked anywhere in the name; short ones only as a whole part of it
 // (split at _, digits and case changes), so „Scunthorpe“, „Ignazio“ or „Grape“ stay allowed. The
 // shortest ones (ss, kkk) only when spelled with letters: digits read as letters make them out of
-// model names („GalaxyS5“, „Audi_S5“), and a part of digits alone („Agent_55“) is a number, no word.
+// model names („GalaxyS5“, „Audi_S5“), and a part of digits alone („Agent_55“) is a number, no word –
+// except next to a word or a code of the scene (2.0.1 review: „S5_88“, „Heil_S5“, „Waffen_55“).
 const OFFENSIVE_ANYWHERE = [
   'nigger', 'nigga', 'faggot', 'hitler', 'siegheil', 'fuck', 'fvck', 'phuck', 'whore', 'hurensohn', 'arschloch', 'wichser',
   'missgeburt', 'schwuchtel', 'schlampe', 'fotze', 'kurwa', 'pierdol', 'jebac', 'pedophil', 'paedophil', 'kuklux',
@@ -74,10 +77,11 @@ const OFFENSIVE_PART = new Set(['nazi', 'nazis', 'cunt', 'rape', 'rapist', 'pedo
 const LETTERS_ONLY_MAX = 3; // OFFENSIVE_PART words this short count only when spelled with letters
 // Neo-Nazi number codes: 1488 / 8814 anywhere, the others (88 „HH“, 18 „AH“, 14 „14 words“, 28
 // „B&H“) only next to a word of that scene (Heil88, Adolf_18, White14) – 88 alone is a birth year.
-// Not „aryan“: a common Indian first name, often with an age or a birth year (Aryan18, Aryan_14).
+// „aryan“ only with 88 („Aryan88“): a common Indian first name, often with an age or a birth year
+// (Aryan18, Aryan_14).
 const HATE_ANYWHERE = /1488|8814/;
 const HATE_CODES = new Set(['14', '18', '28', '88', '1488', '8814']);
-const HATE_CONTEXT = new Set(['heil', 'sieg', 'adolf', 'reich', 'arier', 'white', 'skinhead', 'fuehrer', 'fuhrer', 'hh', 'ah', 'sa', 'nsu', 'wpww']);
+const HATE_CONTEXT = new Set(['heil', 'sieg', 'adolf', 'reich', 'arier', 'white', 'skinhead', 'fuehrer', 'fuhrer', 'hh', 'ah', 'sa', 'nsu', 'wpww', 'waffen', 'totenkopf']);
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
 const LEET_L = { ...LEET, 1: 'l' }; // „Hit1er“: a 1 stands for an l as often as for an i
 
@@ -93,6 +97,7 @@ export function normalizeName(name) {
 const isDigits = (x) => /^[0-9]+$/.test(x);
 const unleetWith = (map) => (x) => (isDigits(x) ? x : x.replace(/[0-9]/g, (d) => map[d] || d)); // digits alone stay a number
 const UNLEET = [unleetWith(LEET), unleetWith(LEET_L)];
+const DIGITS_AS_LETTERS = [LEET, LEET_L].map((map) => (x) => x.replace(/[0-9]/g, (d) => map[d] || d)); // „55“ → „ss“ (next to the scene only)
 // a digit run stands for letters (N4zi), or separates words (Nazi88, SS1488), or both: the digits
 // at a word's edges separate, the inner ones are letters (N4zi88). leet: a digit was read as a letter.
 const DIGIT_READINGS = [
@@ -127,9 +132,10 @@ export function checkName(name) {
   if (typeof name !== 'string' || name.length < NAME_MIN) return { ok: false, reason: 'short' };
   if (name.length > NAME_MAX) return { ok: false, reason: 'long' };
   if (!NAME_RE.test(name)) return { ok: false, reason: 'chars' };
-  // a letter three times or more in a row also counts once („Naaazi“, „Fuuuck“)
-  const squeezed = name.replace(/([A-Za-z])\1\1+/g, '$1');
-  if (isBlocked(name) || (squeezed !== name && isBlocked(squeezed))) return { ok: false, reason: 'blocked' };
+  // a letter three times or more in a row also counts once, twice and three times („Naaazi“,
+  // „Fuuuck“, 2.0.1 review: „Nigggger“, „Kkkk“), in any case („Nnnazi“)
+  const squeezed = [1, 2, 3].map((n) => name.replace(/([A-Za-z])\1{2,}/gi, (run) => run.slice(0, n))).filter((v) => v !== name);
+  if (isBlocked(name) || squeezed.some(isBlocked)) return { ok: false, reason: 'blocked' };
   return { ok: true, reason: null };
 }
 
@@ -142,13 +148,19 @@ function isBlocked(name) {
   // long words anywhere, also with digits slipped in („Fu2ck“)
   for (const w of [...wholes, flat.replace(/[0-9]/g, '')]) for (const bad of [...OFFENSIVE_ANYWHERE, ...BRAND_ANYWHERE]) if (w.includes(bad)) return true;
   if (HATE_ANYWHERE.test(flat)) return true;
-  const codes = (low.match(/[0-9]+/g) || []).some((c) => HATE_CODES.has(c));
+  const numbers = low.match(/[0-9]+/g) || [];
+  const codes = numbers.some((c) => HATE_CODES.has(c));
   const filler = (p) => STAFF_WEAK.has(p) || STAFF_STRONG.has(p) || RESERVED.has(p) || STAFF_FILLER.has(p) || isDigits(p);
-  for (const { parts, leet } of readings(name)) {
+  const all = readings(name);
+  // a word or a code of the scene anywhere in the name: then ss and kkk count in digits too
+  const scene = codes || all.some(({ parts }) => parts.some((p) => HATE_CONTEXT.has(p)));
+  for (const { parts, leet } of all) {
     for (const part of parts) {
-      if (OFFENSIVE_PART.has(part) && (part.length > LETTERS_ONLY_MAX || !leet)) return true;
+      if (OFFENSIVE_PART.has(part) && (part.length > LETTERS_ONLY_MAX || !leet || scene)) return true;
+      if (scene && isDigits(part) && DIGITS_AS_LETTERS.some((u) => OFFENSIVE_PART.has(u(part)))) return true;
       if (STAFF_STRONG.has(part)) return true;
       if (codes && HATE_CONTEXT.has(part)) return true;
+      if (part === 'aryan' && numbers.includes('88')) return true;
     }
     if (parts.length > 1 && parts.every((p) => RESERVED.has(p))) return true;
     if (parts.some((p) => STAFF_WEAK.has(p)) && parts.every(filler)) return true;
@@ -232,20 +244,25 @@ export function boardsFor(run, now) {
 // Kernboost's +50 % damage on top of the upgrades), Phönix-Protokoll and the ad revive: 120 honest
 // runs to the death (every runner × zone, heat 0–10) lasted 5:57–13:44 (median 7:29–10:56 per heat),
 // at most 22.726 kills, level 118, 78.667 points; the god runs reach ≈ 31.800 kills at 15:00 at heat 0
-// and ≈ 59.800 at heat 10. Past the horizon nobody honest is still alive, so the limits stop growing
+// and ≈ 59.800 at heat 10. Past the horizon no bot is still alive, so the limits stop growing with t²
 // there: before, they kept growing with t² up to longRun, and a forged 25-minute run (263.250 kills,
-// level 435) took first place with 618.500 points unflagged. Kills and level at these limits still
+// level 435) took first place with 618.500 points unflagged. The kills grow on at the horizon's own
+// slope up to longRun (2.0.1 review: frozen, they flagged a player who outlives the bots by a few
+// minutes – 17–18 min – for KILL_RATE; the god runs' t² stays below that line up to 20:00), the level
+// stays (≈ 165 at 15:00 in the god runs, limit 267); the points have their own limit (ENVELOPE). Kills and level at these limits still
 // made 262.700 points (a daily 145.700) – three times the best honest run, first place again: the
 // points have their own limit since 2.0.1 (ENVELOPE below).
 const HORIZON = 900; // s
+const LONG_RUN = 1200; // s
 export const LIMITS = Object.freeze({
   killsAt: (t, heat) => {
     const s = Math.min(t, HORIZON);
-    return (300 + 2.5 * s + 0.045 * s * s) * (1 + (CONFIG.heat && CONFIG.heat.spawnRate ? CONFIG.heat.spawnRate : 0.15) * heat);
+    const past = Math.max(0, Math.min(t, LONG_RUN) - HORIZON); // on at the slope it had at the horizon
+    return (300 + 2.5 * s + 0.045 * s * s + (2.5 + 0.09 * HORIZON) * past) * (1 + (CONFIG.heat && CONFIG.heat.spawnRate ? CONFIG.heat.spawnRate : 0.15) * heat);
   },
   levelAt: (t) => 15 + Math.min(t, HORIZON) * 0.28, // an honest bot reached 72 at 5:21 (above the god runs: luck with cards)
-  horizon: HORIZON, // s: the measured range (god runs to 15:00; honest runs to 13:44, in 2.0.1 one of 984 to 15:03) – the limits stop growing here
-  longRun: 1200, // s: longer than any honest run lasts (the longest measured: 15:03) – flagged
+  horizon: HORIZON, // s: the measured range (god runs to 15:00; honest runs to 13:44, in 2.0.1 one of 984 to 15:03) – the kills grow linearly past it, the level stops
+  longRun: LONG_RUN, // s: longer than any honest run lasts (the longest measured: 15:03) – flagged
   portalSlack: 2, // s around a portal's open window (rounding of world.time, the decision state)
 });
 

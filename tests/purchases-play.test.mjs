@@ -487,12 +487,20 @@ test('Play: errors by err.code – cancelled, already owned (granted now), no co
   assert.deepEqual(await svc.purchase('starter'), { ok: false, id: 'starter', error: 'cancelled' });
   assert.equal(profile.purchases.starter, false);
 
+  // 2.0.1 review: on a product without a look at Play's list first, so the sheet itself is refused (the
+  // starter reads the list before the sheet: offline, that look fails first – below)
+  const sheetsBefore = play.calls.filter((x) => x === 'purchaseProduct').length;
   play.offline = true;
-  assert.equal((await svc.purchase('starter')).error, 'unavailable', 'Product not found (offline, not set up)');
+  assert.equal((await svc.purchase('skinsolar')).error, 'unavailable', 'Product not found (offline, not set up)');
   play.offline = false;
   play.setupFails = true;
-  assert.equal((await svc.purchase('starter')).error, 'unavailable', 'billing setup failed');
+  assert.equal((await svc.purchase('skinsolar')).error, 'unavailable', 'billing setup failed (message and code swapped)');
   play.setupFails = false;
+  assert.equal(play.calls.filter((x) => x === 'purchaseProduct').length, sheetsBefore + 2, 'both answers came from the sheet');
+  assert.ok(!profile.cosmetics.owned.includes('solarflare'));
+  play.offline = true;
+  assert.equal((await svc.purchase('starter')).error, 'unavailable', 'the starter: Play’s list cannot be read – not sold');
+  play.offline = false;
   play.answer = 'network';
   assert.equal((await svc.purchase('starter')).error, 'unavailable', 'NETWORK_ERROR');
 
@@ -639,6 +647,26 @@ test('Play: Werbefrei, the starter pack and the bundle read Play’s list before
   assert.equal(d.profile.purchases.noads && d.profile.purchases.starter, true);
   assert.equal(play4.calls.filter((x) => x === 'getPurchases').length, 2, 'the start-up recovery and the look before the sheet');
   d.svc.destroy();
+});
+
+test('Play (2.0.1 review): a skin whose grant main.js refuses is never noted as owned – once Play refunds it, it can be bought again', async () => {
+  const play = fakePlay();
+  let refusing = true;
+  const { svc, profile } = await device(play, { phone: 'rf1', refuse: (id) => refusing && id === 'skinghost' });
+  await quiet(play);
+  const first = await svc.purchase('skinghost');
+  assert.deepEqual([first.ok, first.granted], [true, false], 'paid on Play, not granted');
+  assert.equal(svc.owns('skinghost'), false, 'not noted as owned');
+  assert.equal((await svc.getProducts()).find((p) => p.id === 'skinghost').owned, false, 'the shop does not show it as bought');
+  assert.equal(play.acknowledged.length, 0, 'never settled: Play refunds it after 3 days');
+  // Play refunds the unsettled purchase: gone from its list. The grant works again – a new purchase
+  play.purchases = play.purchases.filter((t) => t.productIdentifier !== 'skinghost');
+  refusing = false;
+  const again = await svc.purchase('skinghost');
+  assert.deepEqual([again.ok, again.granted], [true, true], 'bought again and granted');
+  assert.equal(svc.owns('skinghost'), true);
+  assert.ok(profile.cosmetics.owned.includes('neonghost'), 'the skin is in the profile');
+  svc.destroy();
 });
 
 test('Play: a long purchase token is credited; a grant the profile refuses is never consumed – Play keeps that pack', async () => {

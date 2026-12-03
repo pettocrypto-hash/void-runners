@@ -47,7 +47,7 @@ test('names: rules, case, blocklist without false alarms, suggestions from the l
   // or a car model: GalaxyS5, Audi_S5), Aryan is a first name, the weak staff words are ordinary in a
   // compound (HomeOwner, SupportMain, Mod_Squad, Mod3rn) …
   for (const good of [
-    'Agent_55', 'Runner_55', 'Player_55', 'Room_55', 'Mustang_55', 'GalaxyS5', 'Audi_S5', 'Aryan18', 'Aryan_14', 'Aryan88',
+    'Agent_55', 'Runner_55', 'Player_55', 'Room_55', 'Mustang_55', 'GalaxyS5', 'Audi_S5', 'Aryan18', 'Aryan_14', 'Aryan1988', 'Pass_55_Go',
     'HomeOwner', 'DogOwner', 'SupportMain', 'Mod_Squad', 'Mod3rn', 'Rappe', 'Zzz_Sleepy', 'xXSniperXx', 'Kiss_Me', 'Pass55',
   ]) assert.ok(checkName(good).ok, good);
   // … but alone, with a number, an article or a decoration they still pose as the operator; plurals,
@@ -55,6 +55,14 @@ test('names: rules, case, blocklist without false alarms, suggestions from the l
   for (const bad of [
     'Pedophile', 'KuKluxKlan', 'Spasti', 'Admins', 'Mods', 'Moderators', 'Fvck', 'Naaazi', 'NAAAZI', 'Fuuuck',
     'Support24', 'VR_Mod', 'TheOwner', 'xXModXx', 'Mod_1', 'TheMods', 'Owners', 'GameAdmin', 'RealAdmin', 'Support_Bot',
+  ]) assert.equal(checkName(bad).reason, 'blocked', bad);
+  // 2.0.1 review of the review: next to the scene's words and codes the digit spellings of ss count
+  // again (S5_88: the SS runes with 88) – alone they stay model names and numbers (above); stretched
+  // letters in any case and to two or three letters; Aryan with 88; staff words with a service word
+  for (const bad of [
+    'S5_88', 'Heil_S5', 'HeilS5', 'Heil_5S', 'S5_Heil', 'Sieg_S5', 'Adolf_S5', 'Reich_S5', 'White_S5', 'Waffen_S5', 'WaffenS5',
+    'Waffen_5S', 'Waffen_55', 'S5_Totenkopf', 'Nnnazi', 'Kkkk', 'Nigggger', 'Aryan88', 'Aryan_88', 'Ary4n_88',
+    'TechSupport', 'CustomerSupport', 'GameMod', 'GameDeveloper', 'KundenSupport', 'Game_Mods',
   ]) assert.equal(checkName(bad).reason, 'blocked', bad);
   assert.equal(suggestName('Runner 1234'), 'Runner_1234');
   assert.equal(suggestName('Neo  Runner!'), 'Neo_Runner');
@@ -122,7 +130,7 @@ function forgedBest(daily) {
   return best;
 }
 
-test('limits stop at the measured horizon: a made-up endless run can no longer take first place unflagged', () => {
+test('limits stop growing with t² at the measured horizon: a made-up endless run can no longer take first place unflagged', () => {
   // the audit's run: 25 minutes, heat 10, kills and level at the old (still growing) limits
   const audit = { runId: 'audit-forged', version: '2.0.0', endedAt: T0, time: 1500, kills: 263250, level: 435, miniBossKills: 12, bossKilled: true, extracted: true, zoneIndex: 0, characterId: 'vex', heat: 10, daily: false, day: null };
   audit.score = runScore(audit);
@@ -131,9 +139,20 @@ test('limits stop at the measured horizon: a made-up endless run can no longer t
   assert.equal(v.ok, true, 'consistent: stored, but …');
   assert.equal(v.flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE | FLAG.LONG_RUN), FLAG.KILL_RATE | FLAG.LEVEL_RATE | FLAG.LONG_RUN, '… kept out of the lists');
   for (const heat of [0, 5, CONFIG.heat.max]) {
-    assert.equal(LIMITS.killsAt(LIMITS.horizon + 600, heat), LIMITS.killsAt(LIMITS.horizon, heat), `kills stop growing at heat ${heat}`);
-    assert.ok(LIMITS.killsAt(LIMITS.horizon - 60, heat) < LIMITS.killsAt(LIMITS.horizon, heat), 'and grow up to the horizon');
+    assert.ok(LIMITS.killsAt(LIMITS.horizon - 60, heat) < LIMITS.killsAt(LIMITS.horizon, heat), 'kills grow up to the horizon …');
+    // 2.0.1 review: … and on at the slope they had there, up to longRun – no longer with t² (a frozen
+    // limit flagged a player who outlives the bots: the god runs' t² past 15:00 stays below the line)
+    const at = LIMITS.killsAt(LIMITS.horizon, heat);
+    const slope = LIMITS.killsAt(LIMITS.horizon, heat) - LIMITS.killsAt(LIMITS.horizon - 1, heat);
+    assert.ok(Math.abs(LIMITS.killsAt(LIMITS.horizon + 120, heat) - (at + 120 * slope)) < 0.02 * at, `linear past the horizon at heat ${heat}`);
+    assert.equal(LIMITS.killsAt(LIMITS.longRun + 600, heat), LIMITS.killsAt(LIMITS.longRun, heat), 'and stop at longRun');
+    const god = 31800 * (1 + CONFIG.heat.spawnRate * heat) * ((LIMITS.longRun / LIMITS.horizon) ** 2); // the god runs' t² from 15:00 to 20:00
+    assert.ok(god < LIMITS.killsAt(LIMITS.longRun, heat), `a run that outlives the bots to 20:00 keeps its kills unflagged (${Math.round(god)})`);
   }
+  // a player who lives 18 minutes at heat 0 with the god runs' kills: no flag
+  const outlived = { runId: 'outlived-bots', version: '2.0.1', endedAt: T0, time: 1080, kills: Math.round(31800 * 1.44), level: 190, miniBossKills: 8, bossKilled: true, extracted: false, zoneIndex: 2, characterId: 'krait', heat: 0, daily: false, day: null };
+  outlived.score = runScore(outlived);
+  assert.equal(checkRun(outlived, { now: T0 }).flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE), 0, `18 minutes, ${outlived.kills} kills`);
   assert.equal(LIMITS.levelAt(LIMITS.horizon + 600), LIMITS.levelAt(LIMITS.horizon));
   assert.ok(LIMITS.horizon < LIMITS.longRun);
   assert.equal(v.flags & FLAG.SCORE_RATE, FLAG.SCORE_RATE, 'and its points are far above the envelope');
@@ -150,7 +169,9 @@ test('limits stop at the measured horizon: a made-up endless run can no longer t
     run.score = runScore(run);
     return run;
   };
-  for (const [run, points] of [[atLimits(CONFIG.heat.max, false), 262700], [atLimits(0, true), 145700]]) {
+  // (with the kills growing on past the horizon since the 2.0.1 review, a run at the limits has more
+  // points still – 387.950 and 195.800 – and the points limit flags it just the same)
+  for (const [run, points] of [[atLimits(CONFIG.heat.max, false), 387950], [atLimits(0, true), 195800]]) {
     assert.equal(run.score, points);
     const verdict = checkRun(run, { now: T0 });
     assert.equal(verdict.ok, true, 'stored for its owner (and a review) …');
@@ -244,9 +265,10 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
       // 2.0.1: the points envelope still describes the game – an honest run above 1.5 × the measured
       // best (¾ of the flag limit) means the game got stronger: re-measure (tools/ranking-envelope.mjs)
       assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.5, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${j.heat} (limit ${limit})`);
-      // the limits stop growing at the horizon because nobody honest lives that long – a stronger
-      // game (new upgrades, a rebalance) that outlives it needs new measurements
-      assert.ok(r.time < LIMITS.horizon, `${j.seed}: an honest run lasted ${Math.round(r.time)} s (horizon ${LIMITS.horizon} s)`);
+      // the limits stop growing with t² at the horizon because no bot lives that long (one of 984
+      // lasted 15:03) – a stronger game (new upgrades, a rebalance) that outlives longRun needs new
+      // measurements
+      assert.ok(r.time < LIMITS.longRun, `${j.seed}: an honest run lasted ${Math.round(r.time)} s (longRun ${LIMITS.longRun} s)`);
     }
   }
   const extracted = results.filter((r) => r.run.extracted).length;

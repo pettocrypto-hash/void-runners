@@ -1806,18 +1806,18 @@ function rewardedAvailable(placement) {
 }
 
 function refreshProducts() {
-  if (!purchases || typeof purchases.getProducts !== 'function') return;
+  if (!purchases || typeof purchases.getProducts !== 'function') return false;
   // 2.0 audit: one request at a time – a call while one is in flight leaves it to that answer (the start, the
   // menu, the shop, the pass sheet and every grant ask; the Play adapter runs each as its own billing call,
   // and a purchase tapped meanwhile waits behind all of them). A grant needs no newer answer: the prices
   // stay, and what is owned the views take from the profile.
-  if (productsAsk) return;
+  if (productsAsk) return false;
   let p;
   try {
     p = purchases.getProducts({ season: currentSeason() });
   } catch (err) {
     reportError(err, 'getProducts');
-    return;
+    return false;
   }
   productsAsk = Promise.resolve(p).then(
     (list) => {
@@ -1831,6 +1831,7 @@ function refreshProducts() {
       reportError(err, 'getProducts');
     },
   );
+  return true; // a request went out (refreshMissingPrices counts its window from it)
 }
 
 /**
@@ -1862,8 +1863,9 @@ function refreshMissingPrices() {
   if (!Array.isArray(list) || !(list.length === 0 || list.some((p) => !isObj(p) || typeof p.price !== 'string' || !p.price))) return;
   const at = performance.now();
   if (at - priceRetryAt < PRICE_RETRY_MS) return;
-  priceRetryAt = at;
-  refreshProducts();
+  // 2.0.1 review: the window counts from a request really sent – one still in flight (the start's) or
+  // no purchase service used it up, and an empty answer then waited 10 s for the next visit to ask
+  if (refreshProducts()) priceRetryAt = at;
 }
 
 function passSeasonOf(id, info) {
@@ -1947,8 +1949,13 @@ function applyPurchase(id, info) {
       grantRewardNow({ ...(isObj(STARTER_CFG.grants) ? STARTER_CFG.grants : {}) });
       changed = true;
     } else if (base === 'pass') {
-      if (metaFn('battlepass', 'grantPremium')) changed = !P.passSeasons.includes(season) && metaCall('battlepass', 'grantPremium', profile, season, now(), { restored }) !== undefined;
-      else if (!P.passSeasons.includes(season)) {
+      if (metaFn('battlepass', 'grantPremium')) {
+        // 2.0.1 review: a grant that threw is refused (null: never settled), not „had it already“
+        if (!P.passSeasons.includes(season)) {
+          if (metaCall('battlepass', 'grantPremium', profile, season, now(), { restored }) === undefined) return null;
+          changed = true;
+        }
+      } else if (!P.passSeasons.includes(season)) {
         P.passSeasons.push(season);
         if (isObj(profile.pass) && (Number(profile.pass.season) | 0) === season) profile.pass.premium = true;
         changed = true;
@@ -3350,11 +3357,27 @@ function saveRunSnapshot() {
  * books it as it ended: a death is never undone by continuing from before it. → true when kept.
  */
 function keepRunEnd(w, summary) {
+  const rec = JSON.stringify({ v: RUN_REC_VERSION, version: CONFIG.version, at: Date.now(), runId: w.runId, adReviveUsed, summary, world: null, ended: true });
   try {
-    localStorage.setItem(RUN_KEY, JSON.stringify({ v: RUN_REC_VERSION, version: CONFIG.version, at: Date.now(), runId: w.runId, adReviveUsed, summary, world: null, ended: true }));
+    localStorage.setItem(RUN_KEY, rec);
   } catch {
-    life.note('run-save-failed', 'end');
-    return false; // storage full or blocked: the snapshot from before stays – continued, never lost
+    // 2.0.1 review: no room – the snapshot from before is in the way, and the end record is far smaller:
+    // it takes its place (else, the meta layer never coming, the next start continued the run from
+    // before its death). Blocked for good: the snapshot from before goes back – continued, never lost.
+    let old = null;
+    try {
+      old = localStorage.getItem(RUN_KEY);
+      localStorage.removeItem(RUN_KEY);
+      localStorage.setItem(RUN_KEY, rec);
+    } catch {
+      try {
+        if (old !== null) localStorage.setItem(RUN_KEY, old);
+      } catch {
+        // nothing more to try: the results say „Speichern nicht möglich“
+      }
+      life.note('run-save-failed', 'end');
+      return false;
+    }
   }
   keptRunId = null; // no run on screen any more: its end waits like a snapshot that cannot be continued
   life.note('run-saved', 'end');

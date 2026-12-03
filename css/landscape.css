@@ -7,8 +7,9 @@
 /* ------------------------------------------------------------------------------------------------
    HUD: one compact block on top – row 1 level + XP bar, row 2 HP, counters, timer, portal, heat;
    the pause button spans both rows on the right. The boss bar sits under it in the middle.
-   Its bottom edge (≈ 64 CSS px, ≈ 96 with the boss bar) is what CONFIG.view.landscape.safeUp keeps
-   clear above the player.
+   Its bottom edge: 58 CSS px, 94 with the boss bar (summed in tests/landscape.test.mjs). Portals stay
+   below it through CONFIG.portal.landscapeBox; safeUp (110) is about 14 units taller than the band
+   left under the boss bar on 360-px screens.
    2.0.1: row 2 has to fit 612 px (640 px minus padding, and a camera cutout) with 4-digit kills,
    5-digit credits, an open portal and HEAT 10 or the daily score. Ten tracks with two empty spacers
    and an XP / HP column of at least 150 px needed ~700–740 px there: the last track, the pause

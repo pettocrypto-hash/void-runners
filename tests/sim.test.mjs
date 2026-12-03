@@ -814,7 +814,7 @@ async function mainTests() {
       if (row.z === 0) continue;
       const name = CONFIG.zones[row.z].name;
       // target 12–25 s like zone 1; the JÄGER has bossHpMul × the HP here. 2.0.1, measured with 240 seeds
-      // per zone: the fights fall in two groups, 5–15 s and 20–70 s, and the median sits in the gap – even
+      // per zone: the fights fall in two groups, 5–15 s and 20–70 s, the slow one spread flat over 20–70 s – even
       // 48 seeds put the VOID-KERN median anywhere in 21–41 s (p1–p99 of re-rolled seed sets; 12 seeds:
       // 11–54 s), so no median bound was both stable and tight. The mean of 36 seeds is steadier: VOID-KERN
       // 35 s (p1–p99 26–46 s), SYNTH-WÜSTE and ION-STURM 25 s. ≤ 48 s passes 99.7 % of re-rolls and stops

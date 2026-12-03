@@ -439,8 +439,13 @@ export function createPurchaseService(opts) {
           }
           const info = infoFor(id, s, t);
           const g = grant(id, info);
-          note(id, s, tokenOf(t));
-          if (g) await settle(p, id, t, s);
+          // noted only once granted, as in sync() (2.0.1 review: a refused grant was noted as owned –
+          // Play refunds the unsettled purchase after 3 days, and the record kept the skin „gekauft“:
+          // never buyable again on this device). The next recover() grants it under its own id.
+          if (g) {
+            note(id, s, tokenOf(t));
+            await settle(p, id, t, s);
+          }
           const granted = !!g;
           return pass ? { ok: true, id, season: s, granted } : info.tx ? { ok: true, id, granted, tx: info.tx } : { ok: true, id, granted };
         }),

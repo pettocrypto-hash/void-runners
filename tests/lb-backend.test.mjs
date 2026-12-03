@@ -72,6 +72,8 @@ function rowsRead(raw, s) {
     case SQL.listPut:
     case SQL.allow:
       return 2;
+    case SQL.counts:
+      return 4; // two buckets by their key
     case SQL.byKey:
     case SQL.auth:
     case SQL.best:
@@ -323,7 +325,7 @@ test('CORS: only the listed origins; preflight answers', async () => {
 
 test('names: digit and case variants of blocked words are refused by the server too', async () => {
   const h = setup();
-  for (const bad of ['Nazi1488', 'SS1488', 'NAZIking', 'VR_Admin', 'Admin1']) {
+  for (const bad of ['Nazi1488', 'SS1488', 'NAZIking', 'VR_Admin', 'Admin1', 'S5_88', 'Waffen_55', 'Heil_S5', 'TechSupport']) {
     assert.deepEqual((await h.call('GET', '/v1/names/' + bad)).body, { available: false, reason: 'blocked' }, bad);
     const r = await register(h, bad);
     assert.equal(r.status, 400, bad);
@@ -387,6 +389,59 @@ test('quotas: an own rank is counted once a minute and up to a daily budget; rep
   assert.ok(!h.log.some((s) => s.sql === SQL.rank || s.sql === SQL.allow) && h.cost().written === 0, `refused by the remembered budget: ${JSON.stringify(h.cost())}`);
   const counted = h.env.DB.raw.prepare("SELECT count FROM rate_limits WHERE bucket LIKE 'rankDay:' || ? || ':%'").get(a.body.playerId).count;
   assert.equal(counted, BUDGETS.rankDay.n, 'the counter stops at the budget');
+});
+
+test('quotas (2.0.1 review): a request one budget refuses counts on no other – a full network writes nothing for its players, a player at their limit spends none of the network’s', async () => {
+  const h = setup({ meter: true });
+  const raw = h.env.DB.raw;
+  const day = Math.floor(h.now / 86400000);
+  const expires = (day + 1) * 86400000;
+  const netKey = (ip) => createHash('sha256').update('vr-lb|' + netOf(ip)).digest('hex').slice(0, 16);
+  const count = (bucket) => (raw.prepare('SELECT count FROM rate_limits WHERE bucket = ?').get(bucket) || { count: 0 }).count;
+  const fill = (bucket, n) => raw.prepare('INSERT INTO rate_limits (bucket, count, expires) VALUES (?, ?, ?) ON CONFLICT (bucket) DO UPDATE SET count = excluded.count').run(bucket, n, expires);
+  // a dozen keys, each with a best (sent from their own networks) …
+  const players = [];
+  for (let i = 0; i < 12; i++) {
+    const p = await register(h, 'Netz_Spieler_' + i, undefined, '10.40.' + i + '.1');
+    assert.equal((await h.call('POST', '/v1/scores', { key: p.key, body: { run: run({ kills: 400 + i }) }, from: '10.40.' + i + '.1' })).status, 200);
+    players.push(p);
+  }
+  // … then one network has used up its daily results and counted ranks: its requests are refused
+  // and write no row at all – no player counter grows (before: one row per request, per key up to
+  // its own 300 + 150)
+  const NET = '10.77.0.1';
+  fill('submitNet:' + netKey(NET) + ':' + day, BUDGETS.submitNet.n);
+  fill('rankNet:' + netKey(NET) + ':' + day, BUDGETS.rankNet.n);
+  h.tick(61);
+  h.resetCost();
+  for (const p of players) {
+    for (let i = 0; i < 3; i++) {
+      h.tick(61);
+      assert.equal((await h.call('POST', '/v1/scores', { key: p.key, body: { run: run({ kills: 900 + i }) }, from: NET })).status, 429, 'the network’s results are used up');
+      assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: p.key, from: NET })).status, 429, 'and its counted ranks');
+    }
+  }
+  assert.equal(h.cost().written, 0, `a refused request writes nothing: ${JSON.stringify(h.cost())}`);
+  for (const p of players) {
+    assert.equal(count('submitDay:' + p.body.playerId + ':' + day), 1, 'the player’s results: only the one from their own network');
+    assert.equal(count('rankDay:' + p.body.playerId + ':' + day), 0, 'and no counted rank');
+  }
+  // the other way round: a player at their own limit spends none of a shared network's budget
+  const own = players[0];
+  fill('submitDay:' + own.body.playerId + ':' + day, BUDGETS.submitDay.n);
+  fill('rankDay:' + own.body.playerId + ':' + day, BUDGETS.rankDay.n);
+  const SHARED = '10.88.0.1';
+  h.tick(61);
+  h.resetCost();
+  assert.equal((await h.call('POST', '/v1/scores', { key: own.key, body: { run: run({ kills: 950 }) }, from: SHARED })).status, 429);
+  h.tick(61);
+  assert.equal((await h.call('GET', '/v1/leaderboard/me', { key: own.key, from: SHARED })).status, 429);
+  assert.equal(h.cost().written, 0, 'refused by the player’s budget: no row written');
+  assert.equal(count('submitNet:' + netKey(SHARED) + ':' + day) + count('rankNet:' + netKey(SHARED) + ':' + day), 0, 'the shared network keeps its whole budget');
+  // and another player on that network is still served
+  h.tick(61);
+  assert.equal((await h.call('POST', '/v1/scores', { key: players[1].key, body: { run: run({ kills: 960 }) }, from: SHARED })).status, 200);
+  assert.equal(count('submitNet:' + netKey(SHARED) + ':' + day), 1);
 });
 
 test('quotas: a run without a new best is answered without counting the board; a new best gets its rank', async () => {
@@ -636,6 +691,26 @@ test('migration 0002: on a 2.0.0 database with entries the counts match; a secon
   raw.exec("DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players WHERE player_id LIKE 'd-%'"); // the test-data wipe
   assert.equal(bucketDrift(raw), 0, 'kept right by the triggers');
   assert.equal(raw.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM rank_buckets').get().n, 0);
+});
+
+test('lists (2.0.1 review): an emptied snapshot keeps no floor – a new best below the old floor still stops a rebuild that read the list before it', async () => {
+  const h = setup();
+  const raw = h.env.DB.raw;
+  const high = run({ kills: 900 });
+  const low = run({ kills: 400 });
+  assert.ok(runScore(low) < runScore(high));
+  const a = await register(h, 'Boden_Hoch');
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: high } });
+  // a snapshot as a full list has it: its 100th (the floor) above the coming best, at or below the deleted one
+  const floor = runScore(low) + 1;
+  raw.prepare("INSERT INTO list_cache (board, body, floor, at, gen) VALUES ('alltime', '[]', ?, 1, 7) ON CONFLICT (board) DO UPDATE SET body = '[]', floor = excluded.floor, at = 1, gen = 7").run(floor);
+  raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run(a.body.playerId); // a ban by hand
+  assert.deepEqual({ ...raw.prepare("SELECT body, floor, gen FROM list_cache WHERE board = 'alltime'").get() }, { body: '', floor: 0, gen: 8 }, 'emptied, without its old floor');
+  // a rebuild reads the list now (gen 8) – a new best below the old floor arrives before it stores
+  const b = await register(h, 'Boden_Neu');
+  raw.prepare("UPDATE list_cache SET body = '', at = 0, floor = 0, gen = 8 WHERE board = 'alltime'").run(); // whatever the submit itself did
+  await h.call('POST', '/v1/scores', { key: b.key, body: { run: low } });
+  assert.ok(raw.prepare("SELECT gen FROM list_cache WHERE board = 'alltime'").get().gen > 8, 'the new gen drops the rebuild that read gen 8');
 });
 
 test('quotas: looping clients stay far below the free D1 quota for a whole day – on a board of 100.000 entries', { timeout: 600000 }, async () => {

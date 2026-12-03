@@ -6,8 +6,9 @@
 //   const audio = createAudio({ settings: { music, sfx } });
 //   audio.unlock();                    // call from every user gesture (autoplay policy); cheap, idempotent.
 //                                      // 2.0.1: also without one (the Android app at boot): a context
-//                                      // that does not run then schedules no sound until it runs or a
-//                                      // gesture comes (nothing piles up on its frozen clock)
+//                                      // that does not run then plays no effects and UI sounds until it
+//                                      // runs or a gesture comes (nothing piles up on its frozen clock;
+//                                      // only the song waits there and starts with the first tap)
 //   audio.consume(world.events, world) // once per frame, before events.clear()
 //   audio.ui(name, arg?)               // UI sounds, quieter than combat:
 //     'tap' | 'pick' | 'buy' | 'error' | 'open' | 'close' | 'toggle' | 'start' | 'reroll' | 'swap'

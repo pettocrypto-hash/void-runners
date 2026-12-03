@@ -19,7 +19,8 @@
 // count. main.js saves keep and the count per device (localStorage), so a slow phone starts on its
 // level the next time.
 // A steady cadence with cheap frames (2.0.1): slow seconds whose intervals are steady (spread
-// ≤ CAP_SPREAD of their mean) while the frames' own work stays small (≤ CAP_WORK_MS) are either a
+// ≤ CAP_SPREAD of their mean, the second's single longest interval left out – one skipped frame under
+// a 30-Hz cap is no unsteady cadence) while the frames' own work stays small (≤ CAP_WORK_MS) are either a
 // frame-rate cap – iOS Low Power Mode and battery savers hold requestAnimationFrame at 30 Hz, which a
 // lower resolution cannot lift – or a GPU that is slow in its own process (fill rate), which the
 // work time cannot see. So they step down as before, but the step is on trial and not saved (keep
@@ -72,6 +73,7 @@ export function createQuality(opts = {}) {
   let frames = 0;
   let slow = 0;
   let accSq = 0; // Σ dt² (the spread of the intervals)
+  let maxDt = 0; // the second's longest interval: left out of its spread
   let work = 0; // Σ workMs of the frames that reported it
   let worked = 0;
   let badSeconds = 0;
@@ -104,6 +106,7 @@ export function createQuality(opts = {}) {
       played += dtMs;
       acc += dtMs;
       accSq += dtMs * dtMs;
+      if (dtMs > maxDt) maxDt = dtMs;
       frames++;
       runMs += dtMs;
       runFrames++;
@@ -119,9 +122,14 @@ export function createQuality(opts = {}) {
       const avg = acc / frames;
       const share = slow / frames;
       const slowSecond = avg > SLOW_AVG_MS || share > SLOW_SHARE;
-      // steady intervals and cheap frames (header): a cap or the GPU – the run's judgement leaves it out
-      const spread = Math.sqrt(Math.max(0, accSq / frames - avg * avg));
-      const steady = slowSecond && worked * 2 > frames && work / worked <= CAP_WORK_MS && spread <= CAP_SPREAD * avg;
+      // steady intervals and cheap frames (header): a cap or the GPU – the run's judgement leaves it out.
+      // The spread leaves out the second's longest interval (2.0.1 review: one skipped frame at 30 Hz,
+      // 66.7 ms among 33.3, made the deciding second unsteady – 17 % – and saved the step as a slow
+      // device's; over many capped sessions a phone in Low Power Mode drifted down to Sparsam)
+      const rest = frames - 1;
+      const restAvg = rest > 0 ? (acc - maxDt) / rest : avg;
+      const spread = rest > 0 ? Math.sqrt(Math.max(0, (accSq - maxDt * maxDt) / rest - restAvg * restAvg)) : 0;
+      const steady = slowSecond && worked * 2 > frames && work / worked <= CAP_WORK_MS && spread <= CAP_SPREAD * restAvg;
       if (steady) {
         runMs -= acc;
         runFrames -= frames;
@@ -131,6 +139,7 @@ export function createQuality(opts = {}) {
       frames = 0;
       slow = 0;
       accSq = 0;
+      maxDt = 0;
       work = 0;
       worked = 0;
       const trial = auto && level !== keep;
@@ -169,6 +178,7 @@ export function createQuality(opts = {}) {
       frames = 0;
       slow = 0;
       accSq = 0;
+      maxDt = 0;
       work = 0;
       worked = 0;
       badSeconds = 0;

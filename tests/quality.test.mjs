@@ -103,6 +103,20 @@ test('2.0.1: a 30-Hz cap with cheap frames (iOS Low Power Mode, battery savers) 
   assert.equal(blind.state().keep, 'medium');
 });
 
+test('2.0.1 review: one skipped frame in the second that steps down (30-Hz cap) is still a steady cadence – tried and undone, never saved', () => {
+  // 30 Hz with cheap frames; in the third slow second, the one that decides, one frame is skipped
+  // (66.7 ms among 33.3 ± 1): before, that second counted as unsteady and the step was saved
+  const q = createQuality();
+  const skipped = (lv, i) => (i === 75 ? 66.7 : at30(lv, i));
+  const seen = play(q, 60, skipped, 3);
+  assert.deepEqual(seen.map((c) => c[2]), ['high', 'high', 'high'], 'keep stays Hoch: ' + JSON.stringify(seen));
+  assert.deepEqual([q.params.id, q.state().capped], ['high', true], 'tried, nothing gained: back on Hoch, a cap');
+  // two skipped frames in one second are no steady cadence: a device that misses frames
+  const twice = createQuality();
+  const seen2 = play(twice, 10, (lv, i) => (i === 75 || i === 80 ? 66.7 : at30(lv, i)), 3);
+  assert.equal(seen2[0] && seen2[0][2], 'medium', 'saved as a slow device: ' + JSON.stringify(seen2));
+});
+
 test('2.0.1: a GPU slow at its fill rate (steady 30 Hz, little JS work) steps down – the step that shortens the interval stays and is saved', () => {
   // fill-bound on Hoch: Mittel reaches 60 fps
   const q = createQuality();

@@ -14,7 +14,7 @@
 //      starter pack, the bundle and the skins are granted once
 // Limits the proof found (reported as open decisions, documented where the test meets them): player damage is
 // whole HP with at least 1 per hit (Titanhülle against weak hits, Blitzableiter against weak WEBER trails), and
-// weapon intervals run on the 60-Hz step (Orbital-Halo's needles; the drones' ramming has no cooldown at all).
+// weapon intervals run on the 60-Hz step (Orbital-Halo's needles; the drones' ramming ignores the cooldown stat).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
@@ -666,7 +666,7 @@ test('5. cooldown: every Kühlsystem level fires more shots per 10 s – every r
 // (needleCd 1 s / 5 drones) use it, and their 0,2-s interval moves by 0,48 frames per Kühlsystem level – the
 // 60-Hz step swallows some levels (needles per 10 s: 47 / 50 / 50 / 55 / 55 / 60, with Übertakter 5
 // 75 / 75 / 86 / 86 / 100 / 100). Open decision; the proof holds what is true today: never fewer.
-test('5. Drohnen-Orbit: the ramming has no cooldown (0,4 s per enemy) – Kühlsystem speeds up only Orbital-Halo’s needles, never fewer per level', () => {
+test('5. Drohnen-Orbit: the ramming ignores the cooldown stat (fixed 0,4 s per enemy) – Kühlsystem speeds up only Orbital-Halo’s needles, never fewer per level', () => {
   for (const over of [0, 5]) {
     const p = profile({}, 'nova');
     const rams = [];
@@ -1070,7 +1070,7 @@ test('5. hazardDamage: every Blitzableiter level takes HP off lightning (ION-STU
       prev = hits[0].v;
     }
   }
-  // WEBER trails, one hit at each minute of a run (WEBERs come from 1:00): the sum falls every level. A single
+  // WEBER trails, one hit every 20 s from 1:00 to 5:00 (WEBERs come from 1:00): the sum falls every level. A single
   // early trail hit of 11–14 HP can keep its whole HP for a level: player damage is whole HP (open decision)
   {
     const p = profile();

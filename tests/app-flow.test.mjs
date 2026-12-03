@@ -276,6 +276,16 @@ test('run snapshot: the storage is full just as the kept run ends before the lat
   assert.deepEqual([again.scene, again.runs], ['menu', 6], 'never continued, never twice');
 });
 
+test('run snapshot (2.0.1 review): no room for the kept run’s end and the meta layer never arrives – the end takes the snapshot’s place, booked once, never continued', () => {
+  const k = keptRichRun();
+  const f = start({ scenario: 'late-meta', storage: k.storage, late: true, endFirst: true, fullOnEnd: 'room', arrive: false });
+  assert.deepEqual([f.ended.kept.runId, f.ended.kept.ended], [k.runId, true], 'its end in place of the snapshot from before');
+  const next = start({ scenario: 'look', storage: f.storage });
+  assert.deepEqual([next.scene, next.runs, next.kept], ['menu', 6, null], 'the next start books it – the run from before its death is never continued');
+  const again = start({ scenario: 'look', storage: next.storage });
+  assert.equal(again.runs, 6, 'once');
+});
+
 test('run snapshot: the meta layer never arrives – the next start books the kept run’s end once and never continues it', () => {
   const k = keptRichRun();
   const f = start({ scenario: 'late-meta', storage: k.storage, late: true, endFirst: true, arrive: false });

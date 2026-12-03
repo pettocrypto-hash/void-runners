@@ -120,7 +120,7 @@ D1 gratis: 5 Mio. gelesene und 100.000 geschriebene Zeilen am Tag, für alle zus
 - **Rang:** eine Summe über `rank_buckets` (Einträge je 10.000-, 1.000-, 100- und 10-Punkte-Bereich, je Stufe höchstens etwa zehn Zeilen) und eine Einzelzählung nur im eigenen 10-Punkte-Bereich. Am Ende einer Liste mit 100.000 Einträgen ≈ 140 Zeilen. Exakt; erst ab über 50 Einträgen vor einem im selben 10-Punkte-Bereich wird dieser Teil geschätzt.
 - **Liste:** ein Schnappschuss je Board (`list_cache`), den die Trigger bei jeder Änderung, die ihn erreicht, leeren – auch bei SQL von Hand. Neu gelesen wird er nach einer solchen Änderung, spätestens nach einer Stunde.
 - **Im Speicher des Workers, ohne Zeile:** Namensprüfung 2/s und 30/min je Netz, Listen 60/min je Netz, Runs 30/min, Wiederholungen 10/min, ein Ergebnis je 20 s, eigener Rang 20/min je Spieler. Antworten für den eigenen Rang und wiederholte Runs hält er eine Minute, das Konto für Lesezugriffe 30 s. Das gilt je Isolate (Instanz); gebunden wird das Kontingent durch die Budgets unten.
-- **In D1 gezählt (`rate_limits`):** Anmeldungen 5 je Netz und Stunde, Ergebnisse 300 je Spieler und Tag und 300 je Netz und Tag, gezählte Ränge 150 je Spieler und Tag und 600 je Netz und Tag. Eine Ablehnung schreibt nichts und wird im Speicher gemerkt, danach liest sie auch keine Zeile mehr.
+- **In D1 gezählt (`rate_limits`):** Anmeldungen 5 je Netz und Stunde, Ergebnisse 300 je Spieler und Tag und 300 je Netz und Tag, gezählte Ränge 150 je Spieler und Tag und 600 je Netz und Tag. Eine Ablehnung schreibt nichts und wird im Speicher gemerkt, danach liest sie auch keine Zeile mehr. Ergebnis und gezählter Rang haben je ein Budget für Spieler und Netz: beide werden zuerst gelesen und nur gezählt, wenn beide Platz haben (`allowAll`; 2.0.1 Review: vorher zählte eine Anfrage, die das Netz-Budget ablehnte, beim Spieler weiter – 120 Schlüssel an einem Netz schrieben so die Hälfte der freien Schreibzugriffe eines Tages).
 
 Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, je ein Tag (Anteil am Tageskontingent):
 
@@ -166,14 +166,17 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
   UPDATE players SET username = ?, normalized_username = lower(?) WHERE player_id = ?;
   ```
 - **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse und die Zähler mit der Spieler-ID.
-- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit und Daily, mit Tag und Punkten) auch. Also nach einem Run fragen, der **kein** Bestwert war: seine Punkte oder Dauer, oder Runner, Zone und ungefähres Datum. Das Konto zum Code finden:
+- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit und Daily, mit Tag und Punkten) auch. Also nach Runs fragen, die **nie** ein Bestwert waren – auch kein früherer, der stand eine Zeit lang in der Liste: die genauen Punkte eines solchen Runs oder die genaue Dauer (auf die Sekunde) von zwei. Runner, Zone und ungefähres Datum reichen nicht, sie lassen sich raten (3 Runner × 4 Zonen; 2.0.1 Review). Das Konto zum Code finden:
   ```sql
   SELECT player_id, username, created_at FROM players WHERE upper(substr(replace(player_id, '-', ''), 1, 8)) = ?;
   ```
-  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores` (nur dort stehen die Runs, die keine Bestwerte sind):
+  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores`: die Runs, die nie in einer Liste standen – zurückgehaltene (`flags` ≠ 0) und solche, vor denen schon ein mindestens so guter Run lag (bei einem Daily auch einer desselben Tages). Der Name wird ohne Groß- und Kleinschreibung verglichen:
   ```sql
   SELECT s.created_at, s.score, s.time_s, s.zone, s.character FROM scores s JOIN players p ON p.player_id = s.player_id
-  WHERE p.username = ? AND s.score_id NOT IN (SELECT score_id FROM best_scores WHERE player_id = s.player_id) ORDER BY s.created_at DESC LIMIT 30;
+  WHERE p.normalized_username = lower(?) AND (s.flags <> 0 OR (
+    EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.created_at < s.created_at AND e.score >= s.score)
+    AND (s.daily_day IS NULL OR EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.daily_day = s.daily_day AND e.created_at < s.created_at AND e.score >= s.score))))
+  ORDER BY s.created_at DESC LIMIT 30;
   ```
   Dann wie der Worker löschen (`?` = die `player_id`):
   ```sql

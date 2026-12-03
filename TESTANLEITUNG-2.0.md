@@ -9,7 +9,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` · Test-App „VOID RUNNERS DEV“
 3. **Öffnen:** Tippe die Datei auf dem Handy an. Fragt Android nach „Unbekannte Apps installieren“, erlaube es einmalig für die App, mit der du die Datei öffnest (Dateien, Drive oder Browser).
 4. **Ergebnis:** Die App erscheint als **VOID RUNNERS DEV** neben der Play-Version.
    - **Spielstand:** Sie hat ihren eigenen. Deine Play-Version und ihr Spielstand bleiben unberührt.
-   - **Werbung:** Sie zeigt Test-Werbung. Kaufen lässt sich in ihr nichts: Google Play kennt die Test-App nicht, der Shop meldet dann „Google Play nicht erreichbar“ (nicht „Kauf abgebrochen“).
+   - **Werbung:** Sie zeigt Test-Werbung. Kaufen lässt sich in ihr nichts: Google Play kennt die Test-App nicht und nennt ihr keine Preise. Shop und Pass-Blatt zeigen deshalb „Gerade nicht verfügbar“ statt eines Preises, und das Starterpaket-Angebot erscheint nicht. Das ist so gewollt. Echte Testkäufe gehen nur in der App aus dem internen Test-Track der Play Console.
 5. **Schneller testen:** Tippe in der Pause oder in den Einstellungen 5× auf die Versionsnummer. Dann erscheint das Debug-Overlay, unter anderem mit Zeit-Sprung und Gott-Modus.
 
 ## Was zu prüfen ist (wichtigstes zuerst)

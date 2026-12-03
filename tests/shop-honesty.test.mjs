@@ -235,7 +235,7 @@ test('prices: a list without a price is asked for again where prices show; no sc
   // a product without the store's price has no buy button – so menu, shop and pass sheet ask Play again
   // (offline at the start), and its answer refreshes them
   assert.match(body('refreshMissingPrices'), /list\.length === 0 \|\| list\.some\(/);
-  assert.match(body('refreshMissingPrices'), /refreshProducts\(\);?\s*$/);
+  assert.match(body('refreshMissingPrices'), /if \(refreshProducts\(\)\) priceRetryAt = at;\s*$/);
   for (const name of ['openMenu', 'openShop', 'openPass']) assert.match(body(name), /refreshMissingPrices\(\)/, name);
   assert.match(body('refreshProducts'), /productsCache = list;\s*refreshMenus\(\);/);
   // the pass sheet's normalizer keeps the view's price, '' too – the config's euro only for a view without one
@@ -289,31 +289,38 @@ test('prices: one store request at a time; a list without a price is asked for a
   await flush();
   assert.equal(app.cache(), list);
   assert.equal(menus, 1, 'the answer refreshes the screens');
+  // 2.0.1 review: the menu's ask while the start's request was in flight sent nothing – it starts no
+  // window, so the next visit after the answer without a price asks at once
+  app.refreshMissingPrices();
+  assert.equal(asks.length, 2, 'an ask while a request was in flight does not delay the next real one');
+  asks[1].resolve(list);
+  await flush();
+  assert.equal(menus, 2);
   // menu, shop and pass sheet opened one after another: the missing price is asked for at most every ms
   clock += ms / 2;
   app.refreshMissingPrices();
-  assert.equal(asks.length, 1, 'not again within PRICE_RETRY_MS');
+  assert.equal(asks.length, 2, 'not again within PRICE_RETRY_MS');
   clock += ms / 2;
   app.refreshMissingPrices();
-  assert.equal(asks.length, 2, 'again after PRICE_RETRY_MS');
+  assert.equal(asks.length, 3, 'again after PRICE_RETRY_MS');
   app.refreshMissingPrices();
-  assert.equal(asks.length, 2);
+  assert.equal(asks.length, 3);
   // offline: the request fails – the next one may start (a grant is never held back by the retry limit)
-  asks[1].reject(new Error('offline'));
+  asks[2].reject(new Error('offline'));
   await flush();
   assert.equal(errors.length, 1);
   app.refreshProducts();
-  assert.equal(asks.length, 3);
-  asks[2].resolve(list.map((p) => ({ ...p, price: '1 €' })));
+  assert.equal(asks.length, 4);
+  asks[3].resolve(list.map((p) => ({ ...p, price: '1 €' })));
   await flush();
-  assert.equal(menus, 2);
+  assert.equal(menus, 3);
   clock += 10 * ms;
   app.refreshMissingPrices();
-  assert.equal(asks.length, 3, 'every price there: nothing to ask');
+  assert.equal(asks.length, 4, 'every price there: nothing to ask');
   // the web demo before its mock store answered: the views show the CONFIG prices, nothing to ask either
   const web = new Function(...names, code)(store, () => 3, (err) => errors.push(err), () => menus++, isObj, false, { now: () => clock });
   web.refreshMissingPrices();
-  assert.equal(asks.length, 3);
+  assert.equal(asks.length, 4);
 });
 
 test('purchase refused (booster cap, no store price): the screen it came from says why – never „Kauf abgebrochen“', async () => {

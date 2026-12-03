@@ -346,7 +346,7 @@ Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive. Grenzen `CONFIG.sta
 keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`). Grenze (2.0.1, `tests/upgrade-value.test.mjs`,
 offene Entscheidung): Eine Waffe feuert erst auf dem nächsten ganzen 60-Hz-Frame, der Überhang verfällt – jede Stufe
 bringt mehr Schüsse, bei schnellen Waffen aber nur einen Teil ihres Versprechens; bei Orbital-Halos Nadeln (0,2 s) bringt
-manche Kühlsystem-Stufe keine, und das Rammen der Drohnen hat gar keine Abklingzeit (0,4 s je Gegner).
+manche Kühlsystem-Stufe keine, und das Rammen der Drohnen nutzt die Abklingzeit nicht (fest 0,4 s je Gegner).
 
 ### 5.6 IDs
 
@@ -804,7 +804,8 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   Server-API) stehen als Kommentar in den Dateien, die Release-Checkliste im README.
 - **Klang (Stufe 4, §15.1/§15.2):** `services/audio.js` `createAudio({ settings: { music, sfx } })` → `unlock()`
   (bei jeder Geste; startet den AudioContext auch nach einer iOS-Unterbrechung; 2.0.1: ohne Geste – die App beim
-  Start – plant ein Kontext, der nicht läuft, nichts, bis er läuft oder eine Geste kommt), `consume(events, world)`,
+  Start – spielt ein Kontext, der nicht läuft, keine Effekte und UI-Klänge, bis er läuft oder eine Geste kommt; der
+  Song beginnt mit dem ersten Tippen), `consume(events, world)`,
   `ui(name, arg?)`, `music(track | null, { restart }?)` (`'menu'`, `'zone1'…'zone4'` aus `CONFIG.zones[i].music`,
   `'boss'`, 2.0: `'boss4'`, `'mini'`, `'extract'`, `'results'` nur als Datei, §23; `has(track)` sagt, ob ein Song spielen kann; Dateien aus `assets/music/tracks.json` per Web Audio, sonst ein prozeduraler Synth-Song; entpackt ist
   nur der hörbare Song, ein Song setzt dort fort, wo er aufhörte, `restart` beginnt am `tracks.json`-Start – auch
@@ -855,7 +856,7 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
   voller Run ≈ 650), NOVA/KRAIT-Median ±20 % von VEX, maximales Meta-Profil stärker, jeder Run endet;
   Zonen 2/3 halten mit mittlerem Meta-Profil mit Zone 1 Schritt (volle Runs der Zonen 2+ mit 36 Seeds: JÄGER@2:00 im
   Mittel ≤ 48 s, Zonen-Boss ≥ 35 % besiegt; behaltene Credits/min ≥ Zone 1; 2.0.1, gemessen mit 240 Seeds je Zone: die
-  JÄGER-Kämpfe zerfallen in 5–15 s und 20–70 s, der Median liegt in der Lücke und sprang selbst bei 48 Seeds
+  JÄGER-Kämpfe zerfallen in 5–15 s und 20–70 s, die langsame Gruppe verteilt sich flach über 20–70 s, darum sprang der Median selbst bei 48 Seeds
   zwischen 21 und 41 s, bei 12 Seeds zwischen 11 und 54 s – kein Median-Tor war stabil und scharf. Das Mittel aus 36
   Seeds: VOID-KERN ≈ 35 s, SYNTH-WÜSTE und ION-STURM ≈ 25 s; das Tor hält 99,7 % der neu gewürfelten Seed-Sätze und
   fängt einen 50 % längeren VOID-KERN-JÄGER in drei von vier; Zonen-Boss besiegt 83 / 67 / 58 %); Wirtschaft (alle Shop-Stufen ≥ 45 ×, teuerste Stufe ≥ 3 × eines
@@ -1776,8 +1777,8 @@ gilt dieser Abschnitt.
   stummen Kontext wach (Akku). Jetzt kommt sein Ton bei der ersten Rückkehr (`onReturn`); ein auf verborgener Seite
   erzeugter Dienst schläft wie eine verborgene App (`initAudio` → `suspend`: der Lebenszyklus meldet nur Wechsel),
   ein dabei entstehender Kontext läuft erst mit `resume()`. Verlangte der WebView doch eine Geste, bliebe der Kontext
-  bis zum ersten Tippen stehen; der Dienst plant bis dahin nichts auf seiner stehenden Uhr (sonst erklänge beim ersten
-  Tippen alles Aufgelaufene auf einmal). Tests: `tests/audio.test.mjs`, die ganze App im Fake-Browser über
+  bis zum ersten Tippen stehen; der Dienst plant bis dahin keine Effekte und UI-Klänge auf seiner stehenden Uhr (sonst
+  erklänge beim ersten Tippen alles Aufgelaufene auf einmal); nur der Song steht bereit und beginnt mit dem ersten Tippen. Tests: `tests/audio.test.mjs`, die ganze App im Fake-Browser über
   `tests/audio-app-child.mjs`.
 - **Pro Run-Frame** (nur wenn Events da sind), je in eigenem `try/catch`, vor `events.clear()`:
   `audio.consume(events, world)`, `haptics.consume(events)` (nur bei Vibration an).
@@ -2609,7 +2610,7 @@ Run plus „Daily heute“, Spieler-Code zur Anzeige (Gerätewechsel später).
   - Seit 2.0.1 eine Summe über `rank_buckets` (Einträge je 10.000-, 1.000-, 100- und 10-Punkte-Bereich, je Stufe höchstens etwa zehn Zeilen) plus eine Einzelzählung im eigenen 10-Punkte-Bereich über den Index `best_rank` (höchstens 50, darüber geschätzt). Vorher las jede Zählung alle Einträge davor. Gesamtzahl aus derselben Tabelle. Trigger auf `best_scores` halten die Zähler aktuell, auch bei SQL von Hand (`backend/migrations/0002_quota.sql`).
   - Gezählt wird bei `/me` (eine Minute im Speicher des Isolates, Tagesbudget je Spieler und Netz) und für die Boards, auf denen ein Run einen neuen Bestwert setzt. Ein wiederholter Run bekommt keine Ränge mehr.
 - **Rate-Limits:** kurze Fenster im Speicher des Isolates ohne D1-Zeile (Namensprüfung 2/s und 30/min, Listen 60/min, Runs 30/min, Wiederholungen 10/min, ein Ergebnis je 20 s, eigener Rang 20/min). In `rate_limits` nur noch Budgets: Anmeldungen 5 je Netz und Stunde, Ergebnisse 300 je Spieler und je Netz am Tag, gezählte Ränge 150 je Spieler und 600 je Netz am Tag. Je IP nur als gesalzener Hash (IPv6: je /64-Netz).
-  - Ein abgelehnter Request schreibt nichts; ein abgelehntes Budget merkt sich das Isolate und liest danach auch nichts mehr. Ein 429 nennt die Sekunden bis zum Ende des Fensters.
+  - Ein abgelehnter Request schreibt nichts; ein abgelehntes Budget merkt sich das Isolate und liest danach auch nichts mehr. Spieler- und Netz-Budget eines Ergebnisses oder gezählten Rangs werden zuerst gelesen und nur zusammen gezählt (`allowAll`, 2.0.1 Review), so verbraucht ein volles Netz kein Spieler-Budget und ein Spieler am Limit nicht das Netz-Budget seiner Nachbarn (CGNAT). Ein 429 nennt die Sekunden bis zum Ende des Fensters.
   - Ein stündlicher Cron Trigger (`wrangler.toml`) löscht abgelaufene Zähler und alte Listen-Schnappschüsse, das Löschen eines Kontos seine Zähler mit.
   - Top-Listen: eine pro Board, egal welches `n`, 30 s im Speicher des Isolates und im Edge-Cache, sonst ein Schnappschuss in `list_cache` (eine Zeile), den die Trigger bei jeder Änderung leeren. Listen und eigener Rang nur für Allzeit und die Daily von gestern, heute und morgen.
   - Das Konto liegt für Lesezugriffe 30 s im Speicher; Schreibzugriffe fragen D1.
@@ -2856,7 +2857,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Portale** (Audit 03.12.2026): Im Querformat gilt `CONFIG.portal.landscapeBox` (±290 × 60 oben / 100 unten), damit Portal und goldenes End-Portal ganz im Bild bleiben und nicht unter dem HUD liegen, auch nicht unter der Boss-Leiste (JÄGER und PHALANX kommen mit den Portalen um 2:00 und 4:00). Der Querformat-HUD endet bei 58 CSS-px, mit Boss-Leiste bei 94 (Gitterzeilen von `css/landscape.css`, im Test aus den Stylesheets summiert wie die 118/156 px des Hochformats). Über dem Spieler bleiben damit auf 360 px hohen Handys ≈ 96 Einheiten frei, auf 390 px ≈ 104; die Portal-Oberkante liegt bei 90. 2.0.1-Nachprüfung: Vorher war oben 80 (Oberkante 110 = `safeUp`), und auf 360 px hohen Handys lag gut ein Fünftel der Portale bis zu 14 Einheiten unter der Boss-Leiste. Die Box ist oben und unten kürzer als `minDist`: Zu steile Richtungen klappen flacher (`fitDirection`, extraction.js), ein gekapptes End-Portal rückt seitlich auf `minDist`. Hochformat platziert genau wie vorher.
     - **VOID-HERZ-Teleport** (Audit 03.12.2026): Zu steile Richtungen klappen ebenso flacher (gleiche Seite, gleiche Hälfte), bevor x und y wie bisher gekappt werden. So liegt das Ziel in beiden Ausrichtungen mindestens 120 vom Spieler. Vorher landete es im Querformat bis auf 50 heran (Körperkontakt ab 61). Im Hochformat passt jede Richtung, die Ziele bleiben exakt wie vorher.
   - **Oberfläche:** `css/landscape.css`; jede Regel steht unter `html.vr-landscape`, das Hochformat bleibt unberührt (Test). Die Anordnung:
-    - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“). 2.0.1: acht Spuren statt zehn, unter 760 px Portal- und Heat-Chip ohne Beschriftung – die zweite Zeile passt in 612 px, die Pause bleibt auch bei 640 px im Bild (vorher rechts hinausgeschoben). Die flexible Spur zentriert den Timer und wird nie schmaler als er (`minmax(max-content, 1fr)`; ein bloßes `1fr` fiel wegen `.vr-timebox { min-width: 0 }` auf 0 px, sobald die XP-Spalte ihre 230 px hatte – die Chips lagen über dem Timer); was fehlt, gibt die XP-/HP-Spalte ab (die HP-Leiste wird kürzer). `tests/ui-screens.test.mjs` legt die Zeile mit Androids Schriften aus (Roboto als obere Schranke, CSS-Grid-Spurgrößen), 640 × 360 bis 932 × 430, Deutsch und Englisch, mit Kamera-Aussparung. Der Schatten im Bosskampf ist der des Querformats (112 statt 162 px). Die Safe-Area-Sonde (`css/style.css .safe-probe`) misst auch den rechten Einzug: der feste Joystick rechts hält Abstand zu einer Kamera-Aussparung rechts (vorher immer 0).
+    - **Anzeige im Run:** zwei flache Zeilen, die Spezial-Knöpfe als Bogen um die Daumenecke (gespiegelt mit „Joystick rechts“). 2.0.1: acht Spuren statt zehn, unter 760 px Portal- und Heat-Chip ohne Beschriftung – die zweite Zeile passt in 612 px, die Pause bleibt auch bei 640 px im Bild (vorher rechts hinausgeschoben). Die flexible Spur zentriert den Timer und wird nie schmaler als er (`minmax(max-content, 1fr)`; ein bloßes `1fr` bekam wegen `.vr-timebox { min-width: 0 }` nur, was nach den 230 px der XP-Spalte übrig blieb – bei 640–760 px nichts, die Chips lagen über dem Timer); was fehlt, gibt die XP-/HP-Spalte ab (die HP-Leiste wird kürzer). `tests/ui-screens.test.mjs` legt die Zeile mit Androids Schriften aus (Roboto als obere Schranke, CSS-Grid-Spurgrößen), 640 × 360 bis 932 × 430, Deutsch und Englisch, mit Kamera-Aussparung. Der Schatten im Bosskampf ist der des Querformats (112 statt 162 px). Die Safe-Area-Sonde (`css/style.css .safe-probe`) misst auch den rechten Einzug: der feste Joystick rechts hält Abstand zu einer Kamera-Aussparung rechts (vorher immer 0).
     - **Hauptmenü:** zwei Hälften: links Runner und Skins, rechts Mining, Zonen, Hub sowie SHOP, Einstellungen und START in einer Zeile. 2.0.1: START nie schmaler als sein Wort (`minmax(min-content, 1fr)`); mit Tagesbonus- oder Angebotsknopf und unter 720 px zeigt SHOP nur sein Symbol (Name bleibt „Shop“), unter 720 px verliert START dann das ▶ (ein gesperrtes START behält sein Schloss, mit Extraknopf bricht die Zeile dann unter ≈ 700 px um); mit beiden Extraknöpfen unter ≈ 800 px bricht die Zeile notfalls um. 4 px zwischen den Hub-Kacheln. Auf dem Handy gelten die Lücken der kurzen Bildschirme (5 px zwischen den Hälften, den Zeilen und vor START) – gewollt, sonst passt die SHOP-Zeile bei 720 px nicht neben START; 18/8 px (und 8/10 px im Fuß) nur auf hohen Bildschirmen.
     - **Level-up:** die Karten nebeneinander.
     - **Ergebnis:** links das Urteil und die Knöpfe, rechts der Inhalt, der scrollt. 2.0.1: der Kopf (Titel, bis zu fünf Notizen) scrollt selbst, solange er passt bleibt er mittig – vorher ragte er über den oberen Rand und unter NOCHMAL.

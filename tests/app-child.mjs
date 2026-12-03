@@ -241,10 +241,12 @@ const SCENARIOS = {
     }
     if (job.endFirst) {
       if (job.fullOnEnd) {
-        // the storage is full just when the run's end is to be kept
+        // the storage is full just when the run's end is to be kept – for good, or ('room') only while
+        // the snapshot from before still takes the room
         const set = globalThis.localStorage.setItem;
         globalThis.localStorage.setItem = (k, v) => {
-          if (k === 'voidrunners.run' && String(v).includes('"ended":true')) throw new Error('QuotaExceededError (tests/app-child.mjs)');
+          const roomless = job.fullOnEnd !== 'room' || globalThis.localStorage.getItem(k) !== null;
+          if (k === 'voidrunners.run' && String(v).includes('"ended":true') && roomless) throw new Error('QuotaExceededError (tests/app-child.mjs)');
           return set(k, v);
         };
       }

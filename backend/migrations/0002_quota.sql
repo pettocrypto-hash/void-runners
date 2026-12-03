@@ -18,11 +18,13 @@ CREATE TABLE IF NOT EXISTS rank_buckets (
 ) WITHOUT ROWID;
 
 -- The served top list per board (the JSON of GET /v1/leaderboard/top): one row read instead of 100
--- entries and their players, in every Worker isolate. The triggers below empty it (body '', at = 0, a
--- new gen) whenever a change can reach it – the worker's and every statement by hand alike (a ban, a
+-- entries and their players, in every Worker isolate. The triggers below empty it (body '', at = 0,
+-- floor 0, a new gen) whenever a change can reach it – the worker's and every statement by hand alike (a ban, a
 -- rename, a deletion: the old name is gone from it at once) –, the next read rebuilds it. floor: the
--- lowest score in it (0 below 100 entries), a best below it cannot change the list. gen: a rebuild
--- that saw an older state is dropped.
+-- lowest score in it (0 below 100 entries), a best below it cannot change the list; an emptied one
+-- has none (2.0.1 review: after a deletion the real 100th can lie below the old floor, and a best
+-- between the two that came while a rebuild read the list left it out of the stored one). gen: a
+-- rebuild that saw an older state is dropped.
 CREATE TABLE IF NOT EXISTS list_cache (
   board TEXT PRIMARY KEY,
   body TEXT NOT NULL,
@@ -39,7 +41,7 @@ CREATE TRIGGER IF NOT EXISTS best_scores_rank_ins AFTER INSERT ON best_scores BE
   INSERT INTO rank_buckets (board, w, b, n) VALUES (NEW.board, 0, 0, 1), (NEW.board, 10000, NEW.best_score / 10000, 1),
     (NEW.board, 1000, NEW.best_score / 1000, 1), (NEW.board, 100, NEW.best_score / 100, 1), (NEW.board, 10, NEW.best_score / 10, 1)
     ON CONFLICT (board, w, b) DO UPDATE SET n = n + 1;
-  UPDATE list_cache SET body = '', at = 0, gen = gen + 1 WHERE board = NEW.board AND floor <= NEW.best_score;
+  UPDATE list_cache SET body = '', at = 0, floor = 0, gen = gen + 1 WHERE board = NEW.board AND floor <= NEW.best_score;
 END;
 
 CREATE TRIGGER IF NOT EXISTS best_scores_rank_del AFTER DELETE ON best_scores BEGIN
@@ -48,7 +50,7 @@ CREATE TRIGGER IF NOT EXISTS best_scores_rank_del AFTER DELETE ON best_scores BE
   UPDATE rank_buckets SET n = n - 1 WHERE board = OLD.board AND w = 1000 AND b = OLD.best_score / 1000;
   UPDATE rank_buckets SET n = n - 1 WHERE board = OLD.board AND w = 100 AND b = OLD.best_score / 100;
   UPDATE rank_buckets SET n = n - 1 WHERE board = OLD.board AND w = 10 AND b = OLD.best_score / 10;
-  UPDATE list_cache SET body = '', at = 0, gen = gen + 1 WHERE board = OLD.board AND floor <= OLD.best_score;
+  UPDATE list_cache SET body = '', at = 0, floor = 0, gen = gen + 1 WHERE board = OLD.board AND floor <= OLD.best_score;
 END;
 
 -- a new best: out of its old ranges, into the new ones (each level only when it changes; the worker
@@ -73,12 +75,12 @@ CREATE TRIGGER IF NOT EXISTS best_scores_rank_upd AFTER UPDATE OF board, best_sc
     AND (OLD.board <> NEW.board OR OLD.best_score / 10 <> NEW.best_score / 10);
   INSERT INTO rank_buckets (board, w, b, n) SELECT NEW.board, 10, NEW.best_score / 10, 1
     WHERE OLD.board <> NEW.board OR OLD.best_score / 10 <> NEW.best_score / 10 ON CONFLICT (board, w, b) DO UPDATE SET n = n + 1;
-  UPDATE list_cache SET body = '', at = 0, gen = gen + 1 WHERE board IN (OLD.board, NEW.board) AND floor <= MAX(OLD.best_score, NEW.best_score);
+  UPDATE list_cache SET body = '', at = 0, floor = 0, gen = gen + 1 WHERE board IN (OLD.board, NEW.board) AND floor <= MAX(OLD.best_score, NEW.best_score);
 END;
 
 -- a rename or a ban changes every list the player is in
 CREATE TRIGGER IF NOT EXISTS players_list_upd AFTER UPDATE OF username, banned ON players BEGIN
-  UPDATE list_cache SET body = '', at = 0, gen = gen + 1;
+  UPDATE list_cache SET body = '', at = 0, floor = 0, gen = gen + 1;
 END;
 
 -- the entries already there (from scratch: a second run counts again; a write in between is counted

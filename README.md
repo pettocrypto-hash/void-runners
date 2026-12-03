@@ -323,7 +323,8 @@ höhere Version, also wie bei der Website vorher anheben) und synchronisieren da
 **Test-App auf dem Handy**
 - Die APK aufs Handy, öffnen, „Installation aus dieser Quelle zulassen“, installieren. Vor der ersten
   Play-Version wieder deinstallieren (anderer Schlüssel, Android lehnt das Update sonst ab).
-- Prüfen: Vollbild und Hochformat, Musik nach dem ersten Antippen, Vibration, die Zurück-Taste schließt
+- Prüfen: Vollbild und Hochformat, Ton ab dem Start ohne Tippen (Musik aus: kein Schnipsel), Kaltstart sofort in
+  den Hintergrund: keine Musik, Ton bei der Rückkehr, Vibration, die Zurück-Taste schließt
   Fenster, das Einwilligungsformular (ab dem 2. Run oder im Menü), Test-Anzeigen „Test Ad“ beim
   Wiederbeleben, Verdoppeln und Neu mischen, App-Wechsel mitten im Run (Pause, Ton kommt wieder).
 - Fehlersuche: Handy per USB, am PC `chrome://inspect` – zeigt die Konsole der Test-App.

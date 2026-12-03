@@ -46,7 +46,8 @@ const LIST_MAX_AGE_MS = 3600000; // a list snapshot (list_cache): rebuilt after 
 const ME_TTL_MS = 60000; // an own rank in the isolate's memory
 const NEAR_MAX = 50; // entries ahead counted one by one in the player's own 10-point range (beyond: estimated)
 // D1 counters (rate_limits, the same for every isolate): only for work that writes rows or reads more
-// than a handful. A refused request writes nothing.
+// than a handful. A refused request writes nothing: a result or a counted rank has a player's and a
+// network's budget, both are read first and counted only when both have room (allowAll).
 const BUDGETS = {
   register: { n: 5, s: 3600 }, // registrations per network (IPv4 address, IPv6 /64) and hour
   submitDay: { n: 300, s: 86400 }, // results per player and day …
@@ -117,6 +118,7 @@ export const SQL = Object.freeze({
   listGen: 'SELECT gen FROM list_cache WHERE board = ?',
   listPut: 'UPDATE list_cache SET body = ?, floor = ?, at = ? WHERE board = ? AND gen = ?',
   allow: 'INSERT INTO rate_limits (bucket, count, expires) VALUES (?, 1, ?) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count',
+  counts: 'SELECT bucket, count FROM rate_limits WHERE bucket IN (?, ?)', // allowAll: the two budgets of one request
   sweep: 'DELETE FROM rate_limits WHERE expires < ?',
   sweepLists: "DELETE FROM list_cache WHERE board LIKE 'daily-%' AND board < ?",
 });
@@ -267,8 +269,8 @@ export async function handle(request, env, ctx, opts) {
     me = await auth(request, db, mem, now, true);
     if (!me) return json(401, { error: 'auth' }, head);
     if (me.banned) return json(403, { error: 'banned' }, head);
-    if (!(await allow(db, mem, 'submitDay', me.player_id, BUDGETS.submitDay, now))) return limited(head, BUDGETS.submitDay, now);
-    if (!(await allow(db, mem, 'submitNet', await ipKey(request, env), BUDGETS.submitNet, now))) return limited(head, BUDGETS.submitNet, now);
+    const refused = await allowAll(db, mem, [['submitDay', me.player_id, BUDGETS.submitDay], ['submitNet', await ipKey(request, env), BUDGETS.submitNet]], now);
+    if (refused) return limited(head, refused, now);
     const ins = await db
       .prepare(SQL.insertScore)
       .bind(
@@ -343,8 +345,8 @@ export async function handle(request, env, ctx, opts) {
       const t = await db.prepare(SQL.total).bind(board).first();
       s = { rank: null, best: null, gapUp: null, total: t ? Math.max(0, t.n) : 0 };
     } else {
-      if (!(await allow(db, mem, 'rankDay', me.player_id, BUDGETS.rankDay, now))) return limited(head, BUDGETS.rankDay, now);
-      if (!(await allow(db, mem, 'rankNet', await ipKey(request, env), BUDGETS.rankNet, now))) return limited(head, BUDGETS.rankNet, now);
+      const refused = await allowAll(db, mem, [['rankDay', me.player_id, BUDGETS.rankDay], ['rankNet', await ipKey(request, env), BUDGETS.rankNet]], now);
+      if (refused) return limited(head, refused, now);
       s = { ...(await rankOf(db, board, row.best_score, row.best_at, me.player_id)), best: row.best_score };
     }
     const body = { board, name: me.username, rank: s.rank, best: s.best, gapUp: s.gapUp, total: Math.max(s.total, s.rank || 0) };
@@ -444,11 +446,46 @@ async function allow(db, mem, kind, who, rule, now) {
   const bucket = `${kind}:${who}:${win}`;
   if (mem.full.has(bucket)) return false;
   const row = await db.prepare(SQL.allow).bind(bucket, (win + 1) * rule.s * 1000, rule.n).first();
-  if (!row) {
-    if (mem.full.size >= HITS_MAX) mem.full.clear(); // the key holds its window: an old one never matches again
-    mem.full.set(bucket, true);
-  }
+  if (!row) markFull(mem, bucket);
   return !!row;
+}
+
+function markFull(mem, bucket) {
+  if (mem.full.size >= HITS_MAX) mem.full.clear(); // the key holds its window: an old one never matches again
+  mem.full.set(bucket, true);
+}
+
+/**
+ * Two budgets of one request – [[kind, who, rule], [kind, who, rule]], the player's and the network's
+ * – read first and counted only when both have room (2.0.1 review): a request one of them refuses
+ * writes no row for the other, so a full network never spends a player's budget (looping keys on one
+ * network wrote half the free D1 writes a day that way) and a player at their own limit never spends
+ * the network's that CGNAT neighbours share. → the refusing rule, or null (allowed and counted). Two
+ * isolates at the same moment can both pass the read: SQL.allow still stops each counter at its
+ * limit, so at worst one request is counted on one budget and refused by the other.
+ */
+async function allowAll(db, mem, checks, now) {
+  const items = checks.map(([kind, who, rule]) => {
+    const win = Math.floor(now / (rule.s * 1000));
+    return { bucket: `${kind}:${who}:${win}`, expires: (win + 1) * rule.s * 1000, rule };
+  });
+  for (const it of items) if (mem.full.has(it.bucket)) return it.rule;
+  const res = await db.prepare(SQL.counts).bind(items[0].bucket, items[1].bucket).all();
+  const counts = new Map(((res && res.results) || []).map((r) => [r.bucket, r.count]));
+  for (const it of items) {
+    if ((counts.get(it.bucket) || 0) >= it.rule.n) {
+      markFull(mem, it.bucket);
+      return it.rule;
+    }
+  }
+  for (const it of items) {
+    const row = await db.prepare(SQL.allow).bind(it.bucket, it.expires, it.rule.n).first();
+    if (!row) {
+      markFull(mem, it.bucket);
+      return it.rule;
+    }
+  }
+  return null;
 }
 
 /** Deletes the expired rate-limit rows and the snapshots of dailies before yesterday (the hourly cron); resolves either way. */

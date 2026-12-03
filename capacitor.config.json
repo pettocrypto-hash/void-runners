@@ -11,6 +11,9 @@
       "hidden": true,
       "style": "DARK",
       "initialViewportFitValueHint": "cover"
+    },
+    "NativePurchases": {
+      "autoFinishTransactions": false
     }
   }
 }

@@ -77,7 +77,7 @@ führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
 | `noads` | Werbefrei | 3,99 € | einmalig |
 | `starter` | Starterpaket (10.000 Credits + Skin „Starter-Chrom“) | 2,99 € | einmalig |
 | `bundle` | Werbefrei + Starterpaket | 5,99 € | einmalig (nur solange man keins von beiden hat) |
-| `pass` | Premium-Pass | 4,99 € | je Saison (wird verbraucht) |
+| `pass` | Premium-Pass | 4,99 € | je Saison (bleibt bis Saisonende bestätigt und lässt sich so wiederherstellen, danach verbraucht die App ihn) |
 | `credits5k` | 5.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft) |
 | `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
 | `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |

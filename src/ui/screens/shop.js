@@ -17,7 +17,10 @@
 // SKINS: swatch (ship + trail colour), source text ("Battle Pass Stufe 10"); shop skins are bought
 // with credits like everything else, owned ones are chosen with WÄHLEN → onSelectSkin(id).
 // PREMIUM: real-money products (Werbefrei, Starterpaket, Premium-Pass) → onBuyProduct(id) on one
-// tap (the store / demo dialog is the confirmation); a returned Promise keeps the button busy.
+// tap (the store / demo dialog is the confirmation); a returned Promise keeps the button busy (in the
+// SKINS tab too). A failed result's note ({ text, kind, icon }, main.js: pending, already owned, no
+// connection) is the snack, otherwise „Kauf abgebrochen“. 2.0 audit: opts.appOnly (product ids the
+// web demo does not sell: packs, booster) shows those rows as „Nur in der Android-App“, no button.
 // No red dot ever points at real-money items.
 // Escape / Backspace / ZURÜCK close the shop (then onClose); ←/→ switch tabs.
 // Global toasts wait while the shop is open, so the shop shows its own small toast ("snack").
@@ -175,7 +178,7 @@ export function swatchHtml(color, trail, cls = '') {
   return `<span class="vr-swatch${cls ? ' ' + cls : ''}" style="--s:${color};--t:${trail || color}">${icon('ship', color)}<i></i></span>`;
 }
 
-function skinRow(s, fallbackColor, productPrice = '') {
+export function skinRow(s, fallbackColor, productPrice = '', busy = false) {
   const key = 'skin:' + s.id;
   const color = s.color || fallbackColor;
   const trail = s.trail || color;
@@ -183,8 +186,8 @@ function skinRow(s, fallbackColor, productPrice = '') {
   if (s.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('AKTIV')}</b></span>`;
   else if (s.owned) act = `<button type="button" class="vr-pick" data-skin="${esc(s.id)}">${t('WÄHLEN')}</button>`;
   else if (s.cost !== null) act = priceHtml(key, s);
-  // 2.0: a real-money skin – bought right here (the store asks for confirmation)
-  else if (s.product && productPrice) act = `<button type="button" class="vr-money" data-product="${esc(s.product)}" aria-label="${t('{0} für {1} kaufen', esc(s.name), esc(productPrice))}"><b>${esc(productPrice)}</b></button>`;
+  // 2.0: a real-money skin – bought right here (the store asks for confirmation; busy meanwhile)
+  else if (s.product && productPrice) act = `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(s.product)}" aria-label="${t('{0} für {1} kaufen', esc(s.name), esc(productPrice))}"><b>${esc(productPrice)}</b></button>`;
   else act = `<span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span>`;
   const src =
     !s.owned && s.sourceText
@@ -273,18 +276,24 @@ function overclockRow(o, fresh) {
   );
 }
 
-function productRow(p, busy, demo = true) {
+export function productRow(p, busy, demo = true, appOnly = false) {
   const key = 'product:' + p.id;
+  // 2.0 audit (web demo): credit packs and the booster are sold in the Android app only – a free test
+  // purchase could be repeated without limit (services/purchases.js); the row says so, no buy button
+  const app = appOnly && !p.owned;
   const act = p.owned
     ? `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${esc(p.ownedText || t('GEKAUFT'))}</b></span>`
-    : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${t('{0} für {1} kaufen', esc(p.name), esc(p.price || t('Preis')))}${demo ? ' ' + t('(Testkauf)') : ''}">` +
-      `<b>${esc(p.price || t('KAUFEN'))}</b></button>`;
+    : app
+      ? `<span class="vr-state is-lock" role="img" aria-label="${t('Nur in der Android-App')}">${icon('phone', null, { glow: false })}</span>`
+      : `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(p.id)}" aria-label="${t('{0} für {1} kaufen', esc(p.name), esc(p.price || t('Preis')))}${demo ? ' ' + t('(Testkauf)') : ''}">` +
+        `<b>${esc(p.price || t('KAUFEN'))}</b></button>`;
   return (
     `<div class="vr-srow k-prod${p.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:#ffd23f;--c-rgb:255, 210, 63">` +
     `<span class="vr-srow-ico">${icon(PRODUCT_ICON[p.id] || 'premium', '#ffd23f')}</span>` +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(p.name)}</b></div>` +
     (p.desc ? `<div class="vr-srow-desc">${esc(p.desc)}</div>` : '') +
+    (app ? `<div class="vr-srow-valid">${icon('phone', null, { glow: false })}<span>${t('Nur in der Android-App')}</span></div>` : '') +
     // the pass: which season and how long it runs (a static fact, never a ticking timer) and, in
     // the last days of a season, what a pass bought now still brings
     (p.validText ? `<div class="vr-srow-valid">${icon('clock', null, { glow: false })}<span>${esc(p.validText)}</span></div>` : '') +
@@ -424,9 +433,12 @@ export function createShop(layer, ctx) {
         const p = (data.premium || []).find((x) => x.id === pid);
         return p && !p.owned ? p.price : '';
       };
-      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? priceOf(s.product) : '');
+      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? priceOf(s.product) : '', !!s.product && busyProducts.has(s.product));
     }
-    else for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false);
+    else {
+      const appOnly = Array.isArray(opts.appOnly) ? opts.appOnly : [];
+      for (const p of data.premium || []) html += productRow(p, busyProducts.has(p.id), opts.demo !== false, appOnly.includes(p.id));
+    }
     if (!html) html = `<div class="vr-shop-empty">${t('Hier gibt es noch nichts.')}</div>`;
     else if (tab === 'weapons') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Gekaufte Waffen kommen im Run als Level-up-Karte.')}</span></div>`;
@@ -439,8 +451,10 @@ export function createShop(layer, ctx) {
     } else if (tab === 'skins') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.')}</span></div>`;
     } else if (tab === 'premium') {
-      // 2.0: the web demo's mock purchases say so; the app sells for real through Google Play
-      const restore = t('Werbefrei, Starterpaket und Pass holst du in den Einstellungen zurück („Käufe wiederherstellen“).');
+      // 2.0: the web demo's mock purchases say so; the app sells for real through Google Play. 2.0 audit:
+      // what really comes back – the pass for the season it was bought in (Play keeps it acknowledged
+      // until that season is over), the bundle as its two parts, packs and booster never (consumed)
+      const restore = t('Werbefrei, Starterpaket, gekaufte Skins und den Pass der laufenden Saison holst du in den Einstellungen zurück („Käufe wiederherstellen“).');
       html +=
         opts.demo === false
           ? `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Preise inkl. MwSt. · bezahlt wird über Google Play.')} ` +
@@ -600,8 +614,18 @@ export function createShop(layer, ctx) {
       busyProducts.delete(id);
       if (!open) return;
       if (tab === 'premium') renderList();
-      // a pending Play payment is no cancellation: main.js says so in a toast
-      if (isFailure(v) && !(v && v.error === 'pending')) snack(t('Kauf abgebrochen'), 'warn', 'info');
+      // 2.0 audit: the SKINS tab's price button leaves its busy state too (a cancelled skin purchase
+      // left it dimmed and untappable) – in place, so a skin just bought keeps its celebration
+      else if (tab === 'skins' && el.list) {
+        for (const b of el.list.querySelectorAll('.vr-money.is-busy')) if (b.getAttribute('data-product') === id) b.classList.remove('is-busy');
+      }
+      if (!isFailure(v)) return;
+      // main.js names what happened (v.note: payment pending, already owned, no connection to Google
+      // Play …) – only a cancellation is „Kauf abgebrochen“; without a note a pending payment says
+      // nothing here (a toast follows)
+      const n = v && typeof v === 'object' && v.note && typeof v.note.text === 'string' && v.note.text ? v.note : null;
+      if (n) snack(n.text, n.kind === 'good' ? 'good' : 'warn', n.icon || 'info');
+      else if (!(v && v.error === 'pending')) snack(t('Kauf abgebrochen'), 'warn', 'info');
     };
     res.then(done, () => done(false));
   }

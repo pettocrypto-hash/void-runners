@@ -25,6 +25,11 @@
 //   restored: false }) and resolves { ok: true, id, season, granted } (granted false = onGrant
 //   threw; the purchase stays recorded, restore() grants it again). KAUFEN is armed 400 ms after
 //   opening (the tap that opened the dialog never buys).
+// - 2.0 audit (decision 03.12.2026): a consumable (credit pack, booster) → 'app-only' without a
+//   dialog – sold in the Android app only, a free test purchase could be repeated without limit. The
+//   other test purchases that bring gameplay value (starter pack, bundle, pass) say in their dialog
+//   that the profile's runs no longer reach the online leaderboard: demoBoosted(profile) is true from
+//   then on, and main.js keeps such a profile off the global board.
 // - restore(): onGrant(id, { restored: true }) for every owned nonconsumable and
 //   onGrant('pass', { season, restored: true }) for every bought pass season; resolves the
 //   restored product ids. onGrant must therefore be idempotent (check profile.purchases first).
@@ -32,16 +37,17 @@
 //   Missing or throwing localStorage (private mode, quota): keeps working in memory.
 // - Keyboard: a window keydown listener (capture) handles Escape and swallows every other key
 //   while the dialog is open – create the service BEFORE createUI() so it runs first.
+//   demoBoosted(profile) → boolean (exported, pure): see the 2.0 audit note above.
 //
-// Store adapter (later, Capacitor app): replace the mock body of purchase / restore / getProducts
-// and keep the interface. The real store owns the confirmation sheet (drop the demo dialog).
-// - Google Play Billing (Android) through a Capacitor plugin, e.g. cordova-plugin-purchase
-//   (CdvPurchase.store) or RevenueCat (@revenuecat/purchases-capacitor): register 'noads' and
-//   'starter' as one-time products (non-consumable) and the pass as one product per season
-//   (e.g. 'pass_s3') or as a consumable 'pass' whose grant is tied to the current season on the
-//   server. getProducts → localized prices from the store (never hard-coded '3,99 €').
-//   Acknowledge/finish every purchase (Play refunds unacknowledged ones after 3 days) and only
-//   after onGrant succeeded; handle PENDING purchases (grant when they complete).
+// Store adapter (Android: src/native/purchases-play.js, Google Play Billing through
+// @capgo/native-purchases): replaces the mock body of purchase / restore / getProducts and keeps the
+// interface. The real store owns the confirmation sheet (no demo dialog).
+// - One-time products ('noads', 'starter', bundle, skins) are acknowledged; the pass stays
+//   acknowledged while its season runs (restorable) and is consumed once the season is over (the
+//   next season's pass can be bought then); packs are consumed. getProducts → localized prices from
+//   the store (never hard-coded '3,99 €'). Acknowledge/consume every purchase (Play refunds
+//   unacknowledged ones after 3 days) and only after onGrant succeeded; handle PENDING purchases
+//   (grant when they complete).
 // - restored flag: onGrant(id, { season, restored: false }) only for a transaction this device has
 //   just completed (purchase(), or a PENDING / Ask-to-Buy one it started that completes later –
 //   with the season it was bought for). A pass whose season ended meanwhile then counts for the
@@ -118,7 +124,7 @@ animation:vrBuyPop .22s cubic-bezier(.2,.9,.3,1.2) both}
 letter-spacing:.06em;text-transform:uppercase;text-shadow:0 0 14px rgba(255,210,63,.45)}
 .vr-buy-desc{color:#c9d3f2;font-size:15px}
 .vr-buy-season{margin-top:8px;color:#3ef6ff;font-size:14px;font-weight:800;letter-spacing:.04em}
-.vr-buy-late{margin:8px auto 0;max-width:300px;padding:7px 10px;border-radius:10px;background:rgba(255,176,46,.1);
+.vr-buy-late,.vr-buy-online{margin:8px auto 0;max-width:300px;padding:7px 10px;border-radius:10px;background:rgba(255,176,46,.1);
 border:1px solid rgba(255,176,46,.42);color:#ffc966;font-size:13px;font-weight:600;line-height:1.3}
 .vr-buy-price{margin:14px 0 4px;font-size:32px;font-weight:800;letter-spacing:.02em}
 .vr-buy-note{display:inline-block;margin:4px 0 16px;padding:6px 12px;border-radius:10px;background:rgba(77,255,136,.1);
@@ -171,7 +177,24 @@ function make(doc, tag, cls, text) {
   return el;
 }
 
-let txSeq = 0; // 2.0: the mock's transaction tokens for consumables (time + sequence, unique per device)
+/** A test purchase of this product brings gameplay value: credits (the starter pack, also in the bundle), the pass's premium track. */
+function demoValue(p) {
+  const g = isObj(p.grants) ? p.grants : {};
+  return p.type === 'season' || Number(g.credits) > 0 || g.starter === true;
+}
+
+/**
+ * 2.0 audit (decision 03.12.2026): the web demo's test purchases are free, so a profile that ever got
+ * gameplay value from one – the starter pack (also through the bundle), a premium pass season, a credit
+ * pack or the booster (their purchase tokens, from the demo before it stopped selling them) – stays off
+ * the global online leaderboard (main.js queueOnline). Werbefrei (the demo ad is free for everyone
+ * anyway) and skins (cosmetic) carry none. Reads what meta/rewards.applyPurchase writes.
+ */
+export function demoBoosted(profile) {
+  const pu = isObj(profile) && isObj(profile.purchases) ? profile.purchases : null;
+  if (!pu) return false;
+  return pu.starter === true || (Array.isArray(pu.passSeasons) && pu.passSeasons.length > 0) || (Array.isArray(pu.tx) && pu.tx.length > 0);
+}
 
 export function createPurchaseService(opts) {
   const o = isObj(opts) ? opts : {};
@@ -347,6 +370,8 @@ export function createPurchaseService(opts) {
     const price = make(doc, 'div', 'vr-buy-price', String(p.price || ''));
     price.setAttribute('aria-label', t('Preis {0} – wird nicht berechnet', String(p.price || '')));
     card.appendChild(price);
+    // 2.0 audit: said before the free purchase, not found out later (demoBoosted, main.js queueOnline)
+    if (demoValue(p)) card.appendChild(make(doc, 'div', 'vr-buy-online', t('Danach zählen deine Runs nicht mehr für die Online-Rangliste.')));
     card.appendChild(make(doc, 'div', 'vr-buy-note', t('Testkauf – es wird nichts berechnet')));
     const actions = make(doc, 'div', 'vr-buy-actions');
     const ok = make(doc, 'button', 'vr-buy-btn vr-buy-ok', t('KAUFEN (TESTKAUF)'));
@@ -411,6 +436,8 @@ export function createPurchaseService(opts) {
       if (!p) return Promise.resolve({ ok: false, id, error: 'unknown' });
       if (destroyed) return Promise.resolve({ ok: false, id, error: 'unavailable' });
       const type = typeOf(id);
+      // 2.0 audit: credit packs and the booster are sold in the Android app only (header note)
+      if (type === 'consumable') return Promise.resolve({ ok: false, id, error: 'app-only' });
       const season = type === 'season' ? seasonArg(info) : null;
       if (type === 'season' && season === null) return Promise.resolve({ ok: false, id, error: 'season' });
       if (ownsIn(readStore(), id, season)) return Promise.resolve({ ok: false, id, season, error: 'owned' });
@@ -422,11 +449,9 @@ export function createPurchaseService(opts) {
         const store = readStore(); // fresh: another window may have bought meanwhile
         if (ownsIn(store, id, season)) return { ok: false, id, season, error: 'owned' };
         if (type === 'nonconsumable') writeStore({ ...store, owned: store.owned.concat(id) });
-        else if (type === 'season') writeStore({ ...store, passSeasons: store.passSeasons.concat(season) });
-        // 2.0: a consumable (credit pack) gets its own transaction token – the profile credits it once
-        const tx = type === 'consumable' ? 'mock-' + Date.now().toString(36) + '-' + (++txSeq).toString(36) : undefined;
-        const granted = grant(id, tx ? { season, restored: false, tx } : { season, restored: false });
-        return tx ? { ok: true, id, season, granted, tx } : { ok: true, id, season, granted };
+        else writeStore({ ...store, passSeasons: store.passSeasons.concat(season) });
+        const granted = grant(id, { season, restored: false });
+        return { ok: true, id, season, granted };
       });
     },
 

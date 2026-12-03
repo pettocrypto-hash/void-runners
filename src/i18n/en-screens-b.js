@@ -171,7 +171,7 @@ export default {
   'Starterpaket': 'Starter Pack',
   'Skin – rein optisch': 'Skin – cosmetic only',
   'Einmalig · nur einmal kaufbar': 'One-time · one purchase only',
-  'Preis inkl. MwSt. · bezahlt wird über Google Play.': 'Price incl. VAT · paid via Google Play.',
+  'Preis inkl. MwSt. · bezahlt wird über Google Play.': 'Price as shown by Google Play · paid via Google Play.',
   'Demo-Version: Testkauf – es wird nichts berechnet.': 'Demo version: test purchase – nothing is charged.',
 
   // web demo ads (services/ads.js)
@@ -200,5 +200,6 @@ export default {
   'TESTKAUF · DEMO': 'TEST PURCHASE · DEMO',
   'Preis {0} – wird nicht berechnet': 'Price {0} – not charged',
   'Testkauf – es wird nichts berechnet': 'Test purchase – nothing is charged',
+  'Danach zählen deine Runs nicht mehr für die Online-Rangliste.': 'After this, your runs no longer count for the online leaderboard.',
   'KAUFEN (TESTKAUF)': 'BUY (TEST PURCHASE)',
 };

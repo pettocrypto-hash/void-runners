@@ -415,6 +415,7 @@ let purchaseText = ''; // feedback of the last purchase applied (toast outside t
 let pendingPassSeason = 0; // season of a premium pass purchase in flight
 const adLog = []; // dev hosts: every ad request with its outcome (browser tests read it via __vr.adLog)
 let adClosed = null; // { kind, result } the ad service reported when its overlay closed (onClose, synchronous)
+let adSilent = false; // a native ad (AdMob) is on screen: the game makes no sound until it closes (silenceForAd)
 // stage 4
 let audio = null; // services/audio.js (null until the module arrived, or when it is missing)
 let haptics = null; // services/haptics.js
@@ -1646,8 +1647,10 @@ function initServices() {
         A.createAdService({
           isNoAds,
           timers: robustTimers, // the demo ads' countdowns survive a stalled timer queue (core/timers.js)
+          onShow: () => silenceForAd(adHidesPage()),
           onClose: (kind, result) => {
             adClosed = { kind, result };
+            silenceForAd(false);
           },
         }) || null;
     } catch (err) {
@@ -1669,6 +1672,20 @@ function initServices() {
     }
   }
   refreshProducts();
+}
+
+/**
+ * 2.0 audit: a native ad (AdMob) plays its own sound, and its activity is translucent – the page stays
+ * visible under it, so nothing of the hidden-app handling suspends the game's audio (and audio.heal()
+ * would restart a context the system stopped). The game is silent from the ad's show to its close:
+ * audio.suspend(), audio.resume() afterwards unless the app is in the background (its return resumes
+ * then; onReturn skips that while an ad still shows). The in-page demo ad only ducks (it has no sound).
+ */
+function silenceForAd(on) {
+  if (on === adSilent) return;
+  adSilent = on;
+  if (on) audioCall('suspend');
+  else if (!document.hidden) audioCall('resume');
 }
 
 /**
@@ -1879,29 +1896,77 @@ function purchaseProduct(id, source) {
     if (ok) applyPurchase((res && typeof res.id === 'string' && res.id) || pid, season ? { season, restored: false } : { restored: false });
     if (ok) playUiSound('purchase'); // test purchase granted
     pendingPassSeason = 0;
-    // Google Play: the payment is not confirmed yet (e.g. cash at a shop) – it arrives by itself later
-    if (res && res.error === 'pending') ui.toast(t('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist'), 'info', { icon: 'gift' });
+    // what came of it: this purchase, or what Google Play already held and the store adapter's restore
+    // path brought back (error 'owned': nothing was charged)
+    const e = ok || !isObj(res) ? '' : String(res.error || '');
+    const brought = purchaseText !== '' && (ok || e === 'owned');
     // shop, pass sheet and offer card show the new state themselves; elsewhere a toast confirms it
     const pack = isObj(PRODUCTS_CFG[pid]) && PRODUCTS_CFG[pid].type === 'consumable'; // 2.0 credit pack
-    if (ok && purchaseText && (pack || (source !== 'shop' && source !== 'pass' && source !== 'offer'))) {
+    if (brought && (pack || (source !== 'shop' && source !== 'pass' && source !== 'offer'))) {
       ui.toast(purchaseText, 'good', { icon: pid === 'noads' ? 'ad' : pid === 'pass' ? 'premium' : pack ? 'credits' : 'gift' });
     }
+    // 2.0 audit: a purchase that did not go through says why – only a cancellation is „Kauf
+    // abgebrochen“. The shop names it in its own short line (global toasts wait while it is open)
+    const note = brought ? (e === 'owned' ? { text: purchaseText, short: purchaseText, kind: 'good', icon: 'restore' } : null) : purchaseNote(e, res);
+    if (note && source === 'shop') res.note = { text: note.short, kind: note.kind, icon: note.icon };
+    // … and a pending payment in full as well: it arrives by itself later, also after the shop closed
+    if (note && !brought && (source !== 'shop' || e === 'pending')) ui.toast(note.text, note.kind, { icon: note.icon });
     refreshMenus();
     return res || { ok: false, id: pid, error: 'failed' };
   });
 }
 
-/** Einstellungen → „Käufe wiederherstellen": the store's purchases back into the profile. */
+/**
+ * 2.0 audit: what a purchase that did not go through tells the player (e = its error) – never „Kauf
+ * abgebrochen“ for anything but a cancellation. → { text, short, kind, icon } (text: a toast, short:
+ * the shop's one-line snack), null for a cancellation or 'busy' (the shop's „Kauf abgebrochen“).
+ */
+function purchaseNote(e, res) {
+  // Google Play: the payment is not confirmed yet (e.g. cash at a shop) – it arrives by itself later
+  if (e === 'pending') return { text: t('Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist'), short: t('Zahlung ausstehend'), kind: 'info', icon: 'gift' };
+  // Google Play holds it already and nothing came back now: an older purchase was only finished (retry:
+  // it can be bought right now – a stuck credit pack, an ended season's pass) or it is simply owned
+  if (e === 'owned') {
+    return isObj(res) && res.retry === true
+      ? { text: t('Ein früherer Kauf war noch offen – bitte noch einmal versuchen'), short: t('Bitte noch einmal versuchen'), kind: 'info', icon: 'restore' }
+      : { text: t('Schon gekauft – es wurde nichts berechnet'), short: t('Schon gekauft'), kind: 'info', icon: 'restore' };
+  }
+  // no connection to Google Play, billing unavailable, the product not set up (Play adapter)
+  if (e === 'unavailable') {
+    return NATIVE_APP
+      ? { text: t('Google Play ist gerade nicht erreichbar – bitte später erneut versuchen'), short: t('Google Play nicht erreichbar'), kind: 'warn', icon: 'warn' }
+      : { text: t('Käufe sind gerade nicht verfügbar'), short: t('Kauf nicht möglich'), kind: 'warn', icon: 'warn' };
+  }
+  // the web demo sells no credit packs and no booster (services/purchases.js)
+  if (e === 'app-only') return { text: t('Credit-Pakete und Booster gibt es nur in der Android-App.'), short: t('Nur in der Android-App'), kind: 'info', icon: 'phone' };
+  return null;
+}
+
+/**
+ * Einstellungen → „Käufe wiederherstellen": the store's purchases back into the profile. → the restored
+ * ids, or false when the store could not be asked (offline, billing unavailable: the Play adapter's
+ * restore() rejects) – the settings then say „Wiederherstellen fehlgeschlagen“, never „Keine Käufe
+ * gefunden“ (2.0 audit).
+ */
 function restorePurchases() {
   if (!purchases || typeof purchases.restore !== 'function') {
     ui.toast(t('Wiederherstellen nicht möglich'), 'warn');
-    return Promise.resolve([]);
+    return Promise.resolve(false);
   }
-  if (purchaseBusy || overlayDepth > 0) return Promise.resolve([]);
+  if (purchaseBusy || overlayDepth > 0) return Promise.resolve(false);
   purchaseBusy = true;
-  return runOverlay(() => purchases.restore()).then((ids) => {
+  const ask = () =>
+    Promise.resolve(purchases.restore()).catch((err) => {
+      console.warn('[VOID RUNNERS] restore failed:', err && err.message ? err.message : err);
+      return null;
+    });
+  return runOverlay(ask).then((ids) => {
     purchaseBusy = false;
-    const list = Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
+    if (!Array.isArray(ids)) {
+      ui.toast(t('Wiederherstellen fehlgeschlagen – bitte später erneut versuchen.'), 'warn', { icon: 'restore' });
+      return false;
+    }
+    const list = ids.filter((x) => typeof x === 'string');
     // onGrant already applied every restored product (the pass with its season); this only
     // repeats the season-less ones in case a store adapter reports them without onGrant
     for (const id of list) if (isObj(PRODUCTS_CFG[id]) && PRODUCTS_CFG[id].type === 'nonconsumable') applyPurchase(id, null); // 2.0: bundle, skins too
@@ -2093,6 +2158,9 @@ function openShop(tab) {
     onClose: closeShop,
     // 2.0: only the web demo's mock purchases are test purchases – the app sells through Google Play
     demo: !NATIVE_APP,
+    // 2.0 audit: the web demo sells no credit packs and no booster (services/purchases.js: free test
+    // purchases must never reach the global online board) – PREMIUM shows them as app-only
+    appOnly: NATIVE_APP ? [] : Object.keys(PRODUCTS_CFG).filter((id) => isObj(PRODUCTS_CFG[id]) && PRODUCTS_CFG[id].type === 'consumable'),
   };
   if (typeof tab === 'string' && tab) o.tab = tab;
   ui.showShop(model, o);
@@ -2164,9 +2232,23 @@ function initOnline() {
   );
 }
 
+/**
+ * 2.0 audit: the web demo's test purchases are free – a profile that ever got gameplay value from one
+ * (services/purchases.js demoBoosted: the starter pack or the bundle, the premium pass, a credit pack or
+ * the booster) never reaches the global online board. Without the demo store module nothing can tell,
+ * so nothing is sent (fail closed). In the Android app every purchase is real: always false.
+ */
+function demoBoosted() {
+  if (NATIVE_APP) return false;
+  const P = meta.purchaseService;
+  if (!P || typeof P.demoBoosted !== 'function') return true;
+  return safe(() => P.demoBoosted(profile), 'demoBoosted') !== false;
+}
+
 /** A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days). */
 function queueOnline(summary) {
   if (!onlineBoard || botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+  if (demoBoosted()) return; // free demo purchases never reach the global board either
   try {
     onlineBoard.enqueue(toRun(summary, { endedAt: Date.now() }));
   } catch (err) {
@@ -4568,7 +4650,7 @@ function clearAutoPause() {
 function onReturn() {
   clearAutoPause();
   noteInput(); // an idle screen is fully awake again
-  audioCall('resume');
+  if (!adSilent) audioCall('resume'); // back to a native ad that still plays: the game stays silent until it closes
   if (pwa && typeof pwa.checkForUpdate === 'function') safe(() => pwa.checkForUpdate(), 'checkForUpdate'); // ≤ 1×/h
   syncProfile();
   if (scene !== 'menu' || !profile) return;
@@ -5150,7 +5232,9 @@ function silentRestore() {
   }
   Promise.resolve(p).then(
     () => refreshProducts(),
-    (err) => reportError(err, 'restore'),
+    // the store could not be asked (offline): the Play adapter's recovery on the next return to the
+    // app grants what its record does not know yet, storeOwnsMore() asks again on the next start
+    (err) => console.warn('[VOID RUNNERS] quiet restore failed:', err && err.message ? err.message : err),
   );
 }
 

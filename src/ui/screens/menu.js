@@ -97,30 +97,47 @@ function barHtml(label, v) {
 }
 
 const clips = (l) => l.scrollWidth > l.clientWidth + 0.5;
+// fitHubLabels: scrollWidth and clientWidth are whole pixels, each up to 1 px off the real widths. A
+// font fitted to the measured room minus 2 px keeps the text inside the real room however they round
+// (fitted to the measured room, a label could still overflow by a fraction of a pixel, and the
+// ellipsis read "MISSIONE…" – review 2.0.1). FIT_STEP_PX: the step down where glyphs do not scale exactly.
+const FIT_MARGIN_PX = 2;
+const FIT_STEP_PX = 0.5;
 
 /**
  * Hub labels that clip in their tile (fonts differ per platform; six tiles once RANGLISTE is live
  * leave ~46 px on a 360 px phone and in the landscape menu's column): first the short form
  * (data-short: SAMMELBUCH → BUCH). 2.0.1: a label without one (MISSIONEN, ERFOLGE, TROPHIES) or
- * still too wide then drops its letter-spacing (.is-fit) and gets a font scaled to the tile
- * (LABEL_MIN_PX at least; only below that the css ellipsis shows) – before, it was cut mid-letter.
- * Each step measures all labels at once: at most three layout reads.
+ * still too wide then drops its letter-spacing (.is-fit) and gets a font scaled to the tile minus
+ * FIT_MARGIN_PX – before, it was cut mid-letter. Measured again, one that still clips (glyph widths
+ * do not scale exactly) steps down FIT_STEP_PX at a time to LABEL_MIN_PX; only one that clips even
+ * there gets the css ellipsis (.is-cut). Each step measures all labels at once: at most seven layout
+ * reads, usually three.
  */
 export function fitHubLabels(labels) {
   const list = Array.from(labels);
   for (const l of list) {
-    l.classList.remove('is-short', 'is-fit');
+    l.classList.remove('is-short', 'is-fit', 'is-cut');
     l.style.fontSize = '';
   }
   let over = list.filter(clips);
   for (const l of over) if (l.hasAttribute('data-short')) l.classList.add('is-short');
   over = over.filter(clips);
   for (const l of over) l.classList.add('is-fit');
-  const sizes = over.filter(clips).map((l) => {
+  const fit = over.filter(clips).map((l) => {
     const px = parseFloat(getComputedStyle(l).fontSize) || 11;
-    return [l, Math.max(LABEL_MIN_PX, Math.floor(((px * l.clientWidth) / l.scrollWidth) * 10) / 10)];
+    return { l, px: Math.max(LABEL_MIN_PX, Math.floor(((px * (l.clientWidth - FIT_MARGIN_PX)) / l.scrollWidth) * 10) / 10) };
   });
-  for (const [l, px] of sizes) l.style.fontSize = px + 'px';
+  for (const f of fit) f.l.style.fontSize = f.px + 'px';
+  let tight = fit.filter((f) => clips(f.l));
+  for (let i = 0; i < 4 && tight.some((f) => f.px > LABEL_MIN_PX); i++) {
+    for (const f of tight) {
+      f.px = Math.max(LABEL_MIN_PX, f.px - FIT_STEP_PX);
+      f.l.style.fontSize = f.px + 'px';
+    }
+    tight = tight.filter((f) => clips(f.l));
+  }
+  for (const f of tight) f.l.classList.add('is-cut');
 }
 
 export function createMenu(layer, ctx) {

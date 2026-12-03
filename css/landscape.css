@@ -12,12 +12,16 @@
    2.0.1: row 2 has to fit 612 px (640 px minus padding, and a camera cutout) with 4-digit kills,
    5-digit credits, an open portal and HEAT 10 or the daily score. Ten tracks with two empty spacers
    and an XP / HP column of at least 150 px needed ~700–740 px there: the last track, the pause
-   button, was pushed off the right edge. Now eight tracks – one flexible track centres the timer –
-   and the XP / HP column gives way first (the HP bar gets shorter); the labels go below 760 px. */
+   button, was pushed off the right edge. Now eight tracks, the labels go below 760 px, and the
+   flexible track centres the timer: never narrower than the timer (and the daily score beside it) –
+   its minimum is the content (max-content: .vr-timebox has min-width: 0, so a plain 1fr fell to 0 px
+   while the XP column took its 230 px first, and the chips covered the timer). What the row lacks
+   comes out of the XP / HP column (the HP bar gets shorter), the spare room around the timer goes
+   before it. tests/ui-screens.test.mjs lays the row out with Android's fonts (640 × 360 … 932 × 430). */
 
 html.vr-landscape .vr-hud {
   display: grid;
-  grid-template-columns: auto minmax(0, 230px) auto auto 1fr auto auto auto;
+  grid-template-columns: auto minmax(0, 230px) auto auto minmax(max-content, 1fr) auto auto auto;
   grid-template-areas:
     'lv xp xp xp xp xp xp pause'
     'hp hp kills credits time portal heat pause'
@@ -175,7 +179,13 @@ html.vr-landscape .vr-stick-right .vr-abil .vr-ab[data-ab='3'] {
 
 /* ------------------------------------------------------------------------------------------------
    Main menu: two halves – left the runner (top bar, runner card, skins), right the run (mining,
-   zones, progress hub, SHOP · settings · START in one row). Nothing needs scrolling at 844 × 390. */
+   zones, progress hub, SHOP · settings · START in one row). Nothing needs scrolling at 844 × 390.
+   The gaps: on a phone (every landscape phone is under 700 px tall) ui.css's short-screen rules win
+   – .vr-menu.has-hub / .has-mine .vr-menu-in and .vr-menu-foot { gap: 6px / 5px } (0,3,0 over 0,2,1)
+   – and that is intended (2.0.1): 5 px between the halves, rows and START keep the right half wide
+   enough for the SHOP row beside START (with 18 / 10 px the plain row – SHOP with its word – and
+   START would not fit side by side at 720 px). The 18 / 8 px here and the foot's 8 / 10 px are for
+   taller screens (tablets). */
 
 html.vr-landscape .vr-menu-in {
   display: grid;
@@ -234,7 +244,7 @@ html.vr-landscape .vr-menu-foot {
     'hub hub'
     'row start';
   align-content: end;
-  gap: 8px 10px;
+  gap: 8px 10px; /* tall screens only – on a phone the short-screen gaps hold (see .vr-menu-in) */
   margin: 0;
 }
 
@@ -276,7 +286,9 @@ html.vr-landscape .vr-menu-foot > .vr-btn-start {
 /* 2.0.1: with the login gift or the starter offer in the row – and below 720 px anyway – SHOP shows
    its icon only (renderFoot keeps "Shop" as its aria-label), and below 720 px START drops its ▶ for
    them: row and START then fit side by side from 640 px with one extra button, from ~800 px with
-   both (below that the row takes its second line, see above) */
+   both (below that the row takes its second line, see above). A locked START keeps its lock
+   (renderFoot draws it in the same span, review 2.0.1): with an extra button below ~700 px the row
+   then takes its second line. */
 html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-shop {
   flex: none;
   width: 52px;
@@ -298,7 +310,7 @@ html.vr-landscape .vr-menu-row:has(> .vr-menu-extra:not([hidden])) > .vr-btn-sho
     display: none;
   }
 
-  html.vr-landscape .vr-menu-foot:has(.vr-menu-extra:not([hidden])) > .vr-btn-start .vr-start-ico {
+  html.vr-landscape .vr-menu-foot:has(.vr-menu-extra:not([hidden])) > .vr-btn-start:not(.is-disabled) .vr-start-ico {
     display: none;
   }
 }

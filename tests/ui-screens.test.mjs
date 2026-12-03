@@ -4,11 +4,17 @@
 // - every selector of css/landscape.css hits an element of the real screens (a rule that matches
 //   nothing was the bug class of the 2.0.0 landscape cards and of `.vr-ab-lock .vr-ico`);
 // - the fixes win the cascade where they must: landscape HUD (eight tracks, the pause button on
-//   screen, the boss-fight shade), menu foot (START never narrower than its word), portal and revive
-//   (buttons side by side, the panel scrolls), results head (scrolls), sheet titles (24 px below
-//   400 px, ellipsis), the SPEZIAL lock icon, the record ribbon (its word from t());
+//   screen, the boss-fight shade), menu foot (START never narrower than its word, a locked START keeps
+//   its lock, the short-screen gaps), portal and revive (buttons side by side, the panel scrolls),
+//   results head (scrolls), sheet titles (24 px below 400 px, ellipsis), the SPEZIAL lock icon, the
+//   record ribbon (its word from t());
+// - laid out (css-cascade.mjs gridColumns / boxWidth: Android's Roboto as an upper bound, CSS grid's
+//   track sizing): the landscape HUD row at 640 × 360 … 932 × 430 in German and English – the pause
+//   button on screen, the timer never under a chip (review 2.0.1) – and the menu foot's SHOP row
+//   beside START;
 // - the menu's "+" skin chip opens the shop (was a ReferenceError), hub labels that clip get a
-//   short form or a fitted font (six tiles once RANGLISTE is live);
+//   short form or a fitted font (six tiles once RANGLISTE is live) that stays inside its tile with
+//   whole-pixel measurements, "…" only at the 9 px floor;
 // - the canvas label follows the language, the install texts speak both.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,11 +26,12 @@ import { fileURLToPath } from 'node:url';
 import { t } from '../src/core/i18n.js';
 import EN from '../src/i18n/en.js';
 import { allElements, createDocument, fakeEvent, installDom, matchesSelector } from './fake-dom.mjs';
-import { condHolds, declared, loadCss, valueOf } from './css-cascade.mjs';
+import { boxWidth, condHolds, declared, loadCss, parseTrack, sizeTracks, textWidth, toPx, valueOf } from './css-cascade.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const dom = installDom({ computed: (el) => (el.ownerDocument && el.ownerDocument.computed ? el.ownerDocument.computed(el) : {}) });
 const { createUI } = await import('../src/ui/ui.js');
+const { fitHubLabels } = await import('../src/ui/screens/menu.js');
 const { CONFIG } = await import('../src/config.js');
 const P = await import('../src/meta/profile.js');
 const V = await import('../src/meta/views.js');
@@ -218,6 +225,13 @@ test('landscape HUD: eight tracks with the pause button last, no fixed minimum, 
     assert.equal(rows[1][cols.length - 1], 'pause', 'the pause button spans both rows in the last track');
     assert.ok(!cols.some((c) => /minmax\(\s*[1-9]\d*(\.\d+)?px/.test(c)), `no track with a fixed minimum: ${cols.join(' ')}`);
     assert.equal(cols.filter((c) => /fr\)?$/.test(c)).length, 1, 'one flexible track (the timer)');
+    // the timer's track never gets narrower than the timer: a content-based minimum (min- / max-content,
+    // or auto over an item that keeps min-width: auto). Review 2.0.1: a plain 1fr over .vr-timebox
+    // { min-width: 0 } fell to 0 px while the XP column took its 230 px, and the chips covered the timer.
+    const track = cols[rows[1].indexOf('time')];
+    const minWidth = valueOf(CSS, doc.querySelector('.vr-timebox'), 'min-width', env);
+    const { min } = parseTrack(track);
+    assert.ok(min === 'min-content' || min === 'max-content' || (min === 'auto' && (minWidth === undefined || minWidth === 'auto')), `the timer's track ${track} may shrink below the timer (.vr-timebox min-width: ${minWidth})`);
   }
   const labels = [doc.querySelector('.vr-heat small'), doc.querySelector('.vr-pchip small')];
   for (const w of [640, 700, 759]) for (const l of labels) assert.equal(valueOf(CSS, l, 'display', { w, h: 360 }), 'none', `${w} px: icon + value only`);
@@ -249,6 +263,91 @@ test('landscape HUD: the boss-fight shade is the landscape one, not the 162 px o
   assert.ok(px(boss.value) < portrait, `landscape ${px(boss.value)} px < portrait ${portrait} px`);
 });
 
+// Row 2 at its widest – level 99, 5-digit kills and credits, the open portal ("PORTAL 0:15" is wider than
+// "Portal 4:59") or the golden final one, HEAT 10; the daily with its score beside the timer (heat 0
+// there) – and at its narrowest, the start of a run.
+const BIG = { level: 99, kills: 12345, credits: 99999, time: 754.2, player: { x: 0, y: 0, r: 13, hp: 250, maxHp: 250, alive: true } };
+const ROW_WORLDS = [
+  { name: 'open portal, HEAT 10, boss', world: hudWorld(BIG) },
+  { name: 'next portal, HEAT 10', world: hudWorld({ ...BIG, portal: null, nextPortalAt: 754.2 + 299 }) },
+  { name: 'final portal', world: hudWorld({ ...BIG, portal: { x: 0, y: -120, r: 30, life: 4, maxLife: 20, final: true, charge: 0, index: 5, id: 5 } }) },
+  { name: 'daily', world: hudWorld({ ...BIG, heat: 0 }), daily: 99999 },
+  { name: 'start', world: hudWorld({ level: 1, kills: 0, credits: 0, heat: 0, time: 3, portal: null, nextPortalAt: 60, bossBar: null }) },
+];
+// landscape phones – Android 640 × 360 … 915 × 412, iPhones up to 932 × 430; 759 / 760: the labels come
+// back – with a 48 px camera cutout, and the notch iPhones' 59 px on both sides
+const ROW_SIZES = [[640, 360], [667, 375], [720, 360], [759, 360], [760, 360], [800, 360], [844, 390], [873, 393], [915, 412], [932, 430]].flatMap(
+  ([w, h]) => [{ w, h }, { w, h, sal: 48 }, ...(w >= 844 ? [{ w, h, sal: 59, sar: 59 }] : [])],
+);
+
+/**
+ * The landscape HUD's grid laid out for every world and size (tests/css-cascade.mjs gridColumns:
+ * Roboto, the track sizing of CSS grid) in a child process – the language is fixed when core/i18n.js
+ * loads (VR_LANG).
+ */
+function hudRows(lang) {
+  const script = `
+    import { LANG } from './src/core/i18n.js';
+    import { installDom } from './tests/fake-dom.mjs';
+    import { boxWidth, gridColumns, loadCss, toPx, valueOf } from './tests/css-cascade.mjs';
+    if (LANG !== ${JSON.stringify(lang)}) throw new Error('language ' + LANG);
+    installDom();
+    document.documentElement.className = 'vr-landscape';
+    const { createUI } = await import('./src/ui/ui.js');
+    const { CONFIG } = await import('./src/config.js');
+    const css = loadCss();
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const ui = createUI(root, { config: CONFIG });
+    ui.hud.show();
+    const hud = root.querySelector('.vr-hud');
+    const out = [];
+    for (const s of ${JSON.stringify(ROW_WORLDS)}) {
+      ui.hud.update(s.world);
+      ui.hud.setDailyScore(s.daily ?? null);
+      const texts = ['.vr-lv b', '.vr-chip-kills b', '.vr-chip-credits b', '.vr-timer', '.vr-dchip', '.vr-pchip', '.vr-heat'].map((q) => hud.querySelector(q).textContent);
+      const cache = new Map(); // this world's cascade, shared by its sizes
+      for (const env of ${JSON.stringify(ROW_SIZES)}) {
+        const g = gridColumns(css, hud, env, { cache });
+        out.push({
+          world: s.name, env, texts, tracks: g.tracks, avail: g.avail, used: g.used,
+          items: g.items.map(({ area, span, width, room }) => ({ area, span, width, room })),
+          hpVal: boxWidth(css, hud.querySelector('.vr-hp-val'), env, { cache }).maxContent,
+          hpBoxMax: toPx(valueOf(css, hud.querySelector('.vr-hpbox'), 'max-width', env), env),
+        });
+      }
+    }
+    console.log(JSON.stringify(out));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, env: { ...process.env, VR_LANG: lang }, encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test('landscape HUD laid out with Android fonts (German, English; 640 × 360 … 932 × 430, cutouts): the pause button on screen, the timer never under a chip, the XP / HP column gives way first', () => {
+  const XP = 1; // the XP / HP column (minmax(0, 230px))
+  for (const lang of ['de', 'en']) {
+    const rows = hudRows(lang);
+    assert.equal(rows.length, ROW_WORLDS.length * ROW_SIZES.length);
+    const big = rows.find((r) => r.world === 'daily');
+    assert.deepEqual(big.texts.slice(0, 5), lang === 'en' ? ['99', '12,345', '99,999', '12:34', '99,999'] : ['99', '12.345', '99.999', '12:34', '99.999'], `${lang}: the real texts`);
+    for (const r of rows) {
+      const at = `${lang}, ${r.world}, ${r.env.w}×${r.env.h}${r.env.sal ? ` (insets ${r.env.sal}/${r.env.sar || 0})` : ''}`;
+      assert.ok(r.used <= r.avail + 0.01, `${at}: row 2 needs ${r.used.toFixed(1)} of ${r.avail.toFixed(1)} px – the pause button is pushed off`);
+      for (const it of r.items.filter((i) => i.span === 1)) {
+        assert.ok(it.width <= it.room + 0.01, `${at}: ${it.area} is ${it.width.toFixed(1)} px wide in a ${it.room.toFixed(1)} px track – it runs under its neighbours`);
+      }
+      const time = r.items.find((i) => i.area === 'time');
+      if (r.tracks[XP] < 230 - 0.01) assert.ok(time.room - time.width < 0.01, `${at}: the XP column is down to ${r.tracks[XP].toFixed(1)} px while the timer has ${(time.room - time.width).toFixed(1)} px to spare`);
+      const hp = r.items.find((i) => i.area === 'hp');
+      assert.ok(Math.min(r.hpBoxMax, hp.room - hp.width) >= r.hpVal, `${at}: the HP bar (${(hp.room - hp.width).toFixed(1)} px) is narrower than its value (${r.hpVal.toFixed(1)} px)`);
+    }
+    // the daily on the smallest phone with a cutout: the tightest row – the XP / HP column still has room
+    const tight = rows.find((r) => r.world === 'daily' && r.env.w === 640 && r.env.sal === 48);
+    assert.ok(tight.tracks[XP] > 20, `${lang}: XP / HP column ${tight.tracks[XP].toFixed(1)} px`);
+  }
+});
+
 // --- landscape menu (ui-screens #11, #5) ------------------------------------------------------------------
 
 test('landscape menu: START is never narrower than its word; with gift / offer SHOP goes icon-only, below 720 px START drops ▶', () => {
@@ -276,6 +375,73 @@ test('landscape menu: START is never narrower than its word; with gift / offer S
   checkGrid(plain.doc.querySelector('.vr-menu-in'), LAND, 'menu');
 });
 
+test('landscape menu: a locked runner\'s START keeps its lock below 720 px – only the ▶ goes (review 2.0.1: renderFoot draws both in one span)', () => {
+  const { doc, ui } = page(true);
+  ui.showMenu(menuModel(WITH_EXTRAS), handlers());
+  const start = doc.querySelector('.vr-btn-start');
+  const ico = doc.querySelector('.vr-start-ico');
+  assert.ok(!start.classList.contains('is-disabled') && ico.querySelector('svg.i-play'), 'the own runner: ▶ START');
+  for (const w of [640, 700, 719]) assert.equal(valueOf(CSS, ico, 'display', { w, h: 360 }), 'none', `${w} px with gift / offer: START without ▶`);
+  doc.querySelector('[data-act="next"]').dispatchEvent(fakeEvent('click', { detail: 1 }));
+  assert.ok(start.classList.contains('is-disabled') && ico.querySelector('svg.i-lock'), 'the next runner is locked: its START shows the lock');
+  for (const env of [LAND, { w: 700, h: 360 }, { w: 719, h: 360 }, { w: 844, h: 390 }]) assert.notEqual(valueOf(CSS, ico, 'display', env), 'none', `${env.w} px: the lock stays`);
+});
+
+test('landscape menu gaps: on a phone the short-screen 5 px between the halves and beside START (intended, review 2.0.1), 18 / 8 and 8 / 10 px on tall screens', () => {
+  const { doc, ui } = page(true);
+  ui.showMenu(menuModel(WITH_EXTRAS), handlers());
+  assert.ok(doc.querySelector('.vr-menu').classList.contains('has-hub'), 'the hub row is there');
+  const inner = doc.querySelector('.vr-menu-in');
+  const foot = doc.querySelector('.vr-menu-foot');
+  // ui.css's max-height 700 / 600 rules (0,3,0) hold on every landscape phone: the SHOP row and START
+  // share the right half (≈ 315 px at 640 px) – with 18 / 10 px the plain row would not fit beside START at 720 px
+  for (const env of [LAND, { w: 720, h: 360 }, { w: 844, h: 390 }, { w: 932, h: 430 }]) {
+    for (const [el, what] of [[inner, 'halves'], [foot, 'foot']]) {
+      for (const p of ['column-gap', 'row-gap']) assert.equal(valueOf(CSS, el, p, env), '5px', `${env.w}×${env.h} ${what} ${p}`);
+    }
+  }
+  const tall = { w: 1280, h: 800 }; // a tablet in landscape
+  assert.deepEqual(['column-gap', 'row-gap'].map((p) => valueOf(CSS, inner, p, tall)), ['18px', '8px']);
+  assert.deepEqual(['column-gap', 'row-gap'].map((p) => valueOf(CSS, foot, p, tall)), ['10px', '8px']);
+});
+
+/** The landscape menu's foot: the SHOP row's width and START's word beside it against the right half (layout model, Roboto). */
+function footRow(doc, env) {
+  const v = (el, p) => valueOf(CSS, el, p, env);
+  const len = (el, p) => toPx(v(el, p), env) ?? 0;
+  const scroller = doc.querySelector('.vr-menu-scroll');
+  const inner = doc.querySelector('.vr-menu-in');
+  const [left, right] = tracks(v(inner, 'grid-template-columns')).map(parseTrack);
+  assert.ok(left.min === 0 && right.min === 0 && left.max.fr > 0 && right.max.fr > 0, 'two minmax(0, …fr) halves: their widths do not depend on the content');
+  const width = Math.min(env.w - len(scroller, 'padding-left') - len(scroller, 'padding-right'), len(inner, 'max-width'));
+  const room = ((width - len(inner, 'column-gap')) * right.max.fr) / (left.max.fr + right.max.fr);
+  const foot = doc.querySelector('.vr-menu-foot');
+  const need = boxWidth(CSS, foot.querySelector('.vr-menu-row'), env).maxContent + len(foot, 'column-gap') + boxWidth(CSS, foot.querySelector('.vr-btn-start'), env).minContent;
+  return { need, room };
+}
+
+// Below these widths the row takes its second line (START keeps its word, see above). The Roboto bound
+// is a little wider than Android's Roboto Condensed: gift and offer fit there from ~800 px.
+test('landscape menu laid out with Android fonts: the SHOP row beside START from 640 px (also with the gift), with gift and offer from 844 px, a locked START with the gift from 700 px', () => {
+  const SIZES = [[640, 360], [667, 375], [700, 360], [719, 360], [720, 360], [760, 360], [800, 360], [844, 390], [932, 430]];
+  const cases = [
+    ['plain', NO_EXTRAS, false, 640],
+    ['gift', { login: { claimable: true }, offer: null }, false, 640],
+    ['gift, locked runner', { login: { claimable: true }, offer: null }, true, 700],
+    ['gift and offer', WITH_EXTRAS, false, 844],
+  ];
+  for (const [name, extras, locked, from] of cases) {
+    const { doc, ui } = page(true);
+    ui.showMenu(menuModel(extras), handlers());
+    if (locked) doc.querySelector('[data-act="next"]').dispatchEvent(fakeEvent('click', { detail: 1 }));
+    assert.equal(doc.querySelector('.vr-btn-start').classList.contains('is-disabled'), locked);
+    for (const [w, h] of SIZES.filter(([sw]) => sw >= from)) {
+      const { need, room } = footRow(doc, { w, h });
+      assert.ok(need <= room, `${name}, ${w}×${h}: SHOP row and START need ${need.toFixed(1)} of ${room.toFixed(1)} px`);
+    }
+  }
+});
+
 test('menu: the skin bar\'s "+" opens the shop (2.0.1: a ReferenceError on every tap – opener was used before its declaration)', async () => {
   const { doc, ui, sounds } = page(true);
   const calls = [];
@@ -292,24 +458,30 @@ test('menu: the skin bar\'s "+" opens the shop (2.0.1: a ReferenceError on every
 });
 
 // Hub label widths for the fake layout: ≈ Roboto Condensed Bold capitals (em per letter), the label's
-// font (inline style, else the css 11 px) and its letter-spacing (.is-fit 0, .is-long −0.02em, else 0.04em).
+// font (inline style, else the css size: 11 px from 700 px height) and its letter-spacing (.is-long
+// −0.02em, .is-fit 0, else 0.04em).
 const EM = { I: 0.26, M: 0.75, W: 0.78, ' ': 0.25 };
-function labelWidth(l) {
+function labelWidth(l, base = 11) {
   const text = l.classList.contains('is-short') ? l.getAttribute('data-short') : l.textContent;
-  const px = parseFloat(l.style.fontSize) || 11;
+  const px = parseFloat(l.style.fontSize) || base;
   const ls = l.classList.contains('is-long') ? -0.02 : l.classList.contains('is-fit') ? 0 : 0.04;
   let w = 0;
   for (const ch of text) w += ((EM[ch] ?? 0.56) + ls) * px;
   return w;
 }
 
-function hubPage(tile) {
+/**
+ * What Chrome reports for a label of text width w in room px of tile, its left edge at x: both widths
+ * pixel-snapped to whole numbers (round(x + width) − round(x)) – up to 1 px off the real ones.
+ */
+function measured(w, room, x) {
+  const client = Math.round(x + Math.min(w, room)) - Math.round(x);
+  return { clientWidth: client, scrollWidth: Math.max(client, Math.round(x + w) - Math.round(x)) };
+}
+
+function hubPage(tile, x = 0.4) {
   const p = page(false);
-  p.doc.layout = (el, prop) => {
-    if (!el.classList.contains('vr-hub-label')) return 0;
-    const w = labelWidth(el);
-    return prop === 'scrollWidth' ? w : prop === 'clientWidth' ? Math.min(w, p.tile) : 0;
-  };
+  p.doc.layout = (el, prop) => (el.classList.contains('vr-hub-label') ? measured(labelWidth(el), p.tile, x)[prop] ?? 0 : 0);
   p.doc.computed = (el) => (el.classList.contains('vr-hub-label') ? { fontSize: el.style.fontSize || '11px' } : {});
   p.tile = tile;
   p.ui.showMenu(menuModel(), handlers());
@@ -322,7 +494,7 @@ test('menu: six hub tiles on a 360 px phone – a clipping label gets its short 
   // (332 px − 5 gaps) / 6 tiles − padding and border ≈ 46 px of label
   const p = hubPage(46);
   assert.equal(p.doc.querySelectorAll('.vr-hub-tile').length, 6, 'RANGLISTE is live: six tiles');
-  const clipped = p.doc.querySelectorAll('.vr-hub-label').filter((l) => labelWidth(l) > Math.min(labelWidth(l), p.tile) + 0.5);
+  const clipped = p.doc.querySelectorAll('.vr-hub-label').filter((l) => labelWidth(l) > p.tile);
   assert.deepEqual(clipped.map((l) => l.textContent), [], 'every label fits its tile');
   assert.ok(p.label('collection').classList.contains('is-short'), 'SAMMELBUCH → BUCH');
   assert.ok(p.label('ranking').classList.contains('is-short'), 'RANGLISTE → TOP');
@@ -330,6 +502,10 @@ test('menu: six hub tiles on a 360 px phone – a clipping label gets its short 
   assert.ok(m.classList.contains('is-fit') && !m.classList.contains('is-short'), 'MISSIONEN has no short form: fitted');
   const px = parseFloat(m.style.fontSize);
   assert.ok(px >= 9 && px < 11, `MISSIONEN at ${px} px`);
+  for (const l of p.doc.querySelectorAll('.vr-hub-label')) {
+    assert.ok(!l.classList.contains('is-cut'), `${l.textContent}: no ellipsis while it fits`);
+    assert.notEqual(valueOf(CSS, l, 'text-overflow', { w: 360, h: 780 }), 'ellipsis', `${l.textContent}: no ellipsis while it fits`);
+  }
   for (const id of ['daily', 'pass']) {
     const l = p.label(id);
     assert.ok(!l.classList.contains('is-fit') && !l.classList.contains('is-short') && !l.style.fontSize, `${id} untouched`);
@@ -338,12 +514,64 @@ test('menu: six hub tiles on a 360 px phone – a clipping label gets its short 
   p.tile = 80;
   for (const fn of window.listeners.get('resize') || []) fn();
   dom.flushFrames();
-  for (const l of p.doc.querySelectorAll('.vr-hub-label')) assert.ok(!l.classList.contains('is-fit') && !l.classList.contains('is-short') && !l.style.fontSize, l.textContent);
-  // far too narrow: 9 px is the floor, the css ellipsis does the rest
+  for (const l of p.doc.querySelectorAll('.vr-hub-label')) assert.ok(!['is-fit', 'is-short', 'is-cut'].some((c) => l.classList.contains(c)) && !l.style.fontSize, l.textContent);
+  // far too narrow: 9 px is the floor, the css ellipsis does the rest – there and only there
   const tiny = hubPage(30);
   assert.equal(tiny.label('missions').style.fontSize, '9px');
+  assert.ok(tiny.label('missions').classList.contains('is-cut'));
   assert.equal(valueOf(CSS, tiny.label('missions'), 'text-overflow', { w: 320, h: 568 }), 'ellipsis');
   assert.equal(valueOf(CSS, tiny.label('missions'), 'letter-spacing', { w: 360, h: 780 }), '0', '.is-fit drops the letter-spacing');
+});
+
+test('menu: fitHubLabels with whole-pixel measurements – a fitted label never overflows its tile, "…" only at 9 px (review 2.0.1: "MISSIONE…" for 0.3 px)', () => {
+  // the six labels in both languages: [text, short form]
+  const SETS = {
+    de: [['DAILY'], ['MISSIONEN'], ['PASS'], ['SAMMELBUCH', 'BUCH'], ['ERFOLGE'], ['RANGLISTE', 'TOP']],
+    en: [['DAILY'], ['MISSIONS'], ['PASS'], ['CODEX', 'CODEX'], ['ACHIEVEMENTS', 'TROPHIES'], ['LEADERBOARD', 'TOP']],
+  };
+  const doc = createDocument();
+  let seed = 20261203;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let fitted = 0;
+  let cut = 0;
+  for (let trial = 0; trial < 4000; trial++) {
+    const room = 43 + rnd() * 6; // ≈ 46 px of label in each of six tiles on a 360 px phone, ± the platform
+    const base = rnd() < 0.5 ? 10.5 : 11; // the css size below / from 700 px height
+    const lang = rnd() < 0.5 ? 'de' : 'en';
+    const at = new Map();
+    doc.layout = (el, prop) => measured(labelWidth(el, base), room, at.get(el))[prop] ?? 0;
+    doc.computed = (el) => ({ fontSize: el.style.fontSize || base + 'px' });
+    const labels = SETS[lang].map(([text, short]) => {
+      const l = doc.createElement('span');
+      l.className = `vr-hub-label${text.length > 9 ? ' is-long' : ''}`;
+      if (short) l.setAttribute('data-short', short);
+      l.innerHTML = `<span>${text}</span>`;
+      at.set(l, rnd() * 300);
+      return l;
+    });
+    fitHubLabels(labels);
+    for (const l of labels) {
+      const over = labelWidth(l, base) - room;
+      const what = `${lang} ${l.textContent}${l.classList.contains('is-short') ? ' → ' + l.getAttribute('data-short') : ''} at ${l.style.fontSize || base + 'px'} in ${room.toFixed(2)} px`;
+      if (l.style.fontSize) fitted++;
+      if (l.classList.contains('is-cut')) {
+        cut++;
+        assert.equal(l.style.fontSize, '9px', `${what}: the ellipsis before the 9 px floor`);
+        assert.ok(over > 0, `${what}: an ellipsis on a label that fits`);
+      } else if (l.style.fontSize) assert.ok(over <= 0, `${what}: fitted, still ${over.toFixed(2)} px over – the text is cut`);
+      // untouched, or only its letter-spacing dropped: what whole pixels cannot show (< 1 px, a side
+      // bearing) stays clipped as before 2.0.1 – no ellipsis
+      else assert.ok(over < 1, `${what}: ${over.toFixed(2)} px over, unnoticed`);
+    }
+  }
+  assert.ok(fitted > 1500, `${fitted} labels with a fitted font`);
+  assert.equal(cut, 0, 'at ≈ 46 px every label fits from 9 px up');
+  // only .is-cut has the ellipsis
+  const l = doc.createElement('span');
+  l.className = 'vr-hub-label is-fit';
+  assert.notEqual(valueOf(CSS, l, 'text-overflow', { w: 360, h: 780 }), 'ellipsis');
+  l.classList.add('is-cut');
+  assert.equal(valueOf(CSS, l, 'text-overflow', { w: 360, h: 780 }), 'ellipsis');
 });
 
 // --- portal, revive, results (ui-screens #1, #4, #7) ---------------------------------------------
@@ -480,4 +708,19 @@ test('fake DOM and cascade helpers: selectors, :has(), container queries and spe
   assert.ok(!condHolds({ kind: 'container', text: 'vrui (max-width: 759px)' }, { w: 760, h: 360 }));
   assert.ok(condHolds({ kind: 'container', text: 'vrui (max-height: 600px)' }, { w: 640, h: 360 }));
   assert.ok(!condHolds({ kind: 'media', text: '(hover: hover) and (pointer: fine)' }, { w: 640, h: 360 }));
+  // the layout model: Roboto's advances (Bold up to 700, the wider of Bold / Black above), and CSS grid's
+  // track sizing as the HUD review found it – a plain 1fr over an item with min-width: 0 gets what the
+  // 230 px column leaves (here nothing), a content-based minimum keeps the item, spare room goes to it
+  // only once the column has its 230 px
+  assert.equal(textWidth('0', { size: 2048, weight: 700 }), 1175);
+  assert.equal(textWidth('0', { size: 2048, weight: 800 }), 1186);
+  assert.equal(textWidth('LV', { size: 10, spacing: 1.4 }), ((1109 + 1339) / 2048) * 10 + 2.8);
+  const defs = ['auto', 'minmax(0, 230px)', '1fr', 'auto'].map(parseTrack);
+  const items = [{ col: 0, minimum: 50, minContent: 50, maxContent: 50 }, { col: 2, minimum: 0, minContent: 60, maxContent: 60 }, { col: 3, minimum: 40, minContent: 40, maxContent: 40 }];
+  assert.deepEqual(sizeTracks(defs, items, 300, 10).size, [50, 180, 0, 40]);
+  defs[2] = parseTrack('minmax(max-content, 1fr)');
+  assert.deepEqual(sizeTracks(defs, items, 300, 10).size, [50, 120, 60, 40]);
+  assert.deepEqual(sizeTracks(defs, items, 600, 10).size, [50, 230, 250, 40]);
+  // an item across a flexible track widens it (§11.5 step 4)
+  assert.deepEqual(sizeTracks(['auto', '1fr'].map(parseTrack), [{ col: 0, minimum: 50, minContent: 50, maxContent: 50 }, { col: 0, span: 2, minimum: 200, minContent: 200, maxContent: 200 }], 150, 0).size, [50, 150]);
 });

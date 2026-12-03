@@ -1,6 +1,8 @@
 # QA-Bericht VOID RUNNERS 2.0
 
-Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 03.12.2026: **2.0.2 im Play Store veröffentlicht**, 2.0.3 in Arbeit (Skin-Leiste) · Branch `feature/v2.0`, auf GitHub gleich `main`
+Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 04.12.2026: **2.0.3 im Play Store veröffentlicht** (davor 2.0.2) · Branch `feature/v2.0`, auf GitHub gleich `main`
+
+**Update (04.12.2026):** 2.0.3 (versionCode 20003) ist im Play Store veröffentlicht: Produktion, voller Roll-out, 178 Länder/Regionen. Eingereicht um 00:21, von Google um 00:43 genehmigt, mit deinem OK um 00:48 veröffentlicht. Es bringt nur die Korrektur am Werkslack-Chip (Befund 1 unter „Nach dem Release von 2.0.2“). Die Web-Demo auf GitHub Pages ist ebenfalls 2.0.3. Auf dem Handy noch zu sehen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
 
 **Release (03.12.2026):** 2.0.2 (versionCode 20002) ist im Play Store veröffentlicht: Produktion, voller Roll-out, 178 Länder/Regionen. Eingereicht um 22:47, von Google bis 23:04 genehmigt, mit deinem OK gegen 23:07 veröffentlicht – zusammen mit dem englischen Store-Eintrag, den neuen Grafiken, der Inhaltseinstufung und der Datensicherheit. 2.0.0 und 2.0.1 gingen nie in die Produktion; 2.0.1 lief nur im internen Test. Die Rangliste war direkt davor leer. Die Web-Demo auf GitHub Pages ist ebenfalls 2.0.2. Auf dem Handy noch zu sehen: das kleinere Icon und der Dreh-Hinweis unter dem Kaufblatt (Kurztest 2.0.2 in `TESTANLEITUNG-2.0.1.md`).
 
@@ -137,7 +139,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 
 ## Nach dem Release von 2.0.2 (03.12.2026) – Befunde
 
-1. **Werkslack-Chip in der falschen Farbe** – behoben in 2.0.3 (kosmetisch): Mit einem farbigen Skin wie Sonnensturm wurde der Werkslack-Chip in der Skin-Leiste gelb statt blau. Und nach dem Kauf eines Runners im Karussell (erst kurz ansehen, dann kaufen) blieb er in der Farbe des vorherigen Runners, bis das Menü neu geöffnet wurde – NOVA zeigte Blau statt Rosa. Jetzt zeigt Werkslack immer die eigene Farbe des Runners: VEX Blau, NOVA Rosa, KRAIT Grün (`main.js` menuModelNow, `src/ui/models.js` normChar, `src/ui/screens/menu.js`; zwei Tests in `tests/app-flow.test.mjs`). Auf dem Handy zu prüfen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
+1. **Werkslack-Chip in der falschen Farbe** – behoben in 2.0.3, veröffentlicht am 04.12.2026 (kosmetisch): Mit einem farbigen Skin wie Sonnensturm wurde der Werkslack-Chip in der Skin-Leiste gelb statt blau. Und nach dem Kauf eines Runners im Karussell (erst kurz ansehen, dann kaufen) blieb er in der Farbe des vorherigen Runners, bis das Menü neu geöffnet wurde – NOVA zeigte Blau statt Rosa. Jetzt zeigt Werkslack immer die eigene Farbe des Runners: VEX Blau, NOVA Rosa, KRAIT Grün (`main.js` menuModelNow, `src/ui/models.js` normChar, `src/ui/screens/menu.js`; zwei Tests in `tests/app-flow.test.mjs`). Auf dem Handy zu prüfen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
 
 ## Offen – deine Entscheidung
 

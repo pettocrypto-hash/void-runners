@@ -1,11 +1,11 @@
 # VOID RUNNERS – Kurzanleitung für Agenten
 
 Mobiles Neon-Roguelite: Canvas 2D und DOM-Overlays, native ES-Module, kein Build-Schritt. Es läuft als
-Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.2 (versionCode 20002) ist seit dem
-03.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen); 2.0.0 und
-2.0.1 gingen nie in die Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.2.
+Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.3 (versionCode 20003) ist seit dem
+04.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen; Werkslack-Chip
+in der Farbe des Runners). Davor lief 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die
+Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.3.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
-2.0.3 (versionCode 20003: Werkslack-Chip in der Farbe des Runners) ist in Arbeit.
 Arbeitszweig: `feature/v2.0`.
 
 Für die meisten Aufgaben reicht diese Datei. `ARCHITECTURE.md` (≈ 2.900 Zeilen) nur abschnittsweise

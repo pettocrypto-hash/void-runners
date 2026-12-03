@@ -1,9 +1,11 @@
 # VOID RUNNERS – Kurzanleitung für Agenten
 
 Mobiles Neon-Roguelite: Canvas 2D und DOM-Overlays, native ES-Module, kein Build-Schritt. Es läuft als
-Web-Demo/PWA und als Android-App (Capacitor 8). Stand: 2.0.0 (versionCode 20000) ist von Google
-genehmigt, aber **nicht veröffentlicht**; 2.0.1 (versionCode 20001) läuft im internen Test,
-2.0.2 (versionCode 20002: kleineres App-Icon, Dreh-Hinweis) ist in Arbeit. Arbeitszweig: `feature/v2.0`.
+Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.2 (versionCode 20002) ist seit dem
+03.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen); 2.0.0 und
+2.0.1 gingen nie in die Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.2.
+Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
+Arbeitszweig: `feature/v2.0`.
 
 Für die meisten Aufgaben reicht diese Datei. `ARCHITECTURE.md` (≈ 2.900 Zeilen) nur abschnittsweise
 lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den passenden § öffnen.
@@ -62,6 +64,8 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
 - Tests mit Kindprozessen (`tests/app-child.mjs`, `tests/audio-app-child.mjs`) sind unter Last langsam.
 - Backend-Änderungen wirken erst nach dem Deploy, und den macht nur der Nutzer bzw. nur mit seinem OK.
   Reihenfolge laut `backend/README.md`: Migration, dann Worker, dann Spiel.
+- Seit dem Release (03.12.2026) stehen in der Rangliste echte Spieler: nie pauschal leeren. Einzelne
+  Konten nur so, wie es `backend/README.md` unter „Pflege“ beschreibt.
 
 ## Commits
 Commit-Nachrichten auf Deutsch: erste Zeile „Bereich: was sich ändert“, darunter kurz das Warum.

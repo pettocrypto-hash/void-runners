@@ -7,7 +7,7 @@ Vor dem Absenden mit der aktuellen Google-Seite abgleichen – Google ändert di
 
 ## Was die App selbst tut
 
-- Spielstand, Einstellungen, Name für die Bestenliste und Kaufbelege bleiben **auf dem Gerät**. Daten, die
+- Spielstand, Einstellungen, der Name auf dem Gerät und Kaufbelege bleiben **auf dem Gerät**. Daten, die
   nur auf dem Gerät verarbeitet werden, gelten bei Google nicht als „erhoben“ – nicht angeben.
 - Keine Analyse-Dienste. Ein Konto und einen eigenen Server gibt es nur für die freiwillige Online-Rangliste
   (ab 2.0, Cloudflare in Westeuropa, siehe „Neu in 2.0“ unten).
@@ -31,7 +31,7 @@ Vor dem Absenden mit der aktuellen Google-Seite abgleichen – Google ändert di
   jedem Start, auch mit „Werbefrei“.
 - Werden die Daten verschlüsselt übertragen? **Ja** (TLS, laut Google).
 - Können Nutzer die Löschung ihrer Daten beantragen? Die App selbst speichert nichts außerhalb des Geräts
-  (Deinstallieren löscht alles); die Werbe-ID lässt sich in den Android-Einstellungen zurücksetzen oder
+  (Deinstallieren löscht alles; Ausnahme ab 2.0: die Online-Rangliste, siehe „Neu in 2.0“); die Werbe-ID lässt sich in den Android-Einstellungen zurücksetzen oder
   löschen. Wenn du Anfragen per E-Mail annehmen willst, „Ja“ mit der E-Mail-Adresse aus dem Impressum,
   sonst „Nein“.
 
@@ -48,6 +48,8 @@ App-Zugriff (keine Anmeldung), enthält Werbung (ja), behördliche App (nein).
    - Glücksspiel (echt oder simuliert): nein. Zufallsbelohnungen gegen echtes Geld (Lootboxen): nein – Truhen
      gibt es nur im Run und sie sind nicht käuflich; „Neu mischen“ kostet Werbung, kein Geld.
    - Nutzer interagieren miteinander oder teilen Inhalte: nein (die Bestenliste bleibt auf dem Gerät).
+     **Gilt nur bis 1.x:** Seit 2.0 sind die Namen der Online-Rangliste öffentlich – vor „Veröffentlichen“
+     neu einreichen mit „Ja, eingeschränkt“ (Abschnitt „Neu in 2.0“, Punkt 3).
      Standort an andere weitergeben: nein. Uneingeschränkter Internetzugang (Browser): nein.
    - Digitale Käufe: ja (Werbefrei, Starterpaket, Bündel, Premium-Pass, Credit-Pakete, Credit-Booster, Skins).
    - Ergebnis (eingereicht 2026-11-07): PEGI 7, USK ab 6, ESRB „Jedes Alter“ (gemäßigte Fantasy-Gewalt),
@@ -109,8 +111,10 @@ Zusätzlich zu den Angaben oben (Quelle: `docs/rangliste/play-datensicherheit.md
   https://pettocrypto-hash.github.io/void-runners/konto-loeschen.html. Konten von außerhalb der App: nein.
 - **Löschung anfordern?** Das ganze Profil: in der App (Einstellungen → Online-Profil löschen) und über die Web-Adresse
   aus Punkt 2. Die freiwillige Frage nach dem Löschen einzelner Daten ohne Kontolöschung bleibt leer (gibt es nicht).
-- **IP-Adresse:** Sie wird nicht zur Standortbestimmung genutzt. Der Dienst speichert sie nicht im Klartext (nur ein
-  gehashter Zähler, höchstens 1 h). Deshalb gibt es keinen eigenen Eintrag „Ungefährer Standort“.
+- **IP-Adresse:** Sie wird nicht zur Standortbestimmung genutzt. Der Dienst speichert sie nicht im Klartext (nur
+  gehashte Zähler je IP-Adresse bzw. IPv6-/64-Netz, je nach Art 1 s bis 1 h gültig, stündlich gelöscht; die Zähler
+  für Ergebnisse und den eigenen Rang laufen über die Spieler-ID, bis 24 h). Deshalb gibt es keinen eigenen Eintrag
+  „Ungefährer Standort“.
 
 ### 2. Kontolöschung (App-Inhalte → Kontolöschung)
 
@@ -118,8 +122,11 @@ Google verlangt bei Apps, in denen man ein Konto anlegen kann, eine Löschung in
 
 - **In der App:** Einstellungen → „Online-Rangliste“ → „Online-Profil löschen“.
 - **Web-Adresse:** https://pettocrypto-hash.github.io/void-runners/konto-loeschen.html (liegt seit 2.0 im Hauptverzeichnis).
-- **Was gelöscht wird:** Name, Spieler-ID und alle Ergebnisse, sofort (in der App) oder innerhalb von 30 Tagen (per E-Mail).
-- **Was bleibt:** nichts auf dem Server. Der lokale Spielstand auf dem Gerät bleibt.
+- **Was gelöscht wird:** Name, Spieler-ID, alle Ergebnisse und die Zugriffszähler mit der Spieler-ID, sofort (in der
+  App) oder innerhalb von 30 Tagen (per E-Mail, nur mit dem Spieler-Code oder Angaben, die nur der Besitzer kennt –
+  der Name ist öffentlich).
+- **Was bleibt:** bis zu 7 Tage in den automatischen Sicherungen von D1 (Time Travel), danach nichts auf dem Server.
+  Der lokale Spielstand auf dem Gerät bleibt. Steht in der Play Console noch „nichts“, dort ergänzen.
 
 ### 3. Altersfreigabe (IARC-Fragebogen)
 
@@ -127,5 +134,5 @@ Google verlangt bei Apps, in denen man ein Konto anlegen kann, eine Löschung in
 
 - Bei der Frage nach Interaktion zwischen Nutzern („Können Nutzer miteinander interagieren oder Inhalte teilen?“) wäre
   die ehrliche Antwort **Ja, eingeschränkt**: Es gibt nur Namen in einer Rangliste, keinen Chat und keine Nachrichten.
-- Vorschlag: den Fragebogen beim Release mit dieser Antwort neu einreichen. Das machst du; ich bereite die Antworten vor,
-  wenn du so weit bist.
+- **Vor „Veröffentlichen“ nötig:** den Fragebogen mit dieser Antwort neu einreichen – die eingereichte Fassung vom
+  2026-11-07 (Punkt 1 oben) sagt noch „nein“. Das machst du in der Play Console; alle anderen Antworten bleiben.

@@ -1,13 +1,14 @@
 // Global leaderboard rules (src/meta/ranking.js): names, the score formula (= the daily formula),
-// boards, hard checks – and L4: honest bot runs (real simulation, maxed shop, abilities, every
-// runner × zone, extractions, daily runs) must never be flagged, while the god-mode envelope (a
-// player that cannot die) stays under the limits with headroom.
+// boards, hard checks – and L4: honest bot runs (real simulation, the shop's real maximum with the
+// Kernboost, abilities, Phönix-Protokoll and the ad revive, every runner × zone, extractions, daily
+// runs) must never be flagged, while the god-mode envelope (a player that cannot die) stays under the
+// limits with headroom, and the limits stop growing where no honest run is still alive.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { CONFIG } from '../src/config.js';
-import { FLAG, LIMITS, boardsFor, checkName, checkRun, normalizeName, runScore, suggestName, toRun } from '../src/meta/ranking.js';
+import { FLAG, LIMITS, boardsFor, checkName, checkRun, currentBoard, normalizeName, runScore, suggestName, toRun } from '../src/meta/ranking.js';
 import { dailyScore } from '../src/meta/daily.js';
 
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -21,6 +22,25 @@ test('names: rules, case, blocklist without false alarms, suggestions from the l
   assert.equal(checkName('Müller').reason, 'chars');
   for (const bad of ['Admin', 'SUPPORT', 'Void_Runners', 'N4zi_X', 'NaziKiller', 'h1tler99', 'Kurwa_', 'x_Rape_x', 'Cunt_King']) assert.equal(checkName(bad).reason, 'blocked', bad);
   for (const good of ['Scunthorpe', 'Ignazio', 'Grape', 'Torpedo', 'Principal', 'Glass_Kid', 'Moss', 'Runner_1234']) assert.ok(checkName(good).ok, good);
+  // 2.0 audit: digits and capitals no longer hide a word – digit runs and case changes split a name
+  // (Nazi88, SS1488, NAZIking), a 1 is read as i and as l (Hit1er), staff words pose as the operator
+  // anywhere in it (VR_Admin, Admin1), a name of reserved words only too (Dev_Team1), the scene's
+  // number codes count next to its words (Heil88)
+  for (const bad of [
+    'Nazi88', 'Nazi1488', 'SS1488', 'SS88', 'KKK88', 'Rapist1', 'Pedo123', 'Cunt69', 'Retard1', 'NAZIking', 'NAZIKing', 'xXNaziXx', 'N4zi88', 'N4Z1',
+    '88Nazi', 'Hit1er', 'H1tl3r', 'SiegHeil88', 'WaffenSS', 'S_S_Kid', 'TheRapist', '1488', 'Max_14_88', 'Heil88', 'Adolf_18', 'White14', 'HH88',
+    'Admin1', 'Adm1n', 'VR_Admin', 'TheAdmin', 'Moderator2', 'Support_Team', 'Dev_Team', 'Dev_Team1', 'VR_Dev', 'VR_Staff', 'Owner1', 'V0id', '_Admin_',
+    'VoidRunnersDev', 'VOIDRUNNERS_TEAM', 'V01dRunner', 'Fu2ck', 'Wh0re',
+  ]) assert.equal(checkName(bad).reason, 'blocked', bad);
+  // ordinary names stay allowed: birth years, numbers of the scene's codes alone, reserved words
+  // inside a longer name or with a number (a first name Dev, Android 18, Valentino Rossi's 46)
+  for (const good of [
+    'Classic88', 'Boss88', 'Lucky88', 'Anna1988', 'Leon18', 'Tom_88', 'Sniper_14', 'Agent_47', 'Siegfried88', 'Heinz88', 'Ahmed88', 'Sarah88',
+    'Sascha18', 'HH_Hamburg', 'White_Tiger', 'Therapist', 'Assassin', 'Mississippi', 'Vanessa', 'Lasse', 'SSJ_Goku', 'Bass_18', 'R2D2', 'Pr0Gamer',
+    'Team_Rocket', 'Void_Walker', 'VoidWalker', 'GameDevFan', 'Devin', 'Devil', 'Modest', 'Supporter', 'Admiral', 'Staffel', 'Helper',
+    'Retardant', 'Pedometer', 'Rapeseed', 'Peacock', 'Juergen_Gross', 'Neon_Fox', 'Runner_77', 'Nebula_9', 'Plasma_Pia', 'Sturmjaeger',
+    'Dev1988', 'Android18', 'System32', 'VR46', 'Team_1', 'Void1', 'Root66', 'Nazir', 'Nazim88', 'Ignazio_7', 'RUNNER_5357',
+  ]) assert.ok(checkName(good).ok, good);
   assert.equal(suggestName('Runner 1234'), 'Runner_1234');
   assert.equal(suggestName('Neo  Runner!'), 'Neo_Runner');
   assert.equal(suggestName('Jürgen Groß'), 'Juergen_Gross');
@@ -43,6 +63,10 @@ test('score: the submitted formula is the daily formula; boards; hard errors', (
   assert.deepEqual(boardsFor(daily, T0), ['alltime', 'daily-2026-12-02']);
   assert.deepEqual(boardsFor(daily, T0 + 86400000), ['alltime', 'daily-2026-12-02'], 'yesterday still counts');
   assert.deepEqual(boardsFor(daily, T0 + 2 * 86400000), ['alltime'], 'older: all-time only');
+  // the sheet left on DAILY HEUTE before 00:00 UTC opens on the new day's list, never on yesterday's
+  assert.equal(currentBoard('daily-2026-12-02', T0), 'daily-2026-12-02');
+  assert.equal(currentBoard('daily-2026-12-02', Date.UTC(2026, 11, 3, 0, 0, 1)), 'daily-2026-12-03');
+  assert.equal(currentBoard('alltime', Date.UTC(2026, 11, 3, 0, 0, 1)), 'alltime');
   assert.equal(checkRun({ ...r, score: r.score + 1 }, { now: T0 }).error, 'score');
   assert.equal(checkRun({ ...r, version: '1.9.9' }, { now: T0, minVersion: '2.0.0' }).error, 'version');
   assert.equal(checkRun(null).error, 'format');
@@ -62,6 +86,47 @@ test('score: the submitted formula is the daily formula; boards; hard errors', (
   assert.equal(checkRun(portal, { now: T0 }).flags & FLAG.EXTRACT_TIME, FLAG.EXTRACT_TIME, 'no portal open at 1:35');
   const future = { ...r, endedAt: T0 + 3 * 86400000 };
   assert.equal(checkRun(future, { now: T0 }).flags & FLAG.CLOCK, FLAG.CLOCK);
+});
+
+/** The highest score a run made up to the limits reaches without a flag (every second up to an hour, every heat). */
+function forgedBest(daily) {
+  const B = CONFIG.bosses;
+  let best = { score: 0 };
+  for (let heat = 0; heat <= (daily ? 0 : CONFIG.heat.max); heat++) {
+    for (let t = 1; t <= 3600; t++) {
+      const fake = {
+        runId: 'forged-' + t, version: '2.0.0', endedAt: T0, time: t, kills: Math.floor(LIMITS.killsAt(t, heat)), level: Math.max(1, Math.floor(LIMITS.levelAt(t))),
+        miniBossKills: t + 1 < B.miniFirstAt ? 0 : 1 + Math.floor((t + 1 - B.miniFirstAt) / B.miniEvery), bossKilled: t + 1 >= B.zoneAt, extracted: t + 1 >= B.zoneAt,
+        zoneIndex: 0, characterId: 'vex', heat, daily, day: daily ? '2026-12-02' : null,
+      };
+      fake.score = runScore(fake);
+      const v = checkRun(fake, { now: T0 });
+      if (v.ok && v.flags === 0 && v.score > best.score) best = { score: v.score, t, heat };
+    }
+  }
+  return best;
+}
+
+test('limits stop at the measured horizon: a made-up endless run can no longer take first place unflagged', () => {
+  // the audit's run: 25 minutes, heat 10, kills and level at the old (still growing) limits
+  const audit = { runId: 'audit-forged', version: '2.0.0', endedAt: T0, time: 1500, kills: 263250, level: 435, miniBossKills: 12, bossKilled: true, extracted: true, zoneIndex: 0, characterId: 'vex', heat: 10, daily: false, day: null };
+  audit.score = runScore(audit);
+  assert.equal(audit.score, 618500);
+  const v = checkRun(audit, { now: T0 });
+  assert.equal(v.ok, true, 'consistent: stored, but …');
+  assert.equal(v.flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE | FLAG.LONG_RUN), FLAG.KILL_RATE | FLAG.LEVEL_RATE | FLAG.LONG_RUN, '… kept out of the lists');
+  for (const heat of [0, 5, CONFIG.heat.max]) {
+    assert.equal(LIMITS.killsAt(LIMITS.horizon + 600, heat), LIMITS.killsAt(LIMITS.horizon, heat), `kills stop growing at heat ${heat}`);
+    assert.ok(LIMITS.killsAt(LIMITS.horizon - 60, heat) < LIMITS.killsAt(LIMITS.horizon, heat), 'and grow up to the horizon');
+  }
+  assert.equal(LIMITS.levelAt(LIMITS.horizon + 600), LIMITS.levelAt(LIMITS.horizon));
+  assert.ok(LIMITS.horizon < LIMITS.longRun);
+  // what a forger can still reach without a flag (it was 618.500 all-time and 302.457 daily): the
+  // plausibility check limits the damage, only replaying the run would prevent it (PLAN §4)
+  const all = forgedBest(false);
+  const daily = forgedBest(true);
+  assert.ok(all.score <= 263000, `all-time ${JSON.stringify(all)}`);
+  assert.ok(daily.score <= 146000, `daily ${JSON.stringify(daily)}`);
 });
 
 function runBots(jobs) {
@@ -96,13 +161,14 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
   let i = 0;
   for (const characterId of chars) {
     for (let zoneIndex = 0; zoneIndex < zones; zoneIndex++) {
-      // a maxed shop with abilities: extraction at portal 1–4, the golden final portal, or to the death
+      // the shop's real maximum (Kernboost included) with abilities, Phönix-Protokoll and the ad
+      // revive: extraction at portal 1–4, the golden final portal, or to the death
       const policy = [
         { extractAt: 1 + (i % 4), extractFinal: true },
         { extractAt: 0, extractFinal: true },
         { extractAt: 0, extractFinal: false },
       ][i % 3];
-      jobs.push({ seed: `rank-${characterId}-${zoneIndex}`, characterId, zoneIndex, heat: (i * 3) % (CONFIG.heat.max + 1), meta: true, ...policy, maxTime: 1200 });
+      jobs.push({ seed: `rank-${characterId}-${zoneIndex}`, characterId, zoneIndex, heat: (i * 3) % (CONFIG.heat.max + 1), meta: true, adRevive: true, ...policy, maxTime: 1200 });
       i++;
     }
     // the daily: no shop, heat 0
@@ -127,6 +193,9 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
       assert.equal(r.verdict.flags & ~FLAG.LONG_RUN, 0, `${j.seed}: flags ${r.verdict.flags}`);
     } else {
       assert.equal(r.verdict.flags, 0, `${j.seed}: an honest run flagged ${r.verdict.flags} (${r.state} at ${Math.round(r.time)} s)`);
+      // the limits stop growing at the horizon because nobody honest lives that long – a stronger
+      // game (new upgrades, a rebalance) that outlives it needs new measurements
+      assert.ok(r.time < LIMITS.horizon, `${j.seed}: an honest run lasted ${Math.round(r.time)} s (horizon ${LIMITS.horizon} s)`);
     }
   }
   const extracted = results.filter((r) => r.run.extracted).length;

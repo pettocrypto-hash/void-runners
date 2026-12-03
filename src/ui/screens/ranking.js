@@ -2,12 +2,16 @@
 // name with a live check 400 ms after typing, BESTÄTIGEN, the short player code) and the list
 // (tabs ALLZEIT / DAILY HEUTE, top 100 with gold, silver and bronze for 1–3, runner colour and zone
 // per row, AKTUALISIEREN, the player's own row pinned at the bottom – also outside the top 100).
+// Nothing goes to the server before the player acts (privacy policy §8): the suggestion (made from
+// the local name) gets the shared rules only – BESTÄTIGEN takes it as it is (the server decides) –
+// and the live check starts with the first edit.
 //
 //   ui.showRanking(model, { onClose, onCheckName(name) → Promise<{ available, reason, error }>,
-//                           onRegister(name) → Promise<{ ok, error, reason }>, onBoard(id), onRefresh() });
+//                           onRegister(name) → Promise<{ ok, error, reason, retryAfter }>, onBoard(id), onRefresh() });
 //   ui.hideRanking();   a re-sent showRanking while open patches the screen (keeps the input focus)
 //
-// model = { view: 'register' | 'list', suggestion, board, boards: [{ id, label }], loading, error,
+// model = { view: 'register' | 'list', suggestion, lost (the server no longer knows the device's
+//           account: a note), board, boards: [{ id, label }], loading, error,
 //           entries: [{ rank, name, score, characterId, zoneIndex }], me: { name, rank, best, gapUp,
 //           total } | null, code, pending }
 // Never waits for the network itself: main.js answers the callbacks (src/services/online-board.js).
@@ -59,6 +63,7 @@ export function createRanking(layer, ctx) {
   let checkSeq = 0;
   let checked = { name: '', available: null };
   let registering = false;
+  let pristine = null; // the suggestion while the player has not edited it (no live check for it)
 
   function registerHtml(m) {
     const name = typeof m.suggestion === 'string' ? m.suggestion : '';
@@ -70,6 +75,7 @@ export function createRanking(layer, ctx) {
       body:
         '<div class="vr-rk-reg">' +
         `<div class="vr-rk-logo">${icon('podium')}</div>` +
+        (m.lost ? `<p class="vr-rk-hint">${t('Dein Online-Profil gibt es auf dem Server nicht mehr. Wähle einen Namen – deine wartenden Ergebnisse kommen dann ins neue Profil.')}</p>` : '') +
         `<label class="vr-rk-label" for="vr-rk-name">${t('Spielername')}</label>` +
         `<input id="vr-rk-name" class="vr-name-in vr-rk-in" type="text" value="${esc(name)}" maxlength="${NAME_MAX}" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" enterkeyhint="done">` +
         '<div class="vr-rk-check" role="status" aria-live="polite"></div>' +
@@ -136,7 +142,12 @@ export function createRanking(layer, ctx) {
     root.innerHTML = model.view === 'register' ? registerHtml(model) : listHtml(model);
     if (model.view === 'register') {
       checked = { name: '', available: null };
-      scheduleCheck(0);
+      const input = root.querySelector('.vr-rk-in');
+      pristine = input ? input.value : null;
+      // the suggestion: the shared rules only – no request before the player edits or confirms
+      const local = checkName(pristine);
+      checkLine(local.ok ? '' : REASON[local.reason] || t('Ungültiger Name'), local.ok ? '' : 'bad');
+      setOk(true);
     }
   }
 
@@ -147,9 +158,17 @@ export function createRanking(layer, ctx) {
     el.innerHTML = text ? (kind === 'ok' ? icon('check', null, { glow: false }) : kind === 'bad' ? icon('close', null, { glow: false }) : '') + `<span>${esc(text)}</span>` : '';
   }
 
+  /** BESTÄTIGEN: a name the live check found free, or the untouched suggestion (the server decides). */
+  function confirmable(name) {
+    if (!checkName(name).ok) return false;
+    if (checked.name === name) return checked.available === true || (checked.available === null && name === pristine);
+    return name === pristine;
+  }
+
   function setOk(on) {
     const b = root.querySelector('[data-act="register"]');
-    if (b) b.disabled = !on || registering;
+    const input = root.querySelector('.vr-rk-in');
+    if (b) b.disabled = !on || registering || !input || !confirmable(input.value);
   }
 
   function scheduleCheck(ms = CHECK_MS) {
@@ -194,7 +213,7 @@ export function createRanking(layer, ctx) {
     const input = root.querySelector('.vr-rk-in');
     if (!input || registering || typeof opts.onRegister !== 'function') return;
     const name = input.value;
-    if (!(checked.name === name && checked.available)) return;
+    if (!confirmable(name)) return;
     registering = true;
     setOk(false);
     checkLine(t('Wird gespeichert …'), 'wait');
@@ -214,10 +233,14 @@ export function createRanking(layer, ctx) {
     if (r && r.error === 'taken') {
       checked = { name, available: false };
       checkLine(REASON.taken, 'bad');
-    } else if (r && r.error === 'name') checkLine(REASON[r.reason] || t('Ungültiger Name'), 'bad');
-    else {
-      checkLine(errText(r && r.error), 'wait');
-      setOk(checked.name === name && checked.available);
+    } else if (r && r.error === 'name') {
+      checked = { name, available: false };
+      checkLine(REASON[r.reason] || t('Ungültiger Name'), 'bad');
+    } else {
+      // registrations are limited per network and hour (a school's Wi-Fi shares one): say how long
+      const wait = r && r.error === 'rate' && r.retryAfter > 60 ? Math.ceil(r.retryAfter / 60) : 0;
+      checkLine(wait ? t('Zu viele Anmeldungen aus deinem Netz – in {0} Min. nochmal', wait) : errText(r && r.error), 'wait');
+      setOk(true);
     }
   }
 
@@ -267,7 +290,9 @@ export function createRanking(layer, ctx) {
     ctx.sfx('tap');
   });
   root.addEventListener('input', (e) => {
-    if (e.target && e.target.classList && e.target.classList.contains('vr-rk-in')) scheduleCheck();
+    if (!e.target || !e.target.classList || !e.target.classList.contains('vr-rk-in')) return;
+    pristine = null; // edited: from now on the live check decides
+    scheduleCheck();
   });
   root.addEventListener('keydown', (e) => {
     if (!e.target || !e.target.classList || !e.target.classList.contains('vr-rk-in')) return;

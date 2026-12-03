@@ -68,13 +68,29 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
 
 ## Vor dem Release (Phase 12, L7)
 
-1. **Mindestversion:** `MIN_VERSION = "2.0.0"` in `wrangler.toml`. Die Testversionen tragen noch 1.1.2, darum steht dort gerade `"1.1.2"`. Danach neu veröffentlichen.
-2. **Testeinträge löschen:**
+1. **Mindestversion:** `MIN_VERSION = "2.0.0"` in `wrangler.toml` (seit dem 02.12.2026). Das Spiel meldet seine Version selbst: Das hält ehrliche alte Builds fern, schützt aber vor nichts.
+2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden.
    ```sql
    DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits;
    ```
-3. **Datenschutz:** den Abschnitt aus `docs/rangliste/datenschutz-rangliste.md` in `datenschutz.html` übernehmen und `docs/rangliste/konto-loeschen.html` als öffentliche Seite. Vorher durchsehen.
-4. **Play Console:** Datensicherheit und Kontolöschung nach `docs/rangliste/play-datensicherheit.md`.
+3. **Datenschutz:** übernommen. Maßgeblich sind jetzt `datenschutz.html`, `privacy.html` und `konto-loeschen.html` im Hauptverzeichnis (seit dem 2.0-Audit genauer bei Zählern, Sicherungen und Löschen per E-Mail); die Entwürfe in `docs/rangliste/` sind überholt.
+4. **Play Console:** Datensicherheit und Kontolöschung nach `store/datensicherheit.md` („Neu in 2.0“). Den IARC-Fragebogen neu einreichen (öffentliche Namen).
+
+## 2.0-Audit (03.12.2026): veröffentlichen in dieser Reihenfolge
+
+Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr), Grenzen für endlos lange Fantasie-Runs, Limits für den eigenen Rang und wiederholte Runs, Zähler je IPv6-/64-Netz, ein abgelehnter Request schreibt nichts mehr, der Rang wird nur noch für einen neuen Bestwert gezählt, Löschen nimmt die Zähler mit der Spieler-ID mit, ein stündlicher Cron löscht abgelaufene Zähler.
+
+1. **Gesperrte Spieler aus `best_scores` nehmen** (der Rang zählt jetzt nur noch `best_scores`, ohne Blick auf `players.banned`):
+   ```sql
+   DELETE FROM best_scores WHERE player_id IN (SELECT player_id FROM players WHERE banned = 1);
+   ```
+2. **Den Worker veröffentlichen** (`npx wrangler deploy --config backend/wrangler.toml`). Das legt auch den Cron Trigger aus `wrangler.toml` an (stündlich, Minute 17; im Dashboard unter „Settings → Triggers“ prüfen). Alte Spielversionen laufen weiter: gleiche Schnittstelle; ohne neuen Bestwert fehlt im Ergebnis nur der Rang (den nutzt das Spiel nur für den Toast), und über den neuen Limits antwortet der Server mit 429, worauf jeder Build wartet.
+3. **Danach das Spiel:** Web (Merge nach `main`, GitHub Pages) und ein neuer App-Build. Erst dann den Test-Wipe aus „Vor dem Release“, Punkt 2.
+4. **Vergebene Namen prüfen:** Namen, die vor dem Audit angelegt wurden, prüft niemand nach. Liste holen und mit den neuen Regeln prüfen, Treffer umbenennen (Pflege, unten):
+   ```bash
+   npx wrangler d1 execute void-runners-lb --remote --command "SELECT username FROM players" --json > names.json
+   node -e "import('./src/meta/ranking.js').then(({checkName})=>{const r=JSON.parse(require('fs').readFileSync('names.json','utf8'));for(const {username} of r[0].results)if(!checkName(username).ok)console.log(username)})"
+   ```
 
 ## Pflege
 
@@ -90,13 +106,26 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
     - 4: Boss zur falschen Zeit
     - 8: Extraktion ohne offenes Portal
     - 16: Uhr in der Zukunft
-- **Sperren:**
+    - 32: länger als 20 Minuten (`LIMITS.longRun`)
+  - Die Grenzen wachsen nur bis 15:00 (`LIMITS.horizon`, länger lebt kein ehrlicher Run). Ein erfundener Run bleibt so unter etwa 263.000 Punkten (Daily: 146.000), kann aber immer noch vorn landen. Verdächtige Spitzenwerte darum ansehen und den Spieler notfalls sperren.
+- **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit:
   ```sql
   UPDATE players SET banned = 1 WHERE username = ?;
+  DELETE FROM best_scores WHERE player_id = (SELECT player_id FROM players WHERE username = ?);
   ```
-  Die Person verschwindet aus den Listen und kann nichts mehr einreichen.
+  Die Person verschwindet aus den Listen und kann nichts mehr einreichen. Entsperren: `banned = 0` und die Bestwerte aus `scores` (`flags = 0`) neu eintragen, wie oben beim Freigeben.
 - **Umbenennen (Moderation):**
   ```sql
   UPDATE players SET username = ?, normalized_username = lower(?) WHERE player_id = ?;
   ```
-- **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto und alle Ergebnisse.
+- **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse und die Zähler mit der Spieler-ID.
+- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die nur der Besitzer kennt – der Name ist öffentlich. Das Konto zum Code finden:
+  ```sql
+  SELECT player_id, username, created_at FROM players WHERE upper(substr(replace(player_id, '-', ''), 1, 8)) = ?;
+  ```
+  Dann wie der Worker löschen (`?` = die `player_id`):
+  ```sql
+  DELETE FROM best_scores WHERE player_id = ?; DELETE FROM scores WHERE player_id = ?;
+  DELETE FROM rate_limits WHERE bucket LIKE '%:' || ? || ':%'; DELETE FROM players WHERE player_id = ?;
+  ```
+  Das Gerät merkt es bei seiner nächsten Anfrage (401) und bietet die Anmeldung wieder an.

@@ -9,6 +9,7 @@
 //   checkRun(run, { now, version? }) → { ok, error?, flags, score } – hard errors reject, flags only
 //                                     hide the run from the lists until it is reviewed (PLAN §4)
 //   boardsFor(run, now) → ['alltime'] (+ 'daily-YYYY-MM-DD' for a daily run of today or yesterday, UTC)
+//   currentBoard(board, now) → the board to show (an earlier day's daily → today's)
 //   isBoard(board) · toRun(summary, extra) (game side: getRunSummary → the submitted run)
 //
 // Run (what the game submits, all numbers finite):
@@ -38,22 +39,35 @@ export const FLAG = Object.freeze({
   LONG_RUN: 32, // longer than LIMITS.longRun
 });
 
-// Reserved names (whole name) and offensive words (anywhere in the name, after undoing common
-// digit-for-letter swaps). A short list on purpose: the report address and the admin rename
-// (PLAN §5) do the rest; extend it, never shrink it without a reason.
+// Reserved names: blocked as the whole name (as typed, without _, digits read as letters: „V0id“) and
+// as a name made of reserved words only (Dev_Team, VR_Dev, also with digits: Dev_Team1). Inside a
+// longer name they stay allowed („Team_Rocket“, „Void_Walker“, „System32“, „Android18“, „VR46“,
+// „Dev1988“ – Dev is a first name too), except the words that pose as the operator (STAFF_PART) and
+// the game's own name (BRAND_ANYWHERE). Offensive words count after undoing common digit-for-letter
+// swaps. A short list on purpose: the report address and the admin rename (PLAN §5) do the rest;
+// extend it, never shrink it without a reason.
 const RESERVED = new Set([
   'admin', 'administrator', 'mod', 'moderator', 'support', 'system', 'server', 'official', 'staff', 'team',
-  'dev', 'developer', 'owner', 'root', 'null', 'undefined', 'anonymous', 'unknown', 'help', 'void',
+  'dev', 'developer', 'owner', 'root', 'null', 'undefined', 'anonymous', 'unknown', 'help', 'void', 'vr',
   'voidrunners', 'void_runners', 'voidrunner', 'google', 'googleplay', 'android', 'apple', 'suno', 'cloudflare',
 ]);
+// Words that pose as the operator: blocked as any part of a name (VR_Admin, TheAdmin, Support24, Admin1).
+const STAFF_PART = new Set(['admin', 'administrator', 'mod', 'moderator', 'support', 'staff', 'official', 'developer', 'owner']);
 // Long, unambiguous words are blocked anywhere in the name; short ones only as a whole part of it
-// (split at _, digits and camelCase), so „Scunthorpe“, „Ignazio“ or „Grape“ stay allowed.
+// (split at _, digits and case changes), so „Scunthorpe“, „Ignazio“ or „Grape“ stay allowed.
 const OFFENSIVE_ANYWHERE = [
   'nigger', 'nigga', 'faggot', 'hitler', 'siegheil', 'fuck', 'whore', 'hurensohn', 'arschloch', 'wichser',
   'missgeburt', 'schwuchtel', 'schlampe', 'fotze', 'kurwa', 'pierdol', 'jebac',
 ];
+const BRAND_ANYWHERE = ['voidrunner']; // the game's name in a player name poses as the operator
 const OFFENSIVE_PART = new Set(['nazi', 'nazis', 'cunt', 'rape', 'rapist', 'pedo', 'hure', 'spast', 'kanake', 'retard', 'cipa', 'ciota', 'nsdap', 'ss', 'kkk']);
+// Neo-Nazi number codes: 1488 / 8814 anywhere, the others (88 „HH“, 18 „AH“, 14 „14 words“, 28
+// „B&H“) only next to a word of that scene (Heil88, Adolf_18, White14) – 88 alone is a birth year.
+const HATE_ANYWHERE = /1488|8814/;
+const HATE_CODES = new Set(['14', '18', '28', '88', '1488', '8814']);
+const HATE_CONTEXT = new Set(['heil', 'sieg', 'adolf', 'reich', 'aryan', 'arier', 'white', 'skinhead', 'fuehrer', 'fuhrer', 'hh', 'ah', 'sa', 'nsu', 'wpww']);
 const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', 9: 'g' };
+const LEET_L = { ...LEET, 1: 'l' }; // „Hit1er“: a 1 stands for an l as often as for an i
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -64,24 +78,59 @@ export function normalizeName(name) {
   return typeof name === 'string' ? name.toLowerCase() : '';
 }
 
+const unleetWith = (map) => (x) => x.replace(/[0-9]/g, (d) => map[d] || d);
+const UNLEET = [unleetWith(LEET), unleetWith(LEET_L)];
+// a digit run stands for letters (N4zi), or separates words (Nazi88, SS1488), or both: the digits
+// at a word's edges separate, the inner ones are letters (N4zi88)
+const DIGIT_READINGS = [
+  ...UNLEET.map((u) => (w) => [u(w)]),
+  (w) => w.split(/[0-9]+/),
+  ...UNLEET.map((u) => (w) => [u(w.replace(/^[0-9]+|[0-9]+$/g, ''))]),
+];
+
+/**
+ * The parts of a name, read every way a word can hide in it: split at _ and at case changes (camelCase,
+ * and an upper-case run before lower case either way: NAZI|king, NAZI|King), digits as in
+ * DIGIT_READINGS, single letters in a row joined again (S_S_Kid). Each reading is one list of
+ * lower-case parts.
+ */
+function readings(name) {
+  const camel = name.replace(/([a-z])([A-Z])/g, '$1_$2');
+  const out = [];
+  for (const cased of [camel.replace(/([A-Z]{2,})([a-z])/g, '$1_$2'), camel.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')]) {
+    const words = cased.toLowerCase().split('_').filter(Boolean);
+    for (const read of DIGIT_READINGS) {
+      const parts = words.flatMap(read).filter(Boolean);
+      out.push(parts);
+      const joined = parts.join(' ').replace(/\b(\w) (?=\w\b)/g, '$1').split(' ');
+      if (joined.length < parts.length) out.push(joined);
+    }
+  }
+  return out;
+}
+
 /** Is `name` a valid public name? reason: why not (the server uses the same check). */
 export function checkName(name) {
   if (typeof name !== 'string' || name.length < NAME_MIN) return { ok: false, reason: 'short' };
   if (name.length > NAME_MAX) return { ok: false, reason: 'long' };
   if (!NAME_RE.test(name)) return { ok: false, reason: 'chars' };
+  const blocked = { ok: false, reason: 'blocked' };
   const low = normalizeName(name);
-  if (RESERVED.has(low) || RESERVED.has(low.replace(/_/g, ''))) return { ok: false, reason: 'blocked' };
-  const unleet = (x) => x.replace(/[01345789]/g, (d) => LEET[d] || d);
-  const plain = unleet(low.replace(/_/g, ''));
-  for (const w of OFFENSIVE_ANYWHERE) if (plain.includes(w)) return { ok: false, reason: 'blocked' };
-  // parts: camelCase and _ split the name; a digit run splits it too unless it stands for a letter
-  const parts = name
-    .replace(/([a-z])([A-Z])/g, '$1_$2')
-    .split('_')
-    .map((x) => unleet(x.toLowerCase()))
-    .filter(Boolean);
-  for (const part of parts) if (OFFENSIVE_PART.has(part)) return { ok: false, reason: 'blocked' };
-  if (OFFENSIVE_PART.has(plain)) return { ok: false, reason: 'blocked' };
+  const flat = low.replace(/_/g, '');
+  // the whole name: as typed, without _, digits read as letters (1 → i and → l)
+  const wholes = [low, flat, ...UNLEET.map((u) => u(flat))];
+  for (const w of wholes) if (RESERVED.has(w) || OFFENSIVE_PART.has(w)) return blocked;
+  // long words anywhere, also with digits slipped in („Fu2ck“)
+  for (const w of [...wholes, flat.replace(/[0-9]/g, '')]) for (const bad of [...OFFENSIVE_ANYWHERE, ...BRAND_ANYWHERE]) if (w.includes(bad)) return blocked;
+  if (HATE_ANYWHERE.test(flat)) return blocked;
+  const codes = (low.match(/[0-9]+/g) || []).some((c) => HATE_CODES.has(c));
+  for (const parts of readings(name)) {
+    for (const part of parts) {
+      if (OFFENSIVE_PART.has(part) || STAFF_PART.has(part)) return blocked;
+      if (codes && HATE_CONTEXT.has(part)) return blocked;
+    }
+    if (parts.length > 1 && parts.every((p) => RESERVED.has(p))) return blocked;
+  }
   return { ok: true, reason: null };
 }
 
@@ -131,6 +180,12 @@ export function isBoard(board) {
   return board === 'alltime' || (typeof board === 'string' && /^daily-\d{4}-\d{2}-\d{2}$/.test(board));
 }
 
+/** The board to show at `now`: a daily board of an earlier day (UTC) moves on to today's, any other stays. */
+export function currentBoard(board, now) {
+  const today = 'daily-' + dayOf(now);
+  return isBoard(board) && board !== 'alltime' && board !== today ? today : board;
+}
+
 /** The boards a valid run counts on: always 'alltime'; a daily run of today or yesterday (UTC) also its day. */
 export function boardsFor(run, now) {
   const out = ['alltime'];
@@ -151,10 +206,22 @@ export function boardsFor(run, now) {
 //   level: 19 at 1:00, 33 at 2:00, 65 at 5:00, 115 at 10:00, 165 at 15:00 (god runs); honest bots up to 72 at 5:21
 // The limits lie 35–160 % above those envelopes; tests/ranking.test.mjs re-measures with bots
 // and fails when an honest run would be flagged.
+// Re-measured 2026-12-03 with the shop's real maximum (computeMetaBonuses of a maxed profile: the
+// Kernboost's +50 % damage on top of the upgrades), Phönix-Protokoll and the ad revive: 120 honest
+// runs to the death (every runner × zone, heat 0–10) lasted 5:57–13:44 (median 7:29–10:56 per heat),
+// at most 22.726 kills, level 118, 78.667 points; the god runs reach ≈ 31.800 kills at 15:00 at heat 0
+// and ≈ 59.800 at heat 10. Past the horizon nobody honest is still alive, so the limits stop growing
+// there: before, they kept growing with t² up to longRun, and a forged 25-minute run (263.250 kills,
+// level 435) took first place with 618.500 points unflagged; now a forged run stays below ≈ 263.000.
+const HORIZON = 900; // s
 export const LIMITS = Object.freeze({
-  killsAt: (t, heat) => (300 + 2.5 * t + 0.045 * t * t) * (1 + (CONFIG.heat && CONFIG.heat.spawnRate ? CONFIG.heat.spawnRate : 0.15) * heat),
-  levelAt: (t) => 15 + t * 0.28, // an honest bot reached 72 at 5:21 (above the god runs: luck with cards)
-  longRun: 1500, // s: longer than any honest run lasts (the horde ends them before 15:00) – flagged
+  killsAt: (t, heat) => {
+    const s = Math.min(t, HORIZON);
+    return (300 + 2.5 * s + 0.045 * s * s) * (1 + (CONFIG.heat && CONFIG.heat.spawnRate ? CONFIG.heat.spawnRate : 0.15) * heat);
+  },
+  levelAt: (t) => 15 + Math.min(t, HORIZON) * 0.28, // an honest bot reached 72 at 5:21 (above the god runs: luck with cards)
+  horizon: HORIZON, // s: the measured range (god runs to 15:00; the longest honest run 13:44) – the limits stop growing here
+  longRun: 1200, // s: longer than any honest run lasts (the longest measured: 13:44) – flagged
   portalSlack: 2, // s around a portal's open window (rounding of world.time, the decision state)
 });
 
@@ -171,7 +238,8 @@ function portalOpenAt(t) {
 /**
  * Judges a submitted run. Hard errors (malformed, impossible, wrong score, too old) → { ok: false,
  * error }; otherwise { ok: true, flags, score } – flags > 0 keeps the run out of the lists until it
- * is reviewed. opts.now: the server's clock (ms); opts.minVersion: the oldest accepted game version.
+ * is reviewed. opts.now: the server's clock (ms); opts.minVersion: the oldest accepted game version
+ * (the client declares its version itself: this keeps honest old builds out, it protects nothing).
  */
 export function checkRun(run, opts) {
   const now = opts && typeof opts.now === 'number' ? opts.now : 0;

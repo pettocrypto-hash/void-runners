@@ -262,10 +262,14 @@
             your progress: credits, unlocks, missions, pass progress, achievements and best scores,
           </li>
           <li>your settings, for example music, sound effects, vibration, controls and language,</li>
-          <li>the name for the leaderboard, if you enter one,</li>
           <li>
-            if you join the online leaderboard: a random device key, your player ID and results that have not been
-            sent yet (section 8),
+            your name on this device, if you enter one (for your own Daily list and as the suggestion if you join the
+            online leaderboard),
+          </li>
+          <li>
+            for the online leaderboard your latest results (at most 50, for at most 14 days), so that they can be sent
+            later – they only leave the device once you take part; if you take part, also a random device key, your
+            player ID and your last known rank (section 8),
           </li>
           <li>
             on the website the demo's test purchases, in the app your purchases from Google Play – each in its own
@@ -362,9 +366,11 @@
       <section aria-labelledby="leaderboard">
         <h2 id="leaderboard">8. Global leaderboard (optional)</h2>
         <p>
-          The global leaderboard is optional. Data only goes to the server once you open “LEADERBOARD” in the menu and
-          confirm a player name. Without taking part, everything stays as in section 3: your progress and settings
-          stay on your device.
+          The global leaderboard is optional. Data only goes to the server once you type or confirm a player name under
+          “LEADERBOARD” in the menu. While you type, the game checks whether the name is available: the name and your IP
+          address go to the server, and of this only a hashed access counter is stored (below). Only “CONFIRM” makes the
+          server create your online profile. Without taking part, everything stays as in section 3: your progress and
+          settings stay on your device.
         </p>
         <h3>What is stored</h3>
         <ul>
@@ -385,8 +391,10 @@
           <li>
             <strong>Technical access data:</strong> With every request, Cloudflare processes your IP address to
             establish the connection and to fend off attacks. The leaderboard service itself does not store any IP
-            address. It only counts requests against abuse under a shortened hash combined with a secret value; such a
-            counter is valid for one hour at most and is deleted afterwards.
+            address. It counts requests against abuse: name checks, sign-ups and list requests under a shortened hash of
+            your IP address (for IPv6, of your /64 network) combined with a secret value, results and requests for your
+            own rank under your player ID. Depending on its kind, a counter is valid for one second up to 24 hours; the
+            service deletes expired counters every hour.
           </li>
         </ul>
         <p>
@@ -419,20 +427,26 @@
         </p>
         <h3>How long</h3>
         <p>
-          The name, player ID and results remain stored until you delete them. The hashed access counters are valid
-          for one hour at most.
+          The name, player ID and results remain stored until you delete them. Depending on their kind, the access
+          counters are valid for one second up to 24 hours and are deleted no later than one hour after they expire;
+          deleting your profile also deletes the counters with your player ID right away. Deleted data then remains in
+          Cloudflare's automatic database backups (D1 Time Travel) for up to 7 days before it is gone for good. The
+          public list is cached briefly (30 seconds per cache); for up to one minute it may still show a changed or
+          deleted name.
         </p>
         <h3>Deleting</h3>
         <ul>
           <li>
             <strong>In the app:</strong> Settings → “Online leaderboard” → “Delete online profile” (tap twice). Your
-            name, your player ID and all results are deleted from the server right away, and the device forgets its key.
-            Your progress on the device stays.
+            name, your player ID, all results and the counters with your player ID are deleted from the server right
+            away (for the backups see “How long”), and the device forgets its key. Your progress on the device stays.
           </li>
           <li>
-            <strong>Without the app:</strong> Send an email to the address in section 1 with your player code or your
-            player name. I delete the account within 30 days. Instructions (German):
-            <a href="konto-loeschen.html" hreflang="de">Online-Profil löschen</a>.
+            <strong>Without the app:</strong> Send an email to the address in section 1 with your player code (it is
+            shown in the settings under “Online leaderboard”). The player name alone is not enough, as it is public:
+            without the code I ask for details only you can know, for example the day and score of your latest runs. I
+            delete the account within 30 days. Instructions:
+            <a href="konto-loeschen.html#en">Delete online profile</a>.
           </li>
         </ul>
         <h3>Names and reports</h3>

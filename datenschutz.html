@@ -252,10 +252,15 @@
             Bestwerte,
           </li>
           <li>deine Einstellungen, zum Beispiel Musik, Soundeffekte, Vibration, Steuerung und Sprache,</li>
-          <li>den Namen für die Bestenliste, falls du einen einträgst,</li>
           <li>
-            wenn du an der Online-Rangliste teilnimmst: einen zufälligen Geräteschlüssel, deine Spieler-ID und noch
-            nicht gesendete Ergebnisse (Abschnitt 8),
+            deinen Namen auf diesem Gerät, falls du einen einträgst (für die eigene Daily-Liste und als Vorschlag,
+            wenn du an der Online-Rangliste teilnimmst),
+          </li>
+          <li>
+            für die Online-Rangliste deine letzten Ergebnisse (höchstens 50, höchstens 14 Tage), damit sie
+            nachgereicht werden können – sie verlassen das Gerät erst, wenn du teilnimmst; wenn du teilnimmst
+            außerdem einen zufälligen Geräteschlüssel, deine Spieler-ID und deinen zuletzt bekannten Rang
+            (Abschnitt 8),
           </li>
           <li>
             auf der Website die Testkäufe der Demo, in der App deine Käufe aus Google Play – jeweils in einem eigenen
@@ -355,9 +360,11 @@
       <section aria-labelledby="rangliste">
         <h2 id="rangliste">8. Globale Rangliste (freiwillig)</h2>
         <p>
-          Die weltweite Rangliste ist freiwillig. Daten gehen erst an den Server, wenn du im Menü „RANGLISTE“ öffnest
-          und einen Spielernamen bestätigst. Ohne Teilnahme bleibt alles wie in Abschnitt 3: Spielstand und
-          Einstellungen bleiben auf deinem Gerät.
+          Die weltweite Rangliste ist freiwillig. Daten gehen erst an den Server, wenn du im Menü „RANGLISTE“ einen
+          Spielernamen eintippst oder bestätigst. Beim Eintippen prüft das Spiel, ob der Name frei ist: Dabei gehen
+          der Name und deine IP-Adresse an den Server, gespeichert wird davon nur ein gehashter Zugriffszähler
+          (unten). Erst mit „BESTÄTIGEN“ legt der Server dein Online-Profil an. Ohne Teilnahme bleibt alles wie in
+          Abschnitt 3: Spielstand und Einstellungen bleiben auf deinem Gerät.
         </p>
         <h3>Was gespeichert wird</h3>
         <ul>
@@ -379,8 +386,10 @@
           <li>
             <strong>Technische Zugriffsdaten:</strong> Bei jeder Anfrage verarbeitet Cloudflare deine IP-Adresse, um
             die Verbindung herzustellen und Angriffe abzuwehren. Der Ranglisten-Dienst selbst speichert keine
-            IP-Adresse. Er zählt Anfragen gegen Missbrauch nur unter einem gekürzten, mit einem Geheimwert versehenen
-            Hash; ein solcher Zähler gilt höchstens eine Stunde und wird danach gelöscht.
+            IP-Adresse. Er zählt Anfragen gegen Missbrauch: Namensprüfungen, Anmeldungen und Listenabrufe unter einem
+            gekürzten, mit einem Geheimwert versehenen Hash deiner IP-Adresse (bei IPv6 deines /64-Netzes),
+            Ergebnisse und Abfragen deines eigenen Rangs unter deiner Spieler-ID. Ein Zähler gilt je nach Art eine
+            Sekunde bis 24 Stunden; abgelaufene Zähler löscht der Dienst stündlich.
           </li>
         </ul>
         <p>
@@ -415,19 +424,26 @@
         </p>
         <h3>Wie lange</h3>
         <p>
-          Name, Spieler-ID und Ergebnisse bleiben gespeichert, bis du sie löschst. Die gehashten Zugriffszähler
-          gelten höchstens eine Stunde.
+          Name, Spieler-ID und Ergebnisse bleiben gespeichert, bis du sie löschst. Die Zugriffszähler gelten je nach
+          Art eine Sekunde bis 24 Stunden und werden spätestens eine Stunde nach Ablauf gelöscht; die Zähler mit
+          deiner Spieler-ID löscht auch das Löschen deines Profils sofort. Gelöschte Daten liegen danach noch bis zu
+          7 Tage in den automatischen Sicherungen der Datenbank bei Cloudflare (D1 Time Travel), dann sind sie
+          endgültig weg. Die öffentliche Liste wird kurz zwischengespeichert (je Zwischenspeicher 30 Sekunden); bis
+          zu einer Minute lang kann sie einen geänderten oder gelöschten Namen noch zeigen.
         </p>
         <h3>Löschen</h3>
         <ul>
           <li>
             <strong>In der App:</strong> Einstellungen → „Online-Rangliste“ → „Online-Profil löschen“ (zweimal tippen).
-            Dein Name, deine Spieler-ID und alle Ergebnisse werden sofort vom Server gelöscht, und das Gerät vergisst
-            seinen Schlüssel. Dein Spielstand auf dem Gerät bleibt.
+            Dein Name, deine Spieler-ID, alle Ergebnisse und die Zähler mit deiner Spieler-ID werden sofort vom Server
+            gelöscht (zu den Sicherungen siehe „Wie lange“), und das Gerät vergisst seinen Schlüssel. Dein Spielstand
+            auf dem Gerät bleibt.
           </li>
           <li>
             <strong>Ohne die App:</strong> Schreib eine E-Mail an die Adresse in Abschnitt 1, mit deinem Spieler-Code
-            oder deinem Spielernamen. Ich lösche das Konto innerhalb von 30 Tagen. Anleitung:
+            (er steht in den Einstellungen unter „Online-Rangliste“). Der Spielername allein reicht nicht, denn er ist
+            öffentlich: Ohne Code frage ich nach Angaben, die nur du kennen kannst, zum Beispiel Tag und Punkte
+            deiner letzten Runs. Ich lösche das Konto innerhalb von 30 Tagen. Anleitung:
             <a href="konto-loeschen.html">Online-Profil löschen</a>.
           </li>
         </ul>

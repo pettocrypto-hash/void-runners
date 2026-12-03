@@ -72,7 +72,7 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
 
 ## Vor dem Release (Phase 12, L7)
 
-1. **Mindestversion:** `MIN_VERSION = "2.0.0"` in `wrangler.toml` (seit dem 02.12.2026). Das Spiel meldet seine Version selbst: Das hält ehrliche alte Builds fern, schützt aber vor nichts.
+1. **Mindestversion:** `MIN_VERSION = "2.0.1"` in `wrangler.toml` (seit dem 03.12.2026, vorher 2.0.0: die alte Test-APK und die Web-Demo 2.0.0 tragen nichts mehr ein – in die Produktion geht 2.0.1, nicht die genehmigte 2.0.0). Das Spiel meldet seine Version selbst: Das hält ehrliche alte Builds fern, schützt aber vor nichts.
 2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden. Vorher die vergebenen Namen prüfen, falls der Wipe ausfällt (2.0-Audit, Punkt 4).
    ```sql
    DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits; DELETE FROM rank_buckets; DELETE FROM list_cache;

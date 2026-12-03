@@ -11,9 +11,10 @@ workers_dev = true
 [vars]
 # where the game runs: the GitHub Pages site and the Android app (Capacitor serves https://localhost)
 ALLOWED_ORIGINS = "https://pettocrypto-hash.github.io,https://localhost"
-# release 2.0 (02.12.2026): only results of 2.0.0 and later count (the test builds carried 1.1.2).
+# release 2.0 (02.12.2026): only results of 2.0.0 and later count (the test builds carried 1.1.2); since
+# 03.12.2026 2.0.1 (the 2.0.0 test APK and web demo stay out – production gets 2.0.1, not 2.0.0).
 # The game declares its version itself: this keeps honest old builds out, it is no protection.
-MIN_VERSION = "2.0.0"
+MIN_VERSION = "2.0.1"
 
 # hourly: deletes the expired rate-limit counters and the list snapshots of older dailies (worker.js
 # scheduled), also when nobody plays – the privacy policy promises it. Cron Triggers are part of the

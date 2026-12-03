@@ -1,5 +1,6 @@
 // 2.0 Phase 8: the automatic quality levels (src/render/quality.js) – when they step down, when up,
-// what they never react to (2.0 audit: a frame-rate cap with cheap frames).
+// what they never keep (2.0.1: a step down under a steady cadence with cheap frames is on trial – a
+// frame-rate cap undoes it, a GPU slow at its fill rate keeps it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CAP_WORK_MS, LEVELS, UP_AFTER, createQuality, levelOf } from '../src/render/quality.js';
@@ -17,6 +18,23 @@ function feedWork(q, n, dt, work) {
   for (let i = 0; i < n; i++) if (q.frame(typeof dt === 'function' ? dt(i) : dt, work)) changed++;
   return changed;
 }
+
+/**
+ * `seconds` of play on a device: device(level, i) → the frame interval (the governor's level feeds
+ * back, as on a phone), each frame reporting `work` ms. → every change as [second, level, keep].
+ */
+function play(q, seconds, device, work) {
+  const seen = [];
+  let t = 0;
+  for (let i = 0; t < seconds * 1000; i++) {
+    const dt = device(q.level, i);
+    t += dt;
+    if (q.frame(dt, work)) seen.push([Math.round(t / 1000), q.params.id, q.state().keep]);
+  }
+  return seen;
+}
+
+const at30 = (lv, i) => 33.3 + (i % 2 ? 1 : -1); // 33.3 ± 1 ms on every level: a 30-Hz cap
 
 test('levels: high → medium → low lower the resolution, particles, flashes and motes', () => {
   assert.deepEqual(LEVELS.map((l) => l.id), ['high', 'medium', 'low']);
@@ -51,21 +69,62 @@ test('down: every fourth frame missed counts as slow even at a good average', ()
   assert.equal(q.level, 1);
 });
 
-test('2.0 audit: a 30-Hz cap with cheap frames (iOS Low Power Mode, battery savers) is no slow device', () => {
+test('2.0.1: a 30-Hz cap with cheap frames (iOS Low Power Mode, battery savers) – tried down to Sparsam, nothing gained: back at once, never saved', () => {
   const q = createQuality();
-  assert.equal(feedWork(q, 30 * 60, 33.3, 3), 0, 'a minute capped at 30 Hz, 3 ms of work per frame');
+  // a minute capped at 30 Hz, 3 ms of work per frame: the steps come as before, but on trial
+  assert.deepEqual(
+    play(q, 60, at30, 3),
+    [
+      [3, 'medium', 'high'],
+      [6, 'low', 'high'],
+      [9, 'high', 'high'],
+    ],
+    'Mittel, Sparsam – the same cadence – and back to Hoch; the level to save never moved',
+  );
+  assert.equal(q.state().capped, true, 'this session runs under a cap');
+  assert.equal(q.runEnd(), false);
+  assert.deepEqual(play(q, 60, at30, 3), [], 'the next run of the session: no more tries');
   assert.equal(q.params.id, 'high');
-  assert.equal(feedWork(createQuality(), 30 * 60, 50, CAP_WORK_MS), 0, 'a 20-Hz cap, frames at the work limit');
-  // the same intervals, but the frames fill them: the device itself is slow
+  // a 20-Hz cap, frames at the work limit; one dropped frame (a GC pause) before the step proves nothing
+  const q20 = createQuality();
+  assert.deepEqual(play(q20, 60, (lv, i) => (i === 25 ? 100 : 50), CAP_WORK_MS).map((c) => c[1]), ['medium', 'low', 'high']);
+  assert.equal(q20.state().keep, 'high');
+  // the same intervals, but the frames fill them: the device itself is slow – saved at once
   const heavy = createQuality();
   assert.equal(feedWork(heavy, 30 * 4, 33.3, 24), 1, 'heavy frames at 30 Hz step down as before');
-  assert.equal(heavy.params.id, 'medium');
+  assert.deepEqual([heavy.params.id, heavy.state().keep], ['medium', 'medium']);
   // dropped frames (irregular intervals) step down even with little work of the game's own
   const jank = createQuality();
   assert.equal(feedWork(jank, 40 * 4, (i) => (i % 2 ? 16.7 : 33.4), 4), 1);
-  assert.equal(jank.params.id, 'medium');
+  assert.deepEqual([jank.params.id, jank.state().keep], ['medium', 'medium']);
   // without a work time every slow second counts, as before
-  assert.equal(feed(createQuality(), 30 * 4, 33.3), 1);
+  const blind = createQuality();
+  assert.equal(feed(blind, 30 * 4, 33.3), 1);
+  assert.equal(blind.state().keep, 'medium');
+});
+
+test('2.0.1: a GPU slow at its fill rate (steady 30 Hz, little JS work) steps down – the step that shortens the interval stays and is saved', () => {
+  // fill-bound on Hoch: Mittel reaches 60 fps
+  const q = createQuality();
+  assert.deepEqual(play(q, 120, (lv, i) => (lv === 0 ? at30(lv, i) : 16.7), 5.4), [[3, 'medium', 'high']], 'on trial at first');
+  assert.deepEqual([q.params.id, q.state().keep, q.state().capped], ['medium', 'medium', false], '60 fps on Mittel: kept and saved');
+  q.runEnd();
+  assert.deepEqual(play(q, 60, (lv, i) => (lv === 0 ? at30(lv, i) : 16.7), 5.4), [], 'it stays there');
+  // fill-bound on Hoch and Mittel: only Sparsam reaches 60 fps
+  const weak = createQuality();
+  assert.deepEqual(
+    play(weak, 120, (lv, i) => (lv < 2 ? at30(lv, i) : 16.7), 5.4),
+    [
+      [3, 'medium', 'high'],
+      [6, 'low', 'high'],
+    ],
+  );
+  assert.equal(weak.state().keep, 'low', 'Sparsam helped: saved');
+  // borderline: Mittel gets half its frames at 60 Hz – a gain, kept; the rest is ordinary jank
+  const edge = createQuality();
+  const changes = play(edge, 120, (lv, i) => (lv === 0 ? at30(lv, i) : lv === 1 ? (i % 2 ? 16.7 : 33.3) : 16.7), 5.4);
+  assert.deepEqual(changes.map((c) => c[1]), ['medium', 'low']);
+  assert.equal(edge.state().keep, 'low');
 });
 
 test('2.0 audit: a run under a frame-rate cap neither counts as smooth nor resets the count', () => {
@@ -77,6 +136,14 @@ test('2.0 audit: a run under a frame-rate cap neither counts as smooth nor reset
   feedWork(q, 1200, 16.6, 5); // the cap is gone: a smooth run
   assert.equal(q.runEnd(), true, 'the next smooth run completes the count');
   assert.equal(q.params.id, 'medium');
+  // 2.0.1: a phone that found Mittel earlier plays a capped session – the trial leaves level and count alone
+  const m = createQuality({ level: 1, smoothRuns: UP_AFTER - 1 });
+  assert.deepEqual(play(m, 60, at30, 3).map((c) => c[1]), ['low', 'medium'], 'Sparsam tried, back to Mittel');
+  assert.equal(m.runEnd(), false);
+  assert.deepEqual([m.state().keep, m.state().smoothRuns], ['medium', UP_AFTER - 1]);
+  feedWork(m, 1200, 16.6, 5);
+  assert.equal(m.runEnd(), true, 'and the next smooth run still completes the count');
+  assert.deepEqual([m.params.id, m.state().keep], ['high', 'high']);
 });
 
 test('stalls and returns from the background are no render cost', () => {

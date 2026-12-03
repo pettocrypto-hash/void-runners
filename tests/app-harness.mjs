@@ -935,7 +935,7 @@ export function installBrowser(opts = {}) {
         mq.listeners.push(fn);
       },
       removeListener(fn) {
-        mq.addEventListener('change', fn);
+        mq.removeEventListener('change', fn);
       },
     };
     mqs.push(mq);

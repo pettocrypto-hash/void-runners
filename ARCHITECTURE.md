@@ -2202,8 +2202,15 @@ verborgen (Android baut die Activity nach einem beendeten Renderer im Hintergrun
 wieder gesichert – es folgt kein `hidden`, und ein zweites Beenden darf ihn nicht kosten. Verbraucht wird er nur
 von einer Sitzung, die buchen kann (`canBookRuns`: Speicher und `applyRunResult`; ein Ersatzprofil reicht
 nicht). Fehlt ein Meta-Modul, lässt die Sitzung ihn unberührt (`keptRunWaits`: kein Löschen, kein Überschreiben)
-bis zum nächsten Start; kommt die Meta-Schicht verspätet (`lateMeta`), wird er fortgesetzt oder – läuft schon der
-Run des Boots – als beendet gebucht. Ebenso wartet ein offener Tod (`voidrunners.pendingDeath`). Lässt er sich
+bis zum nächsten Start. Ist die Meta-Schicht nur verspätet (6-s-Zeitlimit des Boots, 2.0.1), läuft der Run trotzdem
+gleich weiter – nie ein Ersatz-Run auf dem Ersatzprofil an seiner Stelle – und bleibt gesichert: Nur sein eigener
+neuerer Stand ersetzt die Sicherung (`keptRunId`), Löschen wartet. `lateMeta` übernimmt ihn, ohne etwas zu starten
+oder zu buchen; sein Ende bucht ihn einmal wie jeden Run. Endet er, bevor sie da ist, ersetzt sein Ende die
+Sicherung (`keepRunEnd`: `summary` ohne `world`, `ended: true`): `lateMeta` bucht es und zeigt das Ergebnis mit der
+Gutschrift, sonst der nächste Start (ohne Toast – sein Ergebnis war schon zu sehen); nie wird er von vorher fortgesetzt.
+NEUSTART gibt ihn wie bei jedem Start auf (nicht gebucht). Kommt die Meta-Schicht nie, setzt der nächste Start ihn
+fort. Lässt er sich nicht fortsetzen, spielt der Boot einen eigenen Run, und `lateMeta` bucht den gesicherten als
+beendet. Ebenso wartet ein offener Tod (`voidrunners.pendingDeath`). Lässt er sich
 nicht fortsetzen (andere Version, kaputte Daten, Speicher voll – dann nur `summary`), wird er aus `summary` als
 Tod gebucht (30 %, Toast) – ein Run geht nie verloren; schon gebucht (`lastRunId` oder einer der letzten 50 in
 `recentRunIds`, auch aus einem zweiten Fenster, das denselben Run fortgesetzt hat) → nichts. Die Sicherung ist ein
@@ -2235,8 +2242,11 @@ Identität (Boss, Bossleiste, Geschoss → Waffe), ~400 zufällig verdorbene Dat
 `tests/app-flow.test.mjs` (2.0-Prüfung) startet das ganze Spiel (`src/main.js`) auf einem kleinen Schein-Browser
 (`tests/app-harness.mjs`, falsche Uhr), je App-Start ein frischer Prozess (`tests/app-child.mjs`): verborgen
 fortgesetzter Run übersteht ein zweites Beenden, Sichtbarkeitswechsel während des Boots, zwei Fenster mit
-demselben Run zahlen einmal, Countdown hält bei fehlendem Fokus, fehlende oder verspätete Meta-Schicht,
-Ausrichtung bleibt beim Run, „(Demo)“ nur im Web, Einzahl für Screenreader („Noch 1 Sekunde“, „1 Kauf“).
+demselben Run zahlen einmal, Countdown hält bei fehlendem Fokus, fehlende oder verspätete Meta-Schicht (2.0.1:
+Run läuft gleich weiter, endet vorher – auch bei vollem Speicher –, NEUSTART, verborgener Start, kommt nie, nicht
+fortsetzbar – `late` hält das Laden zurück, bis das Szenario es kommen lässt), Ausrichtung bleibt beim Run,
+Auto-Qualität unter 30-Hz-Deckel und an der GPU-Füllrate, „(Demo)“ nur im Web, Einzahl für Screenreader („Noch 1
+Sekunde“, „1 Kauf“).
 
 ## 18. Vierte Zone ION-STURM – 2.0, Phase 2
 
@@ -2607,9 +2617,9 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 
 - **Messung:** `main.js sampleQuality()` misst jedes Display-Frame (`performance.now()`), aber nur in aktivem Spiel. Ausgenommen sind Menü, Pause, Halten, Overlay, gedrosselter Leerlauf und Aussetzer über 250 ms (Rückkehr aus dem Hintergrund).
 - **Runter:** wenn 3 Sekunden in Folge im Schnitt unter 48 FPS lagen oder mehr als ein Viertel der Frames über 25 ms. Danach 8 s Sperre.
-- **Bildraten-Deckel ist kein langsames Gerät** (2.0-Prüfung): Neben dem Abstand bekommt der Regler die eigene Arbeit eines Frames (`loop.stats.frameMs`, Schritt + Zeichnen, geglättet). Eine langsame Sekunde mit gleichmäßigen Abständen (Streuung ≤ 15 %, `CAP_SPREAD`) und wenig Arbeit (≤ 10 ms, `CAP_WORK_MS`) zählt als gedeckelt – iOS-Stromsparmodus und Akkusparer halten rAF bei 30 Hz, eine kleinere Auflösung hebt das nicht auf. Sie schaltet nie herunter und fällt aus der Run-Bewertung (zählt weder als flüssig noch setzt sie die Zählung zurück). Grenze: eine GPU, die bei wenig JavaScript-Arbeit gleichmäßig 30 Hz liefert, sieht genauso aus und behält ihre Stufe.
-- **Hoch:** nie während eines Runs (ein Resize baut alle Sprites neu). Erst nach 3 Runs in Folge mit mindestens 10 s Spiel, ≥ 57 FPS und < 3 % langsamen Frames startet der nächste Run eine Stufe höher. Ein Run mit Herunterschalten setzt die Zählung zurück.
-- **Speicher:** Stufe und Zählung liegen je Gerät in `voidrunners.quality` (nicht im Profil).
+- **Gleichmäßige 30 Hz bei wenig Arbeit: Probe-Schritt** (2.0.1): Neben dem Abstand bekommt der Regler die eigene Arbeit eines Frames (`loop.stats.frameMs`, Schritt + Zeichnen, geglättet). Eine langsame Sekunde mit gleichmäßigen Abständen (Streuung ≤ 15 %, `CAP_SPREAD`) und wenig Arbeit (≤ 10 ms, `CAP_WORK_MS`) ist entweder ein Bildraten-Deckel (iOS-Stromsparmodus, Akkusparer halten rAF bei 30 Hz; eine kleinere Auflösung hebt das nicht auf) oder eine GPU, die an ihrer Füllrate hängt – die Arbeitszeit misst nur JavaScript, nicht das Rastern im GPU-Prozess. Darum schaltet sie wie bisher herunter, aber auf Probe: Gespeichert wird `keep`, nicht die Stufe darunter. Wird der Abstand danach deutlich kürzer (um 15 %), war es die GPU: Die Stufe bleibt und wird gespeichert. Bleibt er 3 gleichmäßige Sekunden gleich (`TRIAL_SECONDS`), kommt die nächste Stufe auf Probe; bringt auch Sparsam nichts, ist es ein Deckel: Die gespeicherte Stufe kommt sofort zurück, und die Sitzung versucht es nicht mehr (`capped`: solche Sekunden zählen in keine Richtung). Unter 30 Hz also Mittel nach 3 s, Sparsam nach 6 s, Hoch nach 9 s – gespeichert bleibt Hoch, der nächste Start beginnt dort (vorher: Sparsam für immer, 6 flüssige Runs zurück zu Hoch). Ein Handy, das an der Füllrate hängt, kommt wie vor der Prüfung herunter (Mittel nach 3 s, wenn erst Sparsam hilft nach 6 s). Gleichmäßige Sekunden fallen aus der Run-Bewertung (zählen weder als flüssig noch setzen sie die Zählung zurück). Entscheidend ist die Sekunde, die herunterschaltet: Ein einzelner verlorener Frame davor (Speicherbereinigung) macht den Schritt nicht endgültig.
+- **Hoch:** nie während eines Runs (ein Resize baut alle Sprites neu) – außer der Rücknahme eines Probe-Schritts, der nichts brachte. Erst nach 3 Runs in Folge mit mindestens 10 s Spiel, ≥ 57 FPS und < 3 % langsamen Frames startet der nächste Run eine Stufe höher. Ein Run mit Herunterschalten setzt die Zählung zurück (ein Probe-Schritt erst, wenn er sich bewährt).
+- **Speicher:** die zu behaltende Stufe (`keep`) und die Zählung je Gerät in `voidrunners.quality` (nicht im Profil), bei jedem Wechsel, am Run-Ende und sobald sich ein Probe-Schritt bewährt.
 - **Einstellung „Grafik“** (`settings.quality`: `auto` | `high` | `medium` | `low`, Segment im Einstellungs- und Pause-Bildschirm): Bei Auto zeigt die Notiz „gerade: Mittel“; eine feste Wahl hält die Stufe.
 - **Anwendung:** `fx.setQuality` (Budget, Blitzgröße), `renderer.setQuality` (Staub) und die DPR-Grenze in `layout()` (`?dpr=` auf Dev-Hosts geht vor).
 
@@ -2631,7 +2641,7 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 | Sättigung `--cpu 6` | 45 / 58 | 8,3 / 11,2 / 12,2 ms | – | bis 1.236 Partikel |
 
 - Keine Grenze wurde erreicht, außer dem Beute-Pool bei Massen-Kills. Seither gehen dabei keine Credits mehr verloren.
-- Headless-Chrome misst die CPU-Seite. Die Füllrate einer Handy-GPU fängt die automatische Stufe auf dem Gerät ab.
+- Headless-Chrome misst die CPU-Seite. Die Füllrate einer Handy-GPU fängt die automatische Stufe auf dem Gerät ab – auch bei gleichmäßigen 30 Hz und wenig JavaScript-Arbeit (5,4 ms Median wie hier): Dann entscheidet der Probe-Schritt, nicht die Arbeitszeit.
 
 **Balance** (Sim-Tests, Bot, mittlerer Shop, Heat 0, 12 Seeds je Zone):
 
@@ -2653,7 +2663,7 @@ Konten (Entscheidung), Gerätewechsel per Spieler-Code.
 - **Kein Kompressor:** Web Audios Kompressor hebt den Pegel automatisch wieder an und wurde deshalb verworfen.
 - **Ergebnis:** früh −29,7, Mitte −26,8, spät −31,5 LUFS. Die Mitte liegt damit 2,9 LU über dem Scharmützel; `problems: []`.
 
-**Tests:** `tests/quality.test.mjs` (9, darunter 30- und 20-Hz-Deckel mit wenig und viel Arbeit). Die Profil-Tests enthalten `quality: 'auto'`.
+**Tests:** `tests/quality.test.mjs` (10, darunter 30- und 20-Hz-Deckel mit wenig und viel Arbeit, eine GPU an der Füllrate, bei der nur Mittel oder erst Sparsam hilft, und eine Deckel-Sitzung auf Mittel, die Stufe und Zählung behält); `tests/app-flow.test.mjs` prüft dasselbe in der ganzen App (gespeichert wird nur `keep`). Die Profil-Tests enthalten `quality: 'auto'`.
 
 ## 26. Spielstände – 2.0, Phase 9
 
@@ -2763,7 +2773,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Querformat** (Einstellung „Ausrichtung: Hochformat | Querformat“, Wunsch vom 02.12.2026):
   - **Nur im Menü umstellbar:** Die Zeile steht nur in den Einstellungen des Hauptmenüs (`settingsRowsHtml(…, { orientation: true })`), nie in der Pause. Damit steht die Ausrichtung für einen ganzen Run fest. Das Drehen des Handys allein ändert nichts.
   - **Sperre:** In der App setzt `VrSystemPlugin.setOrientation({ landscape })` die Activity auf PORTRAIT oder SENSOR_LANDSCAPE (beide Querseiten) und merkt sich die Wahl. `MainActivity.applySavedOrientation` öffnet beim nächsten Start gleich so. Im Web versucht `pwa.setOrientation` die Sperre (nur Vollbild oder installierte App). Sonst zeigt der Dreh-Hinweis „Bitte ins Querformat drehen“ mit dem Knopf „Hochformat verwenden“ (main.js `PORTRAIT_MQ`, `rotateBlocked`).
-  - **Ein Run behält seine Ausrichtung** (2.0-Prüfung): Anzeige, Sperre und Dreh-Hinweis folgen im Run dem Rahmen des Runs (`landscapeShown()` = `world.frame.landscape`), sonst der Einstellung. Tippt man im Querformat-Run auf „Hochformat verwenden“ oder stellt ein anderes Fenster die Ausrichtung um, wird die Wahl gespeichert und gilt ab dem Ergebnis bzw. dem nächsten Run (`followOrientation` bei jedem Szenenwechsel). Der Knopf sagt dann „Hochformat ab dem nächsten Run“. Vorher wechselte die Anzeige mitten im Run ins Hochformat, während Spawn-, Angriffs- und Leinen-Rahmen quer blieben: Gegner erschienen im Bild und griffen von außerhalb an.
+  - **Ein Run behält seine Ausrichtung** (2.0-Prüfung): Anzeige, Sperre und Dreh-Hinweis folgen im Run dem Rahmen des Runs (`landscapeShown()` = `world.frame.landscape`), sonst der Einstellung. Tippt man im Querformat-Run auf „Hochformat verwenden“ oder stellt ein anderes Fenster die Ausrichtung um, wird die Wahl gespeichert und gilt ab dem Ergebnis bzw. dem nächsten Run (`followOrientation` bei jedem Szenenwechsel). Der Knopf sagt dann „Hochformat nach diesem Run“ und ruht sichtbar (abgeblendet, ohne Leuchten, `:disabled` in `css/style.css`). Vorher wechselte die Anzeige mitten im Run ins Hochformat, während Spawn-, Angriffs- und Leinen-Rahmen quer blieben: Gegner erschienen im Bild und griffen von außerhalb an.
   - **Renderer:** `CONFIG.view.width` (400) Einheiten auf der kurzen Seite. Im Hochformat ist das wie bisher die Breite. Im Querformat sieht man dieselbe Fläche gedreht (844 × 390 CSS px = 866 × 400 Einheiten). Die Pfeile für Gegner außerhalb des Bildes richten sich nach der flacheren Anzeige (`renderer.setLandscape`).
   - **Simulation:** `world.frame` (`makeFrame`, world.js) ersetzt die festen `CONFIG.view`-Werte in Spawner, Gegnern, Bossen, Gefahren und dem Daily-Zielbereich. Hochformat = exakt die alten Werte (alle Seeds spielen gleich, Tests unverändert grün). Querformat dreht Spawn-Rahmen, Boss-Leine und Daily-Zielbereich um 90°. Der Angriffsrahmen ist eigen (`CONFIG.view.landscape`: ±340 × 110 oben / 170 unten, etwa dieselbe Fläche wie 400 × 480 im Hochformat). Der Rahmen reist mit der Run-Sicherung.
     - **Portale** (Audit 03.12.2026): Im Querformat gilt `CONFIG.portal.landscapeBox` (±290 × 80 oben / 100 unten), damit Portal und goldenes End-Portal ganz im Bild bleiben und nicht unter dem HUD liegen. Die Box ist oben und unten kürzer als `minDist`: Zu steile Richtungen klappen flacher (`fitDirection`, extraction.js), ein gekapptes End-Portal rückt seitlich auf `minDist`. Hochformat platziert genau wie vorher.

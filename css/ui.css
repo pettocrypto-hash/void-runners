@@ -7863,7 +7863,6 @@
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.04em;
-  text-overflow: ellipsis; /* the last resort of menu.js fitHubLabels: "…", never a cut letter */
   white-space: nowrap;
   color: #fff;
 }
@@ -11860,6 +11859,13 @@ a.vr-row-link:focus {
    keeps its tighter one); menu.js scales its font down to fit (9 px at least) */
 .vr-hub-label.is-fit:not(.is-long) {
   letter-spacing: 0;
+}
+
+/* the last resort: still clipping at 9 px (menu.js measured it) – "…" instead of a cut letter. Only
+   there: the whole-pixel measurements miss up to ~1 px, and an ellipsis on every label turned such an
+   unseen sub-pixel overflow into "MISSIONE…" (review 2.0.1) */
+.vr-hub-label.is-cut {
+  text-overflow: ellipsis;
 }
 
 /* --- results: reward rows enter one by one -------------------------------------------- */

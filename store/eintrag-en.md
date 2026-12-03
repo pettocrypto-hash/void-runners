@@ -82,8 +82,8 @@ name and description next to the German one:
 | `bundle` | No Ads + Starter Pack | No ads, 10,000 credits and the skin “Starter Chrome” – cheaper together. One time only. |
 | `pass` | Premium Pass | Unlocks the premium track of the current season. |
 | `credits5k` | 5,000 Credits | For upgrades, runners, weapons and skins. |
-| `credits15k` | 15,000 Credits | More credits per euro. |
-| `credits35k` | 35,000 Credits | Popular – far more credits per euro. |
+| `credits15k` | 15,000 Credits | More credits for your money. |
+| `credits35k` | 35,000 Credits | Popular – far more credits for your money. |
 | `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days – up to 56 days ahead. |
 | `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
 | `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only. |

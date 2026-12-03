@@ -5,10 +5,13 @@
 //   createAdService({ isNoAds() → boolean, onShow?(kind, placement), onClose?(kind, result) })
 //     → the mock's AdService plus start() and hidesPage: true
 //
-// - start(): AdMob.initialize(), the consent flow – requestConsentInfo(), then showConsentForm() while
-//   the status is REQUIRED – and the first preloads. main.js calls it on a calm screen (results, menu),
-//   never during a run: the form is a dialog over the game. Nothing loads before. With Werbefrei it
-//   does nothing at all – the SDK never starts (as the privacy policy says).
+// - start(): the consent flow first – requestConsentInfo(), then showConsentForm() while the status is
+//   REQUIRED – and only once the consent info allows ad requests (canRequestAds) AdMob.initialize() and
+//   the first preloads (2.0 audit: Google's UMP order; before, the SDK started ahead of the consent).
+//   AndroidManifest.xml sets DELAY_APP_MEASUREMENT_INIT, so the SDK measures nothing before it is
+//   started. main.js calls start() on a calm screen (results, menu), never during a run: the form is a
+//   dialog over the game. With Werbefrei it does nothing at all – the SDK is never started (as the
+//   privacy policy says). A consent given later (showPrivacyOptions) starts it then.
 // - Ads load only while the consent info reports canRequestAds. Debug builds (window.Capacitor.DEBUG)
 //   and CONFIG.native.admob.testing use Google's test units (cfg.test) and also load when the consent
 //   request failed, so the flow stays testable; release builds use the real units and never skip the
@@ -16,11 +19,19 @@
 // - One rewarded and one interstitial ad stay preloaded (a failed load retries after 15 s … 5 min).
 //   rewardedAvailable() → a rewarded ad is ready (or Werbefrei); the UI hides ad buttons otherwise.
 // - showRewarded → true only when the SDK reported the reward (its show call resolves, or the Rewarded
-//   event); false on FailedToShow, a dismissal without reward or when nothing is loaded. Werbefrei:
-//   true at once, without a video (as the mock).
-// - The SDK's activity covers the WebView, so the page goes hidden for every ad (hidesPage: true –
-//   main.js keeps a pending revive open meanwhile and persists the death itself). Should the SDK's
-//   closing event never arrive, the page turning visible again ends the ad after VISIBLE_END_MS.
+//   event) before the ad ended; false on FailedToShow, a dismissal without reward or when nothing is
+//   loaded. Werbefrei: true at once, without a video (as the mock). Each ad ends once (onClose once).
+// - When an ad ends (2.0 audit): on the SDK's Dismissed (a rewarded one REWARD_GRACE_MS later – the
+//   Rewarded event may trail it) or FailedToShow – never on the page's visibility. AdMob's activity is
+//   translucent: MainActivity is only paused under it, and an interruption (screen off, a call, another
+//   app) makes the page hidden and visible again while the video still plays – ending it then cost the
+//   player a reward they went on to watch. Should the SDK's close never come, the activity resuming
+//   again (the App plugin's 'resume': MainActivity resumes only once the ad's activity is gone) ends it
+//   after RESUME_END_MS with what it earned; a 'pause' after such a resume (one that arrived before the
+//   ad covered the activity) cancels that. Without the App plugin's events the page visible again for
+//   VISIBLE_END_MS is the last resort. hidesPage: true – main.js keeps a pending revive open while the
+//   page is hidden and persists the death itself; it also keeps the game silent during the ad
+//   (onShow / onClose).
 // - interstitialDue(ctx): the mock's rule, and only while an interstitial is loaded (the counter keeps
 //   running otherwise, and the next death gets one).
 // - privacyOptionsRequired() → privacyOptionsRequirementStatus === 'REQUIRED' (main.js then adds the
@@ -37,7 +48,8 @@ export { AD_PLACEMENTS, isInterstitialDue };
 
 const RETRY_MS = [15000, 30000, 60000, 120000, 300000];
 const REWARD_GRACE_MS = 300; // the Rewarded event may trail Dismissed by a few ms
-const VISIBLE_END_MS = 2500;
+const RESUME_END_MS = 2500; // the activity is resumed again (the ad's activity is gone) but no close came
+const VISIBLE_END_MS = 90000; // without the App plugin's events: the page visible again this long
 const DEBUG_GEOGRAPHY_EEA = 1; // AdmobConsentDebugGeography.EEA (honoured on registered test devices only)
 
 const isObj = (v) => v !== null && typeof v === 'object';
@@ -64,10 +76,12 @@ export function createAdService(opts) {
 
   let P = null; // the plugins, once start() has loaded them
   let started = null;
+  let sdk = null; // AdMob.initialize() → Promise<boolean>, started once ads may be requested
   let destroyed = false;
   let consent = null; // the latest AdmobConsentInfo (null: not asked yet, or the request failed)
   let consentFailed = false;
-  let current = null; // the ad on screen: { kind, placement, rewarded, done, resolve, timer }
+  let appEvents = 0; // App plugin listeners in place ('pause' + 'resume' → 2)
+  let current = null; // the ad on screen: { kind, placement, rewarded, done, closing, resolve, timer }
   const slots = {
     rewarded: { loaded: false, loading: false, tries: 0, timer: 0 },
     interstitial: { loaded: false, loading: false, tries: 0, timer: 0 },
@@ -86,6 +100,27 @@ export function createAdService(opts) {
     if (destroyed || !P) return false;
     if (consent && consent.canRequestAds === true) return true;
     return testing && consentFailed;
+  }
+
+  /** Starts the Mobile Ads SDK once – only ever after the consent flow allowed ad requests. */
+  function initSdk() {
+    if (!sdk) {
+      let p;
+      try {
+        p = P.AdMob.initialize({ initializeForTesting: testing });
+      } catch (err) {
+        p = Promise.reject(err);
+      }
+      sdk = Promise.resolve(p).then(
+        () => !destroyed,
+        (err) => {
+          warn('initialize', err);
+          sdk = null; // the next preload tries again
+          return false;
+        },
+      );
+    }
+    return sdk;
   }
 
   function load(kind) {
@@ -118,8 +153,12 @@ export function createAdService(opts) {
   }
 
   function preload() {
-    load('rewarded');
-    load('interstitial');
+    if (!canRequest() || noAds()) return;
+    initSdk().then((ok) => {
+      if (!ok) return;
+      load('rewarded');
+      load('interstitial');
+    });
   }
 
   function finish(c, result) {
@@ -139,11 +178,17 @@ export function createAdService(opts) {
     preload();
   }
 
+  /** Ends ad `c` after ms with what it earned by then (replaces an end planned before). */
+  function endIn(c, ms) {
+    clearTimer(c.timer);
+    c.timer = setTimer(() => finish(c, c.rewarded), ms);
+  }
+
   function dismissed(kind) {
     const c = current;
     if (!c || c.kind !== kind || c.done) return;
-    clearTimer(c.timer);
-    if (kind === 'rewarded') c.timer = setTimer(() => finish(c, c.rewarded), REWARD_GRACE_MS);
+    c.closing = true;
+    if (kind === 'rewarded') endIn(c, REWARD_GRACE_MS);
     else finish(c);
   }
 
@@ -156,7 +201,7 @@ export function createAdService(opts) {
 
   function show(kind, placement) {
     return new Promise((resolve) => {
-      const c = { kind, placement, rewarded: false, done: false, resolve, timer: 0 };
+      const c = { kind, placement, rewarded: false, done: false, closing: false, resolve, timer: 0 };
       current = c;
       slots[kind].loaded = false;
       if (onShow) {
@@ -175,27 +220,54 @@ export function createAdService(opts) {
       // the rewarded show call resolves only when the reward is earned (never on a plain dismissal)
       Promise.resolve(p).then(
         () => {
-          if (kind === 'rewarded') c.rewarded = true;
+          if (kind === 'rewarded' && !c.done) c.rewarded = true;
         },
         (err) => failed(kind, err),
       );
     });
   }
 
-  /** The page is visible again while an ad still counts as open: the SDK's close never arrived. */
+  /** MainActivity paused: the ad's activity covers it – an end planned by a resume before is off. */
+  function onAppPause() {
+    const c = current;
+    if (!c || c.done || c.closing) return;
+    clearTimer(c.timer);
+    c.timer = 0;
+  }
+
+  /** MainActivity resumed: the ad's activity is gone – its close is due, else the ad ends here. */
+  function onAppResume() {
+    const c = current;
+    if (!c || c.done || c.closing) return;
+    endIn(c, RESUME_END_MS);
+  }
+
+  /**
+   * The page is visible again while an ad counts as open. An interrupted ad goes on playing on top of
+   * the visible page, so this ends nothing while the App plugin reports the activity's resume; without
+   * those events it is the last resort, after VISIBLE_END_MS.
+   */
   function onVisibility() {
     const c = current;
-    if (!c || c.done || document.visibilityState !== 'visible') return;
-    clearTimer(c.timer);
-    c.timer = setTimer(() => finish(c, c.rewarded), VISIBLE_END_MS);
+    if (!c || c.done || c.closing || appEvents >= 2 || document.visibilityState !== 'visible') return;
+    if (!c.timer) endIn(c, VISIBLE_END_MS);
   }
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
 
-  function listen(event, fn) {
-    Promise.resolve(P.AdMob.addListener(event, fn)).then(
+  function listen(plugin, event, fn, onReady) {
+    let p;
+    try {
+      p = plugin.addListener(event, fn);
+    } catch (err) {
+      p = Promise.reject(err);
+    }
+    Promise.resolve(p).then(
       (h) => {
         if (destroyed && h && typeof h.remove === 'function') h.remove();
-        else if (h) handles.push(h);
+        else if (h) {
+          handles.push(h);
+          if (onReady) onReady();
+        }
       },
       (err) => warn('listener ' + event, err),
     );
@@ -223,14 +295,19 @@ export function createAdService(opts) {
         P = plugins;
         const R = P.RewardAdPluginEvents;
         const I = P.InterstitialAdPluginEvents;
-        listen(R.Rewarded, () => {
-          if (current && current.kind === 'rewarded') current.rewarded = true;
+        listen(P.AdMob, R.Rewarded, () => {
+          if (current && current.kind === 'rewarded' && !current.done) current.rewarded = true;
         });
-        listen(R.Dismissed, () => dismissed('rewarded'));
-        listen(R.FailedToShow, (err) => failed('rewarded', err));
-        listen(I.Dismissed, () => dismissed('interstitial'));
-        listen(I.FailedToShow, (err) => failed('interstitial', err));
-        await P.AdMob.initialize({ initializeForTesting: testing });
+        listen(P.AdMob, R.Dismissed, () => dismissed('rewarded'));
+        listen(P.AdMob, R.FailedToShow, (err) => failed('rewarded', err));
+        listen(P.AdMob, I.Dismissed, () => dismissed('interstitial'));
+        listen(P.AdMob, I.FailedToShow, (err) => failed('interstitial', err));
+        if (P.App && typeof P.App.addListener === 'function') {
+          const ready = () => appEvents++;
+          listen(P.App, 'pause', onAppPause, ready);
+          listen(P.App, 'resume', onAppResume, ready);
+        }
+        // consent first (Google's UMP order): preload() starts the SDK only once requests are allowed
         await askConsent();
         preload();
       })
@@ -275,7 +352,7 @@ export function createAdService(opts) {
         .then(
           (info) => {
             if (isObj(info)) consent = info;
-            if (canRequest()) preload();
+            if (canRequest()) preload(); // a consent given now starts the SDK
           },
           (err) => warn('privacy options', err),
         );

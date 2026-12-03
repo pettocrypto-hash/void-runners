@@ -1498,7 +1498,7 @@ createAdService({ isNoAds() → boolean, onShow?(kind, placement), onClose?(kind
   showInterstitial() → Promise<void>, isShowing(), back() /* wie ✕ */, destroy(),
   privacyOptionsRequired() → boolean, showPrivacyOptions() → Promise,   // Stufe 4 (§15.5): UMP-Datenschutz-Optionen;
                                                                        // der Mock: false / nichts
-  hidesPage? }   // nur ein natives Adapter setzt hidesPage = true (das SDK verdeckt die WebView, §14.8)
+  hidesPage? }   // nur ein natives Adapter setzt hidesPage = true (eigene Activity über der WebView, §14.8, §16)
 isInterstitialDue(ctx, { noAds, ads }?) → boolean;  AD_PLACEMENTS
 // purchases.js
 createPurchaseService({ root, storeKey = 'voidrunners.mockstore', onGrant(id, { season, restored }), getSeason?() }) → {
@@ -1605,8 +1605,9 @@ ui.isOpen(name)   // zusätzlich 'revive' | 'daily' | 'missions' | 'login' | 'co
   weiter mit Zeit-Rampe; NEIN, DANKE / Ablauf / Video abgebrochen → Gutschrift + Ergebnis. Die Gutschrift wartet
   auf diese Entscheidung; `hidden`/`pagehide` während des Angebots und während des Demo-Videos bucht sofort als
   Tod, zeigt das Ergebnis und schließt das Video wie ✕ (keine Belohnung, ein spätes Ergebnis wird ignoriert).
-  Nur ein natives Werbe-SDK (`ads.hidesPage === true`, verdeckt die WebView jedes Mal) lässt `hidden` auf das
-  Ergebnis warten – sein Adapter speichert den offenen Tod selbst; `pagehide` bucht immer.
+  Nur ein natives Werbe-SDK (`ads.hidesPage === true`, die Anzeige in einer eigenen Activity über der WebView –
+  bei AdMob durchscheinend, `hidden` kommt dann nur bei einer Unterbrechung, §16) lässt `hidden` auf das
+  Ergebnis warten – `main.js` speichert den offenen Tod selbst; `pagehide` bucht immer.
 - **Ergebnis:** `applyRunResult(profile, summary, { now, hints: !bot })` → `showResults` mit `reward.notes` (+
   Saisonende, Speicher-Warnung), `doubleAvailable` = `reward.adDouble.available`, Rewarded verfügbar und nicht der
   allererste Run; CREDITS VERDOPPELN → Rewarded → `applyAdDouble(profile, reward, { ad: !Werbefrei })` →
@@ -2062,35 +2063,68 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   `@capacitor/app`: Sein natives Back-Handling ruft `history.back()` (popstate-Guard) – das geht nur, solange
   **kein** `backButton`-Listener registriert ist; 2.0 hört nur auf `pause` / `resume` / `appStateChange` (§17).
   `VrSystem` ist das eigene Plugin der App (`VrSystemPlugin.java`, `resumeTimers()`).
-- **Werbung** (`ads-admob.js`): `start()` – `AdMob.initialize()`, UMP-Einwilligung (`requestConsentInfo()`,
-  bei `REQUIRED` `showConsentForm()`), dann je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag:
-  neuer Versuch nach 15 s … 5 min). `main.js` ruft `startAds()` nur auf ruhigen Bildschirmen: Menü und Ergebnis
+- **Werbung** (`ads-admob.js`): `start()` – erst die UMP-Einwilligung (`requestConsentInfo()`, bei `REQUIRED`
+  `showConsentForm()`), dann – erst wenn sie Werbeanfragen erlaubt (`canRequestAds`) – `AdMob.initialize()` und
+  je eine Rewarded- und eine Interstitial-Anzeige vorladen (Fehlschlag: neuer Versuch nach 15 s … 5 min; 2.0-Audit:
+  vorher startete das SDK vor der Einwilligung). `DELAY_APP_MEASUREMENT_INIT` im Manifest hält die App-Messung des
+  SDK bis dahin an. `main.js` ruft `startAds()` nur auf ruhigen Bildschirmen: Menü und Ergebnis
   ab dem 2. Run (der erste Start bleibt ohne Popups). Mit Werbefrei startet das SDK nie. Geladen wird nur bei
   `canRequestAds`; ein Test-Build (`CONFIG.native.admob.testing`, Googles Test-Anzeigenblöcke) lädt auch, wenn
   die Einwilligungsabfrage scheitert (Googles Beispiel-App-ID hat keine Mitteilung). `showRewarded` → `true` nur
   mit Belohnung (der Show-Aufruf löst erst beim Verdienen auf; dazu das `Rewarded`-Event, 300 ms Nachlauf nach
   `Dismissed`); `rewardedAvailable()` = Anzeige geladen; `interstitialDue()` nur mit geladener Anzeige;
-  `hidesPage: true`; wird die Seite nach einer Anzeige wieder sichtbar, ohne dass das SDK das Schließen meldet,
-  endet sie nach 2,5 s; `privacyOptionsRequired()` / `showPrivacyOptions()` aus der UMP-Info.
+  `hidesPage: true`. Eine Anzeige endet nur mit den SDK-Ereignissen (`Dismissed`, `FailedToShow`), nie mit der
+  Sichtbarkeit der Seite: Die AdMob-Activity ist durchscheinend, eine Unterbrechung (Bildschirm aus, Anruf)
+  macht die Seite unsichtbar und wieder sichtbar, während das Video weiterläuft – zu Ende geschaut zahlt es
+  (2.0-Audit), genau einmal. Fehlt das Schließen-Ereignis, beendet das `resume` des App-Plugins (MainActivity
+  läuft erst wieder, wenn die Anzeige weg ist) sie nach 2,5 s mit dem, was sie verdient hat. Während einer
+  Anzeige ist das Spiel stumm (`onShow` / `onClose` → `audio.suspend()` / `resume()`; die Seite bleibt unter der
+  Anzeige sichtbar). `privacyOptionsRequired()` / `showPrivacyOptions()` aus der UMP-Info (eine spätere
+  Einwilligung startet das SDK dann).
 - **Wiederbeleben mit echter Anzeige:** Weil `hidden` dann auf das Ergebnis wartet, legt `main.js` vor dem Video
   die Todes-Zusammenfassung unter `voidrunners.pendingDeath` ab und löscht sie danach; stirbt die App während
   des Videos, bucht der nächste Start den Run als Tod (`applyRunResult`, doppelte runIds zählen nicht).
 - **Käufe** (`purchases-play.js`): Produkte = `CONFIG.products` mit denselben IDs in der Play Console (`noads`,
-  `starter` einmalig – bestätigt; `pass` verbrauchbar, je Saison neu kaufbar). Preise aus dem Store
-  (`priceString`) – 2.0: in der App nur diese (Shop, Angebotskarte, Pass-Blatt; `main.js` `storeProducts()` gibt den
+  `starter`, `bundle`, Echtgeld-Skins einmalig – bestätigt; Pakete und Booster verbraucht; `pass` je Saison).
+  Preise aus dem Store (`priceString`) – 2.0: in der App nur diese (Shop, Angebotskarte, Pass-Blatt; `main.js` `storeProducts()` gibt den
   Views bis zu Plays Antwort `[]`): ein Produkt, das der Store nicht liefert, zeigt keinen geratenen Preis und ist
   nicht kaufbar („Gerade nicht verfügbar“, `views.productBlock`, auch in `purchaseProduct`); fehlt ein Preis, fragt
   `refreshMissingPrices()` den Store beim Öffnen von Menü, Shop und Pass-Blatt erneut (offline gestartet), und ein
-  offenes Pass-Blatt bekommt den Kaufknopf mit der Antwort; die Web-Demo zeigt die
-  CONFIG-Preise ihres Probe-Stores. `purchase` → Play-Kaufblatt → `onGrant` → erst danach
-  bestätigen bzw. verbrauchen; Fehler `pending` (Zahlung offen: Toast statt „Kauf abgebrochen“). `recover()` beim
-  Start und bei jeder Rückkehr in den Vordergrund schreibt gekaufte, nicht bestätigte Käufe gut (dann
-  bestätigen/verbrauchen). `restore()` = Plays Kaufliste (`noads`, `starter`). Eigener Eintrag
-  `voidrunners.playstore` für `owns()`. Keine serverseitige Belegprüfung.
+  offenes Pass-Blatt bekommt den Kaufknopf mit der Antwort; die Web-Demo zeigt die CONFIG-Preise ihres Probe-Stores.
+  `purchase` → Play-Kaufblatt →
+  `onGrant` → erst danach bestätigen bzw. verbrauchen. 2.0-Audit:
+  - **Eine Warteschlange:** Das Plugin hat einen einzigen BillingClient und schließt ihn bei jedem Aufruf –
+    überlappende Aufrufe verloren ihre Antwort. Jeder NativePurchases-Aufruf läuft nacheinander; einer ohne
+    Antwort zählt nach 30 s als Fehler (nur das Kaufblatt hat keine Frist). `restorePurchases()` wird nie
+    gerufen (es bestätigte offene Käufe, Pakete eingeschlossen); `capacitor.config.json` setzt
+    `NativePurchases.autoFinishTransactions: false` (wirkt nach `cap sync`, das `tools/build-android.mjs` macht).
+  - **Abgleich** (`recover()` beim Start und bei jeder Rückkehr, `restore()`, der Weg bei „schon gekauft“): Plays
+    Kaufliste → jeder gekaufte, noch nicht abgeschlossene Kauf wird gutgeschrieben (Pakete einmal je Token) und
+    dann abgeschlossen – ein Paket wird verbraucht, auch wenn es schon bestätigt ist. Was der eigene Eintrag
+    `voidrunners.playstore` noch nicht kennt (neues Handy, leiser Abgleich offline gescheitert), kommt als
+    wiederhergestellt – ein gescheiterter erster Abgleich wiederholt sich so von selbst.
+  - **Pass:** bleibt bestätigt, solange seine Saison läuft (wiederherstellbar nach Neuinstallation, neuem Handy
+    oder zurückgerolltem Spielstand), und wird verbraucht, sobald sie vorbei ist – der nächste Pass ist dann
+    kaufbar. Seine Saison: die, für die dieses Gerät ihn gutschrieb (Token im Eintrag; das Profil kann der Uhr
+    voraus sein), sonst die Saison seines `purchaseDate`. Vor dem Kauf eines Passes läuft der Abgleich: Ein Pass
+    einer vergangenen Saison würde Play sonst „schon gekauft“ melden lassen.
+  - **Fehler nach `err.code`:** `USER_CANCELED` → `cancelled` („Kauf abgebrochen“); `ITEM_ALREADY_OWNED` →
+    `owned` mit Abgleich (gibt zurück, was Play hält; `retry`, wenn nur ein alter Kauf im Weg war);
+    Netz-/Billing-Fehler, Produkt unbekannt → `unavailable` („Google Play ist gerade nicht erreichbar …“);
+    `pending` (Zahlung offen: Toast, kommt automatisch). `restore()` lehnt ab, wenn Play nicht gefragt werden
+    konnte – die Einstellungen sagen dann „Wiederherstellen fehlgeschlagen“, nie „Keine Käufe gefunden“.
+  - **Rückerstattungen (Entscheidung 03.12.2026):** Nichts wird automatisch entzogen. Ein erstatteter Kauf
+    verschwindet nur aus Plays Liste; eine Abfrage, die fälschlich leer zurückkommt, darf einem zahlenden Spieler
+    nie etwas wegnehmen. Die Kehrseite: Wer sich Werbefrei oder einen Skin erstatten lässt, behält ihn.
+  Eigener Eintrag `voidrunners.playstore` (IDs, Pass-Saisons, Saison je Pass-Token) für `owns()`. Keine
+  serverseitige Belegprüfung. Tests: `tests/purchases-play.test.mjs` (eine Google-Play-Attrappe mit dem Verhalten
+  von @capgo/native-purchases 8.9.6: ein BillingClient, Fehlercodes, Auto-Bestätigen), `tests/ads-admob.test.mjs`,
+  `tests/shop-purchases.test.mjs`.
 - **Natives Projekt** (`android/`): App-ID `io.github.pettocrypto_hash.voidrunners`, Hochformat (Manifest),
   Vollbild (SystemBars `hidden` in `capacitor.config.json` + `MainActivity` blendet die Leisten bei jedem
   Fokusgewinn wieder aus), dunkler Start (Splash-API, `vr_background`), Icons aus `tools/make-icons.mjs`,
-  AdMob-App-ID über `android/gradle.properties` → Manifest-Platzhalter, `versionName`/`versionCode` aus
+  AdMob-App-ID über `android/gradle.properties` → Manifest-Platzhalter, `DELAY_APP_MEASUREMENT_INIT` (2.0-Audit:
+  keine App-Messung des Werbe-SDK, bevor die App es startet), `versionName`/`versionCode` aus
   `CONFIG.version`, Release-Signatur aus einer Properties-Datei außerhalb des Projekts.
 - **Website-Precache:** `src/native/` ist ausgeschlossen (`tools/build-sw.mjs`, Test in `tests/pwa.test.mjs`).
 - **Store:** `store/` – Eintragstexte, Datensicherheit, Feature-Grafik und Screenshots (`tools/store-shots.mjs`).
@@ -2139,8 +2173,10 @@ ein hängengebliebenes `suspend` auf (das „sichtbar“-Ereignis kam nie).
 
 **Android:** `MainActivity` ruft bei `onResume` und jedem Fokusgewinn `WebView.resumeTimers()`; das Plugin
 `VrSystem` (`resumeTimers()`) erlaubt dasselbe aus der Seite. `src/native/native.js` `bindNativeLifecycle()`
-setzt das dritte Fakt aus den `pause`/`resume`-Ereignissen. Noch nicht behandelt: `onRenderProcessGone` (stirbt
-der WebView-Renderer, beendet Android die App wie bisher).
+setzt das dritte Fakt aus den `pause`/`resume`-Ereignissen. Stirbt der WebView-Renderer (`onRenderProcessGone`,
+seit Phase 1.5), startet `MainActivity` neu – seit dem 2.0-Audit erst, wenn die Activity wieder gestartet ist (im
+Hintergrund bootete die Seite sonst versteckt und lud das ganze Spiel unter demselben Speicherdruck); nach mehr als
+2 echten Abstürzen binnen 60 s endet die App wie ohne Handler, statt endlos neu zu laden.
 
 **Run-Sicherung** (`src/game/snapshot.js`, `sim.snapshotWorld` / `restoreWorld` / `worldDigest`,
 `SNAPSHOT_VERSION` 1): Beim Verlassen der App (`hidden` / `pagehide`) legt `main.js` einen laufenden Run
@@ -2669,7 +2705,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - Tests: Fähigkeiten- und Shop-Tests.
 - **Leerlauf-Drosselung ohne Timer** (`core/loop.js`, Plan Phase 1.3): Die gedrosselte Schleife überspringt Display-Frames, statt auf `setTimeout` zu warten. Ein `WebView.pauseTimers()` von Android kann das Menü damit nicht mehr bis zur nächsten Berührung anhalten. Dazu gibt es einen Test.
 - **Songs im Hintergrund freigeben** (`services/audio.js` `freeSongs`, Plan Phase 1.6): Beim Verbergen gibt das Spiel die entpackten Songs frei, das sind rund 70 MB je Song. Die komprimierten Daten bleiben. Bei der Rückkehr wird der Song neu entpackt und läuft an seiner Stelle weiter.
-- **Android** (`MainActivity.java`, Plan Phase 1.5): Stirbt der WebView-Renderer im Hintergrund, startet die Activity neu (`onRenderProcessGone`), statt dass die App endet. Der gesicherte Run läuft danach weiter. Die Systemleisten werden beim Fokusgewinn nur noch versteckt, wenn sie zu sehen sind.
+- **Android** (`MainActivity.java`, Plan Phase 1.5): Stirbt der WebView-Renderer im Hintergrund, startet die Activity neu (`onRenderProcessGone`), statt dass die App endet – seit dem 2.0-Audit erst, wenn sie wieder gestartet ist, und eine Absturzschleife endet nach 2 Neustarts (§17). Der gesicherte Run läuft danach weiter. Die Systemleisten werden beim Fokusgewinn nur noch versteckt, wenn sie zu sehen sind.
 - **Run-Sicherung:** Fehlt beim Start das Profil (die Meta-Schicht lädt nicht), bleibt die Sicherung für den nächsten Start liegen.
 - **Tastatur:** 1, 2 und 3 lösen die Spezialattacken aus (Plan Phase 5 „Tastatur zum Testen“).
 - **Lizenzseite:** nennt Pro- und Premier-Plan und die vier Suno-Akzente.
@@ -2720,8 +2756,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
   - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx`. So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
-  - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` holt nicht verbrauchte Käufe nach, `restore()` überspringt Pakete.
-  - **Web-Demo:** Die Kauf-Simulation vergibt eigene Tokens (`mock-…`).
+  - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` und `restore()` schreiben ein nicht verbrauchtes Paket einmal je Token gut und verbrauchen es dann, auch ein schon bestätigtes (2.0-Audit, §16); `restore()` nennt es nur, wenn es gerade erst gutgeschrieben wurde.
+  - **Web-Demo** (2.0-Audit, Entscheidung 03.12.2026): Pakete und Booster gibt es nur in der App – die kostenlose Kauf-Simulation ließe sich beliebig wiederholen. Der Shop zeigt sie mit „Nur in der Android-App“ (`opts.appOnly`), `services/purchases.js` lehnt sie mit `app-only` ab. Ein Spielstand, der je einen Spielvorteil aus einem Testkauf bekam (Starterpaket, auch im Bündel, Premium-Pass, Paket- oder Booster-Token aus der Zeit davor; `demoBoosted(profile)`), schickt keine Runs mehr in die globale Online-Rangliste (`main.js` `queueOnline`); der Testkauf-Dialog sagt das vorher. Werbefrei und Skins zählen nicht dazu. In der App bleibt alles, wie es ist.
   - **Tests:** `tests/credit-packs.test.mjs` (mit einer Google-Play-Attrappe) und `services.test.mjs`.
 - **Credit-Booster** (`booster7`, 4,99 €, Verbrauchsprodukt):
   - **Wirkung:** +100 % auf die behaltenen Credits jedes Runs, 7 Tage lang (`CONFIG.boost`: Faktor 2, höchstens 56 Tage im Voraus).
@@ -2755,7 +2791,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - die Zahlen in Englisch.
   - **Store:** `store/eintrag-en.md` enthält Kurzbeschreibung, Beschreibung, Neuigkeiten und die Produkttexte auf Englisch. Englische Bilder erzeugt `node tools/store-shots.mjs --lang en`; die deutschen Bilder sind fest auf Deutsch.
   - **Rechtliches:** Die Datenschutzerklärung gibt es zusätzlich auf Englisch (`privacy.html`, Übersetzung von `datenschutz.html`; die deutsche Fassung ist maßgeblich und verlinkt die englische). Die englischen Einstellungen öffnen sie über `CONFIG.legal.privacyUrlEn`. Das Impressum bleibt deutsch („Legal notice (German)“). Ändert sich `datenschutz.html`, muss `privacy.html` mitziehen.
-- **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“. Ebenso das Wiederbelebungsangebot (2.0-Prüfung): „Freiwilliges Werbevideo (Demo)“ nur in der Web-Demo, in der App mit echter AdMob-Werbung „Freiwilliges Werbevideo“ (`ui.showRevive({ …, demo })`).
+- **Kein „Testkauf“ in der App:** Die Hinweise „Demo-Version: Testkauf – es wird nichts berechnet“ in Shop und Angebot standen seit 1.x auch in der Play-App. Jetzt erscheinen sie nur in der Web-Demo (`opts.demo = !NATIVE_APP`). Die App sagt stattdessen „Preise inkl. MwSt. · bezahlt wird über Google Play“ (auf Englisch ohne MwSt. und Euro: „Prices as shown by Google Play“ – außerhalb der EU enthalten Play-Preise die Steuer nicht; 2.0-Audit). Ebenso das Wiederbelebungsangebot (2.0-Prüfung): „Freiwilliges Werbevideo (Demo)“ nur in der Web-Demo, in der App mit echter AdMob-Werbung „Freiwilliges Werbevideo“ (`ui.showRevive({ …, demo })`).
 - **Rangliste, Feinschliff:** Die Reiter ALLZEIT und DAILY HEUTE sind zentriert. Die Unterzeile eines Eintrags gibt dem Leuchtpunkt der Runner-Farbe Platz, sodass sein Schein links nicht mehr abgeschnitten wird.
 - **Icon** (`tools/make-icons.mjs`, `makeShade3` Stil 'C'):
   - Das Spielschiff ist in den Portal-Ring einbeschrieben. Der Umkreismittelpunkt der drei Spitzen liegt im Ringmittelpunkt, der Radius ist der Ring-Innenrand.

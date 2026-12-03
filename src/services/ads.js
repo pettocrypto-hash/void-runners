@@ -46,21 +46,24 @@
 //   resolve in the browser. Load the plugin from src/native/plugins.js (re-exports only, bundled into
 //   www/ with esbuild after each build:www – README checklist) via `await import('../native/plugins.js')`,
 //   and only when window.Capacitor exists; the web version never loads it and keeps this mock.
-// - Google AdMob via @capacitor-community/admob: per the plugin's README AdMob.initialize() once at
-//   boot first, then the UMP consent flow (AdMob.requestConsentInfo() → showConsentForm() when
-//   required – GDPR, plus ATT on iOS); load and show ads only while the consent info reports
-//   canRequestAds. Then per ad
+// - Google AdMob via @capacitor-community/admob (src/native/ads-admob.js): the UMP consent flow first
+//   (AdMob.requestConsentInfo() → showConsentForm() when required – GDPR, plus ATT on iOS), and
+//   AdMob.initialize() only once the consent info reports canRequestAds (Google's UMP order; the
+//   manifest delays the SDK's app measurement until then); load and show ads only while it does. Then per ad
 //   AdMob.prepareRewardVideoAd({ adId }) → AdMob.showRewardVideoAd(); resolve true only on the
 //   RewardAdPluginEvents.Rewarded event, false on Dismissed without reward / FailedToLoad /
 //   FailedToShow. Interstitial: prepareInterstitial({ adId }) → showInterstitial(), resolve on
 //   InterstitialAdPluginEvents.Dismissed or a failure. Preload the next ad after each show.
 // - rewardedAvailable() then reports whether an ad is loaded (fill rate < 100 %); the UI hides the
 //   ad buttons when it is false – never a button that leads to "no ad available".
-// - A native SDK covers the WebView, so the page goes `hidden` for every ad: such an adapter sets
+// - A native SDK shows its ads in an activity of its own over the WebView: such an adapter sets
 //   `hidesPage: true` on the service. main.js then lets `hidden` during the revive video wait for
-//   the ad's result (instead of booking the death at once, as it does for this in-page mock) – the
-//   adapter must therefore persist the pending death itself before showing the ad (the app may be
-//   killed while the ad runs); `pagehide` always books the death.
+//   the ad's result (instead of booking the death at once, as it does for this in-page mock) – it
+//   therefore persists the pending death itself before showing the ad (the app may be killed while
+//   the ad runs); `pagehide` always books the death. AdMob's activity is translucent: the page may
+//   stay visible under it and turns hidden only on an interruption, so an ad ends on the SDK's own
+//   events, never on the page's visibility (2.0 audit), and main.js silences the game meanwhile
+//   (onShow / onClose).
 // - Consent must stay changeable and revocable: keep privacyOptionsRequirementStatus from
 //   requestConsentInfo(); privacyOptionsRequired() returns true for 'REQUIRED' (main.js then adds the
 //   settings row „Datenschutz-Einstellungen (Werbung)“) and showPrivacyOptions() opens

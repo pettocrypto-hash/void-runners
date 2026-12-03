@@ -2,6 +2,7 @@ package io.github.pettocrypto_hash.voidrunners;
 
 import android.content.Context;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import androidx.core.view.ViewCompat;
@@ -26,8 +27,22 @@ import com.getcapacitor.WebViewListener;
  * 2.0 (plan Phase 1.5): Android may end the WebView's renderer process in the background to free
  * memory. Without a handler that ends the whole app; here the activity starts again instead, and the
  * page continues the run it kept when it was hidden (voidrunners.run, src/game/snapshot.js).
+ * 2.0 audit: only once the activity is started (on screen) again – recreated in the background, the
+ * page booted hidden, took the run's snapshot and reloaded the whole game under the same memory
+ * pressure; a second kill before the player returned lost the run. A renderer that keeps crashing
+ * (not killed by the system) is not reloaded forever: after MAX_CRASH_RECREATES within CRASH_WINDOW_MS
+ * the app ends as without a handler (and the crash reaches Play's vitals).
  */
 public class MainActivity extends BridgeActivity {
+
+    private static final int MAX_CRASH_RECREATES = 2;
+    private static final long CRASH_WINDOW_MS = 60_000;
+    // static: they outlive recreate() (same process), so a crash loop is noticed across instances
+    private static int crashesInRow = 0;
+    private static long lastCrashAt = 0;
+
+    private boolean started = false; // between onStart and onStop
+    private boolean recreatePending = false; // the renderer died while the activity was stopped
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -36,7 +51,14 @@ public class MainActivity extends BridgeActivity {
             new WebViewListener() {
                 @Override
                 public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
-                    recreate();
+                    if (detail != null && detail.didCrash()) {
+                        long now = SystemClock.elapsedRealtime();
+                        crashesInRow = lastCrashAt > 0 && now - lastCrashAt < CRASH_WINDOW_MS ? crashesInRow + 1 : 1;
+                        lastCrashAt = now;
+                        if (crashesInRow > MAX_CRASH_RECREATES) return false; // not handled: the app ends
+                    }
+                    if (started) recreate();
+                    else recreatePending = true; // onStart recreates it, when the player is back
                     return true; // handled: the app is not ended
                 }
             }
@@ -44,6 +66,22 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         applySavedOrientation();
         hideSystemBars(true);
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        started = true;
+        if (recreatePending && !isFinishing()) {
+            recreatePending = false;
+            recreate();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        started = false;
+        super.onStop();
     }
 
     /** 2.0: opens in the orientation chosen in the settings (VrSystemPlugin.setOrientation); portrait by default. */

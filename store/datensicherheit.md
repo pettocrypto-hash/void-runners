@@ -23,8 +23,12 @@ Vor dem Absenden mit der aktuellen Google-Seite abgleichen – Google ändert di
 | App-Informationen und -Leistung | Diagnosedaten (Leistung von App und SDK) | ja | ja | Werbung oder Marketing, Analysen, Betrugsprävention/Sicherheit/Compliance |
 | Geräte- oder andere IDs | Geräte- oder andere IDs (Werbe-ID, App-Set-ID) | ja | ja | Werbung oder Marketing, Analysen, Betrugsprävention/Sicherheit/Compliance |
 
-- Ist die Erhebung erforderlich oder optional? **Erforderlich** (das SDK sendet die Daten, sobald Werbung
-  geladen wird; mit „Werbefrei“ startet es gar nicht).
+- Ist die Erhebung erforderlich oder optional? **Erforderlich** (das SDK sendet die Daten, sobald die App es
+  startet und Werbung lädt). Die App startet es erst nach der Einwilligungsabfrage (Googles UMP-Formular), und
+  erst, wenn diese Werbeanfragen zulässt; bis dahin hält `DELAY_APP_MEASUREMENT_INIT` im Manifest auch die
+  App-Messung des SDK an. Mit „Werbefrei“ startet die App das SDK ab dem nächsten Start nie (auch keine
+  Einwilligungsabfrage). Vor dem 2.0-Audit startete es vor der Einwilligung und maß ohne diese Manifest-Zeile bei
+  jedem Start, auch mit „Werbefrei“.
 - Werden die Daten verschlüsselt übertragen? **Ja** (TLS, laut Google).
 - Können Nutzer die Löschung ihrer Daten beantragen? Die App selbst speichert nichts außerhalb des Geräts
   (Deinstallieren löscht alles); die Werbe-ID lässt sich in den Android-Einstellungen zurücksetzen oder

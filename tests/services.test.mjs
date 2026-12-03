@@ -5,10 +5,12 @@
 // no real DOM, no real timers, fast.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { CONFIG } from '../src/config.js';
 import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
+import { applyPurchase } from '../src/meta/rewards.js';
 import { AD_PLACEMENTS, createAdService, isInterstitialDue } from '../src/services/ads.js';
-import { MOCK_STORE_KEY, createPurchaseService } from '../src/services/purchases.js';
+import { MOCK_STORE_KEY, createPurchaseService, demoBoosted } from '../src/services/purchases.js';
 import { compareEntries, createLeaderboard, createOnlineLeaderboard, normalizeEntry } from '../src/services/leaderboard.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -721,29 +723,52 @@ test('services: no Math.random; texts go in via textContent (only the static SVG
   }
 });
 
-test('purchases: a credit pack (2.0, consumable) can be bought again and again, each with its own token', async () => {
-  const { doc, clock, backend, grants, shop } = shopSetup();
-  const buy = async () => {
-    const pending = shop.purchase('credits5k');
-    const dlg = dialogOf(doc);
-    assert.ok(dlg, 'dialog open');
-    assert.ok(dlg.textContent.includes('5.000 Credits') && dlg.textContent.includes('1,99 €'));
-    clock.advance(450);
-    byClass(dlg, 'vr-buy-ok').click();
-    const r = await pending;
-    clock.advance(500);
-    return r;
-  };
-  const a = await buy();
-  const b = await buy();
-  assert.equal(a.ok, true);
-  assert.equal(b.ok, true);
-  assert.ok(typeof a.tx === 'string' && a.tx.startsWith('mock-'));
-  assert.notEqual(a.tx, b.tx, 'every purchase its own token');
-  assert.deepEqual(grants, [['credits5k', { season: null, restored: false, tx: a.tx }], ['credits5k', { season: null, restored: false, tx: b.tx }]]);
+test('purchases (2.0 audit, decision 03.12.2026): the web demo sells no credit pack and no booster – app-only, no dialog, nothing granted', async () => {
+  const { doc, backend, grants, shop } = shopSetup();
+  for (const id of Object.keys(CONFIG.products).filter((k) => CONFIG.products[k].type === 'consumable')) {
+    assert.deepEqual(await shop.purchase(id), { ok: false, id, error: 'app-only' }, id);
+    assert.equal(dialogOf(doc), undefined, id + ': no test dialog');
+  }
+  assert.equal(['credits5k', 'credits15k', 'credits35k', 'booster7'].filter((id) => CONFIG.products[id].type === 'consumable').length, 4, 'the packs and the booster are among them');
+  assert.deepEqual(grants, []);
+  assert.equal(backend.getItem(MOCK_STORE_KEY), null, 'nothing recorded');
   assert.equal(shop.owns('credits5k'), false);
-  const rec = backend.getItem(MOCK_STORE_KEY);
-  assert.deepEqual(rec ? JSON.parse(rec).owned : [], [], 'nothing recorded as owned');
   assert.deepEqual(await shop.restore(), [], 'nothing to restore');
   shop.destroy();
+});
+
+test('purchases (2.0 audit): a test purchase with gameplay value says it keeps the runs off the online board; demoBoosted marks such a profile', async () => {
+  const { doc, clock, grants, shop } = shopSetup();
+  const warns = (id) => {
+    const pending = shop.purchase(id);
+    const dlg = dialogOf(doc);
+    assert.ok(dlg, id + ': dialog open');
+    const has = dlg.textContent.includes('Danach zählen deine Runs nicht mehr für die Online-Rangliste.');
+    byClass(dlg, 'vr-buy-cancel').click();
+    clock.advance(500);
+    return pending.then(() => has);
+  };
+  for (const id of ['starter', 'bundle', 'pass']) assert.equal(await warns(id), true, id + ' warns');
+  for (const id of ['noads', 'skinghost', 'skinsolar']) assert.equal(await warns(id), false, id + ' (no gameplay value) does not');
+  assert.deepEqual(grants, [], 'all cancelled');
+  shop.destroy();
+
+  // what the grants of meta/rewards.applyPurchase leave in a profile
+  const after = (...ids) => {
+    const p = defaultProfile(0);
+    for (const id of ids) applyPurchase(p, id, 0, CONFIG.products[id].type === 'consumable' ? { tx: 'mock-' + id } : { season: 1, restored: false });
+    return demoBoosted(p);
+  };
+  assert.equal(after(), false, 'a fresh profile');
+  assert.equal(after('noads', 'skinghost', 'skinsolar'), false, 'Werbefrei and skins bring no gameplay value');
+  for (const id of ['starter', 'bundle', 'pass', 'credits5k', 'booster7']) assert.equal(after(id), true, id);
+  assert.equal(demoBoosted({ purchases: { passSeasons: [1] } }), true, 'a 1.x demo pass');
+  assert.equal(demoBoosted(null), false);
+  // main.js keeps such a profile's runs off the global board (only the web build: in the app every purchase is real)
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const queue = main.slice(main.indexOf('function queueOnline('), main.indexOf('function flushOnline('));
+  assert.match(queue, /if \(demoBoosted\(\)\) return;/);
+  const guard = main.slice(main.indexOf('function demoBoosted('), main.indexOf('function queueOnline('));
+  assert.match(guard, /if \(NATIVE_APP\) return false;/);
+  assert.match(guard, /P\.demoBoosted\(profile\)/);
 });

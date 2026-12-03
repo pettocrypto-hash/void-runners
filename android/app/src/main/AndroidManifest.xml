@@ -41,6 +41,13 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${admobAppId}" />
+
+        <!-- The ad SDK's app measurement waits until the app starts the SDK (src/native/ads-admob.js does
+             that only after the consent form allowed ad requests, never with Werbefrei) - without this it
+             would begin at every launch. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
+            android:value="true" />
     </application>
 
     <!-- Permissions (the plugins add their own: AdMob the advertising id, Play Billing BILLING,

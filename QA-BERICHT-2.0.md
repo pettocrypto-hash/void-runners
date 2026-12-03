@@ -126,6 +126,12 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 - **Bilder:** Menü im Hoch- und Querformat, Level-up und Einstellungen auf Englisch – alles passt, auch „ACHIEVEMENTS“ in seiner Kachel. *Nachtrag 2.0.1:* geprüft war das mit fünf Kacheln; mit der sechsten (RANGLISTE, nur mit Server) schnitten MISSIONEN, ERFOLGE und TROPHIES ab – jetzt Kurzform oder kleinere Schrift (`menu.js fitHubLabels`), mit 2 px Reserve für die ganzzahligen Messwerte; „…“ erst, wenn 9 px nicht reichen. Das per CSS erzeugte „REKORD“ sah der Sweep nicht; es kommt jetzt aus `t()`, ein Test verbietet Text im CSS.
 - **Datenschutz auf Englisch:** `privacy.html` übersetzt die deutsche Erklärung Abschnitt für Abschnitt; die deutsche Fassung bleibt maßgeblich und verlinkt die englische. Im Spiel auf Englisch öffnet „Privacy policy“ die englische Seite (im Browser geprüft). Das Impressum bleibt deutsch.
 
+## Handy-Test 2.0.1 (interner Test, ab 03.12.2026) – Befunde
+
+1. **Alte Testeinträge in der Rangliste** – behoben am 03.12.2026: Server-Update, alle 6 Testkonten gelöscht (vor dem Release noch einmal).
+2. **Dreh-Hinweis hinter dem Google-Kaufblatt** (offen, kosmetisch): Im Querformat dreht das Kaufblatt von Google Play den Bildschirm kurz ins Hochformat; dahinter zeigt das Spiel „Bitte ins Querformat drehen“ mit „Hochformat verwenden“. `main.js` nimmt an, dass die gesperrte App den Hinweis nie zeigt – unter einem fremden Fenster (Kaufblatt, wohl auch Werbung) stimmt das nicht. Plan für den nächsten Build: den Hinweis und `rotateBlocked()` ruhen lassen, solange ein Kaufblatt oder eine Anzeige offen ist. Zu prüfen: Kehrt das Spiel nach dem Kauf von selbst ins Querformat zurück?
+3. **„Durchlesen und zustimmen“** vor einem Kauf: kein Fehler – das Fenster ist von Google Play (EU-Regel für digitale Inhalte: sofortige Lieferung, Verzicht auf das Widerrufsrecht) und erscheint auch echten Käufern.
+
 ## Offen – deine Entscheidung
 
 1. ~~**Kernboost für Max-Spieler**~~ – **entschieden am 02.12.2026:** Kernboost bleibt für alle offen, die ihn in 1.1.2 schon freigeschaltet hatten (umgesetzt, siehe Fehler 12).

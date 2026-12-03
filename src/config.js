@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.0.0',
+  version: '2.0.1',
 
   sim: {
     dt: 1 / 60,
@@ -1155,11 +1155,11 @@ export const CONFIG = {
   shop: {
     upgrades: {
       hp: { name: t('Verstärkter Rumpf'), desc: t('+8 % max. HP'), icon: 'heal', color: '#ff4d79', maxLevel: 5, cost: [100, 280, 760, 3400, 13700], mods: { pct: { maxHp: 0.08 } } },
-      damage: { name: t('Waffenkalibrierung'), desc: t('+6 % Schaden'), icon: 'cell', color: '#ffd23f', maxLevel: 5, cost: [150, 410, 1100, 5000, 20600], mods: { pct: { damage: 0.06 } } },
+      damage: { name: t('Waffenkalibrierung'), desc: t('+6 % Grundschaden'), icon: 'cell', color: '#ffd23f', maxLevel: 5, cost: [150, 410, 1100, 5000, 20600], mods: { pct: { damage: 0.06 } } },
       speed: { name: t('Schubdüsen'), desc: t('+4 % Tempo'), icon: 'servo', color: '#5effd2', maxLevel: 5, cost: [120, 330, 910, 4000, 16600], mods: { pct: { moveSpeed: 0.04 } } },
       cooldown: { name: t('Kühlsystem'), desc: t('-4 % Abklingzeit'), icon: 'overclock', color: '#ff9f1c', maxLevel: 5, cost: [180, 500, 1400, 5900, 25200], mods: { pct: { cooldown: -0.04 } } },
       magnet: { name: t('Traktorstrahl'), desc: t('+12 % Sammelradius'), icon: 'magnet', color: '#c77dff', maxLevel: 5, cost: [80, 220, 610, 2700, 11000], mods: { pct: { magnet: 0.12 } } },
-      armor: { name: t('Titanhülle'), desc: t('+1 Panzerung'), icon: 'plating', color: '#9aa7c7', maxLevel: 3, cost: [300, 960, 6200], mods: { add: { armor: 1 } } },
+      armor: { name: t('Titanhülle'), desc: t('+1 Panzerung (ein Treffer kostet immer mindestens 1 HP)'), icon: 'plating', color: '#9aa7c7', maxLevel: 3, cost: [300, 960, 6200], mods: { add: { armor: 1 } } },
       regen: { name: t('Nano-Reparatur'), desc: t('+0,2 HP pro Sekunde'), icon: 'nanobots', color: '#4dff88', maxLevel: 3, cost: [250, 800, 5200], mods: { add: { regen: 0.2 } } },
       crit: { name: t('Zielcomputer'), desc: t('+3 % Krit-Chance'), icon: 'sensor', color: '#ff4d6d', maxLevel: 5, cost: [150, 410, 1100, 5000, 20600], mods: { add: { crit: 0.03 } } },
       area: { name: t('Feldverstärker'), desc: t('+5 % Fläche'), icon: 'lens', color: '#8fb8ff', maxLevel: 5, cost: [160, 440, 1200, 5300, 22100], mods: { pct: { area: 0.05 } } },

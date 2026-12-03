@@ -117,6 +117,21 @@ test('2.0.1 review: one skipped frame in the second that steps down (30-Hz cap) 
   assert.equal(seen2[0] && seen2[0][2], 'medium', 'saved as a slow device: ' + JSON.stringify(seen2));
 });
 
+test('2.0.1 final check: a cap found in an earlier session (main.js keeps it a day) – no trials again, the level stays', () => {
+  // the first session finds the cap: Mittel, Sparsam, back to Hoch
+  const first = createQuality();
+  assert.equal(play(first, 30, at30, 3).length, 3);
+  assert.equal(first.state().capped, true);
+  // the next session starts with the cap known: no resolution change at all
+  const next = createQuality({ level: levelOf(first.state().keep), capped: true });
+  assert.deepEqual(play(next, 60, at30, 3), [], 'steady 30 Hz: nothing tried');
+  assert.equal(next.params.id, 'high');
+  // a device that misses frames (not steady) still steps down under a known cap
+  const slow = createQuality({ capped: true });
+  assert.equal(feedWork(slow, 40 * 4, (i) => (i % 2 ? 16.7 : 33.4), 4), 1);
+  assert.deepEqual([slow.params.id, slow.state().keep], ['medium', 'medium']);
+});
+
 test('2.0.1: a GPU slow at its fill rate (steady 30 Hz, little JS work) steps down – the step that shortens the interval stays and is saved', () => {
   // fill-bound on Hoch: Mittel reaches 60 fps
   const q = createQuality();

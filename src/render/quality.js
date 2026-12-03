@@ -9,7 +9,7 @@
 //   q.runEnd() → true when the level went up (after UP_AFTER smooth runs in a row)
 //   q.params → LEVELS[level]: { id, label, dprCap, particles, glow, motes }
 //   q.level, q.keep (the level to save for this device), q.auto, q.setAuto(on), q.setLevel(i),
-//   q.state() → { level, auto, smoothRuns, keep, capped } (ids)
+//   q.state() → { level, auto, smoothRuns, keep, capped } (ids); createQuality({ level, auto, smoothRuns, capped })
 //
 // Down: three seconds in a row below 48 fps on average, or with more than a quarter of the frames
 // over 25 ms (a missed 60-Hz frame every fourth) → one level lower, then at least HOLD_MS before the
@@ -83,7 +83,10 @@ export function createQuality(opts = {}) {
   let keep = level;
   let trialAvg = 0; // the interval the trial has to beat (the second that stepped down)
   let trialSeconds = 0;
-  let capped = false; // this session runs under a frame-rate cap
+  // this session runs under a frame-rate cap – or an earlier one found it (opts.capped: main.js keeps it a
+  // day, final check 2.0.1: else every session under a 30-Hz cap tried Mittel and Sparsam again, three
+  // resolution changes and sprite rebuilds in the first 9 s of play)
+  let capped = opts.capped === true;
   // the whole run
   let runMs = 0;
   let runFrames = 0;

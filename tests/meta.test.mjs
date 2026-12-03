@@ -2494,7 +2494,8 @@ test('views: shopModel effects, prices, skins and premium', () => {
   assert.equal(u.crit.effectNow, '+6 % Krit-Chance');
   assert.equal(u.luck.effectNow, '+8 % Glück');
   assert.equal(u.area.effectNow, '+5 % Fläche');
-  assert.deepEqual([u.damage.effectNow, u.damage.effectNext], ['–', '+6 % Schaden']);
+  // 2.0.1 (user decision 03.12.2026): the run's damage multiplier, like the Kernboost
+  assert.deepEqual([u.damage.desc, u.damage.effectNow, u.damage.effectNext], ['+6 % Grundschaden', 'Schaden ×1,00', '×1,06']);
   assert.equal(u.speed.effectNext, '+4 % Tempo');
   assert.equal(u.magnet.effectNext, '+12 % Sammelradius');
   assert.equal(u.armor.effectNext, '+1 Panzerung');

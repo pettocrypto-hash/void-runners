@@ -161,6 +161,13 @@ function hitsOn(w, d, seconds) {
 }
 
 /** The signed per-level number at the start of a shop text: '+8 % max. HP' → 0.08, '-4 % …' → -0.04, '+0,2 HP/s' → 0.2, '+1 …' → 1. */
+/** The multiplier in a row text: 'Schaden ×1,24' → 1.24. */
+function mulNumber(text) {
+  const m = /×(\d+),(\d{2})/.exec(String(text));
+  assert.ok(m, `a multiplier in "${text}"`);
+  return Number(m[1] + '.' + m[2]);
+}
+
 function textNumber(text) {
   const m = /^([+-])(\d+(?:,\d+)?)( ?%)?/.exec(String(text));
   assert.ok(m, `a signed number at the start of "${text}"`);
@@ -218,13 +225,19 @@ test('1. stat upgrades: every bought level moves the run’s stat by what its te
     const promised = kind === 'pct' ? per * CONFIG.stats.base[stat] : per;
     // the shop row: the total now → after the next level, the promise per level apart
     const rowP = profile();
+    // 2.0.1 (user decision 03.12.2026): the damage row shows the run's multiplier now → after the next level
+    // ('Schaden ×1,24 → ×1,30', like the Kernboost), the others their total; both move by the promise
+    const mul = id === 'damage';
+    let mul0 = 0;
     for (let L = 0; L < def.maxLevel; L++) {
       const row = shopModel(rowP, null, 0).upgrades.find((u) => u.id === id);
       assert.equal(row.level, L);
-      if (L === 0) assert.equal(row.effectNow, '–');
-      const now = L === 0 ? 0 : textNumber(row.effectNow);
+      if (L === 0 && !mul) assert.equal(row.effectNow, '–');
+      if (L === 0 && mul) mul0 = mulNumber(row.effectNow);
+      const now = mul ? mulNumber(row.effectNow) - mul0 : L === 0 ? 0 : textNumber(row.effectNow);
       assert.ok(near(now, per * L, 1e-9), `${id} row at ${L}: ${row.effectNow}`);
-      assert.ok(near(textNumber(row.effectNext) - now, per, 1e-9), `${id} row ${L} → ${L + 1}: ${row.effectNow} → ${row.effectNext}`);
+      const next = mul ? mulNumber(row.effectNext) - mul0 : textNumber(row.effectNext);
+      assert.ok(near(next - now, per, 1e-9), `${id} row ${L} → ${L + 1}: ${row.effectNow} → ${row.effectNext}`);
       buyNext(rowP, id);
     }
     assert.equal(shopModel(rowP, null, 0).upgrades.find((u) => u.id === id).effectNext, null, `${id}: MAX`);
@@ -541,11 +554,10 @@ test('4. special abilities 1 … 5: every level shortens the cooldown and raises
         assert.ok(Math.abs(cdNext - n.max) < 0.05 + 1e-9, `${id} ${L} → ${L + 1}: row says ${cdNext} s, the run waits ${n.max} s`);
         assert.ok(n.frames < r.frames, `${id} ${L} → ${L + 1}: ${r.frames} → ${n.frames} frames`);
         assert.ok(n.hit > r.hit, `${id} ${L} → ${L + 1}: hit ${r.hit} → ${n.hit}`);
-        // 'Schaden +20 %' (level 1: the next one) / 'Schaden +20 % → +40 %'
+        // 'Schaden +0 % → +20 %' (2.0.1: level 1 too, not the next level alone) / 'Schaden +20 % → +40 %'
         const shown = numbers(dmgLine).map((v) => v / 100);
         const nextBonus = n.hit / res[0].hit - 1;
-        if (L === 1) assert.ok(near(shown[0], nextBonus, 1e-9), `${id} 1: ${dmgLine} vs +${nextBonus}`);
-        else assert.ok(near(shown[0], bonus, 1e-9) && near(shown[1], nextBonus, 1e-9), `${id} ${L}: ${dmgLine} vs +${bonus} → +${nextBonus}`);
+        assert.ok(near(shown[0], bonus, 1e-9) && near(shown[1], nextBonus, 1e-9), `${id} ${L}: ${dmgLine} vs +${bonus} → +${nextBonus}`);
         assert.equal(r.master, 0, `${id} ${L}: no master effect below level ${AB.maxLevel}`);
         if (L === AB.maxLevel - 1) assert.ok(lines.includes(`Stufe ${AB.maxLevel}: ${A.master.name}`), `${id}: announced – ${lines}`);
       } else {

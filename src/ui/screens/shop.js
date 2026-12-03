@@ -33,7 +33,7 @@
 // WÄHLEN 'tap', ZURÜCK / Escape 'close', real-money buttons 'tap' (main.js plays 'purchase').
 // 2.0 Phase 5: SPEZIAL (between ARSENAL and SKINS, shown when model.abilities has entries) – the three
 // special abilities like upgrade rows: icon, name, level pips (level 1 is everyone's), description,
-// what the next level changes (model effects: 'Abklingzeit 14 s → 12,9 s', 'Schaden +20 %'), price with
+// what the next level changes (model effects: 'Abklingzeit 14 s → 12,9 s', 'Schaden +0 % → +20 %'), price with
 // the same arm/confirm → onBuy('ability', id) (meta/shop.buyAbility, same result shape as upgrades);
 // MAX at maxLevel.
 

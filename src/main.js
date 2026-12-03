@@ -613,16 +613,21 @@ const renderer = createRenderer(canvas, { config: CONFIG });
 // and flash size (fx) and the background motes (renderer). A dev host's ?dpr= wins over the cap.
 const QUALITY_KEY = 'voidrunners.quality';
 const SPRITE_BUDGET = 96 * 1048576; // bytes of sprite cache before a run end rebuilds it (high DPR, every skin and boss seen)
+const CAPPED_MS = 86400000; // 2.0.1: a frame-rate cap found by Auto is kept this long (Low Power Mode is often left on)
 function loadQuality() {
   try {
     const v = JSON.parse(localStorage.getItem(QUALITY_KEY) || 'null');
     const lv = v && typeof v.level === 'string' ? levelOf(v.level) : -1;
-    return { level: lv < 0 ? 0 : lv, smoothRuns: v && Number.isInteger(v.smoothRuns) ? v.smoothRuns : 0 };
+    const at = v && typeof v.cappedAt === 'number' ? v.cappedAt : 0;
+    const age = Date.now() - at;
+    return { level: lv < 0 ? 0 : lv, smoothRuns: v && Number.isInteger(v.smoothRuns) ? v.smoothRuns : 0, capped: at > 0 && age >= 0 && age < CAPPED_MS, cappedAt: at };
   } catch {
-    return { level: 0, smoothRuns: 0 };
+    return { level: 0, smoothRuns: 0, capped: false, cappedAt: 0 };
   }
 }
-const quality = createQuality(loadQuality());
+const qualitySaved = loadQuality();
+const quality = createQuality(qualitySaved);
+let qualityCappedAt = qualitySaved.capped ? qualitySaved.cappedAt : 0; // when Auto last found a cap (kept CAPPED_MS)
 let qualityFrameAt = 0;
 let qualityApplied = false;
 let qualityMax = false; // 2.0.1: "Grafik: Maximal" chosen – the governor rests (auto off), MAX applies
@@ -634,8 +639,12 @@ function persistQuality() {
   if (!quality.auto) return; // a fixed „Grafik" choice never overwrites what Auto found for this device
   try {
     const st = quality.state();
-    // 2.0.1: keep, not the level on screen – a step down on trial (a steady 30 Hz could be a cap) is never saved
-    localStorage.setItem(QUALITY_KEY, JSON.stringify({ level: st.keep, smoothRuns: st.smoothRuns }));
+    // 2.0.1: keep, not the level on screen – a step down on trial (a steady 30 Hz could be a cap) is never saved;
+    // a cap found now is kept a day from its first finding (the next sessions skip the trials)
+    if (st.capped && !qualityCappedAt) qualityCappedAt = Date.now();
+    const rec = { level: st.keep, smoothRuns: st.smoothRuns };
+    if (st.capped && qualityCappedAt) rec.cappedAt = qualityCappedAt;
+    localStorage.setItem(QUALITY_KEY, JSON.stringify(rec));
   } catch {
     // storage blocked: the device starts on high next time
   }

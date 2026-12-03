@@ -281,7 +281,9 @@ export const LIMITS = Object.freeze({
 // fails when an honest run comes near it.
 export const ENVELOPE = Object.freeze({
   step: 60, // s between two values of points
-  points: Object.freeze([500, 3000, 5500, 10000, 13000, 18500, 27500, 34000, 41000, 50500, 58000, 65000, 73000, 79000, 85000, 85000]), // 0:00 … 15:00, heat 0
+  // re-measured 03.12.2026 after the carried weapon step and the faster Kühlsystem drones (two families of 492
+  // runs: best 95.727, daily 45.662, longest 16:12): minutes 8, 11 and 12 up by ≤ 2,3 %, the rest still holds
+  points: Object.freeze([500, 3000, 5500, 10000, 13000, 18500, 27500, 34000, 41500, 50500, 58000, 66500, 74500, 79000, 85000, 85000]), // 0:00 … 15:00, heat 0
   heat: 0.05, // per heat level (measured +39–51 % at heat 10 in the same second)
   best: 100000, // the best honest result at any time and heat (measured 96.369)
   bestDaily: 46000, // the daily: no shop, heat 0 (measured 43.982)

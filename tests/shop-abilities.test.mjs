@@ -302,15 +302,15 @@ function expectedEffects(id, level) {
   const cd = (l) => fmtNum(d.cooldown * (1 + d.cooldownPerLevel * (l - 1)), 1) + ' s';
   const dmg = (l) => '+' + Math.round(d.damagePerLevel * (l - 1) * 100) + ' %';
   if (level >= A.maxLevel) return ['Abklingzeit ' + cd(level), 'Schaden ' + dmg(level), d.master.name + ': ' + d.master.text];
-  const base = ['Abklingzeit ' + cd(level) + ' → ' + cd(level + 1), 'Schaden ' + (level > 1 ? dmg(level) + ' → ' : '') + dmg(level + 1)];
+  const base = ['Abklingzeit ' + cd(level) + ' → ' + cd(level + 1), 'Schaden ' + dmg(level) + ' → ' + dmg(level + 1)] // 2.0.1: level 1 too ('+0 % → +20 %');
   return level + 1 === A.maxLevel ? base.concat('Stufe ' + A.maxLevel + ': ' + d.master.name) : base; // 2.0 QA: the master effect
 }
 
 test('views: abilityEffects compares this level with the next one, German number format', () => {
-  assert.deepEqual(abilityEffects('nova', 1), ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %']);
+  assert.deepEqual(abilityEffects('nova', 1), ['Abklingzeit 14 s → 12,9 s', 'Schaden +0 % → +20 %']);
   assert.deepEqual(abilityEffects('nova', 2), ['Abklingzeit 12,9 s → 11,8 s', 'Schaden +20 % → +40 %']);
   assert.deepEqual(abilityEffects('nova', 5), ['Abklingzeit 9,5 s', 'Schaden +80 %', 'Nachbeben: eine zweite Druckwelle folgt'], 'at max: what this level does, with its master effect');
-  assert.deepEqual(abilityEffects('dash', 1), ['Abklingzeit 6 s → 5,6 s', 'Schaden +20 %']);
+  assert.deepEqual(abilityEffects('dash', 1), ['Abklingzeit 6 s → 5,6 s', 'Schaden +0 % → +20 %']);
   assert.deepEqual(abilityEffects('storm', 4), ['Abklingzeit 25,3 s → 23 s', 'Schaden +60 % → +80 %', 'Stufe 5: Kollaps'], 'the level before announces the master effect');
   assert.deepEqual(abilityEffects('dash', 5).slice(-1), ['Phantomschlag: Schockwelle am Ziel']);
   for (const id of IDS) {
@@ -343,8 +343,8 @@ test('views: shopModel.abilities – the SPEZIAL tab entries in config order', (
   assert.deepEqual([nova.cost, nova.costText, nova.affordable, nova.missing, nova.missingText], [3000, '3.000', true, 0, '0']);
   assert.deepEqual([dash.cost, dash.affordable, dash.missing], [2500, true, 0]);
   assert.deepEqual([storm.cost, storm.costText, storm.affordable, storm.missing, storm.missingText], [5000, '5.000', false, 1000, '1.000']);
-  assert.deepEqual(nova.effects, ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %']);
-  assert.deepEqual(storm.effects, ['Abklingzeit 32 s → 29,8 s', 'Schaden +20 %']);
+  assert.deepEqual(nova.effects, ['Abklingzeit 14 s → 12,9 s', 'Schaden +0 % → +20 %']);
+  assert.deepEqual(storm.effects, ['Abklingzeit 32 s → 29,8 s', 'Schaden +0 % → +20 %']);
   assertGerman(s.abilities);
 
   p.credits = 30000;
@@ -376,7 +376,7 @@ test('ui: normAbility never trusts the shape; the three icons exist', () => {
   const m = shopModel(p, null, NOW).abilities.map(normAbility);
   assert.deepEqual(m[0], {
     id: 'nova', name: 'NEON NOVA', short: 'NOVA', desc: m[0].desc, color: A.nova.color, icon: 'nova',
-    level: 1, maxLevel: 5, cost: 3000, affordable: true, locked: false, lockText: null, effects: ['Abklingzeit 14 s → 12,9 s', 'Schaden +20 %'],
+    level: 1, maxLevel: 5, cost: 3000, affordable: true, locked: false, lockText: null, effects: ['Abklingzeit 14 s → 12,9 s', 'Schaden +0\u00a0% → +20\u00a0%'],
   });
   assert.equal(m[0].desc.replace(/ /g, ' '), A.nova.desc);
   const odd = normAbility({ id: 'x', level: 9, maxLevel: 3, cost: 500, affordable: true, effects: ['a', 3, '', null, 'b', 'c', 'd', 'e'] });

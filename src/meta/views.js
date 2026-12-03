@@ -23,7 +23,7 @@
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
 //                                 level: '30 Credits/h')
 //   abilityEffects(id, level) → [string]  2.0 Phase 5: level → level + 1 ('Abklingzeit 14 s → 12,9 s',
-//                                 'Schaden +20 %' / 'Schaden +20 % → +40 %'); at max the values of
+//                                 'Schaden +0 % → +20 %' / 'Schaden +20 % → +40 %'); at max the values of
 //                                 that level ('Abklingzeit 9,5 s', 'Schaden +80 %'); [] for an unknown id
 //   heatLabel(heat) → string     short, for the menu chip: 'Credits ×1,75 · Gegner +45 %' (at 360 px
 //                                 the chip has room for about 200 px – the full list does not fit)
@@ -336,8 +336,13 @@ export function upgradeEffectText(id, level) {
  * base damage is about 1 % more of a late player's real damage – the row says which.
  */
 function startDamageMul(p, level) {
+  return damageMulOf({ ...p, overclock: level });
+}
+
+/** The damage multiplier a run of profile `p` starts with (startDamageMul; the Waffenkalibrierung row too). */
+function damageMulOf(p) {
   const k = 'damage';
-  const meta = computeMetaBonuses({ ...p, overclock: level });
+  const meta = computeMetaBonuses(p);
   const c = CONFIG.characters[selectedCharacterId(p)];
   const mods = isObj(c) && isObj(c.mods) ? c.mods : {};
   const part = (o) => (isObj(o) && finite(o[k]) ? o[k] : 0);
@@ -349,6 +354,17 @@ function startDamageMul(p, level) {
   if (Number.isFinite(mn) && v < mn) v = mn;
   if (Number.isFinite(mx) && v > mx) v = mx;
   return v;
+}
+
+/** An upgrade whose only effect is a share of the base damage (Waffenkalibrierung). */
+function damageUpgrade(def) {
+  const m = isObj(def) && isObj(def.mods) ? def.mods : null;
+  return !!m && !isObj(m.add) && isObj(m.pct) && Object.keys(m.pct).length === 1 && finite(m.pct.damage) && !isObj(def.effect);
+}
+
+/** Profile `p` with upgrade `id` at `level`. */
+function atLevel(p, id, level) {
+  return { ...p, upgrades: { ...(isObj(p.upgrades) ? p.upgrades : {}), [id]: level } };
 }
 
 /** A multiplier with exactly two decimals: 1.8 → '×1,80' (the Kernboost row: '×1,78 → ×1,80'). */
@@ -398,7 +414,7 @@ export function abilityEffects(id, level) {
     const dmgNext = next === null ? null : abilityDamageBonus(def, next);
     if (dmgNext === null || dmgNext === dmg) {
       if (dmg !== 0) out.push(t('Schaden {0}', pct(dmg)));
-    } else out.push(t('Schaden {0}', (dmg === 0 ? '' : pct(dmg) + ' → ') + pct(dmgNext)));
+    } else out.push(t('Schaden {0}', pct(dmg) + ' → ' + pct(dmgNext))); // 2.0.1: level 1 too – '+0 % → +20 %', not the next level alone
   }
   // 2.0 QA: the master effect – announced on the level before, then named
   const m = def.master && typeof def.master === 'object' && typeof def.master.name === 'string' ? def.master : null;
@@ -898,8 +914,11 @@ export function shopModel(profile, products, now) {
       affordable,
       missing,
       missingText: fmtInt(missing),
-      effectNow: upgradeEffectText(id, level),
-      effectNext: cost === null ? null : upgradeEffectText(id, level + 1),
+      // 2.0.1 (user decision 03.12.2026): a damage upgrade shows the run's damage multiplier now → after
+      // the next level, like the Kernboost ('Schaden ×1,24 → ×1,30'): its +6 % are points of the base, in one
+      // pool with Kernboost and Energiezelle – level 4 → 5 is +4,8 % of the real damage, not +6 %
+      effectNow: damageUpgrade(def) ? t('Schaden {0}', fmtMul2(damageMulOf(atLevel(p, id, level)))) : upgradeEffectText(id, level),
+      effectNext: cost === null ? null : damageUpgrade(def) ? fmtMul2(damageMulOf(atLevel(p, id, level + 1))) : upgradeEffectText(id, level + 1),
     };
   });
   const weapons = arsenalWeaponIds().map((id) => {

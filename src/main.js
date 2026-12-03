@@ -2887,8 +2887,9 @@ function startRun(opts = {}) {
     meta: profile ? metaCall('shop', 'computeMetaBonuses', profile) || null : null,
     view: { w: renderer.viewW, h: renderer.viewH },
     skin: skinNow(), // cosmetic only (also in the daily)
-    // 2.0: abilities unlock through progress (also in the daily: only what the player has unlocked)
-    lockedAbilities: profile ? metaCall('shop', 'lockedAbilities', profile) || [] : [],
+    // 2.0: abilities unlock through progress; 2.0.1: the daily gives everyone all three at level 1
+    // (the same start for all – user decision 03.12.2026; shop.runLockedAbilities)
+    lockedAbilities: profile ? metaCall('shop', 'runLockedAbilities', profile, daily) || [] : [],
     // 2.0: the run's fixed frame turns with "Ausrichtung: Querformat" (world.frame; set in the menu only)
     landscape: landscapeOn(),
   };

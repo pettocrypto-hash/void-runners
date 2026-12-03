@@ -355,6 +355,15 @@ export function lockedAbilities(profile) {
   return abilityIds().filter((id) => !abilityUnlocked(profile, id));
 }
 
+/**
+ * 2.0.1: what a run passes as lockedAbilities – none in the daily: there everyone has all three special
+ * abilities at level 1, the same start for every player (user decision 03.12.2026; before, a new player
+ * played the daily without them while a veteran had all three on the same seed and board).
+ */
+export function runLockedAbilities(profile, daily) {
+  return daily === true ? [] : lockedAbilities(profile);
+}
+
 /** 2.0: how a locked ability is unlocked ('Besiege den Boss von NEON-DISTRIKT'); null when unlocked. */
 export function abilityUnlockText(profile, id) {
   if (!isAbility(id) || abilityUnlocked(profile, id)) return null;

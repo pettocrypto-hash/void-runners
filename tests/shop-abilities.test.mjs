@@ -437,3 +437,23 @@ test('unlock through progress (2.0, user decision): NOVA after NEON-DISTRIKT, DA
   const again = applyRunResult(q, { ...summary, runId: 'unlock-2' }, { now: NOW + 1000 });
   assert.deepEqual(again.abilitiesUnlocked, [], 'announced once');
 });
+
+test('2.0.1: the daily gives everyone all three special abilities at level 1 – the same start for all', async () => {
+  const S = await import('../src/meta/shop.js');
+  const sim = await import('../src/game/index.js');
+  const fresh = defaultProfile(0);
+  assert.deepEqual(S.lockedAbilities(fresh), ['nova', 'dash', 'storm'], 'a new player has none in normal runs');
+  assert.deepEqual(S.runLockedAbilities(fresh, false), ['nova', 'dash', 'storm']);
+  assert.deepEqual(S.runLockedAbilities(fresh, true), [], 'but all three in the daily');
+  const veteran = defaultProfile(0);
+  for (const z of [0, 1, 2]) veteran.zoneBest[z] = { time: 300, credits: 100, cleared: true, extractions: 0, extractHeat: 0 };
+  veteran.abilities = { nova: 5, dash: 5, storm: 5 };
+  assert.deepEqual(S.runLockedAbilities(veteran, true), []);
+  // the daily plays level 1 (meta null), so a new player and a veteran start the same
+  const a = sim.createWorld({ seed: 'daily-same', daily: true, meta: null, lockedAbilities: S.runLockedAbilities(fresh, true) });
+  const b = sim.createWorld({ seed: 'daily-same', daily: true, meta: null, lockedAbilities: S.runLockedAbilities(veteran, true) });
+  for (const id of ['nova', 'dash', 'storm']) {
+    assert.equal(a.abilities[id].level, 1, `${id}: level 1 for the new player`);
+    assert.equal(b.abilities[id].level, 1, `${id}: level 1 for the veteran`);
+  }
+});

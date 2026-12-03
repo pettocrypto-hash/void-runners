@@ -2637,7 +2637,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - Freigeschaltet heißt `profile.zoneBest[unlockZone].cleared`. Es gibt kein eigenes Feld im Spielstand: Ein 1.1.2-Spieler hat sofort, was er schon besiegt hat (geprüft mit den echten Spielständen in `tests/saves.test.mjs`).
   - `shop.js`: `abilityUnlocked`, `lockedAbilities`, `abilityUnlockText` („Besiege den Boss von …“). `canBuyAbility` meldet `locked`.
   - Die Simulation bekommt `opts.lockedAbilities` (`createAbilities(meta, locked)`): Gesperrte Slots haben Stufe 0, `abilityReady` verlangt Stufe > 0, und der Bot nutzt sie nicht.
-  - Das gilt auch in der Daily: Jeder spielt dort mit Stufe 1, aber nur mit dem, was er freigeschaltet hat.
+  - In der Daily nicht: Dort hat jeder alle drei auf Stufe 1, egal was er freigeschaltet hat (`shop.runLockedAbilities`; Entscheidung vom 03.12.2026, gleicher Start für alle – vorher spielte ein neuer Spieler die Daily ohne, ein erfahrener mit allen dreien auf derselben Rangliste).
   - HUD: Gesperrte Knöpfe sind versteckt, die Spalte erscheint erst ab der ersten Fähigkeit.
   - Shop-Reiter SPEZIAL: Gesperrte Zeilen zeigen Schloss und Bedingung statt Preis.
   - Ergebnis: `reward.abilitiesUnlocked` kündigt „Neue Spezialattacke“ an.

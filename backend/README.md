@@ -73,7 +73,7 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
 ## Vor dem Release (Phase 12, L7)
 
 1. **Mindestversion:** `MIN_VERSION = "2.0.1"` in `wrangler.toml` (seit dem 03.12.2026, vorher 2.0.0: die alte Test-APK und die Web-Demo 2.0.0 tragen nichts mehr ein – in die Produktion geht 2.0.1, nicht die genehmigte 2.0.0). Das Spiel meldet seine Version selbst: Das hält ehrliche alte Builds fern, schützt aber vor nichts.
-2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden. Vorher die vergebenen Namen prüfen, falls der Wipe ausfällt (2.0-Audit, Punkt 4).
+2. **Testeinträge löschen** – erst, wenn das Spiel mit der 401-Erkennung (2.0-Audit, unten) im Web und in der App läuft. **Am 03.12.2026 erledigt** (6 Testkonten, 7 Runs, mit dem OK des Nutzers, nach dem Server-Update unten); **vor dem Release noch einmal**: Die Läufe aus dem Handy-Test zählen Testkäufe (Lizenztester) mit. Ein älterer Build merkt nicht, dass sein Konto weg ist: Er zeigt weiter den alten Namen ohne Rang und sendet 14 Tage lang ins Leere. Wer so einen Build hat: Einstellungen → „Online-Profil löschen“, dann neu anmelden. Vorher die vergebenen Namen prüfen, falls der Wipe ausfällt (2.0-Audit, Punkt 4).
    ```sql
    DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players; DELETE FROM rate_limits; DELETE FROM rank_buckets; DELETE FROM list_cache;
    ```
@@ -97,6 +97,8 @@ Geändert: Namensregeln (Ziffern und Großbuchstaben verstecken kein Wort mehr),
    ```
 
 ## 2.0.1 (Prüfung der Fixes, 03.12.2026): veröffentlichen in dieser Reihenfolge
+
+**Veröffentlicht am 03.12.2026** mit dem OK des Nutzers: Migration 0002 (geprüft: jede Stufe von `rank_buckets` zählte die 5 Bestwerte), dann der Worker (Version `7ae6d12f-9b3e-43e9-b1e5-fe52ca604702`, `MIN_VERSION` 2.0.1, Cron `17 * * * *`), danach der Test-Wipe.
 
 Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste oder an einem Client in einer Schleife (Abschnitt „Gratis-Kontingent“), erfundene Runs über dem 1,25-Fachen der besten ehrlichen Bots werden markiert (Flag 64; bis zur Entscheidung „Streng“ am 03.12.2026 über dem Doppelten), der Namensfilter blockt die gemeldeten normalen Namen nicht mehr.
 

@@ -4,7 +4,10 @@
 // music and never requests a file that is missing (no 404s). No libraries, no sample files needed.
 //
 //   const audio = createAudio({ settings: { music, sfx } });
-//   audio.unlock();                    // call from every user gesture (autoplay policy); cheap, idempotent
+//   audio.unlock();                    // call from every user gesture (autoplay policy); cheap, idempotent.
+//                                      // 2.0.1: also without one (the Android app at boot): a context
+//                                      // that does not run then schedules no sound until it runs or a
+//                                      // gesture comes (nothing piles up on its frozen clock)
 //   audio.consume(world.events, world) // once per frame, before events.clear()
 //   audio.ui(name, arg?)               // UI sounds, quieter than combat:
 //     'tap' | 'pick' | 'buy' | 'error' | 'open' | 'close' | 'toggle' | 'start' | 'reroll' | 'swap'
@@ -45,8 +48,11 @@
 //   audio.duck(on)                     // overlays (level-up, pause, portal): music dips. An evolution
 //                                      // picked while one covers the run (the next cards follow at
 //                                      // once) keeps its fanfare and dip until the duck lifts: its
-//                                      // EVOLUTION! banner waits for that moment too (ui/banner.js)
-//   audio.suspend(); audio.resume()    // app hidden / visible (saves battery)
+//                                      // EVOLUTION! banner waits for that moment too (ui/banner.js).
+//                                      // One fanfare per batch (two held evolutions: one, like two in
+//                                      // one frame); a death, a new run or the results drop it
+//   audio.suspend(); audio.resume()    // app hidden / visible (saves battery); 2.0.1: a context created
+//                                      // while suspended does not run before resume()
 //   audio.idle(on)                     // the screen idles (battery, main.js): after IDLE_SLEEP s of
 //                                      // silence the context sleeps; idle(false), any sound or song
 //                                      // wakes it. With music and effects both off (switch or slider
@@ -242,7 +248,12 @@ export function createAudio(options = {}) {
   let destroyed = false;
   let voices = 0;
   let ducked = false;
-  let evolveHeld = false; // 2.0.1: an evolution came while the duck was on – its fanfare plays as it lifts
+  // 2.0.1: an evolution came while the duck was on – its fanfare plays as it lifts. A flag, not a count:
+  // evolutions from consecutive card sets (a chest, then level-ups) share one fanfare at the first of
+  // their banners (ui/banner.js shows them one after another), as two in one frame share the gate
+  let evolveHeld = false;
+  // 2.0.1: unlocked without a gesture while the context does not run (see unlock): nothing is scheduled
+  let waitRunning = false;
   // 2.0.1: a slider at 0 counts as switched off (battery, memory): no song decoded or downloaded, no
   // effect voices, and with both silent the context sleeps – the buses alone would only mute them
   const musicAudible = () => musicEnabled && musicVol > 0;
@@ -342,6 +353,9 @@ export function createAudio(options = {}) {
           return false;
         }
       }
+      // 2.0.1: created while the app is hidden (an unlock without a gesture – the Android app's WebView
+      // starts a context running at once): it must not run in the background, resume() starts it
+      if (suspended && typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
     }
     master = ctx.createGain();
     master.gain.value = 0.9;
@@ -980,6 +994,7 @@ export function createAudio(options = {}) {
 
   function consume(events, world) {
     if (!ctx || !master || !sfxAudible() || suspended || !unlocked || !events) return;
+    if (waitRunning && !running()) return;
     if (sleeping) wake();
     const t = ctx.currentTime + 0.005;
     // the small-sound budget refills and the kill density decays on the audio clock
@@ -1131,6 +1146,10 @@ export function createAudio(options = {}) {
           if (gate('hurt', 0.12, t)) fire('hurt', t);
           break;
         case 'death':
+          // 2.0.1: the run is over – a fanfare still held for its banner must not sound over the death
+          // (RUN AUFGEBEN from the auto-pause that opened right after the last card: the pause closes
+          // at once and the duck lifts during the death FX, a second before the results fade it)
+          evolveHeld = false;
           if (gate('death', 0.5, t)) {
             fire('death', t);
             dip(0.3, 1.2);
@@ -1264,6 +1283,7 @@ export function createAudio(options = {}) {
   function ui(name, arg) {
     if (!ctx || !master || !sfxAudible() || suspended || !unlocked) return;
     if (!hasEffect(name)) return;
+    if (waitRunning && !running()) return;
     if (sleeping) wake(); // starts within ~20–50 ms (the context resumes), the tap sound follows
     const now = ctx.currentTime + 0.003;
     const gap = typeof UI_GAP[name] === 'number' ? UI_GAP[name] : 0.04;
@@ -2017,8 +2037,17 @@ export function createAudio(options = {}) {
   /** Call from every user gesture: starts (or after an iOS interruption restarts) the audio context. */
   function unlock() {
     if (destroyed) return;
+    const fresh = !ctx || !master;
     if (!build()) return;
     unlocked = true;
+    // 2.0.1: unlocked without a gesture (main.js: the Android app at boot, its WebView needs none) and
+    // the new context does not run: should the WebView want a gesture after all, its clock stands
+    // still, and every sound scheduled until the first tap (one of each kind, the first small ones,
+    // every big moment) would play at once then – consume() and ui() wait until it runs instead. A
+    // gesture ends the wait (its resume() below starts the context); no userActivation: a gesture.
+    const ua = globalThis.navigator ? globalThis.navigator.userActivation : null;
+    if (!ua || ua.isActive) waitRunning = false;
+    else if (fresh && ctx.state !== 'running') waitRunning = true;
     // A gesture on a visible page while the hidden-app suspend still holds: its "visible again"
     // never arrived (a WebView can lose that event). The player is here – resume first.
     if (suspended && typeof document !== 'undefined' && document.visibilityState === 'visible') resume();
@@ -2223,6 +2252,13 @@ export function createAudio(options = {}) {
     }
     applyMusic();
     if (!musicAudible() && !sfxAudible() && unlocked) muteSleepSoon(); // all sound off: back to sleep
+  }
+
+  /** 2.0.1: the context unlocked without a gesture runs now – the wait ends (see unlock). */
+  function running() {
+    if (ctx.state !== 'running') return false;
+    waitRunning = false;
+    return true;
   }
 
   /**

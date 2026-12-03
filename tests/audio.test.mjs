@@ -4,11 +4,16 @@
 // evolution fanfare that waits for its banner, and the sliders at 0 % counting as switched off
 // (battery, memory). AudioParam values follow the Web Audio automation rules as Chrome renders them
 // (a ramp after a SetTarget event replaces it). No browser, no real audio, a fake clock – fast.
-// main.js's part of the wiring is checked in its source, like tests/meta.test.mjs does.
+// main.js's part of the wiring is checked in its source, like tests/meta.test.mjs does, and – for
+// the Android app's sound without a gesture (2.0.1 review: never in the background, no blip of music
+// switched off) – end to end: the whole app booted on the fake browser (tests/audio-app-child.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createAudio } from '../src/services/audio.js';
+import { defaultProfile } from '../src/meta/profile.js';
 
 const MUSIC_GAIN = 0.36; // audio.js: the music bus at full volume (slider gain = v²)
 
@@ -448,27 +453,155 @@ test('audio: the evolution fanfare waits while the next cards cover the run and 
   assert.equal(a.stats().fired.evolve, 2);
 });
 
-test('audio: a held evolution fanfare is dropped when the run ends or a new one starts', async (t) => {
+test('audio: a held evolution fanfare is dropped when the run is given up or restarted, kept over a hidden app', async (t) => {
   const { a, ctx } = await setup(t);
+  // RUN AUFGEBEN as main.js runs it: the evolution was picked with more cards to come and the
+  // auto-pause opened right after the last one (applyPick → flushAutoPause) – the duck never lifted.
+  // quitFromPause closes the pause and ends the run at once (sim.abandonRun emits 'death'); the next
+  // frame consumes the death, then its syncAudio lifts the duck (the death FX are not ducked); the
+  // results open DEATH_DELAY (1 s) later and fade the accents
   a.duck(true);
   a.consume(events({ type: 'evolve', ref: 'plasma' }), { state: 'levelup' });
-  a.fadeAccents(); // RUN AUFGEBEN from the pause: the results open
+  ctx.advance(2); // the pause is open
+  a.consume(events({ type: 'death' }), { state: 'dead' });
   a.duck(false);
-  assert.equal(a.stats().fired.evolve || 0, 0, 'not on the results screen');
+  assert.equal(a.stats().fired.death, 1, 'the death plays');
+  assert.equal(a.stats().fired.evolve || 0, 0, 'no fanfare over the death');
+  assert.equal(ctx.sources('fx-evolve').length, 0);
+  ctx.advance(1);
+  a.fadeAccents(); // finishRun: the results open
+  assert.equal(a.stats().fired.evolve || 0, 0, 'nor on the results screen');
+  // NEUSTART from that pause: enterRun stops the accents before the new run's first frame lifts the duck
   ctx.advance(1);
   a.duck(true);
   a.consume(events({ type: 'evolve', ref: 'plasma' }), { state: 'levelup' });
-  a.stopAccents(); // NEUSTART
+  a.stopAccents();
   a.duck(false);
   assert.equal(a.stats().fired.evolve || 0, 0, 'not in the new run');
-  // a hidden app keeps it: the banner waits too and shows after the return
+  // a hidden app keeps it: the banner waits too and shows after the return, as WEITER lifts the duck
   ctx.advance(1);
   a.duck(true);
   a.consume(events({ type: 'evolve', ref: 'plasma' }), { state: 'levelup' });
   a.suspend();
   a.resume();
   a.duck(false);
-  assert.equal(a.stats().fired.evolve, 1, 'after the return, as the cards close');
+  assert.equal(a.stats().fired.evolve, 1, 'after the return, as the pause closes');
+});
+
+test('audio: evolutions held over consecutive card sets share one fanfare as the duck lifts', async (t) => {
+  const { a, ctx } = await setup(t);
+  // a chest's evolution, then one from the level-up cards that follow at once: ui/banner.js shows both
+  // banners one after another (the first shortened to 1.5 s); the fanfare plays once, with the first –
+  // as two evolutions in one frame share its gate (ARCHITECTURE §23)
+  a.duck(true);
+  a.consume(events({ type: 'evolve', ref: 'plasma' }), { state: 'levelup' });
+  ctx.advance(0.6);
+  a.consume(events({ type: 'evolve', ref: 'beam' }), { state: 'levelup' });
+  ctx.advance(0.6);
+  a.duck(false);
+  assert.equal(a.stats().fired.evolve, 1, 'one fanfare as the cards close');
+  ctx.advance(3);
+  assert.equal(a.stats().fired.evolve, 1, 'and no second one later');
+});
+
+// ---------------------------------------------------------------------------------------------
+// sound without a gesture (2.0.1 review: the Android app starts its sound at boot)
+
+/** The app's WebView: a context runs from its creation (Capacitor turns the gesture rule off). */
+class WebViewContext extends MockContext {
+  constructor() {
+    super();
+    this.state = 'running';
+  }
+}
+
+/** navigator.userActivation as Chromium reports it (isActive: a gesture is being handled), for one test. */
+function activation(t) {
+  const ua = { isActive: false, hasBeenActive: false };
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, writable: true, value: { userActivation: ua } });
+  t.after(() => {
+    if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+    else delete globalThis.navigator;
+  });
+  return ua;
+}
+
+test('audio: a context created while the app is hidden does not run – the return starts it with the song', async (t) => {
+  installEnv();
+  globalThis.AudioContext = WebViewContext;
+  const a = createAudio({ settings: { music: true, sfx: true, musicVolume: 1, sfxVolume: 1 } });
+  t.after(() => a.destroy());
+  // in the background before the context exists (main.js: leaveApp, or initAudio on a hidden page),
+  // then an unlock without a gesture and the run's song
+  a.suspend();
+  a.unlock();
+  a.music('zone1', { restart: true });
+  const ctx = MockContext.last;
+  await a.samplesReady();
+  await flush();
+  assert.equal(ctx.state, 'suspended', 'no audio thread in the background');
+  assert.equal(ctx.sources('zone1').length, 0, 'no song');
+  a.consume(events({ type: 'levelup' }), { state: 'playing' });
+  assert.equal(a.state().played, 0, 'no effect');
+  a.resume(); // onReturn
+  await flush();
+  ctx.advance(0.1);
+  assert.equal(ctx.state, 'running');
+  assert.ok(ctx.sources('zone1').some((s) => s.startedAt !== null), 'the run song starts on the return');
+  a.consume(events({ type: 'levelup' }), { state: 'playing' });
+  assert.equal(a.state().played, 1);
+});
+
+test('audio: unlocked without a gesture where the WebView wants one after all – nothing piles up for the first tap', async (t) => {
+  const ua = activation(t);
+  installEnv();
+  // a context that starts only with a gesture (the autoplay rule a browser applies)
+  globalThis.AudioContext = class extends MockContext {
+    resume() {
+      this.calls.resume++;
+      if (ua.isActive && this.state !== 'closed') this.state = 'running';
+      return Promise.resolve();
+    }
+  };
+  const a = createAudio({ settings: { music: true, sfx: true, musicVolume: 1, sfxVolume: 1 } });
+  t.after(() => a.destroy());
+  a.unlock(); // main.js: the app's unlock at boot
+  const ctx = MockContext.last;
+  await a.samplesReady();
+  await flush();
+  assert.equal(ctx.state, 'suspended', 'the context waits for a gesture');
+  const built = () => ctx.count('osc') + ctx.count('buffer');
+  const before = built();
+  // the instant first run while the thumb stays on the glass: kills, hits, XP, level-ups, chests, UI
+  for (let i = 0; i < 30; i++) {
+    a.consume(events({ type: 'kill' }, { type: 'hit' }, { type: 'xp' }, { type: 'levelup' }, { type: 'chest' }, { type: 'heal' }), { state: 'playing' });
+    a.ui('pick');
+    ctx.advance(0.5); // its clock stands still
+  }
+  assert.equal(built(), before, 'nothing scheduled on the frozen clock');
+  assert.equal(a.state().played, 0);
+  // the first finger lift: its unlock starts the context, from then on everything sounds as usual
+  ua.isActive = ua.hasBeenActive = true;
+  a.unlock();
+  assert.equal(ctx.state, 'running');
+  a.ui('tap');
+  a.consume(events({ type: 'levelup' }), { state: 'playing' });
+  assert.deepEqual(a.stats().fired, { tap: 1, levelup: 1 }, 'only what came after the gesture');
+});
+
+test('audio: unlocked without a gesture in the app\'s WebView (no gesture needed) – the effects play at once', async (t) => {
+  activation(t);
+  installEnv();
+  globalThis.AudioContext = WebViewContext;
+  const a = createAudio({ settings: { music: true, sfx: true, musicVolume: 1, sfxVolume: 1 } });
+  t.after(() => a.destroy());
+  a.unlock();
+  await a.samplesReady();
+  await flush();
+  a.consume(events({ type: 'levelup' }), { state: 'playing' });
+  a.ui('tap');
+  assert.deepEqual(a.stats().fired, { levelup: 1, tap: 1 });
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -554,15 +687,21 @@ test('main.js: the results fade the accents, a new run stops them', () => {
   assert.match(body('enterRun'), /audioCall\('stopAccents'\)/, 'a new (or continued) run stops what the last one left');
 });
 
-test('main.js: the Android app starts its sound at boot, only once the saved settings are applied', () => {
+test('main.js: the Android app starts its sound without a gesture – after the saved settings, never in the background', () => {
   const s = body('applyAudioSettings');
-  const unlock = s.indexOf("audioCall('unlock')");
-  assert.ok(unlock > 0, 'applyAudioSettings unlocks in the app');
+  const start = s.indexOf('startAppSound()');
+  assert.ok(start > 0, 'applyAudioSettings starts the app sound');
   for (const call of ['setMusicEnabled', 'setSfxEnabled', 'setMusicVolume', 'setSfxVolume']) {
     const at = s.indexOf(`audioCall('${call}'`);
-    assert.ok(at > 0 && at < unlock, call + ' before the unlock (no blip of music the player switched off)');
+    assert.ok(at > 0 && at < start, call + ' before the unlock (no blip of music the player switched off)');
   }
-  assert.match(s, /NATIVE_APP && store !== null/, 'only in the app, only with the saved settings (not the defaults before the save loaded)');
+  const h = body('startAppSound');
+  assert.match(h, /!NATIVE_APP \|\| nativeSoundOn/, 'only in the app, once');
+  assert.match(h, /store === null/, 'only with the saved settings (not the defaults before the save loaded)');
+  assert.match(h, /document\.hidden/, 'only on a visible page');
+  assert.match(h, /audioCall\('unlock'\)/);
+  assert.match(body('onReturn'), /startAppSound\(\)/, 'a start in the background gets its sound on the first return');
+  assert.match(body('initAudio'), /if \(document\.hidden\) audioCall\('suspend'\)/, 'a service created on a hidden page sleeps until the return');
   assert.match(body('onGesture'), /audio\.unlock\(\)/, 'gestures still unlock (the web, and a WebView that needs one)');
 });
 
@@ -585,4 +724,108 @@ test('audio: suspend frees the boss song decoded ahead (main.js prepares it agai
   a.prepare('boss');
   await flush();
   assert.ok(a.state().decoded.includes('boss'), 'a second prepare decodes it again');
+});
+
+// ---------------------------------------------------------------------------------------------
+// the Android app's sound at boot, end to end: src/main.js and services/audio.js in the native app
+// on the fake browser, its WebView AudioContext running without a gesture (tests/audio-app-child.mjs)
+
+const CHILD = fileURLToPath(new URL('./audio-app-child.mjs', import.meta.url));
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const NOW = Date.UTC(2026, 11, 3, 12); // the fake browser's clock (tests/app-harness.mjs)
+
+/** A returning player (the menu at boot, every hint learned, today's login claimed) with these settings. */
+function saved(settings = {}) {
+  const p = defaultProfile(NOW - 86400000);
+  p.stats.runs = 5;
+  p.stats.deaths = 5;
+  p.name = 'TESTER';
+  for (const k of Object.keys(p.hints)) p.hints[k] = true;
+  p.login = { lastDay: '2026-12-03', claims: 3 };
+  Object.assign(p.settings, settings);
+  return { 'voidrunners.save': JSON.stringify(p) };
+}
+
+/** One start of the app in its own process → its facts (all starts run in parallel from here on). */
+function appStart(scenario, storage = {}) {
+  const p = new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [CHILD], { cwd: ROOT });
+    let out = '';
+    let err = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try {
+        assert.equal(code, 0, err);
+        const facts = JSON.parse(out);
+        assert.equal(facts.failed, undefined, facts.failed);
+        assert.deepEqual(facts.errors, [], 'no error in a frame, a timer or a handler');
+        resolve(facts);
+      } catch (e) {
+        reject(e);
+      }
+    });
+    child.stdin.end(JSON.stringify({ scenario, storage }));
+  });
+  p.catch(() => {}); // reported by the test that awaits it
+  return p;
+}
+
+const APP = {
+  hidden: appStart('boot-hidden'), // the very first launch: its instant run starts in the background
+  hiddenOff: appStart('boot-hidden', saved({ music: false })),
+  late: appStart('late-hidden'),
+  front: appStart('boot-visible'),
+  frontOff: appStart('boot-visible', saved({ music: false })),
+};
+
+test('app: started in the background (switched away at once, the screen locked) – no song and no audio context there, the sound starts on the return', async () => {
+  const f = await APP.hidden;
+  // the instant first run is under way and wants its song: nothing of it plays in the background
+  assert.deepEqual(f.hidden.contexts, [], 'no audio context while hidden');
+  assert.deepEqual(f.hidden.songs, []);
+  assert.equal(f.hidden.heardHidden, 0);
+  assert.equal(f.hidden.suspended, true, 'the sound service sleeps like a hidden app');
+  assert.equal(f.hidden.unlocked, false, 'the unlock waits for the front');
+  assert.equal(f.hidden.played, 0, 'no effect');
+  // the first return: the sound starts without a gesture, the run's song with it
+  assert.deepEqual(f.shown.contexts, ['running']);
+  assert.equal(f.shown.unlocked, true);
+  assert.equal(f.shown.track, 'zone1');
+  assert.deepEqual(f.shown.songs, ['zone1']);
+  // away again: asleep as usual
+  assert.deepEqual(f.away.contexts, ['suspended']);
+  assert.equal(f.away.heardHidden, 0, 'nothing ever started in the background');
+});
+
+test('app: started in the background with the music off – the return starts the effects, not a blip of music', async () => {
+  const f = await APP.hiddenOff;
+  assert.deepEqual(f.hidden.contexts, [], 'no silent context draining the battery in the background');
+  assert.deepEqual(f.shown.contexts, ['running'], 'the effects are on');
+  assert.equal(f.shown.unlocked, true);
+  assert.deepEqual(f.shown.songs, [], 'no song started at all');
+});
+
+test('app: the meta layer arrives late, while the app is in the background – the sound still waits for the return', async () => {
+  const f = await APP.late;
+  assert.equal(f.before.unlocked, false, 'the sound module is here, the saved settings are not: no unlock');
+  assert.equal(f.hidden.saved, true, 'the meta layer arrived in the background (lateMeta)');
+  assert.deepEqual(f.hidden.contexts, [], 'no audio context created there');
+  assert.equal(f.hidden.suspended, true);
+  assert.deepEqual(f.shown.contexts, ['running']);
+  assert.equal(f.shown.track, 'zone1');
+});
+
+test('app: a start in the front has its sound at once – with the music off no blip of it', async () => {
+  const f = await APP.front;
+  assert.deepEqual(f.shown.contexts, ['running']);
+  assert.equal(f.shown.unlocked, true, 'unlocked at boot, without a gesture');
+  assert.deepEqual(f.shown.songs, ['zone1'], 'the instant first run has its song');
+  const off = await APP.frontOff;
+  assert.deepEqual(off.shown.contexts, ['running']);
+  assert.equal(off.shown.unlocked, true);
+  assert.deepEqual(off.shown.songs, [], 'music off: no song started');
 });

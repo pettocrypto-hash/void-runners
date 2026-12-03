@@ -2791,7 +2791,14 @@ test('release safety: cheats, debug clock and __vr only on development hosts (co
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.ok(main.includes('const DEV_HOST = isDevHost(location, window);'));
   assert.ok(/if \(DEV_HOST\) \{\n  window\.__vr = /.test(main), 'window.__vr only on development hosts');
-  assert.ok(main.includes('allowCheats: DEV_HOST'), 'the cheat panel only on development hosts');
+  // 2.0.1: and in the DEV app (a debug build: Capacitor.DEBUG) – never a store build, never the leaderboard there
+  assert.ok(main.includes('const DEV_BUILD = NATIVE_APP && !!(CAP && CAP.DEBUG === true);'), 'the DEV app: a native debug build only');
+  assert.ok(main.includes('const DEV_CHEATS = DEV_HOST || DEV_BUILD;'));
+  assert.ok(main.includes('allowCheats: DEV_CHEATS'), 'the cheat panel only on development hosts and in the DEV app');
+  assert.ok(/if \(DEV_HOST\) return params\.get\('lb'\) \|\| '';\n  if \(DEV_BUILD\) return '';/.test(main), 'the DEV app never reaches the live leaderboard');
+  assert.ok(!/DEV_HOST \? cheatsModule|allowCheats: DEV_HOST\b/.test(main), 'no cheat gate left on DEV_HOST alone');
+  const dbg = readFileSync(new URL('../src/debug/debug.js', import.meta.url), 'utf8');
+  assert.ok(dbg.includes("KeyY: ['Y', '+1 Mio', () => say(onAddCredits(1000000)"), 'the +1 Mio credits button');
 });
 
 // 2.0 Phase 7: volume sliders (settings.musicVol / sfxVol)

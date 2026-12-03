@@ -192,6 +192,8 @@ export function createDebug(root, opts = {}) {
         KeyJ: ['J', 'Jäger', () => report(call('spawnBoss', 'mini'), 'Mini-Boss', 'Kein Boss möglich')],
         KeyU: ['U', 'Truhe', () => report(call('giveChest'), 'Truhe', 'Keine Truhe möglich')],
         KeyC: ['C', '+1000', () => say(onAddCredits(1000) ? '+1000 Credits (Profil)' : 'Kein Profil')],
+        // 2.0.1 (the user's phone test): Kernboost 0 … 25 costs 4.255.800 – level by level without test purchases
+        KeyY: ['Y', '+1 Mio', () => say(onAddCredits(1000000) ? '+1.000.000 Credits (Profil)' : 'Kein Profil')],
         // stage 3: debug clock and pass XP (profile changes – development hosts only)
         KeyD: ['D', '+1 Tag', () => sayResult(onTimeShift(DAY_MS), 'Kein Profil'), true],
         KeyN: ['N', '+8 h', () => sayResult(onTimeShift(8 * HOUR_MS), 'Kein Profil'), true],

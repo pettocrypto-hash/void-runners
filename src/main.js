@@ -259,6 +259,13 @@ const LEGAL = Object.freeze({
 // release behaviour.
 
 const DEV_HOST = isDevHost(location, window);
+// 2.0.1 (the user's phone test, 03.12.2026): the debug build of the app („VOID RUNNERS DEV“, its own
+// package and save; Capacitor.DEBUG, as ads-admob.js reads it) gets the debug overlay's cheats and its
+// profile keys too – credits for Kernboost 0 … 25 level by level, without a test purchase each. A
+// release build is not debuggable (DEBUG false). The DEV app never reaches the leaderboard
+// (onlineEndpoint) and has no window.__vr (no console on a phone).
+const DEV_BUILD = NATIVE_APP && !!(CAP && CAP.DEBUG === true);
+const DEV_CHEATS = DEV_HOST || DEV_BUILD;
 
 // ---------------------------------------------------------------------------------------------
 // URL flags
@@ -284,7 +291,7 @@ const botExtractAt = (CONFIG.bot && CONFIG.bot.extractAt) || 3;
 const TIME_SHIFT_KEY = 'voidrunners.debug.timeShift';
 
 function readTimeShift() {
-  if (!DEV_HOST) return 0;
+  if (!DEV_CHEATS) return 0;
   try {
     const v = Number(sessionStorage.getItem(TIME_SHIFT_KEY));
     return Number.isFinite(v) ? v : 0;
@@ -300,7 +307,7 @@ function now() {
 }
 
 function setTimeShift(ms) {
-  if (!DEV_HOST || !Number.isFinite(ms)) return timeShift;
+  if (!DEV_CHEATS || !Number.isFinite(ms)) return timeShift;
   timeShift = Math.round(ms);
   try {
     if (timeShift) sessionStorage.setItem(TIME_SHIFT_KEY, String(timeShift));
@@ -681,9 +688,9 @@ try {
 const ui = adaptUI(rawUI);
 
 // Cheats bound to the current world: __vr.cheats.killAll() and __vr.cheats.killAll(world) both work.
-// Development hosts only (§14.1).
+// Development hosts and the DEV app only (§14.1).
 const cheats = {};
-if (DEV_HOST) {
+if (DEV_CHEATS) {
   for (const name of Object.keys(cheatsModule)) {
     const fn = cheatsModule[name];
     if (typeof fn !== 'function') continue;
@@ -697,13 +704,13 @@ if (DEV_HOST) {
 
 debug = createDebug(debugRoot, {
   loop,
-  cheats: DEV_HOST ? cheatsModule : {},
-  allowCheats: DEV_HOST, // release hosts: read-only performance overlay
+  cheats: DEV_CHEATS ? cheatsModule : {},
+  allowCheats: DEV_CHEATS, // release hosts and the store app: read-only performance overlay
   getWorld: () => (scene === 'run' ? world : null),
   getParticles: () => fx.particleCount,
   isBot: () => botEnabled,
   onToggleBot: () => {
-    botEnabled = DEV_HOST && !botEnabled;
+    botEnabled = DEV_CHEATS && !botEnabled;
     input.reset();
     return botEnabled;
   },
@@ -1479,7 +1486,7 @@ function menuAvailable() {
 
 /** Debug C: credits straight into the saved profile (development hosts only). */
 function addProfileCredits(n) {
-  if (!DEV_HOST || !profile) return false;
+  if (!DEV_CHEATS || !profile) return false;
   syncProfile();
   profile.credits = Math.max(0, Math.floor((Number(profile.credits) || 0) + n));
   saveSoon();
@@ -2337,6 +2344,7 @@ function onlineEndpoint() {
   // development hosts (localhost, the QA runs, the bot) never reach the live server by accident: only
   // with ?lb=<url> (the local tools/lb-dev-server.mjs, or the live address on purpose)
   if (DEV_HOST) return params.get('lb') || '';
+  if (DEV_BUILD) return ''; // the DEV app (its cheats) never reaches the live leaderboard
   return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
 }
 
@@ -2383,7 +2391,7 @@ function demoBoosted() {
  * died during the revive video, a snapshot that cannot go on) waits in lbWaiting.
  */
 function queueOnline(summary, endedAt, version) {
-  if (botEnabled || (DEV_HOST && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+  if (botEnabled || (DEV_CHEATS && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
   if (!onlineBoard && !onlineEndpoint()) return; // the leaderboard is off
   if (demoBoosted()) return; // free demo purchases never reach the global board either
   let run;
@@ -5281,7 +5289,7 @@ function fmtShift(ms) {
 
 /** Shifts the debug clock (D +1 day, N +8 h, __vr.timeShift): day bookkeeping, menus, login popup. */
 function debugTimeShift(ms) {
-  if (!DEV_HOST || !Number.isFinite(ms)) return false;
+  if (!DEV_CHEATS || !Number.isFinite(ms)) return false;
   setTimeShift(timeShift + ms);
   if (profile) {
     syncProfile();
@@ -5298,7 +5306,7 @@ function debugTimeShift(ms) {
 
 /** P: +n pass XP (development hosts only). */
 function debugPassXp(n) {
-  if (!DEV_HOST || !profile || !metaFn('battlepass', 'addPassXp')) return false;
+  if (!DEV_CHEATS || !profile || !metaFn('battlepass', 'addPassXp')) return false;
   syncProfile();
   if (dayCheck()) saveSoon();
   const res = metaCall('battlepass', 'addPassXp', profile, n, now());
@@ -5312,7 +5320,7 @@ const COMBO_STEPS = [25, 50, 100, 200, 300, 500, 1000]; // the HUD's combo miles
 
 /** Q / __vr.combo(n): sets the live combo (no n: the next milestone) – combo highlight tests. */
 function debugCombo(n) {
-  if (!DEV_HOST || scene !== 'run' || !world || !isObj(world.combo)) return false;
+  if (!DEV_CHEATS || scene !== 'run' || !world || !isObj(world.combo)) return false;
   const c = world.combo;
   let target = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
   if (!Number.isFinite(n)) {
@@ -5328,7 +5336,7 @@ function debugCombo(n) {
 
 /** V / __vr.maxUpgrades(): every shop upgrade on max (development hosts) – unlocks „Kernboost". */
 function debugMaxUpgrades() {
-  if (!DEV_HOST || !profile) return false;
+  if (!DEV_CHEATS || !profile) return false;
   syncProfile();
   const ups = CONFIG.shop && isObj(CONFIG.shop.upgrades) ? CONFIG.shop.upgrades : {};
   if (!isObj(profile.upgrades)) profile.upgrades = {};

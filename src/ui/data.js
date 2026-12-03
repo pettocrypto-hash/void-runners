@@ -431,14 +431,14 @@ export function passXpPerTier() {
 }
 
 /**
- * Stage 4: CONFIG.shop.overclock (the endless credit sink) → { name, desc, icon, color }, defaults
- * (through t()) when the config has none yet.
+ * Stage 4: CONFIG.shop.overclock (the credit sink after the upgrades) → { name, desc, icon, color },
+ * defaults (through t()) when the config has none yet.
  */
 export function overclockInfo() {
   const o = isObj(cfg?.shop?.overclock) ? cfg.shop.overclock : {};
   return {
     name: str(o.name) || t('Kernboost'),
-    desc: str(o.desc) || t('+2 % Schaden je Stufe'),
+    desc: str(o.desc) || t('+2 % Grundschaden je Stufe'),
     icon: str(o.icon) || 'turbo',
     color: safeColor(o.color) || '#ff5ec4',
   };

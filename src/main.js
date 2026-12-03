@@ -1755,10 +1755,37 @@ function refreshProducts() {
     (list) => {
       if (!Array.isArray(list)) return;
       productsCache = list;
-      if (shopOpen) refreshShop();
+      refreshMenus(); // shop, pass sheet and the menu's starter offer show the store's prices (2.0)
     },
     (err) => reportError(err, 'getProducts'),
   );
+}
+
+/**
+ * 2.0: the store's products for the meta views (meta/views productPrice / productBlock): the list with
+ * Play's localized prices. The app never shows or sells a product with a guessed price – until Play has
+ * answered the list is empty (nothing for sale yet); the web demo's mock store sells at the CONFIG prices,
+ * so there the config stands in until the mock answered.
+ */
+function storeProducts() {
+  if (Array.isArray(productsCache)) return productsCache;
+  return NATIVE_APP ? [] : undefined;
+}
+
+/** The store's price of product `id` ('' = not for sale with a price we know: never a guessed one). */
+function storePrice(id) {
+  const price = metaCall('views', 'productPrice', id, storeProducts());
+  return typeof price === 'string' ? price : '';
+}
+
+/**
+ * 2.0: asks the store again while its list lacks a price (Play not reached at the start, offline): such a
+ * product has no buy button, so nothing else would ever retry. Called where prices are shown – the menu,
+ * the shop and the pass sheet; the answer refreshes them (refreshProducts → refreshMenus).
+ */
+function refreshMissingPrices() {
+  const list = storeProducts();
+  if (Array.isArray(list) && (list.length === 0 || list.some((p) => !isObj(p) || typeof p.price !== 'string' || !p.price))) refreshProducts();
 }
 
 function passSeasonOf(id, info) {
@@ -1868,6 +1895,14 @@ function purchaseProduct(id, source) {
     return Promise.resolve({ ok: false, id: pid, error: 'unavailable' });
   }
   if (purchaseBusy || overlayDepth > 0) return Promise.resolve({ ok: false, id: pid, error: 'busy' });
+  // 2.0: never money for nothing – no booster whose days the 56-day cap would cut, nothing the store did
+  // not return (no guessed price); the shop shows the same text instead of a buy button
+  const block = metaCall('views', 'productBlock', profile, pid, now(), storeProducts());
+  if (isObj(block)) {
+    ui.toast(String(block.text), 'info', { icon: block.reason === 'boost' ? 'clock' : 'info' });
+    if (block.reason === 'store') refreshProducts(); // offline at start, say: ask the store again
+    return Promise.resolve({ ok: false, id: pid, error: 'blocked' });
+  }
   purchaseBusy = true;
   purchaseText = '';
   const season = pid === 'pass' ? currentSeason() : 0;
@@ -1972,7 +2007,7 @@ function updateMenuAnchor() {
  * own colour until picked. The meta model is copied, never mutated; `skin` is extra information.
  */
 function menuModelNow() {
-  const mm = rankTileModel(metaCall('views', 'menuModel', profile, now()));
+  const mm = rankTileModel(metaCall('views', 'menuModel', profile, now(), storeProducts())); // 2.0: the offer's store price
   const skin = isObj(mm) ? skinNow() : null;
   if (!skin) return mm;
   const sel = isObj(mm.character) ? mm.character.id : profile && profile.selected && profile.selected.character;
@@ -1984,7 +2019,7 @@ function menuModelNow() {
 
 function shopModelNow() {
   // now: the pass season the PREMIUM tab shows (the profile's lastSeenAt otherwise)
-  return metaCall('views', 'shopModel', profile, Array.isArray(productsCache) ? productsCache : undefined, now());
+  return metaCall('views', 'shopModel', profile, storeProducts(), now());
 }
 
 function refreshShop() {
@@ -2062,6 +2097,7 @@ function openMenu() {
   popupCheckT = AUTO_POPUP_DELAY; // login bonus / starter offer slide in once the menu stands
   announceUpdate(); // stage 4: a new version waits (once)
   startAds();
+  refreshMissingPrices(); // 2.0: the starter offer waits for the store's price – ask again if it is missing
   return true;
 }
 
@@ -2096,6 +2132,7 @@ function openShop(tab) {
   };
   if (typeof tab === 'string' && tab) o.tab = tab;
   ui.showShop(model, o);
+  refreshMissingPrices(); // 2.0: PREMIUM / SKINS rows without the store's price come back with it
   return true;
 }
 
@@ -2418,7 +2455,7 @@ function buy(kind, id) {
     res = metaCall('shop', 'buy', profile, 'skin', id);
     if ((!isObj(res) || res.reason === 'unknown') && metaFn('cosmetics', 'buySkin')) res = metaCall('cosmetics', 'buySkin', profile, id);
   } else if (kind === 'overclock') {
-    // stage 4: „Kernboost" (id overclock) – the endless credit sink once every upgrade is maxed (meta/shop.buy)
+    // stage 4: „Kernboost" (id overclock) – the credit sink once every upgrade is maxed (meta/shop.buy)
     res = metaCall('shop', 'buy', profile, 'overclock', id);
   } else {
     const fnName =
@@ -2648,12 +2685,28 @@ function claimLoginNow() {
 }
 
 function passViewNow() {
-  return metaCall('battlepass', 'passView', profile, now());
+  const view = metaCall('battlepass', 'passView', profile, now());
+  // 2.0: PREMIUM FREISCHALTEN shows the store's price like the shop (Play's, localized), never CONFIG's euro
+  return isObj(view) ? { ...view, price: storePrice('pass') } : view;
+}
+
+/** The pass sheet's handlers for `view` (passViewNow). */
+function passOpts(view) {
+  return {
+    onClaim: (tier, track) => claimPassNow(tier, track),
+    // 2.0: no buy button without the store's price (Play did not return the pass: no guessed price)
+    onBuyPremium: isObj(view) && view.price ? () => purchaseProduct('pass', 'pass') : undefined,
+    onClose: () => popupClosed('pass'),
+  };
 }
 
 function updatePassScreen() {
   const view = passViewNow();
-  if (view) ui.updatePass(view);
+  if (!view) return;
+  // 2.0: the buy button follows the store's price – an open sheet gets it when Play answers after it
+  // opened (showPass on an open sheet only updates it, with these handlers)
+  if (popup === 'pass' && ui.call('isOpen', 'pass') === true) ui.showPass(view, passOpts(view));
+  else ui.updatePass(view);
 }
 
 function openPass() {
@@ -2662,13 +2715,9 @@ function openPass() {
   if (dayCheck()) saveSoon(); // season rollover before showing the tiers
   const view = passViewNow();
   if (!view || !ui.has('showPass')) return false;
-  return showPopup('pass', () =>
-    ui.showPass(view, {
-      onClaim: (tier, track) => claimPassNow(tier, track),
-      onBuyPremium: () => purchaseProduct('pass', 'pass'),
-      onClose: () => popupClosed('pass'),
-    }),
-  );
+  const shown = showPopup('pass', () => ui.showPass(view, passOpts(view)));
+  if (shown) refreshMissingPrices(); // 2.0: no price yet – ask the store again (the button comes with it)
+  return shown;
 }
 
 /** Pass ABHOLEN (one tier / track) or ALLE ABHOLEN (no tier). Returns the granted rewards. */
@@ -2719,16 +2768,21 @@ function openAchievements() {
   return shown;
 }
 
+/**
+ * The starter pack for the offer card, with the store's price like the shop (2.0: Play's localized one,
+ * never CONFIG's euro); null while the store has none for it – the app never sells it at a guessed price.
+ */
 function offerProduct() {
-  const mm = menuModelNow();
-  if (mm && isObj(mm.offer)) return mm.offer;
-  return { id: 'starter', name: STARTER_CFG.name, desc: STARTER_CFG.desc, price: STARTER_CFG.price, grants: STARTER_CFG.grants };
+  const price = storePrice('starter');
+  if (!price) return null;
+  return { id: 'starter', name: STARTER_CFG.name, desc: STARTER_CFG.desc, price, grants: STARTER_CFG.grants };
 }
 
 function openOffer() {
   if (scene !== 'menu' || !profile || !ui.has('showOffer')) return false;
   if (profile.purchases.starter === true) return false;
   const product = offerProduct();
+  if (!product) return false;
   return showPopup('offer', () =>
     ui.showOffer(product, {
       // the card waits for the promise (GEKAUFT, or buttons back after ABBRECHEN), then closes itself
@@ -2795,7 +2849,8 @@ function maybeAutoPopup() {
       return openLogin();
     }
   }
-  if (!menuAfterAd && starterOfferDue()) {
+  // 2.0: only with the store's price – without it the offer waits for a later visit, still unshown
+  if (!menuAfterAd && starterOfferDue() && offerProduct()) {
     markStarterOfferShown(); // once ever, even if closed right away (the shop's PREMIUM tab still sells it)
     return openOffer();
   }

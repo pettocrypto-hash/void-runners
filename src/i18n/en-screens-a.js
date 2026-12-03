@@ -14,6 +14,7 @@ export default {
   'Kraft': 'Power',
   'NEU': 'NEW',
   'Stufe {0}': 'Level {0}',
+  'Stufe {0}/{1}': 'Level {0}/{1}', // 2.0: KERNBOOST row, capped at 25
   'Stufe {tier}': 'Tier {tier}', // a Battle Pass tier ({tier} is filled with .replace)
   'Platz {0}': 'Rank {0}',
   'HEAT {0}': 'HEAT {0}',
@@ -96,7 +97,7 @@ export default {
   '(Testkauf)': '(test purchase)',
   'Hier gibt es noch nichts.': 'Nothing here yet.',
   'Gekaufte Waffen kommen im Run als Level-up-Karte.': 'Bought weapons show up in a run as level-up cards.',
-  'Jeder besiegte Zonen-Boss schaltet eine Spezialattacke frei – im Run löst du sie mit den Knöpfen unten aus.': 'Every zone boss you defeat unlocks a special attack – fire it in a run with the buttons at the bottom.',
+  'Die Bosse der ersten drei Zonen schalten je eine Spezialattacke frei – im Run löst du sie mit den Knöpfen unten aus.': 'The bosses of the first three zones each unlock a special attack – fire them in a run with the buttons at the bottom.',
   'In der Daily spielen alle mit Stufe 1.': 'In the Daily everyone plays at level 1.',
   'Jeder Runner startet mit eigener Waffe und eigenen Werten.': 'Every runner starts with their own weapon and stats.',
   'Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.': 'Skins are purely cosmetic: new colors for ship and trail, no gameplay edge.',

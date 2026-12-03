@@ -84,6 +84,6 @@ name and description next to the German one:
 | `credits5k` | 5,000 Credits | For upgrades, runners, weapons and skins. |
 | `credits15k` | 15,000 Credits | More credits per euro. |
 | `credits35k` | 35,000 Credits | Popular – far more credits per euro. |
-| `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days. |
+| `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days – up to 56 days ahead. |
 | `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
 | `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only. |

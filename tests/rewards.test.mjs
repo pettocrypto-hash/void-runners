@@ -183,8 +183,11 @@ test('collection: % per category and overall – whole numbers, 100 only when co
   assert.equal(enemies.find((e) => e.id === 'weber').hint, 'Besiege ihn im ION-STURM');
   assert.equal(enemies.find((e) => e.id === 'boss4').hint, 'Zonen-Boss von ION-STURM');
   assert.equal(enemies.find((e) => e.id === 'glitch').hint, 'Besiege ihn einmal');
-  // 2.0 Phase 6
-  assert.ok(collectionView(fresh()).categories[4].entries.every((e) => !e.unlocked && e.hint === 'Setze die Spezialattacke in einem Run ein' && e.maxStars === 0));
+  // 2.0 Phase 6; 2.0: a special attack not unlocked yet names its zone boss first (no button before it)
+  assert.deepEqual(collectionView(fresh()).categories[4].entries.map((e) => [e.unlocked, e.hint, e.maxStars]), CONFIG.abilities.order.map((id) => [false, 'Besiege den Boss von ' + CONFIG.zones[CONFIG.abilities[id].unlockZone].name, 0]));
+  const open = fresh();
+  for (const id of CONFIG.abilities.order) open.zoneBest[CONFIG.abilities[id].unlockZone].cleared = true;
+  assert.ok(collectionView(open).categories[4].entries.every((e) => !e.unlocked && e.hint === 'Setze die Spezialattacke in einem Run ein'), 'unlocked: use it once in a run');
 });
 
 test('collection: 2.0 Phase 6 – a special ability is unlocked by its first use in a run', () => {

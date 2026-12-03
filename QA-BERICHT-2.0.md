@@ -106,6 +106,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 ## Phase 12: Spezialattacken durch Fortschritt
 
 - **Neues Profil:** Keine Spezial-Knöpfe im Run, alle drei Fähigkeiten in der Simulation auf Stufe 0. Im Shop-Reiter SPEZIAL steht bei gesperrten Zeilen „Besiege den Boss von …“ statt eines Preises.
+- **Nachgebessert am 03.12.2026:** Die Tagesmission „Setze {n} Spezialattacken ein“ kam auch ohne freigeschaltete Spezialattacke (an 107 von 365 Tagen, unlösbar). Sie kommt jetzt erst mit der ersten (`minAbilities: 1`), und das Sammelbuch nennt bei einer gesperrten zuerst ihren Boss.
 - **Boss von NEON-DISTRIKT besiegt:** Der Ergebnis-Bildschirm zeigt „Neue Spezialattacke – NEON NOVA“. Im nächsten Run ist nur der NOVA-Knopf da, DASH und STORM bleiben gesperrt.
 - **1.1.2-Spielstände:** Jeder hat genau die Fähigkeiten, deren Boss er schon besiegt hat (fresh: keine, mid: NOVA, late: alle drei; `tests/saves.test.mjs`).
 - **Test robuster gemacht:** Der Postausgang-Test der Rangliste brach unter der Last der ganzen Suite an einer Zeitgrenze von 200 ms ab. Er nutzt jetzt 5 s, und nur der Hänger-Fall prüft weiterhin 200 ms.
@@ -133,6 +134,6 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
    - **L6 ist erledigt:** Der Server läuft unter https://void-runners-lb.void-runners.workers.dev (Datenbank in Westeuropa, Gratis-Tarif).
    - **Tests gegen den echten Server:** Alle Szenarien aus dem Ranglisten-Auftrag sind grün: Namen, Rekorde, Gleichstand, offline, manipulierte und doppelte Einsendungen, Serverausfall, Aktualisierung. Nur Nr. 8 läuft lokal.
    - **Vor dem Release** (L7, `backend/README.md`): Mindestversion 2.0.0, Testeinträge löschen, Datenschutzerklärung und Play-Angaben aus den Entwürfen übernehmen, nachdem du sie gelesen hast.
-4. **Daily-Stichtag:** Zone 4 kommt ab 04.01.2027 in die Daily-Rotation. Das Datum gehört vor dem Release auf ein paar Tage nach dem echten Termin.
+4. **Daily-Stichtag:** Zone 4 kommt ab Dienstag, 15.12.2026, in die Daily-Rotation (`daily.zoneRotations`, entschieden am 03.12.2026; vorher stand im Code 07.12.2026, hier 04.01.2027). Bis dahin hat jeder Tag dieselbe Daily-Zone wie in 1.1.2. Verschiebt sich der Release über den 12.12. hinaus, gehört das Datum wieder auf ein paar Tage nach dem echten Termin.
 5. ~~**Name in Tests**~~ – **erledigt am 02.12.2026:** Der persönlich wirkende Beispielname in zwei Ranglisten-Tests ist durch „Neo Runner“ ersetzt. In Phase 12 sind die übrigen Stellen gefolgt: drei Testdateien, die Kommentare in `src/meta/ranking.js` und `backend/schema.sql` sowie `PLAN-LEADERBOARD.md` nutzen jetzt „NeoRunner“. Name und Kontakt stehen nur noch in Impressum und Datenschutzerklärung, wo sie hingehören.
 6. **Phase 11:** Push von `feature/v2.0` (nie `main`) und danach dein Handy-Test. Beides braucht dein OK.

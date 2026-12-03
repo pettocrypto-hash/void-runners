@@ -108,7 +108,11 @@ test('missions: zone-4 missions only with ION-STURM unlocked, PHALANX / TEMPEST 
   const fresh = defaultProfile(NOW);
   const s0 = seenOver(fresh);
   for (const id of [...ZONE_MISSIONS, 'phalanx']) assert.ok(!s0.has(id), id + ' waits for its content');
-  assert.ok(s0.has('abilities'), 'every player has the special abilities from the first run');
+  // 2.0: the special attacks unlock with their zone boss – a new player has no button, so no mission
+  assert.ok(!s0.has('abilities'), 'the special-attack mission waits for the first unlocked special attack');
+  const nova = defaultProfile(NOW);
+  nova.zoneBest[0].cleared = true; // OVERSEER beaten: NEON NOVA unlocked
+  assert.ok(seenOver(nova).has('abilities'), 'one special attack unlocked: the mission comes');
 
   const z3 = defaultProfile(NOW);
   z3.zonesUnlocked = Z4; // VOID-KERN open, ION-STURM not yet
@@ -138,7 +142,7 @@ test('missions: zone-4 missions only with ION-STURM unlocked, PHALANX / TEMPEST 
 });
 
 test('missions: swaps and a damaged list draw from the same gated pool', () => {
-  const gated = new Set([...ZONE_MISSIONS, 'phalanx']);
+  const gated = new Set([...ZONE_MISSIONS, 'phalanx', 'abilities']);
   for (let d = 0; d < 40; d++) {
     const t = NOW + d * DAY_MS;
     const p = defaultProfile(t);

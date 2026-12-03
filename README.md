@@ -18,7 +18,8 @@ bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
   Gegner, mehr Credits), 30 %-Regel beim Tod.
 - **Meta:** 3 Runner (VEX frei, NOVA und KRAIT für Credits), 4 Zonen (2.0: ION-STURM mit Blitzeinschlägen), Shop mit 16 permanenten
   Upgrades, 2 Arsenal-Waffen (Railgun, Minenleger), Skins. Sind alle Upgrades auf Max, öffnet sich
-  **Kernboost**: +2 % Schaden je Stufe, jede Stufe teurer – die endlose Credit-Senke, gilt nie in der Daily.
+  **Kernboost**: +2 % Grundschaden je Stufe bis Stufe 25, jede Stufe teurer; der Shop zeigt den echten
+  Schadens-Multiplikator vorher → nachher (z. B. ×1,78 → ×1,80). Gilt nie in der Daily.
 - **Bindung:** Daily Seed Challenge mit Bestenliste und Live-Punkten im HUD, 7-Tage-Login-Bonus,
   3 Tagesmissionen, Mining-Bot (sammelt bis zu 8 Stunden offline), Fast-geschafft-Hinweise, Sammelbuch,
   27 Erfolge, Battle Pass (Gratis- und Premium-Spur).

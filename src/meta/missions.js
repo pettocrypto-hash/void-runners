@@ -39,13 +39,15 @@
 //   (profile.zonesUnlocked > zone); its zone stats count runs in that zone only.
 // - 2.0 Phase 6: minKills (a mission on kills_<type>): the collection holds ≥ minKills kills of that
 //   type already (profile.collection.enemies) – PHALANX and TEMPEST wait for the first one beaten.
+// - 2.0: minAbilities (the special-attack mission): at least that many abilities unlocked
+//   (shop.abilityUnlocked: their zone boss beaten) – a new player has none, so no buttons in any run.
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { RNG, hashString } from '../core/rng.js';
 import { touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
-import { zonesUnlockedOf } from './shop.js';
+import { abilityIds, abilityUnlocked, zonesUnlockedOf } from './shop.js';
 import { fmtInt, fmtTime } from './views.js';
 
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -163,10 +165,15 @@ function zoneOf(def) {
   return Number.isInteger(z) && z >= 0 ? z : -1;
 }
 
-/** 2.0 Phase 6: zone unlocked (def.zone) and enough kills of the type in the collection (def.minKills). */
+/**
+ * 2.0 Phase 6: zone unlocked (def.zone) and enough kills of the type in the collection (def.minKills);
+ * 2.0: enough special attacks unlocked (def.minAbilities).
+ */
 function contentReady(profile, def) {
   const z = zoneOf(def);
   if (z >= 0 && (z >= CONFIG.zones.length || zonesUnlockedOf(profile) <= z)) return false;
+  const abilities = Number(def.minAbilities);
+  if (abilities > 0 && abilityIds().filter((id) => abilityUnlocked(profile, id)).length < abilities) return false;
   const need = Number(def.minKills);
   if (!(need > 0)) return true;
   const k = KILLS_RE.exec(String(def.stat));

@@ -81,11 +81,13 @@ führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
 | `credits5k` | 5.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft) |
 | `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
 | `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |
-| `booster7` | Credit-Booster · 7 Tage (+100 % Credits aus jedem Run) | 4,99 € | Verbrauchsprodukt (verlängert sich) |
+| `booster7` | Credit-Booster · 7 Tage (+100 % Credits aus jedem Run) | 4,99 € | Verbrauchsprodukt (verlängert sich um 7 Tage, höchstens 56 Tage im Voraus – darüber verkauft ihn das Spiel nicht) |
 | `skinghost` | Skin „Neon-Geist“ | 0,99 € | einmalig |
 | `skinsolar` | Skin „Sonnensturm“ | 1,99 € | einmalig |
 
 Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 10.000 Credits geändert werden.
+Die Beschreibung des Credit-Boosters nennt die Grenze wie im Spiel: „+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer
+Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.“
 
 ## Kategorie und Kontakt
 

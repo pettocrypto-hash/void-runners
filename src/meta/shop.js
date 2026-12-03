@@ -47,7 +47,8 @@
 //   buy(profile, 'ability', id) → buyAbility(profile, id)
 //   abilityLevels(profile) → { [id]: level }           = computeMetaBonuses(profile).abilities
 //   countAffordableAbilities(profile) → n              abilities whose next level is affordable (menu badge)
-// Stage 4 – Kernboost (CONFIG.shop.overclock, ARCHITECTURE §15.6), the endless credit sink:
+// Stage 4 – Kernboost (CONFIG.shop.overclock, ARCHITECTURE §15.6), the credit sink after the upgrades
+// (2.0: capped at maxLevel 25; +0,02 on the damage multiplier per level – meta/views shows the real one):
 //   upgradesMaxed(profile) → { done, total }           upgrades at their max level (the unlock condition)
 //   overclockUnlocked(profile) → boolean               every CONFIG.shop.upgrades entry at max level
 //   overclockLevel(profile) → n (0..max) · overclockMaxLevel() → n

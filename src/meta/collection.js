@@ -18,7 +18,9 @@
 //                                   stars, maxStars, kills, killsText, nextStarAt }] }] }
 //        pct = ⌊unlocked × 100 / total⌋ (whole %, 100 only when complete); stars / kills only
 //        for enemies (others 0, maxStars 0); hint = how to unlock a locked entry (no spoiler
-//        names: the UI shows locked entries as a silhouette „???“), null when unlocked
+//        names: the UI shows locked entries as a silhouette „???“), null when unlocked – 2.0: a
+//        special attack not unlocked yet names its zone boss first ('Besiege den Boss von
+//        NEON-DISTRIKT', shop.abilityUnlockText), then 'Setze die Spezialattacke in einem Run ein'
 //   collectionPct(profile) → whole % over all entries · collectionCount(profile, category?) → n
 //   starsFor(kills) → 0..3
 //
@@ -27,6 +29,7 @@
 //   "unlocked".
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
+import { abilityUnlockText } from './shop.js';
 
 export const COLLECTION_CATEGORIES = Object.freeze(['weapons', 'evolutions', 'passives', 'enemies', 'abilities']);
 export const STAR_KILLS = Object.freeze([1, 100, 1000]);
@@ -93,8 +96,8 @@ function abilityIds() {
   return A.order.filter((id, i) => typeof id === 'string' && hasOwn(A, id) && isObj(A[id]) && A.order.indexOf(id) === i);
 }
 
-/** How a locked entry is unlocked (without naming the entry itself). */
-function hintFor(category, id) {
+/** How a locked entry is unlocked (without naming the entry itself); `profile` for what it still lacks. */
+function hintFor(category, id, profile) {
   if (category === 'weapons') {
     const cost = Number(CONFIG.weapons[id].unlock);
     return cost > 0 ? t('Im Shop-Arsenal kaufen ({0} Credits)', fmtInt(cost)) : t('Wähle die Waffe in einem Run');
@@ -104,7 +107,8 @@ function hintFor(category, id) {
     return t('{0} Stufe {1} + {2}', weaponName(evo.weapon), CONFIG.weapons[evo.weapon].maxLevel || 5, passiveName(evo.requires));
   }
   if (category === 'passives') return t('Wähle das Passiv in einem Run');
-  if (category === 'abilities') return t('Setze die Spezialattacke in einem Run ein');
+  // 2.0: a special attack has no button before its zone boss is beaten – first that (shop's lock text)
+  if (category === 'abilities') return abilityUnlockText(profile, id) || t('Setze die Spezialattacke in einem Run ein');
   if (MINI_IDS.includes(id)) return t('Besiege den Mini-Boss');
   if (isBoss(id)) {
     const zone = CONFIG.zones.find((z) => z.boss === id);
@@ -270,7 +274,7 @@ export function collectionView(profile) {
         title: e.title,
         shape: e.shape,
         unlocked: open,
-        hint: open ? null : hintFor(cat, e.id),
+        hint: open ? null : hintFor(cat, e.id, profile),
         stars,
         maxStars: enemy ? STAR_KILLS.length : 0,
         kills,

@@ -338,7 +338,9 @@ Die Sim sendet kein `heat`-Event: Heat ändert nur `meta/progression` nach dem R
 `moveSpeed` (Einheiten/s) · `magnet` (Pickup-Radius) · `damage` (×) · `cooldown` (×, < 1 = schneller) ·
 `area` (×) · `projSpeed` (×) · `duration` (×) · `amount` (+Projektile/Drohnen) · `crit` (0..1) ·
 `critMult` (Basis 2) · `xpGain` (×) · `creditGain` (×) · `luck` (×) · `knockback` (×).
-Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive.
+Quelle: Charakter-Basis ⊕ Meta-Boni (Stufe 2) ⊕ Passive. Grenzen `CONFIG.stats.min` / `max`; `cooldown` mindestens
+0,30 (2.0, vorher 0,35): Der stärkste Bau – KRAIT −15 %, Kühlsystem 5, Übertakter 5 = −70 % – erreicht sie genau,
+keine gekaufte oder gewählte Stufe verpufft (`tests/shop-honesty.test.mjs`).
 
 ### 5.6 IDs
 
@@ -438,7 +440,7 @@ CONFIG.pickups            // … + chestRadius, cacheRadius, creditPace [[s, Fak
 CONFIG.shop.upgrades[id]  // { name, desc, icon, color, maxLevel, cost: [Preis je Stufe], mods? | effect? }
                           //   effect: { rerolls | revives | retention | mining } je Stufe (mining: nur Mining-Bot, nie im Run)
 CONFIG.shop.overclock     // Stufe 4: Kernboost (bis 1.0 „Übertakten“) { name, desc, icon 'turbo', color, baseCost 20000,
-                          //   growth 1.15, maxLevel 100, mods { pct { damage 0.02 } } } – frei, wenn alle Upgrades auf Max sind (§15.6)
+                          //   growth 1.15, maxLevel 25 (2.0, vorher 100), mods { pct { damage 0.02 } } } – frei, wenn alle Upgrades auf Max sind (§15.6)
 CONFIG.bot                // Bot-Tuning; extractAt 3 (?bot=1), portalWeight …, bossThreat, bossEngage …
 CONFIG.combo.window       // Sekunden bis die Combo verfällt (HUD: Balken = timer / window)
 CONFIG.targeting.viewInset// Auto-Zielen nur im sichtbaren Ausschnitt, um so viele Einheiten verkleinert (null = aus)
@@ -683,7 +685,8 @@ ui.destroy()
 - **Portal-Screen:** Kopf „PORTAL n · Zeit“ (final: „ZONE GESCHAFFT“), Gegenüberstellung Sichern
   (100 %, Heat +1 in Bernstein: Risiko und Lohn) ODER Bei Tod (Anteil, Heat −1 rot), darunter was die
   Extraktion für die nächsten Runs bedeutet (`heatStep`: „Heat +1 · Gegner: +15 % Anzahl, … · Credits +25 %“;
-  nicht bei Daily oder Max-Heat), optional „Mini-Boss JÄGER in 0:55“; EXTRAHIEREN /
+  nicht bei Daily oder Max-Heat), optional „Mini-Boss JÄGER in 0:55“ (2.0: der wirklich kommende – JÄGER und
+  PHALANX abwechselnd, mit seinem Symbol); EXTRAHIEREN /
   WEITERKÄMPFEN (Tasten 1/2) mit derselben Tap-Sicherung wie die Karten (450 ms). Gleiches Modell erneut
   gesendet = keine Wirkung.
 - **HUD (Stufe 2):** Boss-Leiste aus `world.bossBar` (Art, Name, Phasen-Rauten, HP mit nachlaufendem
@@ -897,7 +900,7 @@ Runs): das Lebenszyklus-Protokoll dieser und der vorigen Sitzung mit KOPIEREN (�
    Premium-Pass, Wiederherstellen), Profil v2, Release-Sicherheit.
 4. **Juice, Sound & PWA** (fertig, v1.0.0, §15): Sound, Musik und Vibration verdrahtet und abgemischt,
    Evolutions-Banner mit Zeitlupe, Combo-Meilensteine, Übergänge, installierbare Offline-PWA mit sicheren Updates
-   und Vollbild, eigene Skins je Pass-Saison, Kernboost (endlose Credit-Senke), Daily-Punkte im HUD, Akku-Leerlauf
+   und Vollbild, eigene Skins je Pass-Saison, Kernboost (Credit-Senke, 2.0 bis Stufe 25), Daily-Punkte im HUD, Akku-Leerlauf
    im Menü.
 
 ## 13. Stufe 2 – wie gebaut (Extraktion, Bosse, Arsenal, Meta, Speichern)
@@ -1095,7 +1098,8 @@ ShopModel = { credits, creditsText,
               evolution: { id, name, icon, color, requires: { id, name, icon } } }] }
 PortalModel = { credits, creditsText, keepExtract, keepExtractText, keepDeath, keepDeathText,
   retentionPct /* ganze %, z. B. 35 */, heat, heatAfterExtract, heatAfterDeath, time, final, index, daily,
-  nextThreat: null | { kind: 'mini' | 'zone', name, inSeconds },   // nur wenn binnen 60 s Sim-Zeit fällig
+  nextThreat: null | { kind: 'mini' | 'zone', id, name, inSeconds },   // nur wenn binnen 60 s Sim-Zeit fällig;
+                    // id = Schlüssel in CONFIG.bosses (2.0: 'hunter' / 'phalanx' nach bossState.miniCount)
   heatStep: HeatStep | null }      // heatStep(heat, heatAfterExtract); null bei Daily und Max-Heat
 // keepDeath = ⌊credits × round(retention × 100) / 100⌋ – exakt wie getRunSummary (ganze Prozent)
 HeatStep = { from, to, enemiesPct, hpPct, speedPct, dmgPct, creditsPct,   // Differenzen, ganze %
@@ -1447,16 +1451,20 @@ refreshMeta(profile, now) → { season, achievements }   // Uhr-Schutz, Mining-S
 //   Buchführung und der Ersatz für ein ungültiges now (ein vorgestelltes updatedAt friert keinen Tag ein)
 markSeen(profile, 'missions' | 'achievements' | 'collection', now) → boolean   // Menü-Badge gelesen
 // views.js (erweitert; jede Zahl mit …Text, deutsche Formate, pct ganze %, 100 nur wenn komplett)
-menuModel(profile, now?) += { daily: { title, day, characterId, characterName, characterColor, zoneIndex, zoneName,
+menuModel(profile, now?, products?) += { daily: { title, day, characterId, characterName, characterColor, zoneIndex, zoneName,
   zoneColor, endsInMs, endsInText, best, bestText, played, attempts, rewardAvailable, rewardText },
   login: { claimable, dayInCycle }, missions: { done, total, badge }, mining: { amount, amountText, pct, full, rate,
   rateText, capacity, capacityText, fullInMs, fullInText, paused }, pass: { season, tier, maxTier, pct, claimable,
   premium, maxed }, collectionPct, collectionBadge, achievements: { unlocked, total, badge },
-  offer: null | { id: 'starter', name, desc, price } }
+  offer: null | { id: 'starter', name, desc, price } }   // 2.0: price = productPrice – ohne Store-Preis kein Angebot
 shopModel(profile, products?, now?) += { skins: [{ id, name, desc, color, trail, owned, selected, source, sourceText,
   cost, costText, affordable, missing, missingText }], premium: [{ id, name, desc, price, type, owned, ownedText, restorable,
-  season, endsAt, endsInMs, validText, lateText }] }   // die letzten fünf nur beim Pass (sonst null): validText
-  // 'Saison 1 · noch 26 Tage' (feste Angabe), lateText nur ungekauft in den letzten 3 Tagen der Saison
+  blocked, blockedText, credits, season, endsAt, endsInMs, validText, lateText }] }   // season … lateText nur beim Pass
+  // (sonst null): validText 'Saison 1 · noch 26 Tage' (feste Angabe), lateText nur ungekauft in den letzten 3 Tagen
+  // der Saison; 2.0 blocked / blockedText = productBlock (nicht kaufbar, Text statt Kaufknopf)
+productPrice(id, products?) → string   // 2.0: mit Store-Liste nur deren Preis ('' = fehlt: nie geraten), ohne Liste CONFIG
+productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text }   // 2.0: Booster-Grenze
+  // ('Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.', rewards.boostFullUntil) / kein Store-Preis
 dailyModel(profile, now) → { title, day, seed, endsInMs, endsInText, character: { id, name, title, color, borrowed },
   zone: { index, name, palette, bossName, borrowed }, board: [{ rank, score, scoreText, time, timeText, kills, killsText,
   level, extracted, characterId, characterName, at, name }], best, bestText, played, attempts, rewardAvailable,
@@ -1898,8 +1906,9 @@ gilt dieser Abschnitt.
    Sternenstaub“ wurde abgeschnitten; ein Themenname über 13 Zeichen stünde allein; UI-Selbsttest misst alle sechs),
    die Ergebnis-Notiz „Pass-Saison 2 „Tiefsee“ gestartet“ (Integrator). Farben (Tests): Schiff ΔE_OK ≥ 0,08 zu jedem anderen Skin und Runner, Schiff + Spur
    ≥ 0,2, Schiff zu Spur ≥ 0,1, Schiff-Helligkeit L_OK ≥ 0,5.
-2. **Kernboost – endlose Credit-Senke:** `CONFIG.shop.overclock` (Name „Kernboost“, `baseCost 20000`, `growth 1.15`,
-   `maxLevel 100`, +2 % Schaden je Stufe, Icon `turbo`), frei, sobald alle 16 Upgrades auf Max sind. **Name (nach dem
+2. **Kernboost – Credit-Senke nach den Upgrades:** `CONFIG.shop.overclock` (Name „Kernboost“, `baseCost 20000`,
+   `growth 1.15`, `maxLevel` 2.0: 25 statt 100, „+2 % Grundschaden je Stufe“ = +0,02 auf den Schadens-Multiplikator,
+   derselbe Topf wie Waffenkalibrierung und Energiezelle, Icon `turbo`), frei, sobald alle 16 Upgrades auf Max sind. **Name (nach dem
    Review):** bis 1.0 hieß sie „Übertakten“ – einen Buchstaben vom Passiv „Übertakter“ entfernt, das die
    Evolutions-Hinweise nennen („Evo braucht: Übertakter“), beides las sich als eine Sache; „Kalibrierung“ stünde neben
    „Waffenkalibrierung“. Die IDs (`overclock`, `profile.overclock`, Erfolg `overclock10`) blieben, keine Migration; ein
@@ -1909,9 +1918,10 @@ gilt dieser Abschnitt.
    Max), `canBuyOverclock`, `buyOverclock`, `buy(p, 'overclock')`; `computeMetaBonuses` addiert `level × mods`
    (gekaufte Stufen wirken weiter, falls ein Update wieder sperrt); `countAffordable` zählt die nächste Stufe mit.
    `profile.overclock` 0..maxLevel (Saves neuerer Builds bis 1000), `PROFILE_VERSION` bleibt 2. Shop: Karte
-   KERNBOOST am Ende der UPGRADES (gesperrt mit „Alle Upgrades auf Max: 12/16“ samt Fortschrittsbalken; frei: Stufe –
-   ohne „/100“ und ohne Stufenbalken, die Senke ist endlos –, Gesamt → nächste Stufe, Preis, „Gilt nicht in der
-   Daily“). Erfolg „Volle Kraft“ („Bring Kernboost auf Stufe 10.“, +5.000), Fast-geschafft-Notizen (nur, wenn der
+   KERNBOOST am Ende der UPGRADES (gesperrt mit „Alle Upgrades auf Max: 12/16“ samt Fortschrittsbalken; frei:
+   „Stufe 24/25“, 2.0 der echte Schadens-Multiplikator jetzt → nach der nächsten Stufe aus Runner und
+   `computeMetaBonuses`, ohne Passive – „Schaden ×1,78 → ×1,80“, `views.js` `totalText` / `nextText` –, Preis, „Gilt
+   nicht in der Daily“). Erfolg „Volle Kraft“ („Bring Kernboost auf Stufe 10.“, +5.000), Fast-geschafft-Notizen (nur, wenn der
    Rest ≤ 2 × max(Credits dieses Runs, Durchschnitts-Run, 100) ist, §14.1 – späte Stufen sonst Wochen zu früh: im
    700-Run-Karrieremodell fielen die Notizen der Runs 451–700 von 69 auf 13). Daily und Rangliste bleiben ohne Meta.
    Karriere (90 Tage, Stufe-3-Modell mit Tagesbonus, Missionen, Daily, Mining und Pass, **ohne** CREDITS
@@ -1987,7 +1997,8 @@ gilt dieser Abschnitt.
   als Fehler; das Menü passt per Messung auf jeden Bildschirm (§15.5); Saison-Toast und -Notiz nennen das Thema;
   `report()` mit `overclock`, `metaDamage`, `damage`; `npm run check:sw`; Version 1.0.0.
 - **Nach dem Review (Fixer-Runde und Schlussprüfung 1.0.0):** Combo-Wörter nur bei neuen Höhen des Runs; Leerlauf
-  hält alle Endlos-Animationen an und lässt den AudioContext schlafen; Kernboost-Karte ohne „/100“ und Stufenbalken;
+  hält alle Endlos-Animationen an und lässt den AudioContext schlafen; Kernboost-Karte ohne „/100“ und Stufenbalken
+  (2.0 mit der Obergrenze 25: „Stufe n/25“);
   `--vr-faint` mit 4,8 : 1 Kontrast; Songs nur mit Musik an und nacheinander geladen, der Song der Daily-Zone vorab,
   der Boss-Song 10 s vor dem Zonen-Boss entpackt, taktgenaue Schleifen ohne Outro, Decode-Rennen bei schnellem
   NOCHMAL behoben, große Klänge mit Körper für Handy-Lautsprecher, Zufallsvariation häufiger Klänge; Manifest ohne
@@ -2050,7 +2061,12 @@ bleibt unverändert und lädt nichts davon. Bauen, Konten und Store: README „A
   des Videos, bucht der nächste Start den Run als Tod (`applyRunResult`, doppelte runIds zählen nicht).
 - **Käufe** (`purchases-play.js`): Produkte = `CONFIG.products` mit denselben IDs in der Play Console (`noads`,
   `starter` einmalig – bestätigt; `pass` verbrauchbar, je Saison neu kaufbar). Preise aus dem Store
-  (`priceString`), sonst zeigt der Shop den CONFIG-Preis. `purchase` → Play-Kaufblatt → `onGrant` → erst danach
+  (`priceString`) – 2.0: in der App nur diese (Shop, Angebotskarte, Pass-Blatt; `main.js` `storeProducts()` gibt den
+  Views bis zu Plays Antwort `[]`): ein Produkt, das der Store nicht liefert, zeigt keinen geratenen Preis und ist
+  nicht kaufbar („Gerade nicht verfügbar“, `views.productBlock`, auch in `purchaseProduct`); fehlt ein Preis, fragt
+  `refreshMissingPrices()` den Store beim Öffnen von Menü, Shop und Pass-Blatt erneut (offline gestartet), und ein
+  offenes Pass-Blatt bekommt den Kaufknopf mit der Antwort; die Web-Demo zeigt die
+  CONFIG-Preise ihres Probe-Stores. `purchase` → Play-Kaufblatt → `onGrant` → erst danach
   bestätigen bzw. verbrauchen; Fehler `pending` (Zahlung offen: Toast statt „Kauf abgebrochen“). `recover()` beim
   Start und bei jeder Rückkehr in den Vordergrund schreibt gekaufte, nicht bestätigte Käufe gut (dann
   bestätigen/verbrauchen). `restore()` = Plays Kaufliste (`noads`, `starter`). Eigener Eintrag
@@ -2199,8 +2215,8 @@ gedimmt während der Vorwarnung). Formen `spark` und `weaver` in `sprites.js`; S
 wer Zone 3 in 1.x schon geschafft hat, hat Zone 4 sofort). Erfolg `boss4` „Sturmbrecher“ (`zoneClear3`, 2.500
 Credits + Skin „Sturmreiter“ `stormrider`). `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` um `boss4`
 ergänzt (nur anhängen). Menü: `.vr-zones.is-4` 2 × 2 Kacheln. **Daily:** `daily.zoneRotations` – je Eintrag ab
-einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), ION-STURM ab **2027-01-04** (vor der Veröffentlichung
-von 2.0 auf einen Tag kurz nach dem Release legen); bei teilerfremden Anzahlen (3 Runner, 4 Zonen) einfache Rotation
+einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), ION-STURM ab **2026-12-15** (Entscheidung vom
+03.12.2026, der Release verschiebt sich; rückt er weiter, rückt das Datum mit – ein paar Tage danach); bei teilerfremden Anzahlen (3 Runner, 4 Zonen) einfache Rotation
 (alle 12 Paare in 12 Tagen), bei gleichen Anzahlen die alte versetzte Formel (sonst fiele eine Zone immer aus).
 
 **Balance** (`sim.test.mjs` prüft jede Zone, mittleres Meta): ION-STURM JÄGER@2:00 Median 13,7 s (12/12),
@@ -2336,7 +2352,8 @@ es diesen Fall erst mit dem Release, bei dem `CONFIG.version` steigt.
 ## 22. Langzeitmotivation – 2.0, Phase 6
 
 - **Tagesmissionen** 13 → 18 (angehängt): `ionExtract`, `phalanx`, `tempest`, `abilities`, `funke`. Neue Sperren in `missions.js`:
-  `zone` (erst wenn die Zone offen ist) und `minKills` (erst nach dem ersten Sieg über den Typ). Neue Werte in
+  `zone` (erst wenn die Zone offen ist) und `minKills` (erst nach dem ersten Sieg über den Typ); 2.0 `minAbilities`
+  (`abilities` erst mit einer freigeschalteten Spezialattacke – ein neuer Spieler hat keinen Knopf). Neue Werte in
   `missionStat`: `kills_<typ>`, `abilitiesUsed`, `zoneExtractions`.
 - **Erfolge** 32 → 40 (angehängt, nur Credits): `nova100`, `dash200`, `voidStorm50`, `phalanx10`, `weber250`,
   `ionExtract10`, `ionHeat5`, `skins10`.
@@ -2622,7 +2639,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 ## 28. Release 2.0 – Phase 12
 
 - **Version:** 2.0.0. `tools/build-android.mjs` leitet daraus versionCode 20000 ab. `package.json` und `sw.js` führen `2.0.0-<hash>`.
-- **Daily:** ION-STURM ist ab Montag, 07.12.2026, in der Rotation (`daily.zoneRotations`).
+- **Daily:** ION-STURM ist ab Dienstag, 15.12.2026, in der Rotation (`daily.zoneRotations`; Entscheidung vom 03.12.2026, vorher 07.12. – bis dahin hat jeder Tag dieselbe Zone wie in 1.1.2).
 - **Rangliste:** `MIN_VERSION` steht auf 2.0.0. Die Testeinträge werden vor dem Livegang gelöscht (`backend/README.md`).
 - **Datenschutz:**
   - `datenschutz.html` hat den neuen Abschnitt 8 „Globale Rangliste“ mit Cloudflare als Auftragsverarbeiter, DPA- und DPF-Link.
@@ -2639,7 +2656,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - Die Simulation bekommt `opts.lockedAbilities` (`createAbilities(meta, locked)`): Gesperrte Slots haben Stufe 0, `abilityReady` verlangt Stufe > 0, und der Bot nutzt sie nicht.
   - Das gilt auch in der Daily: Jeder spielt dort mit Stufe 1, aber nur mit dem, was er freigeschaltet hat.
   - HUD: Gesperrte Knöpfe sind versteckt, die Spalte erscheint erst ab der ersten Fähigkeit.
-  - Shop-Reiter SPEZIAL: Gesperrte Zeilen zeigen Schloss und Bedingung statt Preis.
+  - Shop-Reiter SPEZIAL: Gesperrte Zeilen zeigen Schloss und Bedingung statt Preis; der Hinweis darunter sagt „Die Bosse der ersten drei Zonen schalten je eine Spezialattacke frei“ (TEMPEST schaltet keine frei).
+  - Sammelbuch: Eine gesperrte Spezialattacke nennt zuerst ihren Boss („Besiege den Boss von …“), danach „Setze die Spezialattacke in einem Run ein“. Die Tagesmission `abilities` kommt erst mit der ersten (`minAbilities: 1`).
   - Ergebnis: `reward.abilitiesUnlocked` kündigt „Neue Spezialattacke“ an.
 - **Querformat** (Einstellung „Ausrichtung: Hochformat | Querformat“, Wunsch vom 02.12.2026):
   - **Nur im Menü umstellbar:** Die Zeile steht nur in den Einstellungen des Hauptmenüs (`settingsRowsHtml(…, { orientation: true })`), nie in der Pause. Damit steht die Ausrichtung für einen ganzen Run fest. Das Drehen des Handys allein ändert nichts.
@@ -2657,7 +2675,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander.
   - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü.
 - **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000).
-- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores, sonst den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
+- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
   - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx`. So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
   - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` holt nicht verbrauchte Käufe nach, `restore()` überspringt Pakete.
@@ -2666,6 +2684,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
 - **Credit-Booster** (`booster7`, 4,99 €, Verbrauchsprodukt):
   - **Wirkung:** +100 % auf die behaltenen Credits jedes Runs, 7 Tage lang (`CONFIG.boost`: Faktor 2, höchstens 56 Tage im Voraus).
   - **Gespeichert:** `profile.boostUntil` (ms), abgefragt über `boostInfo(profile, now)`. Ein weiterer Kauf hängt 7 Tage ans Ende.
+  - **Nie Geld für gekappte Tage** (Entscheidung vom 03.12.2026, die Obergrenze bleibt): Solange Restzeit + 7 Tage über 56 Tagen läge, ist der Booster nicht kaufbar – `rewards.boostFullUntil` sagt, ab wann wieder; der Shop zeigt statt des Preises „Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.“ (der erste ganze Tag, nie zu früh), `purchaseProduct` lehnt mit demselben Text ab. Der Produkttext nennt die Grenze.
   - **Abrechnung:** `applyRunResult` schreibt den Bonus als eigenen Posten `reward.boostCredits` gut. Die Werbe-Verdopplung verdoppelt weiter nur `reward.credits`.
   - **Anzeige:** „×2“ an der Credit-Anzeige im Menü (mit Restzeit), „Aktiv · noch N Tage“ im Shop, die Zeile „Credit-Booster +X“ im Ergebnis.
 - **Bündel** `bundle` „Werbefrei + Starterpaket“ (5,99 €, einmalig):
@@ -2677,7 +2696,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - kaufbar im Reiter PREMIUM und direkt im Reiter SKINS (Preis aus dem Store),
   - nach dem Kauf sofort angelegt; Wiederherstellen gibt den Skin zurück.
 - **Kernboost bei Stufe 25 gedeckelt** (Entscheidung vom 02.12.2026, vorher 100):
-  - höchstens +50 % Schaden; ein langes Ziel (≈ 4,3 Mio. Credits), aber keine unbegrenzte Stärke zu kaufen,
+  - höchstens +50 % Grundschaden (+0,50 auf den Multiplikator: auf einem vollen Shop ×1,30 → ×1,80, mit Energiezelle 5 rund +28 %); ein langes Ziel (≈ 4,3 Mio. Credits), aber keine unbegrenzte Stärke zu kaufen,
+  - ehrliche Anzeige (03.12.2026): Text „+2 % Grundschaden je Stufe“, die Zeile zeigt „Stufe n/25“ und den echten Multiplikator jetzt → nächste Stufe,
   - ein Spielstand mit mehr Stufen behält 25 und bekommt den Preis der übrigen Stufen einmal als Credits zurück (`normalizeProfile`),
   - die bewusste Ausnahme von der Regel „keine Obergrenze aus 1.1.2 senken“ (`tests/saves.test.mjs`).
 - **Rangliste:** Unter den Reitern steht, was verglichen wird. Bei der Allzeit-Liste ist es „Mit deinen Upgrades, Runnern und Waffen“, bei der Daily „Fair: gleiche Welt für alle, ohne Shop-Boni“.

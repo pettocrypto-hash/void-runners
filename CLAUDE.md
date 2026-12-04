@@ -1,10 +1,10 @@
 # VOID RUNNERS – Kurzanleitung für Agenten
 
 Mobiles Neon-Roguelite: Canvas 2D und DOM-Overlays, native ES-Module, kein Build-Schritt. Es läuft als
-Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.4 (versionCode 20004) ist seit dem
-04.12.2026, 14:15 Uhr im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen). Davor liefen
-2.0.3 (20003, ab 04.12.2026, 00:48) und 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die Produktion.
-Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.4.
+Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.1.0 (versionCode 20100) ist seit dem
+04.12.2026, 23:26 Uhr im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen). Davor liefen
+2.0.4 (20004, ab 04.12.2026, 14:15), 2.0.3 (20003, ab 04.12.2026, 00:48) und 2.0.2 (20002, ab 03.12.2026); 2.0.0 und
+2.0.1 gingen nie in die Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.1.0.
 2.0.4 brachte exklusive Skins für 4,99 € / 9,99 € nur in der App, zwei neue Skin-Looks und die Kernboost-Regel für
 spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete blieben wie in 2.0; eine größere Preisleiter wurde vor dem
 Build zurückgenommen. Dazu kam **mehr Schwierigkeit** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im
@@ -12,22 +12,24 @@ ersten Versuch besiegt): Attacken treffen Bosse mit festem Maß, die Zonen-Bosse
 einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. Nach dem ersten Handy-Test
 war es schwer genug; beim Test aller Zonen (04.12.2026, nachmittags) ist es dem Nutzer viel zu leicht, und Credits
 kommen zu leicht. Die erste Fassung für 2.1 (+20 / 40 / 60 % je Zone, weniger Credits in späteren Zonen) war ihm zu
-schwer und machte Zone 1 zur Credit-Farm. Gebaut ist darum (04.12.2026, nicht committet, Handy-Test offen): Gegner je
+schwer und machte Zone 1 zur Credit-Farm. Darum bringt 2.1: Gegner je
 Zone +10 / 20 / 30 % (Schaden halb so viel), ein Heat-Deckel je Zone (3 / 5 / 7 / 10) und Credits je Zone wie in 2.0.4
 (`ARCHITECTURE.md` §31, `PLAN-2.1.md` §4). Dazu seine Entscheidung „A und B“ vom selben Abend: Heat zahlt nur noch
 +10 % Credits je Stufe, und Tagesbonus, Daily und Missionen zahlen mit dem Faktor der höchsten offenen Zone
 (×1 / 1,5 / 2,2 / 3, `shop.zoneReward`). Die Skins für Credits kosten nach seiner Vorgabe 5.000 bis 35.000 (auch
 Hologramm). Fünf Skins geben getragen einen Bonus im Run, nie in der Daily: Prismenbruch, Hologramm und Weltenbrecher +10 % Schaden,
 Neon-Geist und Sonnensturm +20 % Schaden und +20 % HP; Neon-Geist kostet 9,99 € (`ARCHITECTURE.md` §31,
-`tests/skin-bonus.test.mjs`). Den Play-Preis setzt der Nutzer erst mit dem Release von 2.1. Shop und Menü zeigen die
+`tests/skin-bonus.test.mjs`). In der Play Console stehen seit dem 04.12.2026 der Preis von 9,99 € für `skinghost` und die neuen Texte beider
+Skins (`store/eintrag.md`). Mit 2.1 fielen 10 Geräte aus der Unterstützung (Hinweis der Play Console). Shop und Menü zeigen die
 Skins geordnet, die mit Bonus ganz am Ende (`cosmetics.skinOrder`). Querformat ist der Standard, Hochformat die Option;
 ein Spielstand von vor 2.1 wechselt einmal ins Querformat (`settings.landscapeDefault`; vom Nutzer so entschieden,
 `PLAN-2.1.md` §8, Entscheidung 15). Die Anzeige der Meisterschaft ist gebaut (Fenster, Abzeichen und Rahmen im Menü, Zeile im Ergebnis).
 Weitere Hebel:
 `PLAN-SCHWIERIGKEIT.md` §8.
-**Als Nächstes** (Wahl des Nutzers vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen, Meisterschaft und
-mehr Schwierigkeit je Zone, dazu NOVA und KRAIT mit getauschten Farben (jeder Runner trägt die Farbe seiner
-Startwaffe); Plan und offene Entscheidungen in `PLAN-2.1.md`.
+2.1 brachte auch NOVA und KRAIT mit getauschten Farben (jeder Runner trägt die Farbe seiner Startwaffe).
+**Als Nächstes** (nächstes Update, vom Nutzer am 04.12.2026 aus 2.1 herausgenommen): Wochen-Herausforderung,
+freiwillige Erinnerungen und der zweite Teil der Meisterschaft; Plan in `PLAN-2.1.md` (Abschnitte 1 und 2,
+Entscheidung 17).
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 

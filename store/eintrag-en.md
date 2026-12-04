@@ -53,7 +53,7 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
-## What's new in version 2.1 (max. 500 characters)
+## What's new in version 2.1 (max. 500 characters, as entered in the Play Console on 04.12.2026)
 
 New in 2.1:
 • Landscape is now the default, portrait stays as an option

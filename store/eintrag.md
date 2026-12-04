@@ -57,7 +57,7 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
-## Neuigkeiten in Version 2.1 (max. 500 Zeichen)
+## Neuigkeiten in Version 2.1 (max. 500 Zeichen, so am 04.12.2026 in der Play Console)
 
 Neu in 2.1:
 • Querformat ist jetzt Standard, Hochformat bleibt als Option
@@ -70,7 +70,9 @@ Dein Spielstand bleibt erhalten.
 
 ## Play Console zum Release von 2.1 (Checkliste)
 
-Erst mit dem Release von 2.1 ändern, denn 2.0.4 verkauft die Skins noch ohne Bonus und zeigt Hochformat-Bilder.
+**Erledigt am 04.12.2026:** 2.1.0 (20100) ist seit 23:26 Uhr veröffentlicht, mit Beschreibung und Bildern in
+beiden Sprachen. Die Produkte wurden am selben Abend kurz vor dem Release geändert (`skinghost`: Grundpreis 8,39 €
+netto wie `skinsolar`, in Deutschland 9,99 €). Die Liste bleibt als Vorlage für spätere Releases stehen.
 
 1. **Screenshots (Haupteintrag, Deutsch und Englisch getrennt):** die sechs alten Smartphone-Screenshots löschen und
    die fünf neuen hochladen, in dieser Reihenfolge: `store/screenshots/1-level-3-neon-distrikt.jpg`,

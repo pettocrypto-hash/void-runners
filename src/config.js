@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.0.4',
+  version: '2.1.0',
 
   sim: {
     dt: 1 / 60,
@@ -204,6 +204,8 @@ export const CONFIG = {
 
   // Heat: persistent risk level of the profile (stage 2). Every extraction raises it, every death
   // lowers it; daily runs always play at heat 0 and never change it. Applied per run via world.mods.
+  // 2.1: a zone carries only so much heat (zones[].heatMax) – a run plays at most at its zone's cap and an
+  // extraction raises heat only up to it, so heat can no longer be filled up in zone 1.
   heat: {
     max: 10,
     extract: 1, // heat change after an extraction
@@ -212,7 +214,11 @@ export const CONFIG = {
     hp: 0.12,
     speed: 0.03,
     damage: 0.05,
-    credits: 0.25,
+    // 2.1 (user feedback 04.12.2026: credits still come too easily): +10 % per level, was +25 % in 2.0.4 – heat 10
+    // pays × 2 instead of × 3,5. The first 2.1 cut was 0.15; the user's decision 11 (04.12.2026, „A und B“,
+    // PLAN-2.1.md §4) took it to 0.10 after the run income was measured against the daily rewards (late runs
+    // ≈ 7 × the rewards). The daily plays at heat 0, so nothing changes there.
+    credits: 0.1,
   },
 
   // ---------------------------------------------------------------------------
@@ -1112,7 +1118,11 @@ export const CONFIG = {
       name: t('NOVA'),
       title: t('Drohnen-Spezialistin'),
       desc: t('Startet mit Drohnen-Orbit. +20 % Fläche, +30 % Magnet, -15 % HP.'),
-      color: '#ff6ad5',
+      // 2.1 (user decision 04.12.2026: „Krait mit Schockwelle muss rosa sein und Nova mit dem Orbit grün“): NOVA
+      // and KRAIT swapped their colours, so every runner wears the colour of its start weapon – on the card, in
+      // the shop and in the run (Drohnen-Orbit green, Schockwelle pink; VEX and Plasma-Bolzen were both cyan
+      // already). Until 2.0.4 NOVA was pink with green drones and KRAIT green with a pink shockwave.
+      color: '#7dff6a',
       startWeapon: 'drones',
       cost: 1500,
       mods: { pct: { area: 0.2, magnet: 0.3, maxHp: -0.15 } },
@@ -1121,7 +1131,7 @@ export const CONFIG = {
       name: t('KRAIT'),
       title: t('Bollwerk'),
       desc: t('Startet mit Schockwelle. +40 % HP, +2 Panzerung, -15 % Abklingzeit, -5 % Tempo.'),
-      color: '#7dff6a',
+      color: '#ff6ad5', // 2.1: swapped with NOVA (see there) – pink like its Schockwelle
       startWeapon: 'wave',
       cost: 4000,
       // The faster cooldown carries the slow-killing Schockwelle start (without it the most expensive
@@ -1142,7 +1152,8 @@ export const CONFIG = {
   // Progression length: levels 1–3 grow ≈ ×2.75 per level (×3.2 for armor / regen / reroll, ×3 for
   // the vault), the top levels jump (5-level upgrades: level 4 ≈ ×4.4, level 5 ≈ ×4.1; the last level
   // of armor / regen / reroll / vault ≈ ×6; Phönix-Protokoll 30,000), because a late run keeps
-  // 10–30× an early one: heat (credits up to ×3.5), zone (creditMul up to 3.0, ION-STURM), Schmuggler-Chip.
+  // 10–30× an early one: heat (credits up to ×3.5; 2.1: ×2, and only as far as the zone's heat cap carries –
+  // ×1.3 in zone 1, ×2 only in ION-STURM), zone (creditMul up to 3.0, ION-STURM), Schmuggler-Chip.
   // All levels together: 362,440 credits (2.0 Phase 6: + Spezialkern, Blitzableiter, Bossbrecher =
   // 470,460, every level below Phönix; the careers below were measured before them). Careers (stage 3: real src/game +
   // src/meta, 0.2-s-reaction bot in the highest unlocked zone, 55 % portal-3 extractions / 25 % full runs / 20 % deaths,
@@ -1257,6 +1268,52 @@ export const CONFIG = {
     score: { kill: 2, second: 15, level: 100, miniBoss: 1500, boss: 5000, extract: 3000 },
     boardSize: 10, // own attempts kept per day (local leaderboard)
     historyDays: 14, // days of daily boards kept in the profile
+  },
+
+  // 2.1 weekly challenge (PLAN-2.1.md §1, meta/weekly.js): one world for everyone from Monday 00:00 UTC to the
+  // next – a fixed runner, a fixed zone and one or two mutators, fair like the daily (heat 0, no shop bonuses).
+  // Any number of attempts, the best one counts.
+  weekly: {
+    boardSize: 10, // own attempts kept per week (local board)
+    historyWeeks: 8, // weeks kept in the profile
+    // Reward tiers, paid once per week and cumulative (whoever reaches tier 3 first gets 1 and 2 with it): at
+    // most 500 credits a week, about 7 % of what login, missions, daily and pass pay a regular player (user
+    // decision 04.12.2026). Positional: only ever append – the profile stores the highest tier paid.
+    tiers: [
+      { credits: 100, passXp: 100 }, // 1: a finished run of at least 60 s
+      { credits: 150, passXp: 150 }, // 2: 4:00 survived, or extracted from the 3rd portal on
+      { credits: 250, passXp: 250 }, // 3: the zone boss beaten
+    ],
+  },
+
+  // 2.1 mastery (PLAN-2.1.md §3, meta/mastery.js): levels 1–10 for every runner and weapon. Cosmetic only – never
+  // an effect in a run, and never part of the Kernboost unlock (ARCHITECTURE §29 C: its own profile block, not
+  // CONFIG.shop.upgrades).
+  mastery: {
+    // total XP for level 1, 2, … 10. Append only and never raise a threshold: nobody may lose a level. With
+    // ≈ 120 XP a run a runner reaches them after about 1 / 4 / 8 / 15 / 25 / 40 / 60 / 85 / 115 / 150 runs.
+    levels: [100, 400, 900, 1700, 3000, 4800, 7200, 10200, 13800, 18000],
+    // a weapon held at the end of a run gets the run's XP × (its level in the run, + 1 when evolved) ÷ weaponShare:
+    // an evolved weapon at level 5 gets all of it
+    weaponShare: 6,
+    // What a save from before 2.1 starts with (profile step 3 → 4, once): every weapon in the collection book,
+    // an evolved one, and every owned runner once a run was played. Only what the save proves – the game kept no
+    // run history per runner or weapon.
+    seed: { weapon: 100, evolved: 400, runner: 100 },
+    // --- what the levels bring (PLAN-2.1.md §3): cosmetic and shown in the menu only. A reward is derived from
+    // the level each time it is shown – nothing of it is stored, so a table that grows needs no profile step.
+    // Runner ranks: from this level on the runner wears the title „{Runner}-{Rang}“ (the highest reached one).
+    ranks: { 1: t('Rekrut'), 4: t('Pilot'), 6: t('Veteran'), 9: t('Elite'), 10: t('Legende') },
+    // The frame of the runner card (the highest reached one); 'master' is the animated one.
+    frames: { 2: 'bronze', 5: 'silver', 8: 'gold', 10: 'master' },
+    // Weapon ranks: „{Waffe}-Profi“, then „{Waffe}-Meister“ (with a golden frame around the weapon's mark).
+    weaponRanks: { 5: t('Profi'), 10: t('Meister') },
+    // Across everything: every runner / every weapon at `level` → a title of its own; `all` = both at once.
+    overall: [
+      { id: 'runners5', kind: 'runners', level: 5, title: t('Staffelführer') },
+      { id: 'weapons5', kind: 'weapons', level: 5, title: t('Waffenmeister') },
+      { id: 'all10', kind: 'all', level: 10, title: t('Großmeister') },
+    ],
   },
 
   // 2.0 global online leaderboard (PLAN-LEADERBOARD.md, backend/README.md): the worker's address
@@ -1381,7 +1438,9 @@ export const CONFIG = {
     ],
   },
 
-  // Cosmetic ship skins (no gameplay effect): ship and trail colour override the character colour
+  // Ship skins: ship and trail colour override the character colour. Until 2.0.4 none had a gameplay effect;
+  // 2.1 (user decision 04.12.2026): five carry a `bonus` (see below), every other skin is a look only.
+  // Ship and trail colour override the character colour
   // ('default' keeps it). source: where it comes from (UI text); cost: credits for source 'shop'
   // (late-game credit sink once the upgrades are maxed). A skin granted twice pays duplicateCredits.
   cosmetics: {
@@ -1389,6 +1448,12 @@ export const CONFIG = {
     // 2.0: skins may carry an `effect` – purely visual, never a stat: trail 'pulse' | 'flame' |
     // 'glitch' | 'bolt' | 'prism' (the trail's look), aura (colour: a ring around the ship), sparks
     // (colour: engine sparks while moving). Renderer: drawPlayer and the menu ship.
+    // 2.1 (user decision 04.12.2026): `bonus` – what the skin adds to a run while it is worn, as shares of the
+    // final stat: { damage: 0.1 } = 10 % more damage, { maxHp: 0.2 } = 20 % more HP (a true factor after
+    // upgrades and passives – cosmetics.skinBonus → shop.computeMetaBonuses().mul → game/stats.js). Prismenbruch,
+    // Hologramm and Weltenbrecher (the skin of the achievement for all four zone bosses – the user's third message
+    // that evening) +10 % damage, the two skins for money +20 % damage and +20 % HP. Never in the daily
+    // (createWorld drops every meta bonus there: the same world for all, and 2.0.x posts to the same boards).
     skins: {
       default: { name: t('Werkslack'), desc: t('Die Originalfarbe deines Runners.'), color: null, trail: null, source: 'default' },
       // 2.0.4 (user request 04.12.2026: it looked like Kryo): steel silver with a copper trail instead of
@@ -1402,17 +1467,18 @@ export const CONFIG = {
       void: { name: t('Void'), desc: t('Schwarzviolett, kaum zu sehen.'), color: '#9a5cff', trail: '#e8f6ff', source: 'premium' },
       prism: { name: t('Prisma'), desc: t('Die Saison-Krone: weißes Licht, bunte Spur.'), color: '#ffffff', trail: '#ff3df2', source: 'premium' },
       veteran: { name: t('Veteran'), desc: t('Für 50 Extraktionen.'), color: '#ff9a3c', trail: '#ff2d55', source: 'achievement' },
-      sunset: { name: t('Abendrot'), desc: t('Orange glühend mit violetter Spur.'), color: '#ff9a3c', trail: '#b388ff', source: 'shop', cost: 6000 },
-      matrix: { name: t('Matrix'), desc: t('Grüner Code, der nie schläft.'), color: '#00ff9c', trail: '#00c46a', source: 'shop', cost: 12000 },
-      aurora: { name: t('Polarlicht'), desc: t('Türkis mit wandernder Lila-Spur.'), color: '#7fffd4', trail: '#c77dff', source: 'shop', cost: 25000 },
-      // Collector skins: the credit sink once the upgrade shop is complete (a regular player after
-      // ≈ 18–20 days, then earning ≈ 25–30k a day owns them on ≈ day 30; months at one run a day – stage-3
-      // numbers, ION-STURM pays more: ARCHITECTURE §30).
-      cobalt: { name: t('Kobalt'), desc: t('Tiefes Neonblau mit eisiger Spur.'), color: '#4d7cff', trail: '#9fe8ff', source: 'shop', cost: 50000 },
-      volt: { name: t('Hochspannung'), desc: t('Funkengelb mit Lichtbogen-Spur.'), color: '#f4ff3a', trail: '#3ef6ff', source: 'shop', cost: 100000 },
+      sunset: { name: t('Abendrot'), desc: t('Orange glühend mit violetter Spur.'), color: '#ff9a3c', trail: '#b388ff', source: 'shop', cost: 5000 },
+      matrix: { name: t('Matrix'), desc: t('Grüner Code, der nie schläft.'), color: '#00ff9c', trail: '#00c46a', source: 'shop', cost: 5000 },
+      aurora: { name: t('Polarlicht'), desc: t('Türkis mit wandernder Lila-Spur.'), color: '#7fffd4', trail: '#c77dff', source: 'shop', cost: 5000 },
+      // Collector skins: a credit sink beside the upgrade shop. 2.1 (the user's prices of 04.12.2026, with the
+      // lower run income of decision 11): the four colour skins 5,000 each, Hochspannung and Herzschlag 10,000,
+      // Glutkern 20,000, Prismenbruch and Hologramm 35,000 – until 2.0.4 they cost 6,000 … 200,000 (all nine
+      // 663,000, now 130,000).
+      cobalt: { name: t('Kobalt'), desc: t('Tiefes Neonblau mit eisiger Spur.'), color: '#4d7cff', trail: '#9fe8ff', source: 'shop', cost: 5000 },
+      volt: { name: t('Hochspannung'), desc: t('Funkengelb mit Lichtbogen-Spur.'), color: '#f4ff3a', trail: '#3ef6ff', source: 'shop', cost: 10000 },
       // 2.0.4 (user request 04.12.2026): the dearest credit skin gets a look of its own – a projection
       // with a colour split, scanlines, picture glitches and a frame (signature effect 'holo')
-      holo: { name: t('Hologramm'), desc: t('Flackernde Projektion mit Scanlinien und Farbversatz.'), color: '#b5fffa', trail: '#ff6ad5', source: 'shop', cost: 200000, effect: { signature: 'holo' } },
+      holo: { name: t('Hologramm'), desc: t('Flackernde Projektion mit Scanlinien und Farbversatz.'), color: '#b5fffa', trail: '#ff6ad5', source: 'shop', cost: 35000, effect: { signature: 'holo' }, bonus: { damage: 0.1 } },
       // Stage 4: the pass season themes 1–5 (CONFIG.pass.themes; free tiers 10/20/30, premium 5/15/25/30)
       // Season 2 „Tiefsee“
       coral: { name: t('Koralle'), desc: t('Lachsrot wie ein Riff, mit Seeschaum-Spur.'), color: '#f7807f', trail: '#8affc8', source: 'pass' },
@@ -1457,18 +1523,19 @@ export const CONFIG = {
       // 2.0: reward of the achievement „Sturmbrecher" (TEMPEST, zone 4)
       stormrider: { name: t('Sturmreiter'), desc: t('Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.'), color: '#3699b8', trail: '#4d8dff', source: 'achievement', effect: { sparks: '#e9f1ff' } },
       // 2.0 effect skins (Phase 3): three in the shop, three for achievements
-      heartbeat: { name: t('Herzschlag'), desc: t('Orchidee mit einer Spur, die im Takt pulsiert.'), color: '#b954cf', trail: '#f69efe', source: 'shop', cost: 40000, effect: { trail: 'pulse' } },
-      ember: { name: t('Glutkern'), desc: t('Bernstein, lodernde Spur und sprühende Funken.'), color: '#f7a224', trail: '#fb0086', source: 'shop', cost: 80000, effect: { trail: 'flame', sparks: '#ffd23f' } },
-      prismatic: { name: t('Prismenbruch'), desc: t('Kristall, der das Licht in alle Farben bricht.'), color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 150000, effect: { trail: 'prism', aura: '#ffffff' } },
+      heartbeat: { name: t('Herzschlag'), desc: t('Orchidee mit einer Spur, die im Takt pulsiert.'), color: '#b954cf', trail: '#f69efe', source: 'shop', cost: 10000, effect: { trail: 'pulse' } },
+      ember: { name: t('Glutkern'), desc: t('Bernstein, lodernde Spur und sprühende Funken.'), color: '#f7a224', trail: '#fb0086', source: 'shop', cost: 20000, effect: { trail: 'flame', sparks: '#ffd23f' } },
+      prismatic: { name: t('Prismenbruch'), desc: t('Kristall, der das Licht in alle Farben bricht.'), color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 35000, effect: { trail: 'prism', aura: '#ffffff' }, bonus: { damage: 0.1 } },
       glitch: { name: t('Störsignal'), desc: t('Mint und Magenta, flackernd wie ein kaputter Bildschirm.'), color: '#4ee6af', trail: '#ff3df2', source: 'achievement', effect: { trail: 'glitch' } },
       stormrunner: { name: t('Sturmläufer'), desc: t('Elektroblau, Blitzspur, knisternde Funken.'), color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' } },
-      // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only. 2.0.1 (user request
+      // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only until 2.0.4; 2.1 (user
+      // decision 04.12.2026): worn, each gives +20 % damage and +20 % HP (`bonus`, see above). 2.0.1 (user request
       // 03.12.2026: bought skins must stand out clearly): each has a signature effect no other skin has
       // (effect.signature, drawn by src/render/renderer.js) – Neon-Geist a see-through hull with afterimages
       // and two circling wisps, Sonnensturm a white-hot core in a turning sun corona with solar flares
-      neonghost: { name: t('Neon-Geist'), desc: t('Durchscheinend, mit Nachbildern und kreisenden Irrlichtern.'), color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff', signature: 'ghost' } },
-      solarflare: { name: t('Sonnensturm'), desc: t('Glühender Kern, drehende Korona und Sonnenausbrüche.'), color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e', signature: 'corona' } },
-      worldbreaker: { name: t('Weltenbrecher'), desc: t('Gold mit violetter Aura – für alle vier Zonen-Bosse.'), color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' } },
+      neonghost: { name: t('Neon-Geist'), desc: t('Durchscheinend, mit Nachbildern und kreisenden Irrlichtern.'), color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff', signature: 'ghost' }, bonus: { damage: 0.2, maxHp: 0.2 } },
+      solarflare: { name: t('Sonnensturm'), desc: t('Glühender Kern, drehende Korona und Sonnenausbrüche.'), color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e', signature: 'corona' }, bonus: { damage: 0.2, maxHp: 0.2 } },
+      worldbreaker: { name: t('Weltenbrecher'), desc: t('Gold mit violetter Aura – für alle vier Zonen-Bosse.'), color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' }, bonus: { damage: 0.1 } },
     },
   },
 
@@ -1566,10 +1633,12 @@ export const CONFIG = {
     // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost); the
     // text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
     booster7: { name: t('Credit-Booster · 7 Tage'), desc: t('+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.'), price: t('4,99 €'), type: 'consumable', grants: { boostDays: 7 } },
-    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once; 2.0.4: 4,99 € / 9,99 €
-    // (were 0,99 € / 1,99 €; user decision 04.12.2026), sold in the Android app only
-    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('4,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' }, appOnly: true },
-    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' }, appOnly: true },
+    // 2.0: exclusive skins for money, bought once; 2.0.4: 4,99 € / 9,99 € (were 0,99 € / 1,99 €; user decision
+    // 04.12.2026), sold in the Android app only. 2.1 (user decision 04.12.2026, evening): both 9,99 €, and worn
+    // they give +20 % damage and +20 % HP (cosmetics.skins[].bonus) – until 2.0.4 they were a look only. The price
+    // here is the fallback text; the app shows and charges Google Play's price (the user sets it in the Play Console)
+    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Getragen: +20 % Schaden und +20 % HP.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' }, appOnly: true },
+    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Getragen: +20 % Schaden und +20 % HP.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' }, appOnly: true },
   },
 
   // 2.0 credit booster (products.booster7): the run's kept credits × multiplier while it runs; a further
@@ -1611,7 +1680,26 @@ export const CONFIG = {
   },
 
   // ---------------------------------------------------------------------------
-  // Zones: mix multiplies the director weights per enemy type.
+  // 2.1: every zone a little harder than the one before, one value per kind. For the zone with index i
+  // (NEON-DISTRIKT 0 … ION-STURM 3), heatMods (src/game/world.js) applies it on top of the zone's own multipliers
+  // below:
+  //   hp      horde and mini-bosses hold × (1 + hp × i): +10 / 20 / 30 % in zones 2 / 3 / 4. The zone boss gets the
+  //           same step on its 2.0.3 HP (zones[].dailyBossHpMul), like the +35 % of 2.0.4: +45 / 55 / 65 % over
+  //           2.0.3 = SANDWURM 52.200, VOID-HERZ 60.700, TEMPEST 66.500 (2.0.4: 48.600 / 52.900 / 54.400)
+  //   damage  everything the zone deals (contact, bullets, boss attacks, lightning) × (1 + damage × i): +5 / 10 /
+  //           15 %
+  // History: the user's first rule (04.12.2026, after 2.0.4 felt far too easy in every zone) was +20 / 40 / 60 % HP
+  // with half of that as damage. On the phone it was too hard (same day, ≈ 17:00: „pro Zone etwas schwieriger"), so
+  // both steps were halved. What makes a strong player's run hard is heat, and heat is tied to the zone since then
+  // (zones[].heatMax).
+  // Zone 1 stays as it is, and so does xpMul: faster levelling would undo the tougher horde. 0 turns a step off.
+  // The daily plays without the step (and with dailyBossHpMul / dailyCreditMul): 2.0.1–2.0.4 post to the same
+  // daily boards, the worker's MIN_VERSION stays 2.0.1 (tests/balance-2.1.test.mjs pins the daily's world).
+  zoneStep: { hp: 0.1, damage: 0.05 },
+
+  // ---------------------------------------------------------------------------
+  // Zones: mix multiplies the director weights per enemy type. hpMul, miniHpMul, bossHpMul and damageMul are the
+  // values before the zone step (CONFIG.zoneStep, 2.1); what a run plays with is world.mods.
   zones: [
     {
       id: 'neon',
@@ -1625,6 +1713,16 @@ export const CONFIG = {
       xpMul: 1,
       bossHpMul: 1, // stage 2: boss hp × this instead of hpMul (× heat as usual)
       creditMul: 1, // stage 2: every credit source × this (folded into world.mods.credits)
+      // 2.1 (user feedback 04.12.2026: heat could be filled up in zone 1 and farmed there, „was das Spiel irgendwie
+      // kaputt macht"): the highest heat a run in this zone plays at, and the highest an extraction here raises the
+      // profile's heat to – 3 / 5 / 7 / 10. More heat, and with it more credits, needs the next zone. A profile's
+      // heat is never lowered by it (game/world.js zoneHeatMax, meta/shop.js zoneHeatMax, progression.nextHeat).
+      heatMax: 3,
+      // 2.1 (the user's decision 11 of 04.12.2026, „A und B“, PLAN-2.1.md §4): what the daily bonus, the daily
+      // challenge and the missions pay × this, taken from the highest zone the profile has opened – 1 / 1,5 /
+      // 2,2 / 3 (meta/shop.js zoneReward). Measured: late runs brought ≈ 7 × the daily rewards; with it and
+      // heat.credits 0.1 it is ≈ 3 ×. Pass XP, mining, the pass and the achievements stay as they are.
+      rewardMul: 1,
       boss: 'boss1', // stage 2: zone boss (CONFIG.bosses key); killing it unlocks the next zone
       music: 'zone1', // stage 4: assets/music/<music>.mp3 (falls back to synth music)
     },
@@ -1641,10 +1739,18 @@ export const CONFIG = {
       // the mini-bosses keep their 2.0.3 HP through miniHpMul (default: bossHpMul). dailyBossHpMul (2.0.4 review):
       // the daily keeps the 2.0.3 zone boss – 2.0.1–2.0.3 still post to the same daily boards (worker MIN_VERSION
       // 2.0.1). Version-coupled like the daily keys: change it only together with MIN_VERSION.
+      // creditMul: a later zone has to pay more than it is tougher, or zone 1 is the best farm. 2.1 first cut it
+      // (1,5 / 2,2 / 3,0 → 1,3 / 1,6 / 2,0, user feedback 04.12.2026: credits come too easily); on the phone the
+      // later zones then gave no reason to leave zone 1 (same day, ≈ 17:00), so the values are back and the income
+      // is held down by heat instead (heat.credits and heatMax). dailyCreditMul: the daily keeps what it paid –
+      // version-coupled like dailyBossHpMul, so creditMul can be tuned without touching the daily.
       bossHpMul: 1.62,
       dailyBossHpMul: 1.2,
       miniHpMul: 1.2,
       creditMul: 1.5,
+      dailyCreditMul: 1.5,
+      heatMax: 5, // 2.1, see NEON-DISTRIKT
+      rewardMul: 1.5, // 2.1, see NEON-DISTRIKT
       boss: 'boss2',
       music: 'zone2',
     },
@@ -1656,10 +1762,13 @@ export const CONFIG = {
       hpMul: 2.0,
       damageMul: 1.2,
       xpMul: 1.7,
-      bossHpMul: 1.96, // 2.0.4: × 1,35 (was 1,45), see SYNTH-WÜSTE
+      bossHpMul: 1.9575, // 2.0.4: × 1,35 (was 1,45), see SYNTH-WÜSTE; 2.1: exact (was rounded to 1,96)
       dailyBossHpMul: 1.45,
       miniHpMul: 1.45,
-      creditMul: 2.2,
+      creditMul: 2.2, // see SYNTH-WÜSTE
+      dailyCreditMul: 2.2,
+      heatMax: 7, // 2.1, see NEON-DISTRIKT
+      rewardMul: 2.2, // 2.1, see NEON-DISTRIKT
       boss: 'boss3',
       music: 'zone3',
     },
@@ -1677,12 +1786,15 @@ export const CONFIG = {
       hpMul: 2.6,
       damageMul: 1.25,
       xpMul: 2.3,
-      bossHpMul: 2.09, // 2.0.4: × 1,35 (was 1,55), see SYNTH-WÜSTE
+      bossHpMul: 2.0925, // 2.0.4: × 1,35 (was 1,55), see SYNTH-WÜSTE; 2.1: exact (was rounded to 2,09)
       dailyBossHpMul: 1.55,
       // 2.0: the mini-boss (JÄGER) uses this instead of bossHpMul – the storm already keeps the player
       // busy, so its fight stays near the other zones' (default: bossHpMul)
       miniHpMul: 1.2,
-      creditMul: 3.0,
+      creditMul: 3.0, // see SYNTH-WÜSTE
+      dailyCreditMul: 3.0,
+      heatMax: 10, // 2.1, see NEON-DISTRIKT
+      rewardMul: 3.0, // 2.1, see NEON-DISTRIKT
       boss: 'boss4',
       music: 'zone4',
       bossMusic: 'boss4', // 2.0 Phase 7: TEMPEST's own song (main.js falls back to 'boss' without the file)

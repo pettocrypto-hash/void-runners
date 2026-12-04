@@ -744,6 +744,20 @@ html.vr-landscape .vr-rk-list {
   gap: 6px 12px;
 }
 
+/* 2.1 mastery: the cards in two columns, the three overall goals side by side */
+html.vr-landscape .vr-ma-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px 12px;
+}
+
+html.vr-landscape .vr-ma-goals ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+
 /* Battle pass: the status (level, XP, premium) on the left, the tier track scrolls on the right */
 html.vr-landscape .vr-pass .vr-sheet-body.is-flat {
   display: grid;

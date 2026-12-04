@@ -4664,6 +4664,12 @@
   font-size: 11px;
 }
 
+/* 2.1: a skin's bonus in the run („+10 % Schaden“) – green, apart from the gold effect line */
+.vr-srow-fx.is-bonus,
+.vr-skinbar-head small.is-bonus {
+  color: var(--vr-green);
+}
+
 .vr-srow-fx .vr-nobr {
   font-style: normal;
   white-space: nowrap;
@@ -5430,6 +5436,27 @@
   font-weight: 800;
   letter-spacing: 0.16em;
   color: var(--z);
+}
+
+/* 2.1: the zone's heat cap, right-aligned in the tile's top line ("bis 3") */
+.vr-zone-n {
+  align-self: stretch;
+}
+
+.vr-zone-heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 4px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--vr-orange);
+}
+
+.vr-zone-heat .vr-icon {
+  font-size: 10px;
 }
 
 .vr-zone-check {
@@ -13033,4 +13060,640 @@ a.vr-row-link:focus {
 
 .vr-online-status:not(:empty) {
   padding: 4px 4px 8px;
+}
+
+/* --- 2.1 mastery (M1, src/ui/screens/mastery.js, menu.js masteryBadgeHtml, results.js masteryRowHtml) -------
+   Cosmetic only. The window reuses the collection book's sheet, tabs and scrolling list; the cards follow
+   the shop / collection cards. Frames: bronze, silver, gold, and 'master' – the only endless animation here
+   (an opacity breath on the runner card's ::before), resting in battery idle, under a covering sheet and
+   gone with reduced motion. Phone first: 375 × 812, nothing wider than its card at 320 px. */
+
+.vr-mastery {
+  --a: #ffd23f;
+  --a-rgb: 255, 210, 63;
+  --vr-bronze: #e09a5a;
+  --vr-bronze-rgb: 224, 154, 90;
+  --vr-silver: #d5def0;
+  --vr-silver-rgb: 213, 222, 240;
+}
+
+.vr-ma-sub {
+  font-size: 11.5px;
+  color: var(--vr-dim);
+}
+
+.vr-ma-tab.is-on {
+  color: #241a00;
+  background: linear-gradient(180deg, #fff1b0, var(--vr-gold) 60%, #e9ad16);
+  box-shadow: 0 0 14px rgba(var(--vr-gold-rgb), 0.42);
+}
+
+.vr-ma-tab.is-on b {
+  color: #241a00;
+}
+
+.vr-ma-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vr-ma-card {
+  --c: var(--vr-cyan);
+  --c-rgb: var(--vr-cyan-rgb);
+  --f: rgba(var(--c-rgb), 0.42);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 11px;
+  border-radius: 14px;
+  background: radial-gradient(70% 90% at 0% 0%, rgba(var(--c-rgb), 0.16), rgba(0, 0, 0, 0) 70%), rgba(8, 7, 24, 0.86);
+  border: 1px solid var(--f);
+  animation: vrRise 0.3s ease-out both;
+  animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+}
+
+.vr-ma-card.fr-bronze {
+  --f: var(--vr-bronze);
+  box-shadow: 0 0 12px rgba(var(--vr-bronze-rgb), 0.22);
+}
+
+.vr-ma-card.fr-silver {
+  --f: var(--vr-silver);
+  box-shadow: 0 0 12px rgba(var(--vr-silver-rgb), 0.24);
+}
+
+.vr-ma-card.fr-gold,
+.vr-ma-card.fr-master {
+  --f: var(--vr-gold);
+  box-shadow: 0 0 14px rgba(var(--vr-gold-rgb), 0.3);
+}
+
+/* the second pixel of the frame as a ring: the card keeps its size */
+.vr-ma-card.fr-master {
+  box-shadow: 0 0 0 1px var(--vr-gold), 0 0 16px rgba(var(--vr-gold-rgb), 0.36);
+}
+
+.vr-ma-card.is-focus {
+  outline: 2px solid rgba(var(--c-rgb), 0.75);
+  outline-offset: 2px;
+}
+
+.vr-ma-card.st-empty,
+.vr-ma-card.st-locked {
+  background: rgba(8, 7, 24, 0.7);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+
+.vr-ma-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vr-ma-ico {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 30px;
+  color: var(--c);
+  background: rgba(var(--c-rgb), 0.1);
+}
+
+.vr-ma-card.st-empty .vr-ma-ico,
+.vr-ma-card.st-locked .vr-ma-ico {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.vr-ma-lock {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: #c3cbe8;
+  background: #1a1d36;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.vr-ma-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vr-ma-name b {
+  overflow: hidden;
+  font-family: var(--vr-font-head);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+}
+
+.vr-ma-name small {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--c);
+}
+
+.vr-ma-card.st-empty .vr-ma-name b,
+.vr-ma-card.st-locked .vr-ma-name b {
+  color: #9aa3c8;
+}
+
+.vr-ma-lvl {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-family: var(--vr-font-head);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: #241a00;
+  background: linear-gradient(90deg, #fff1b0, var(--vr-gold));
+}
+
+.vr-ma-xp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vr-ma-xp small {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c3cbe8;
+}
+
+.vr-ma-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.vr-ma-bar i {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--v, 0));
+  background: linear-gradient(90deg, rgba(var(--c-rgb, var(--a-rgb)), 0.55), var(--c, var(--a)));
+}
+
+.vr-ma-card.is-max .vr-ma-bar i {
+  background: linear-gradient(90deg, #ffb02e, var(--vr-gold));
+}
+
+.vr-ma-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #a9b2d6;
+}
+
+.vr-ma-note .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 14px;
+  color: var(--vr-dim);
+}
+
+.vr-ma-note.is-soft {
+  font-size: 11px;
+  color: var(--vr-dim);
+}
+
+.vr-ma-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* every level a step: I … X (ten cells in one row, ≥ 22 px each at 320 px) */
+.vr-ma-steps {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.vr-ma-steps i {
+  position: relative;
+  min-width: 0;
+  padding: 3px 0;
+  border-radius: 5px;
+  overflow: hidden;
+  font-family: var(--vr-font-head);
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  color: #5d668c;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vr-ma-steps i.has-rw::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 1px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vr-ma-steps i.is-on {
+  color: #241a00;
+  background: linear-gradient(180deg, #fff1b0, var(--vr-gold));
+}
+
+.vr-ma-rw {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-ma-rw li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #8a93b8;
+}
+
+.vr-ma-rw li b {
+  font-family: var(--vr-font-head);
+  font-size: 11px;
+  font-weight: 800;
+  color: #6f78a0;
+}
+
+.vr-ma-rw li span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vr-ma-rw em {
+  font-style: normal;
+}
+
+.vr-ma-rw li.is-on {
+  color: #e8f6ff;
+}
+
+.vr-ma-rw li.is-on b {
+  color: var(--vr-gold);
+}
+
+.vr-ma-rw li.is-on em.k-frame.fr-bronze {
+  color: var(--vr-bronze);
+}
+
+.vr-ma-rw li.is-on em.k-frame.fr-silver {
+  color: var(--vr-silver);
+}
+
+.vr-ma-rw li.is-on em.k-frame.fr-gold,
+.vr-ma-rw li.is-on em.k-frame.fr-master {
+  color: var(--vr-gold);
+}
+
+.vr-ma-goals {
+  margin-top: 14px;
+}
+
+.vr-ma-goals h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 8px;
+  font-family: var(--vr-font-head);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--vr-gold);
+}
+
+.vr-ma-goals ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-ma-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--vr-panel);
+  border: 1px solid var(--vr-edge);
+}
+
+.vr-ma-goal > .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 18px;
+  color: #6f78a0;
+}
+
+.vr-ma-goal-t {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vr-ma-goal-t b {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.vr-ma-goal-t small {
+  font-size: 11px;
+  color: var(--vr-dim);
+}
+
+.vr-ma-goal-t em {
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  color: #c3cbe8;
+}
+
+.vr-ma-goal .vr-ma-bar {
+  margin-top: 2px;
+}
+
+.vr-ma-goal.is-done {
+  border-color: rgba(var(--vr-gold-rgb), 0.55);
+  background: linear-gradient(100deg, rgba(var(--vr-gold-rgb), 0.12), rgba(0, 0, 0, 0) 70%), var(--vr-panel);
+}
+
+.vr-ma-goal.is-done > .vr-icon {
+  color: var(--vr-gold);
+}
+
+/* menu: the runner card's badge in its name row and the frame of the runner's level */
+.vr-char-mastery {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: center;
+  min-height: 26px;
+  padding: 3px 9px 3px 6px;
+  border-radius: 9px;
+  color: var(--vr-gold);
+  background: rgba(var(--vr-gold-rgb), 0.1);
+  border: 1px solid rgba(var(--vr-gold-rgb), 0.45);
+  transition: transform 0.1s ease-out;
+}
+
+/* a finger-sized target around the small badge */
+button.vr-char-mastery::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+
+button.vr-char-mastery:active {
+  transform: scale(0.94);
+}
+
+.vr-char-mastery > .vr-icon {
+  font-size: 14px;
+}
+
+.vr-char-mtxt {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vr-char-mlv {
+  font-family: var(--vr-font-head);
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #fff3c4;
+}
+
+.vr-char-mbar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 48px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vr-char-mbar i {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--v, 0));
+  background: var(--vr-gold);
+}
+
+/* 2 px frames without a layout change: the border takes the colour, a 1 px ring the second pixel – the cards
+   of a runner with and without a frame keep one size while swiping */
+.vr-char.fr-bronze {
+  border-color: #e09a5a;
+  box-shadow: 0 0 0 1px #e09a5a, 0 0 22px rgba(224, 154, 90, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.vr-char.fr-silver {
+  border-color: #d5def0;
+  box-shadow: 0 0 0 1px #d5def0, 0 0 22px rgba(213, 222, 240, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.vr-char.fr-gold,
+.vr-char.fr-master {
+  border-color: var(--vr-gold);
+  box-shadow: 0 0 0 1px var(--vr-gold), 0 0 24px rgba(var(--vr-gold-rgb), 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* the animated master frame: a gold–cyan glow breathes around the card (opacity only, cheap to draw) */
+.vr-char.fr-master::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 24px;
+  border: 1px solid rgba(var(--vr-cyan-rgb), 0.6);
+  box-shadow: 0 0 18px rgba(var(--vr-gold-rgb), 0.55), 0 0 30px rgba(var(--vr-cyan-rgb), 0.3);
+  pointer-events: none;
+  animation: vrMasterFrame 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes vrMasterFrame {
+  from {
+    opacity: 0.25;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.vr-menu.is-covered .vr-char.fr-master::before,
+#app.vr-idle .vr-char.fr-master::before {
+  animation-play-state: paused;
+}
+
+/* results: the row MEISTERSCHAFT */
+.vr-pg.is-mastery {
+  align-items: flex-start;
+  border-color: rgba(var(--vr-gold-rgb), 0.4);
+  background: linear-gradient(100deg, rgba(var(--vr-gold-rgb), 0.1), rgba(0, 0, 0, 0) 70%), var(--vr-panel);
+}
+
+.vr-pg.is-mastery > .vr-icon {
+  margin-top: 1px;
+  color: var(--vr-gold);
+}
+
+.vr-pg.is-mastery > .vr-pg-xp {
+  font-family: var(--vr-font-head);
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff3c4;
+}
+
+.vr-pg.is-mastery.is-up {
+  border-color: rgba(var(--vr-gold-rgb), 0.7);
+  box-shadow: 0 0 14px rgba(var(--vr-gold-rgb), 0.22);
+}
+
+.vr-pg-ma {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
+
+.vr-pg-ma b {
+  font-family: var(--vr-font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff;
+  text-shadow: 0 0 8px var(--c, transparent);
+}
+
+.vr-pg-lvl {
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  color: var(--vr-gold);
+}
+
+.vr-pg.is-mastery .vr-pg-up {
+  color: #241a00;
+  background: linear-gradient(90deg, #fff1b0, var(--vr-gold));
+}
+
+.vr-pg-mw {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.vr-pg-mw > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vr-pg-mw b {
+  flex: none;
+  color: #fff3c4;
+}
+
+.vr-pg-mw small {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: var(--vr-gold);
+}
+
+.vr-pg-mw small .vr-icon {
+  margin-right: 1px;
+  font-size: 9px;
+}
+
+.vr-pg-mw.is-up {
+  border-color: rgba(var(--vr-gold-rgb), 0.6);
+  background: rgba(var(--vr-gold-rgb), 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-char.fr-master::before {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  .vr-ma-card {
+    animation-name: vrFadeIn;
+    animation-duration: 0.2s;
+    animation-delay: 0s;
+  }
+
+  button.vr-char-mastery:active {
+    transform: none;
+  }
 }

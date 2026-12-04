@@ -17,6 +17,8 @@
 //                                                     cost, level } (a bought skin is selected)
 //   selectCharacter(profile, id) → boolean            only owned characters
 //   selectZone(profile, index) → boolean              only unlocked zones
+//   (2.1: computeMetaBonuses also returns mul: { damage?, maxHp? } – the factors of the worn skin's bonus, only
+//    when the skin has one)
 //   computeMetaBonuses(profile) → { add: { stat: n }, pct: { stat: n }, rerolls, revives,
 //                                   retention, weapons: [id], abilities: { nova, dash, storm } }
 //       add / pct = Σ mods × level (same format as passives, only non-zero stats);
@@ -30,6 +32,7 @@
 //   ownsCharacter / ownsWeapon(profile, id) → boolean · characterCost(id) / weaponCost(id) → n | null
 //   isArsenalWeapon(id) → boolean · arsenalWeaponIds() → [id]
 //   selectedCharacterId(profile) → id · zonesUnlockedOf(profile) → n · selectedZoneIndex(profile) → n
+//   zoneHeatMax(zoneIndex) → n   2.1: the heat cap of a zone (CONFIG.zones[i].heatMax, at most heat.max)
 //   countAffordable(profile) → n                      purchases possible right now (menu shop badge):
 //                                                     upgrades, runners, arsenal weapons and the next
 //                                                     Kernboost level – skins are optional cosmetics (a
@@ -69,7 +72,7 @@
 //   ({ daily: true }) drops every MetaBonus.
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
-import { buySkin } from './cosmetics.js';
+import { buySkin, wornSkinBonus } from './cosmetics.js';
 import { MAX_CREDITS, defaultCharacterId, isFreeCharacter } from './profile.js';
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -460,6 +463,27 @@ export function zonesUnlockedOf(profile) {
   return Number.isFinite(n) ? Math.max(1, Math.min(max, n)) : 1;
 }
 
+/**
+ * 2.1 (the user's decision 11 of 04.12.2026, PLAN-2.1.md §4): what the daily bonus, the daily challenge and the
+ * missions pay grows with the highest zone the profile has opened (CONFIG.zones[i].rewardMul: ×1 / 1,5 / 2,2 / 3),
+ * so these rewards keep their weight beside what a run in a later zone brings. Never below 1.
+ */
+export function zoneRewardMul(profile) {
+  const zone = CONFIG.zones[zonesUnlockedOf(profile) - 1];
+  const m = isObj(zone) ? Number(zone.rewardMul) : 1;
+  return Number.isFinite(m) && m > 1 ? m : 1;
+}
+
+/**
+ * The credits such a reward of `credits` pays this profile: × zoneRewardMul, whole – and in steps of 10 once the
+ * factor applies („+260 Credits“, not „+264“). Never less than the reward itself.
+ */
+export function zoneReward(profile, credits) {
+  const base = typeof credits === 'number' && Number.isFinite(credits) && credits > 0 ? Math.floor(credits) : 0;
+  const m = zoneRewardMul(profile);
+  return m > 1 ? Math.max(base, Math.round((base * m) / 10) * 10) : base;
+}
+
 export function selectZone(profile, index) {
   if (!isObj(profile) || !Number.isInteger(index) || index < 0 || index >= zonesUnlockedOf(profile)) return false;
   if (!isObj(profile.selected)) profile.selected = { character: selectedCharacterId(profile), zone: index };
@@ -472,6 +496,20 @@ export function selectedZoneIndex(profile) {
   const z = isObj(profile) && isObj(profile.selected) ? Number(profile.selected.zone) : 0;
   if (!Number.isFinite(z)) return 0;
   return Math.max(0, Math.min(zonesUnlockedOf(profile) - 1, Math.floor(z)));
+}
+
+/**
+ * 2.1: the highest heat a run in zone `zoneIndex` plays at, and the highest an extraction there raises the
+ * profile's heat to (CONFIG.zones[i].heatMax, never above CONFIG.heat.max). A zone without a cap: heat.max.
+ * The simulation clamps a run the same way (game/world.js zoneHeatMax). 2.1 review: an index that is no zone
+ * means the zone createWorld would play (it clamps `zoneIndex | 0` into the list) – it used to mean „no cap“,
+ * so a summary with a broken zone index lifted heat past every cap.
+ */
+export function zoneHeatMax(zoneIndex) {
+  const m = Math.floor(Number(CONFIG.heat && CONFIG.heat.max));
+  const max = m > 0 ? m : 0;
+  const zone = CONFIG.zones[Math.max(0, Math.min(CONFIG.zones.length - 1, zoneIndex | 0))];
+  return isObj(zone) && typeof zone.heatMax === 'number' && zone.heatMax >= 0 ? Math.min(max, Math.floor(zone.heatMax)) : max;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -520,7 +558,7 @@ export function computeMetaBonuses(profile) {
   for (const k in add) if ((add[k] = round9(add[k])) === 0) delete add[k];
   for (const k in pct) if ((pct[k] = round9(pct[k])) === 0) delete pct[k];
   const base = Number(CONFIG.run.deathRetention) || 0;
-  return {
+  const out = {
     add,
     pct,
     rerolls: Math.max(0, Math.floor(rerolls + 1e-9)),
@@ -529,6 +567,16 @@ export function computeMetaBonuses(profile) {
     weapons: arsenalWeaponIds().filter((id) => ownsWeapon(profile, id)),
     abilities: abilityLevels(profile), // 2.0 Phase 5: levels 1..max (the daily plays at 1: createWorld)
   };
+  // 2.1 (user decision 04.12.2026): the skin the profile wears may bring a bonus (cosmetics.skinBonus). It is a
+  // factor on the run's final stat – „+10 % Schaden“ is 10 % more damage, whatever upgrades and passives add – so
+  // it stays apart from the pct pool (game/stats.js multiplies it in last). Only present when there is one; the
+  // daily drops it with every other meta bonus (createWorld).
+  const worn = wornSkinBonus(profile);
+  if (worn) {
+    out.mul = {};
+    for (const k in worn) out.mul[k] = round9(1 + worn[k]);
+  }
+  return out;
 }
 
 /** Number of purchases the player can afford right now (dot on the SHOP button). */

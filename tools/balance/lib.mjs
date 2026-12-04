@@ -6,6 +6,7 @@
 // patches again would stack them. The other patches (recA, heatUp, …) are the reserve levers of the plan.
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { availableParallelism } from 'node:os';
 
 // VR_REPO=<dir> runs another tree that contains src/ (e.g. an old version: git archive <commit> src | tar -x -C <dir>);
 // default: this repo
@@ -173,7 +174,49 @@ const PATCHES = {
     C.heat.damage = 0.06;
     C.heat.credits = 0.2;
   },
+  // --- 2.1 (PLAN-2.1.md §4, user feedback 04.12.2026 after testing all zones: far too easy, credits too easy).
+  // Measured against the 2.0.4 tree (d93c3a8); once the game carries these values, measure it with 'base'.
+  // The game carries the rule now (CONFIG.zoneStep hp 0,1 / damage 0,05, a heat cap per zone, creditMul as in 2.0.4,
+  // heat.credits 0,15): on this tree the z21 patches would stack on it – use them with VR_REPO on a 2.0.4 tree, and
+  // compare variants of today's game with the overrides of zone-pay.mjs / income-mix.mjs (step= cm= caps= hc=).
+  // z21: the user's rule – horde and mini-bosses of zones 2 / 3 / 4 hold +20 / 40 / 60 % more, the zone bosses
+  // +55 / 75 / 95 % over 2.0.3 (dailyBossHpMul is the 2.0.3 value): SANDWURM 55.800, VOID-HERZ 68.500, TEMPEST 78.600.
+  // Zone 1 and xpMul stay. z21s10 / z21s30: the same rule with a 10 % / 30 % step (to bracket the user's 20 %).
+  z21: (C) => zoneStep(C, 0.2),
+  z21s10: (C) => zoneStep(C, 0.1),
+  z21s30: (C) => zoneStep(C, 0.3),
+  // the same step for what the zone's enemies, bosses and lightning deal (damageMul 1,1 / 1,2 / 1,25 → 1,32 / 1,68 / 2,0)
+  z21dmg: (C) => {
+    for (let i = 1; i < C.zones.length; i++) C.zones[i].damageMul = Math.round(C.zones[i].damageMul * (1 + 0.2 * i) * 100) / 100;
+  },
+  // half the step for damage (1,21 / 1,44 / 1,63): the middle between the user's rule alone and z21dmg
+  z21dmgH: (C) => {
+    for (let i = 1; i < C.zones.length; i++) C.zones[i].damageMul = Math.round(C.zones[i].damageMul * (1 + 0.1 * i) * 100) / 100;
+  },
+  // later zones pay less (creditMul 1,5 / 2,2 / 3,0 → 1,3 / 1,6 / 2,0), each heat level +15 % instead of +25 %
+  z21cr: (C) => {
+    const v = [1, 1.3, 1.6, 2.0];
+    for (let i = 1; i < C.zones.length; i++) C.zones[i].creditMul = v[i];
+    C.heat.credits = 0.15;
+  },
+  // only the zones pay less, heat stays (decision 8's alternative)
+  z21crZ: (C) => {
+    const v = [1, 1.3, 1.6, 2.0];
+    for (let i = 1; i < C.zones.length; i++) C.zones[i].creditMul = v[i];
+  },
 };
+// 2.1: one step per zone. Horde and mini-bosses × (1 + step × zone index) on today's values; zone bosses
+// 2.0.3 value × (1,35 + step × zone index) – the 2.0.4 package plus the same step.
+function zoneStep(C, step) {
+  for (let i = 1; i < C.zones.length; i++) {
+    const z = C.zones[i];
+    const f = 1 + step * i;
+    const mini = z.miniHpMul ?? z.bossHpMul;
+    z.hpMul = Math.round(z.hpMul * f * 1000) / 1000;
+    z.miniHpMul = Math.round(mini * f * 1000) / 1000;
+    z.bossHpMul = Math.round(z.dailyBossHpMul * (1.35 + step * i) * 10000) / 10000;
+  }
+}
 export function applyPatch(C, name) {
   for (const part of String(name || 'base').split('+')) {
     const fn = PATCHES[part];
@@ -293,6 +336,9 @@ export const range = (a) => {
   const b = a.filter((v) => typeof v === 'number');
   return b.length ? `${Math.min(...b)}–${Math.max(...b)}` : '–';
 };
+
+// workers=N: default 4, at most all cores but two (2.1: the 2.0.4 scripts capped it at 4)
+export const workerLimit = (n) => Math.max(1, Math.min(availableParallelism() - 2, +n || 4));
 
 // Worker pool: at most `limit` workers, one worker per job (fresh module state, so patches never leak).
 export async function pool(scriptUrl, jobs, limit, Worker) {

@@ -3,7 +3,7 @@
 // beat it, fight length, HP the boss had left when the player died.
 // Usage: node boss-rate.mjs seeds=16 modes=bot,lag,lagrand patches=base,recA metas=none,mid zone=0 heat=0
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { load, runOne, applyPatch, med, range, pool } from './lib.mjs';
+import { load, runOne, applyPatch, med, range, pool, workerLimit } from './lib.mjs';
 
 // ≈ 2k credits of upgrades (tests/sim.test.mjs MID_META): what a player owns when zone 2/3 opens
 const MID_META = { add: { armor: 1 }, pct: { maxHp: 0.16, damage: 0.12, moveSpeed: 0.08, cooldown: -0.08 } };
@@ -25,7 +25,7 @@ if (!isMainThread) {
   const metas = (args.metas || 'none').split(',');
   const zone = +(args.zone || 0);
   const heat = +(args.heat || 0);
-  const limit = Math.min(4, +(args.workers || 4));
+  const limit = workerLimit(args.workers);
   const abFlags = (args.ab || '0').split(',').map((v) => v === '1');
   const locked = args.lock ? args.lock.split(',') : undefined;
   const extractAt = +(args.extractAt || 0); // 3 = extract at the 3rd portal (3:00), like the economy gate's late runs // e.g. lock=dash,storm: NOVA only

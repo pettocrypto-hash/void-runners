@@ -43,12 +43,15 @@
 // wallet ticks 'count' while it counts up (not under a covering screen). Hub labels: 11 px from
 // 700 px height, 10.5 px below (css); a label that would still clip (other font metrics, six tiles)
 // falls back to its short form (SAMMELBUCH → BUCH), else (2.0.1) to a smaller font (fitHubLabels).
+// 2.1 mastery: an owned runner with a mastery level shows the badge 'MEISTER IV' with a thin XP bar in its name
+// row (masteryBadgeHtml; a tap → onMastery(runnerId) opens the mastery window) and the frame of its level
+// (.vr-char.fr-bronze | fr-silver | fr-gold | fr-master, the animated one). No seventh hub tile.
 
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb, isFailure, isPrimaryPress, now, prefersReducedMotion } from '../dom.js';
 import { heatLabel, normChar, normMenuExtras, normMenuSkin, normZone, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
-import { miningCapHours } from '../data.js';
+import { heatMax, miningCapHours } from '../data.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { IS_EN, NUM, t } from '../../core/i18n.js';
 
@@ -76,8 +79,32 @@ const DRAG_START_PX = 10;
 
 function charSig(list) {
   let s = '';
-  for (const c of list) s += `${c.id}:${c.owned ? 1 : 0}${c.selected ? 1 : 0}${c.affordable ? 1 : 0}:${c.cost}:${c.color}|`; // colour: a skin picked in the shop
+  for (const c of list) {
+    const m = c.mastery;
+    // colour: a skin picked in the shop; 2.1: the mastery badge (level, bar, frame) after a run
+    s += `${c.id}:${c.owned ? 1 : 0}${c.selected ? 1 : 0}${c.affordable ? 1 : 0}:${c.cost}:${c.color}:${m ? `${m.levelText}~${m.frame}~${Math.round(m.pct * 100)}` : ''}|`;
+  }
   return s;
+}
+
+/**
+ * 2.1 mastery: the runner card's badge – 'MEISTER IV' over a thin XP bar, only for an owned runner with a
+ * level (models.normMasteryBadge). A button that opens the mastery window on this runner when the menu has
+ * onMastery (`tap`), else a plain label.
+ */
+export function masteryBadgeHtml(c, tap = true) {
+  const m = c && c.owned ? c.mastery : null;
+  if (!m || !m.levelText) return '';
+  const label = [t('Meisterschaft {0}', c.name), m.levelText, m.title, m.xpText].filter(Boolean).join(' – ');
+  // (a <strong>, never a <b>: the name row styles every <b> as the runner's name – 24 to 34 px with its glow;
+  // 2.1 browser check: in the landscape menu the badge stood as large as the name)
+  const inner =
+    `${icon('medal', null, { glow: false })}<span class="vr-char-mtxt"><strong class="vr-char-mlv">${esc(m.levelText)}</strong>` +
+    `<i class="vr-char-mbar" aria-hidden="true"><i style="--v:${Math.round(m.pct * 1000) / 1000}"></i></i></span>`;
+  const cls = `vr-char-mastery${m.frame ? ' fr-' + m.frame : ''}${m.max ? ' is-max' : ''}`;
+  return tap
+    ? `<button type="button" class="${cls}" data-act="mastery" data-runner="${esc(c.id)}" aria-label="${esc(label)}">${inner}</button>`
+    : `<span class="${cls}" role="img" aria-label="${esc(label)}">${inner}</span>`;
 }
 
 function skinSig(list) {
@@ -88,7 +115,7 @@ function skinSig(list) {
 
 function zoneSig(list) {
   let s = '';
-  for (const z of list) s += `${z.index}:${z.unlocked ? 1 : 0}${z.selected ? 1 : 0}${z.cleared ? 1 : 0}:${z.bestTime}:${z.bestCredits}:${z.name}:${z.lockText}|`;
+  for (const z of list) s += `${z.index}:${z.unlocked ? 1 : 0}${z.selected ? 1 : 0}${z.cleared ? 1 : 0}:${z.bestTime}:${z.bestCredits}:${z.name}:${z.lockText}:${z.heatMax}|`;
   return s;
 }
 
@@ -210,16 +237,24 @@ export function createMenu(layer, ctx) {
   // --- rendering -----------------------------------------------------------------------------
 
   function topHtml() {
-    const heat = num(model.heat);
+    const own = num(model.heat); // the profile's heat
+    // 2.1: the chip shows the heat the next run plays at – the selected zone's cap may hold it below the profile's
+    const heat = model.runHeat != null && Number.isFinite(Number(model.runHeat)) ? Math.max(0, Math.min(own, Number(model.runHeat))) : own;
+    const cap = model.heatCap != null && Number.isFinite(Number(model.heatCap)) ? Number(model.heatCap) : heatMax();
     // heat 0: 'Credits ×1 · Gegner +0 %' explains nothing – say how heat rises instead
     const label = heat > 0 ? heatLabel(model.heatInfo) : t('Extrahieren erhöht Heat');
     const best = num(model.bestHeat);
     const info = model.heatInfo && typeof model.heatInfo === 'object' ? model.heatInfo : null;
-    const detail = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');
+    const base = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');
+    const capText = typeof model.heatCapText === 'string' ? model.heatCapText : '';
+    const detail = capText ? `${base} · ${capText}` : base;
+    // beside the number: the profile's heat when the zone holds the run below it, „Limit" at the zone's cap,
+    // else the best heat so far
+    const side = own > heat ? t('statt {0}', esc(fmtHeat(own))) : heat >= cap && cap < heatMax() ? t('Limit') : best > heat ? t('max {0}', esc(fmtHeat(best))) : '';
     return (
       `<div class="vr-heatchip${heat > 0 ? '' : ' is-zero'}" title="${esc(detail)}" aria-label="${t('Heat {0} – {1}', esc(fmtHeat(heat)), esc(detail))}">` +
       `${icon('heat', null, { glow: heat > 0 })}` +
-      `<span class="vr-heatchip-txt"><b>${t('HEAT {0}', esc(fmtHeat(heat)))}${best > heat ? `<small> · ${t('max {0}', esc(fmtHeat(best)))}</small>` : ''}</b>` +
+      `<span class="vr-heatchip-txt"><b>${t('HEAT {0}', esc(fmtHeat(heat)))}${side ? `<small> · ${side}</small>` : ''}</b>` +
       (label ? `<small>${esc(label)}</small>` : '') +
       '</span></div>'
     );
@@ -248,8 +283,10 @@ export function createMenu(layer, ctx) {
         (fk.sig === 'holo' ? '<span class="vr-char-holo" aria-hidden="true"></span>' : '') + // 2.0.4: projection frame
         (fk.sparks ? '<span class="vr-char-sparks" aria-hidden="true"><i></i><i></i><i></i></span>' : '')
       : '';
+    // 2.1 mastery: the card's frame follows the runner's level (bronze, silver, gold, the animated master one)
+    const frame = !locked && c.mastery && c.mastery.frame ? ' fr-' + c.mastery.frame : '';
     return (
-      `<div class="vr-char${locked ? ' is-locked' : ''}${anim}" style="--c:${c.color};--c-rgb:${hexToRgb(c.color)}">` +
+      `<div class="vr-char${locked ? ' is-locked' : ''}${frame}${anim}" style="--c:${c.color};--c-rgb:${hexToRgb(c.color)}">` +
       `<div class="vr-char-ship${fxCls}"${fxStyle}>` +
       fxHtml +
       '<span class="vr-char-halo" aria-hidden="true"></span>' +
@@ -262,7 +299,7 @@ export function createMenu(layer, ctx) {
           : '') +
       '</div>' +
       (dots ? `<div class="vr-car-dots" aria-hidden="true">${dots}</div>` : '') +
-      `<div class="vr-char-name"><b>${esc(c.name)}</b>${c.title ? `<small>${esc(c.title)}</small>` : ''}</div>` +
+      `<div class="vr-char-name"><b>${esc(c.name)}</b>${c.title ? `<small>${esc(c.title)}</small>` : ''}${masteryBadgeHtml(c, typeof opts.onMastery === 'function')}</div>` +
       (c.desc ? `<p class="vr-char-desc">${esc(c.desc)}</p>` : '') +
       '<div class="vr-char-row">' +
       // locked: the price takes the start weapon's place (every description names the weapon)
@@ -284,7 +321,7 @@ export function createMenu(layer, ctx) {
     const color = k.color || runner;
     const trail = k.trail || color;
     const cls = `vr-skin-chip${k.selected ? ' is-selected' : ''}${k.fx ? ' has-fx fx-' + k.fx : ''}${k.aura ? ' has-aura' : ''}${k.sig ? ' sig-' + k.sig : ''}${k.exclusive ? ' is-exclusive' : ''}`;
-    const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.selected ? ', ' + t('ausgewählt') : '');
+    const label = k.name + (k.effectText ? ' – ' + k.effectText : '') + (k.bonusText ? ' – ' + k.bonusText : '') + (k.selected ? ', ' + t('ausgewählt') : '');
     return (
       `<button type="button" class="${cls}" data-skin="${esc(k.id)}" aria-pressed="${k.selected}" aria-label="${esc(label)}"` +
       ` style="--s:${color};--t:${trail}${k.aura ? ';--a:' + k.aura : ''}">` +
@@ -316,7 +353,12 @@ export function createMenu(layer, ctx) {
     }
     el.skins.innerHTML =
       `<div class="vr-skinbar-head"><span class="vr-skinbar-label">${t('SKIN')}</span><b>${esc(sel ? sel.name : '')}</b>` +
-      (sel && sel.effectText ? `<small>${icon('sparkle', null, { glow: false })}${esc(sel.effectText)}</small>` : '') +
+      // 2.1: a skin with a bonus in the run names the bonus here (its look is on the ship above)
+      (sel && sel.bonusText
+        ? `<small class="is-bonus">${icon('damage', null, { glow: false })}${esc(sel.bonusText)}</small>`
+        : sel && sel.effectText
+          ? `<small>${icon('sparkle', null, { glow: false })}${esc(sel.effectText)}</small>`
+          : '') +
       '</div>' +
       `<div class="vr-skinbar-list">${chips}</div>`;
     // the strip alone scrolls sideways to the selected chip (2.0.1 browser check: scrollIntoView also
@@ -362,11 +404,15 @@ export function createMenu(layer, ctx) {
     } else {
       meta = `<span class="vr-zone-best">${t('Noch nicht gespielt')}</span>`;
     }
-    const label = t('Zone {0}: {1}', z.index + 1, z.name) + (z.unlocked ? (z.cleared ? ', ' + t('geschafft') : '') : ', ' + t('gesperrt – {0}', z.lockText));
+    // 2.1: the zone's heat cap – a run here plays at most at this heat, and heat rises here only up to it
+    const capText = z.heatMax != null ? t('Heat bis {0}', fmtHeat(z.heatMax)) : '';
+    const capHtml = capText ? `<span class="vr-zone-heat" title="${esc(capText)}">${icon('heat', null, { glow: false })}${t('bis {0}', esc(fmtHeat(z.heatMax)))}</span>` : '';
+    const label =
+      t('Zone {0}: {1}', z.index + 1, z.name) + (z.unlocked ? (z.cleared ? ', ' + t('geschafft') : '') : ', ' + t('gesperrt – {0}', z.lockText)) + (capText ? ', ' + capText : '');
     return (
       `<button type="button" class="${cls}" data-zone="${z.index}" aria-pressed="${z.selected}" aria-label="${esc(label)}"` +
       ` style="--z:${z.pal.accent};--z-rgb:${hexToRgb(z.pal.accent)};--z2:${z.pal.accent2};--z2-rgb:${hexToRgb(z.pal.accent2)}">` +
-      `<span class="vr-zone-n">${t('ZONE {0}', z.index + 1)}${z.cleared ? icon('check', null, { glow: false, cls: 'vr-zone-check' }) : ''}</span>` +
+      `<span class="vr-zone-n">${t('ZONE {0}', z.index + 1)}${z.cleared ? icon('check', null, { glow: false, cls: 'vr-zone-check' }) : ''}${capHtml}</span>` +
       `<span class="vr-zone-name">${esc(z.name)}</span>` +
       meta +
       '</button>'
@@ -749,7 +795,7 @@ export function createMenu(layer, ctx) {
     renderExtra();
   }
 
-  const topSigOf = () => `${num(model.heat)}|${num(model.bestHeat)}|${heatLabel(model.heatInfo)}`;
+  const topSigOf = () => `${num(model.heat)}|${num(model.bestHeat)}|${heatLabel(model.heatInfo)}|${model.runHeat}|${model.heatCap}|${model.heatCapText}`;
 
   function indexOfChar(id) {
     for (let i = 0; i < chars.length; i++) if (chars[i].id === id) return i;
@@ -1029,6 +1075,8 @@ export function createMenu(layer, ctx) {
     // (temporal dead zone: a ReferenceError on every tap, the shop never opened)
     if (act === 'skinshop' && typeof opts.onSkinShop === 'function') return opener(opts.onSkinShop);
     if (act === 'settings' && typeof opts.onSettings === 'function') return opener(opts.onSettings);
+    // 2.1: the runner card's mastery badge opens the mastery window on that runner
+    if (act === 'mastery' && typeof opts.onMastery === 'function') return opener(() => opts.onMastery(b.getAttribute('data-runner') || ''));
     const hub = b.getAttribute('data-hub');
     if (hub) {
       const t = HUB.find((x) => x.id === hub);

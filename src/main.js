@@ -164,7 +164,7 @@ const metaPromise = Promise.all(
   ),
 );
 
-const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
+const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true }); // 2.1: landscape by default (meta/profile.js)
 const QUALITY_SETTINGS = ['auto', 'max', 'high', 'medium', 'low']; // 2.0.1: + 'max' (render/quality.js MAX)
 const DEFAULT_HINTS = Object.freeze({ move: false, portal: false, boss: false, chest: false, death: false });
 
@@ -331,7 +331,7 @@ function sanitizeSetting(key, value) {
   if (key === 'control') return CONTROL_MODES.includes(value) ? value : 'fixed';
   if (key === 'musicVol' || key === 'sfxVol') return volumeSetting(value); // 2.0 Phase 7 sliders
   if (key === 'quality') return QUALITY_SETTINGS.includes(value) ? value : 'auto'; // 2.0 Phase 8
-  if (key === 'orientation') return value === 'landscape' ? 'landscape' : 'portrait'; // 2.0: Ausrichtung
+  if (key === 'orientation') return value === 'portrait' ? 'portrait' : 'landscape'; // 2.0: Ausrichtung; 2.1: landscape is the default
   if (key === 'lang') return value === 'de' || value === 'en' ? value : 'auto'; // 2.0: Sprache
   return value === true;
 }
@@ -424,7 +424,7 @@ let firstLaunchDay = null; // local day of that start: a new day ends the grace
 let lastLocalDay = null; // local day of the last day check (day change → bookkeeping + login popup)
 let lastUtcDay = null; // UTC day of the last day check (daily challenge, pass season)
 let loginPopupDay = null; // local day the login popup was shown automatically (once per day and session)
-let popup = null; // open stage-3 sheet: 'daily' | 'missions' | 'login' | 'pass' | 'collection' | 'achievements' | 'offer'
+let popup = null; // open stage-3 sheet: 'daily' | 'missions' | 'login' | 'pass' | 'collection' | 'mastery' | 'achievements' | 'offer'
 let popupTracked = false; // ui.isOpen(popup) confirmed the sheet at least once (then it is polled)
 let popupCheckT = -1; // s until the auto popup check after entering the menu (−1 = none pending)
 let menuAfterAd = false; // this menu visit came straight from an interstitial: no paid offer on top of the ad (§14.1)
@@ -547,7 +547,7 @@ window.addEventListener(
 // ui.call(name, …) only when present.
 
 const OPTIONAL_UI = new Set(['hideSettings']);
-const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults', 'showRanking'];
+const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showMastery', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults', 'showRanking'];
 
 function adaptUI(raw) {
   const r = raw || {};
@@ -813,7 +813,11 @@ if (NATIVE_APP) {
     .then((m) =>
       m.loadPlugins().then((p) => {
         nativePlugins = p;
-        applyOrientation(); // 2.0: the lock from the settings (the app also opens in it: MainActivity)
+        // 2.0: the lock from the settings (the app also opens in it: MainActivity). 2.1: only once the profile
+        // is loaded – before that the settings are the defaults, and locking to those would turn the app of a
+        // player with the other choice and turn it back at every start (boot's applySettings() follows with
+        // the real choice, and by then the plugins are here)
+        if (profile) applyOrientation();
         m.installNativeVibrate(p);
         m.bindNativeLifecycle(p, life);
       }),
@@ -2243,6 +2247,7 @@ const menuHandlers = {
   onLogin: () => openLogin(),
   onPass: () => openPass(),
   onCollection: () => openCollection(),
+  onMastery: (runnerId) => openMastery(runnerId), // 2.1: the runner card's mastery badge
   onAchievements: () => openAchievements(),
   onMining: () => claimMiningNow(),
   onOffer: () => openOffer(),
@@ -2809,6 +2814,7 @@ const POPUP_HIDE = {
   login: 'hideLogin',
   pass: 'hidePass',
   collection: 'hideCollection',
+  mastery: 'hideMastery', // 2.1
   achievements: 'hideAchievements',
   offer: 'hideOffer',
 };
@@ -3073,6 +3079,19 @@ function openCollection() {
   return shown;
 }
 
+/**
+ * 2.1 mastery window (views.masteryModel): levels, titles and frames of every runner and weapon; opened from
+ * the runner card's badge on that runner (runnerId), or from the dev API. Cosmetic only – nothing to buy.
+ */
+function openMastery(runnerId) {
+  if (scene !== 'menu' || !profile) return false;
+  syncProfile();
+  const view = metaCall('views', 'masteryModel', profile);
+  if (!view || !ui.has('showMastery')) return false;
+  const focus = typeof runnerId === 'string' ? runnerId : '';
+  return showPopup('mastery', () => ui.showMastery(view, { onClose: () => popupClosed('mastery'), focus }));
+}
+
 function openAchievements() {
   if (scene !== 'menu' || !profile) return false;
   syncProfile();
@@ -3257,7 +3276,7 @@ function startRun(opts = {}) {
     heat: profile ? profile.heat | 0 : 0,
     meta: profile ? metaCall('shop', 'computeMetaBonuses', profile) || null : null,
     view: { w: renderer.viewW, h: renderer.viewH },
-    skin: skinNow(), // cosmetic only (also in the daily)
+    skin: skinNow(), // the look only (also in the daily); 2.1: a worn skin's bonus travels in meta.mul – never in the daily
     // 2.0: abilities unlock through progress; 2.0.1: the daily gives everyone all three at level 1
     // (the same start for all – user decision 03.12.2026; shop.runLockedAbilities)
     lockedAbilities: profile ? metaCall('shop', 'runLockedAbilities', profile, daily) || [] : [],
@@ -3783,13 +3802,16 @@ function fallbackPortalModel(w) {
   const credits = Math.floor(w.credits || 0);
   const retention = Number.isFinite(w.retention) ? w.retention : (CONFIG.run && CONFIG.run.deathRetention) || 0.3;
   const heat = w.heat | 0;
+  // 2.1: an extraction raises heat only up to the zone's cap (CONFIG.zones[i].heatMax, like progression.nextHeat)
+  const zoneCfg = Array.isArray(CONFIG.zones) ? CONFIG.zones[w.zoneIndex | 0] : null;
+  const heatCap = Math.min(heatCfg.max || 10, zoneCfg && typeof zoneCfg.heatMax === 'number' ? zoneCfg.heatMax : heatCfg.max || 10);
   return {
     credits,
     keepExtract: credits,
     keepDeath: Math.floor((credits * Math.round(retention * 100)) / 100), // = getRunSummary
     retentionPct: Math.round(retention * 100),
     heat,
-    heatAfterExtract: w.daily ? heat : Math.min(heatCfg.max || 10, heat + (heatCfg.extract || 1)),
+    heatAfterExtract: w.daily ? heat : Math.max(heat, Math.min(heatCap, heat + (heatCfg.extract || 1))),
     heatAfterDeath: w.daily ? heat : Math.max(0, heat + (heatCfg.death || -1)),
     time: w.time || 0,
     final: !!(w.portal && w.portal.final),
@@ -4245,6 +4267,9 @@ function finishRun() {
   const o = { onRestart: restartFromResults, notes: r.notes };
   if (r.notes.some((n) => n.kind === 'explain')) o.explainDeath = true;
   if (r.reward) o.reward = r.reward;
+  // 2.1: the row MEISTERSCHAFT – what the run added to its runner's and weapons' mastery (none: no row)
+  const mastery = r.reward && !r.reward.duplicate ? metaCall('views', 'masteryRunModel', r.reward.mastery) : null;
+  if (mastery) o.mastery = mastery;
   if (menuAvailable()) o.onMenu = menuFromResults;
   // stage 3: CREDITS VERDOPPELN (rewarded, once per runId; with Werbefrei without a video)
   o.noAds = isNoAds();
@@ -4493,7 +4518,8 @@ function onSetting(key, value) {
     toggleFullscreen(value === true); // stage 4: browser tab only, never saved (needs this tap's gesture)
     return;
   }
-  if (!Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key)) return;
+  // (landscapeDefault is the profile's mark of the 2.1 default change, never a switch)
+  if (!Object.prototype.hasOwnProperty.call(DEFAULT_SETTINGS, key) || key === 'landscapeDefault') return;
   if (key === 'lang') {
     // 2.0 "Sprache": saved at once, then the page loads again in the new language (core/i18n.js reads
     // the choice before any text is built). Only from the menu's settings – never during a run.
@@ -5519,6 +5545,7 @@ if (DEV_HOST) {
     openLogin,
     openPass,
     openCollection,
+    openMastery, // 2.1: openMastery(runnerId?)
     openAchievements,
     openOffer,
     claimLogin: claimLoginNow,

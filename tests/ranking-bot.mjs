@@ -6,12 +6,31 @@ import { CONFIG } from '../src/config.js';
 import { checkRun, toRun } from '../src/meta/ranking.js';
 import { dailyScore } from '../src/meta/daily.js';
 import { abilityIds, abilityMaxLevel, arsenalWeaponIds, computeMetaBonuses, upgradeMaxLevel } from '../src/meta/shop.js';
+import { skinBonus } from '../src/meta/cosmetics.js';
 
 // The strongest run a player can buy: every upgrade, the Kernboost and every ability at their maximum,
 // every arsenal weapon – computed by the shop itself, so a new or stronger upgrade is measured too
 // (2.0: the Kernboost's +50 % damage was missing from a hand-written copy).
-function maxMeta() {
+// 2.1: … and the skin with the largest bonus, worn (cosmetics.skinBonus: a skin for money gives +20 % damage and
+// +20 % HP) – `skin`: undefined = that one, null = none (the maximum of 2.0.4), an id = this skin.
+function strongestSkin() {
+  let best = null;
+  let most = 0;
+  for (const id in CONFIG.cosmetics.skins) {
+    const b = skinBonus(id);
+    const sum = b ? (b.damage || 0) + (b.maxHp || 0) : 0;
+    if (sum > most) {
+      best = id;
+      most = sum;
+    }
+  }
+  return best;
+}
+
+function maxMeta(skin) {
   const profile = { upgrades: {}, overclock: Number.MAX_SAFE_INTEGER, overclockOpen: true, abilities: {}, weapons: arsenalWeaponIds(), characters: Object.keys(CONFIG.characters) };
+  const worn = skin === undefined ? strongestSkin() : skin;
+  if (worn) profile.cosmetics = { owned: ['default', worn], selected: worn };
   for (const id in CONFIG.shop.upgrades) profile.upgrades[id] = upgradeMaxLevel(id);
   for (const id of abilityIds()) profile.abilities[id] = abilityMaxLevel();
   return computeMetaBonuses(profile);
@@ -23,7 +42,7 @@ const w = G.createWorld({
   characterId: j.characterId,
   zoneIndex: j.zoneIndex,
   heat: j.heat,
-  meta: j.meta ? maxMeta() : null,
+  meta: j.meta ? maxMeta(j.skin) : null,
   daily: !!j.daily,
   runId: 'rk-' + j.seed.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 30),
   view: { w: 400, h: 866 },
@@ -78,6 +97,7 @@ parentPort.postMessage({
   run,
   verdict,
   dailyScore: dailyScore(summary).score,
+  stats: { damage: w.stats.damage, maxHp: w.stats.maxHp }, // 2.1: what the run really played with (the worn skin's bonus)
   version: CONFIG.version,
   trace,
 });

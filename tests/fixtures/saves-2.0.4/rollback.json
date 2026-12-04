@@ -1,0 +1,103 @@
+{
+ "about": "late, migrated by 2.1 (v4: mastery XP, a weekly tier paid), opened by 2.0.4, one 2.0.4 run, saved by 2.0.4 (an app rollback or an old web-demo tab).",
+ "version": "2.0.4",
+ "commit": "d93c3a8",
+ "now": 1801648800000,
+ "storage": {
+  "voidrunners.save": "{\"version\":4,\"createdAt\":1796374800000,\"updatedAt\":1801648800000,\"credits\":85480,\"heat\":10,\"bestHeat\":10,\"upgrades\":{\"hp\":5,\"damage\":5,\"speed\":5,\"cooldown\":5,\"magnet\":5,\"armor\":3,\"regen\":3,\"crit\":5,\"area\":5,\"xp\":5,\"credits\":5,\"luck\":5,\"retention\":4,\"reroll\":3,\"revive\":1,\"mining\":5,\"abilityCore\":5,\"lightningRod\":5,\"bossBreaker\":5},\"overclock\":4,\"abilities\":{\"nova\":5,\"dash\":5,\"storm\":5},\"overclockOpen\":true,\"characters\":[\"vex\",\"nova\",\"krait\"],\"weapons\":[\"railgun\",\"mines\"],\"selected\":{\"character\":\"krait\",\"zone\":3},\"zonesUnlocked\":4,\"stats\":{\"runs\":38,\"deaths\":1,\"extractions\":37,\"kills\":109256,\"playTime\":8639.4,\"creditsEarned\":249420,\"bossKills\":13,\"miniBossKills\":45,\"chestsOpened\":55,\"evolutions\":118,\"dailyRuns\":7,\"loginClaims\":30,\"missionsDone\":53,\"adsWatched\":0,\"novaUses\":135,\"dashUses\":33,\"stormUses\":122},\"best\":{\"time\":505.08,\"kills\":11741,\"level\":93,\"combo\":5976,\"credits\":18594},\"zoneBest\":[{\"time\":362.68,\"credits\":709,\"cleared\":true,\"extractions\":3,\"extractHeat\":0},{\"time\":380.23,\"credits\":1805,\"cleared\":true,\"extractions\":1,\"extractHeat\":0},{\"time\":333.62,\"credits\":2105,\"cleared\":true,\"extractions\":1,\"extractHeat\":0},{\"time\":505.08,\"credits\":18594,\"cleared\":true,\"extractions\":32,\"extractHeat\":10}],\"lastRunId\":\"rollback-r1\",\"recentRunIds\":[\"late-r0\",\"late-r1\",\"late-r2\",\"late-d8\",\"late-r3\",\"late-r4\",\"late-r5\",\"late-r6\",\"late-d16\",\"late-r7\",\"late-r8\",\"late-r9\",\"late-r10\",\"late-d24\",\"late-r11\",\"late-r12\",\"late-r13\",\"late-r14\",\"late-d32\",\"late-r15\",\"late-r16\",\"late-r17\",\"late-r18\",\"late-d40\",\"late-r19\",\"late-r20\",\"late-r21\",\"late-r22\",\"late-d48\",\"late-r23\",\"late-r24\",\"late-r25\",\"late-r26\",\"late-d56\",\"late-r27\",\"late-r28\",\"late-r29\",\"rollback-r1\"],\"settings\":{\"music\":true,\"sfx\":true,\"vibration\":true,\"control\":\"fixed\",\"showFps\":false,\"autoAbility\":false,\"musicVol\":1,\"sfxVol\":1,\"quality\":\"auto\",\"stickRight\":false,\"orientation\":\"portrait\",\"lang\":\"auto\"},\"hints\":{\"move\":false,\"portal\":false,\"boss\":false,\"chest\":false,\"death\":true},\"name\":\"VoidVeteran\",\"lastSeenAt\":1801648800000,\"daily\":{\"lastRewardDay\":\"2027-01-29\",\"days\":7,\"boards\":{\"2027-01-29\":[{\"score\":7757,\"time\":121.35,\"kills\":471,\"level\":20,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":3,\"at\":1801213200000,\"name\":\"VoidVeteran\"}],\"2027-01-21\":[{\"score\":7377,\"time\":121.18,\"kills\":381,\"level\":18,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":3,\"at\":1800522000000,\"name\":\"VoidVeteran\"}],\"2027-01-13\":[{\"score\":7761,\"time\":121.75,\"kills\":473,\"level\":20,\"extracted\":true,\"characterId\":\"krait\",\"zoneIndex\":3,\"at\":1799830800000,\"name\":\"VoidVeteran\"}],\"2027-01-05\":[{\"score\":9613,\"time\":127,\"kills\":504,\"level\":22,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":3,\"at\":1799139600000,\"name\":\"VoidVeteran\"}],\"2026-12-28\":[{\"score\":7643,\"time\":121.23,\"kills\":414,\"level\":20,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":3,\"at\":1798448400000,\"name\":\"VoidVeteran\"}],\"2026-12-20\":[{\"score\":7803,\"time\":121.17,\"kills\":444,\"level\":21,\"extracted\":true,\"characterId\":\"krait\",\"zoneIndex\":3,\"at\":1797757200000,\"name\":\"VoidVeteran\"}],\"2026-12-12\":[{\"score\":7239,\"time\":121.27,\"kills\":462,\"level\":15,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":0,\"at\":1797066000000,\"name\":\"VoidVeteran\"}]},\"best\":{\"2027-01-29\":7757,\"2027-01-21\":7377,\"2027-01-13\":7761,\"2027-01-05\":9613,\"2026-12-28\":7643,\"2026-12-20\":7803,\"2026-12-12\":7239}},\"login\":{\"lastDay\":\"2027-02-02\",\"claims\":30},\"missions\":{\"day\":\"2027-02-03\",\"list\":[{\"id\":\"phalanx\",\"tier\":0,\"progress\":0,\"done\":false},{\"id\":\"evolve\",\"tier\":0,\"progress\":0,\"done\":false},{\"id\":\"boss\",\"tier\":0,\"progress\":0,\"done\":false}],\"swaps\":0},\"mining\":{\"lastAt\":1801558800000},\"collection\":{\"weapons\":{\"plasma\":true,\"drones\":true,\"wave\":true,\"chain\":true,\"mines\":true,\"railgun\":true},\"evolutions\":{\"plasmaStorm\":true,\"droneHalo\":true,\"novaBastion\":true,\"stormNet\":true,\"singularity\":true,\"ionLance\":true},\"passives\":{\"overclock\":true,\"lens\":true,\"plating\":true,\"sensor\":true,\"cell\":true,\"servo\":true,\"magnet\":true},\"enemies\":{\"glitch\":28592,\"brute\":4809,\"dasher\":4101,\"shooter\":1891,\"splitter\":3965,\"hunter\":32,\"boss1\":1,\"phalanx\":13,\"boss2\":1,\"boss3\":1,\"funke\":61976,\"weber\":3864,\"boss4\":10},\"abilities\":{\"nova\":true,\"storm\":true,\"dash\":true}},\"achievements\":{\"extract1\":1796547600000,\"kills1k\":1796547600000,\"mini1\":1796547600000,\"boss1\":1796547600000,\"phalanx1\":1796547600000,\"combo100\":1796547600000,\"combo500\":1796547600000,\"level30\":1796547600000,\"evolve1\":1796547600000,\"book50\":1796547600000,\"boss2\":1796720400000,\"boss3\":1796893200000,\"heat3\":1796893200000,\"runners\":1797066000000,\"kills10k\":1797066000000,\"boss4\":1797066000000,\"funke500\":1797066000000,\"allBosses\":1797066000000,\"earn10k\":1797238800000,\"mini10\":1797411600000,\"heat6\":1797411600000,\"evolveAll\":1797411600000,\"weber250\":1797411600000,\"ionHeat5\":1797411600000,\"login7\":1797584400000,\"extract10\":1797757200000,\"heat10\":1798102800000,\"ionExtract10\":1798448400000,\"storm8\":1798966800000,\"survive8\":1798966800000,\"voidStorm50\":1798966800000,\"nova100\":1799830800000,\"phalanx10\":1800003600000,\"skins10\":1800349200000,\"daily7\":1801213200000,\"kills100k\":1801213200000},\"pass\":{\"season\":4,\"xp\":1636,\"premium\":true,\"claimed\":{\"free\":[1,3],\"premium\":[1,2,3,4]}},\"cosmetics\":{\"owned\":[\"default\",\"sunset\",\"matrix\",\"aurora\",\"cobalt\",\"volt\",\"comet\",\"stormrider\",\"heartbeat\",\"ember\",\"glitch\",\"stormrunner\",\"worldbreaker\"],\"selected\":\"worldbreaker\"},\"purchases\":{\"noads\":false,\"starter\":false,\"passSeasons\":[4],\"tx\":[]},\"boostUntil\":0,\"ads\":{\"runsSinceInterstitial\":38,\"offerShown\":{\"starter\":false},\"doubled\":null},\"seen\":{\"missions\":null,\"achievements\":0,\"collection\":0},\"mastery\":{\"runners\":{\"vex\":5300,\"nova\":100,\"krait\":140},\"weapons\":{\"plasma\":3000,\"drones\":400,\"chain\":400,\"wave\":400,\"railgun\":400,\"mines\":475}},\"weekly\":{\"lastRewardWeek\":\"2026-12-07\",\"tierWeeks\":[2,1,0],\"weeks\":{\"2026-12-07\":{\"tier\":2,\"best\":18250,\"runs\":3,\"board\":[{\"score\":18250,\"time\":251.4,\"kills\":913,\"level\":21,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":1,\"at\":1801641600000,\"name\":\"VoidVeteran\"},{\"score\":9100,\"time\":122,\"kills\":402,\"level\":13,\"extracted\":false,\"characterId\":\"nova\",\"zoneIndex\":1,\"at\":1801638000000,\"name\":\"VoidVeteran\"}]},\"2026-11-30\":{\"tier\":1,\"best\":6400,\"runs\":1,\"board\":[{\"score\":6400,\"time\":95.5,\"kills\":250,\"level\":10,\"extracted\":false,\"characterId\":\"vex\",\"zoneIndex\":0,\"at\":1800954000000,\"name\":\"VoidVeteran\"}]}}}}",
+  "voidrunners.save.bak": "{\"version\":4,\"createdAt\":1796374800000,\"updatedAt\":1801558800000,\"credits\":85340,\"heat\":10,\"bestHeat\":10,\"upgrades\":{\"hp\":5,\"damage\":5,\"speed\":5,\"cooldown\":5,\"magnet\":5,\"armor\":3,\"regen\":3,\"crit\":5,\"area\":5,\"xp\":5,\"credits\":5,\"luck\":5,\"retention\":4,\"reroll\":3,\"revive\":1,\"mining\":5,\"abilityCore\":5,\"lightningRod\":5,\"bossBreaker\":5},\"overclock\":4,\"abilities\":{\"nova\":5,\"dash\":5,\"storm\":5},\"overclockOpen\":true,\"characters\":[\"vex\",\"nova\",\"krait\"],\"weapons\":[\"railgun\",\"mines\"],\"selected\":{\"character\":\"krait\",\"zone\":3},\"zonesUnlocked\":4,\"stats\":{\"runs\":37,\"deaths\":1,\"extractions\":36,\"kills\":109093,\"playTime\":8578,\"creditsEarned\":249280,\"bossKills\":13,\"miniBossKills\":45,\"chestsOpened\":55,\"evolutions\":118,\"dailyRuns\":7,\"loginClaims\":30,\"missionsDone\":53,\"adsWatched\":0,\"novaUses\":135,\"dashUses\":33,\"stormUses\":122},\"best\":{\"time\":505.08,\"kills\":11741,\"level\":93,\"combo\":5976,\"credits\":18594},\"zoneBest\":[{\"time\":362.68,\"credits\":709,\"cleared\":true,\"extractions\":2,\"extractHeat\":0},{\"time\":380.23,\"credits\":1805,\"cleared\":true,\"extractions\":1,\"extractHeat\":0},{\"time\":333.62,\"credits\":2105,\"cleared\":true,\"extractions\":1,\"extractHeat\":0},{\"time\":505.08,\"credits\":18594,\"cleared\":true,\"extractions\":32,\"extractHeat\":10}],\"lastRunId\":\"late-r29\",\"recentRunIds\":[\"late-r0\",\"late-r1\",\"late-r2\",\"late-d8\",\"late-r3\",\"late-r4\",\"late-r5\",\"late-r6\",\"late-d16\",\"late-r7\",\"late-r8\",\"late-r9\",\"late-r10\",\"late-d24\",\"late-r11\",\"late-r12\",\"late-r13\",\"late-r14\",\"late-d32\",\"late-r15\",\"late-r16\",\"late-r17\",\"late-r18\",\"late-d40\",\"late-r19\",\"late-r20\",\"late-r21\",\"late-r22\",\"late-d48\",\"late-r23\",\"late-r24\",\"late-r25\",\"late-r26\",\"late-d56\",\"late-r27\",\"late-r28\",\"late-r29\"],\"settings\":{\"music\":true,\"sfx\":true,\"vibration\":true,\"control\":\"fixed\",\"showFps\":false,\"autoAbility\":false,\"musicVol\":1,\"sfxVol\":1,\"quality\":\"auto\",\"stickRight\":false,\"orientation\":\"portrait\",\"lang\":\"auto\"},\"hints\":{\"move\":false,\"portal\":false,\"boss\":false,\"chest\":false,\"death\":true},\"name\":\"VoidVeteran\",\"lastSeenAt\":1801645200000,\"daily\":{\"lastRewardDay\":\"2027-01-29\",\"days\":7,\"boards\":{\"2027-01-29\":[{\"score\":7757,\"time\":121.35,\"kills\":471,\"level\":20,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":3,\"at\":1801213200000,\"name\":\"VoidVeteran\"}],\"2027-01-21\":[{\"score\":7377,\"time\":121.18,\"kills\":381,\"level\":18,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":3,\"at\":1800522000000,\"name\":\"VoidVeteran\"}],\"2027-01-13\":[{\"score\":7761,\"time\":121.75,\"kills\":473,\"level\":20,\"extracted\":true,\"characterId\":\"krait\",\"zoneIndex\":3,\"at\":1799830800000,\"name\":\"VoidVeteran\"}],\"2027-01-05\":[{\"score\":9613,\"time\":127,\"kills\":504,\"level\":22,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":3,\"at\":1799139600000,\"name\":\"VoidVeteran\"}],\"2026-12-28\":[{\"score\":7643,\"time\":121.23,\"kills\":414,\"level\":20,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":3,\"at\":1798448400000,\"name\":\"VoidVeteran\"}],\"2026-12-20\":[{\"score\":7803,\"time\":121.17,\"kills\":444,\"level\":21,\"extracted\":true,\"characterId\":\"krait\",\"zoneIndex\":3,\"at\":1797757200000,\"name\":\"VoidVeteran\"}],\"2026-12-12\":[{\"score\":7239,\"time\":121.27,\"kills\":462,\"level\":15,\"extracted\":true,\"characterId\":\"vex\",\"zoneIndex\":0,\"at\":1797066000000,\"name\":\"VoidVeteran\"}]},\"best\":{\"2027-01-29\":7757,\"2027-01-21\":7377,\"2027-01-13\":7761,\"2027-01-05\":9613,\"2026-12-28\":7643,\"2026-12-20\":7803,\"2026-12-12\":7239}},\"login\":{\"lastDay\":\"2027-02-02\",\"claims\":30},\"missions\":{\"day\":\"2027-02-02\",\"list\":[{\"id\":\"funke\",\"tier\":0,\"progress\":500,\"done\":true},{\"id\":\"runs\",\"tier\":2,\"progress\":1,\"done\":false},{\"id\":\"heat\",\"tier\":0,\"progress\":2,\"done\":true}],\"swaps\":0},\"mining\":{\"lastAt\":1801558800000},\"collection\":{\"weapons\":{\"plasma\":true,\"drones\":true,\"wave\":true,\"chain\":true,\"mines\":true,\"railgun\":true},\"evolutions\":{\"plasmaStorm\":true,\"droneHalo\":true,\"novaBastion\":true,\"stormNet\":true,\"singularity\":true,\"ionLance\":true},\"passives\":{\"overclock\":true,\"lens\":true,\"plating\":true,\"sensor\":true,\"cell\":true,\"servo\":true,\"magnet\":true},\"enemies\":{\"glitch\":28434,\"brute\":4807,\"dasher\":4098,\"shooter\":1891,\"splitter\":3965,\"hunter\":32,\"boss1\":1,\"phalanx\":13,\"boss2\":1,\"boss3\":1,\"funke\":61976,\"weber\":3864,\"boss4\":10},\"abilities\":{\"nova\":true,\"storm\":true,\"dash\":true}},\"achievements\":{\"extract1\":1796547600000,\"kills1k\":1796547600000,\"mini1\":1796547600000,\"boss1\":1796547600000,\"phalanx1\":1796547600000,\"combo100\":1796547600000,\"combo500\":1796547600000,\"level30\":1796547600000,\"evolve1\":1796547600000,\"book50\":1796547600000,\"boss2\":1796720400000,\"boss3\":1796893200000,\"heat3\":1796893200000,\"runners\":1797066000000,\"kills10k\":1797066000000,\"boss4\":1797066000000,\"funke500\":1797066000000,\"allBosses\":1797066000000,\"earn10k\":1797238800000,\"mini10\":1797411600000,\"heat6\":1797411600000,\"evolveAll\":1797411600000,\"weber250\":1797411600000,\"ionHeat5\":1797411600000,\"login7\":1797584400000,\"extract10\":1797757200000,\"heat10\":1798102800000,\"ionExtract10\":1798448400000,\"storm8\":1798966800000,\"survive8\":1798966800000,\"voidStorm50\":1798966800000,\"nova100\":1799830800000,\"phalanx10\":1800003600000,\"skins10\":1800349200000,\"daily7\":1801213200000,\"kills100k\":1801213200000},\"pass\":{\"season\":4,\"xp\":1601,\"premium\":true,\"claimed\":{\"free\":[1,3],\"premium\":[1,2,3,4]}},\"cosmetics\":{\"owned\":[\"default\",\"sunset\",\"matrix\",\"aurora\",\"cobalt\",\"volt\",\"comet\",\"stormrider\",\"heartbeat\",\"ember\",\"glitch\",\"stormrunner\",\"worldbreaker\"],\"selected\":\"worldbreaker\"},\"purchases\":{\"noads\":false,\"starter\":false,\"passSeasons\":[4],\"tx\":[]},\"boostUntil\":0,\"ads\":{\"runsSinceInterstitial\":37,\"offerShown\":{\"starter\":false},\"doubled\":null},\"seen\":{\"missions\":null,\"achievements\":0,\"collection\":0},\"mastery\":{\"runners\":{\"vex\":5300,\"nova\":100,\"krait\":140},\"weapons\":{\"plasma\":3000,\"drones\":400,\"chain\":400,\"wave\":400,\"railgun\":400,\"mines\":475}},\"weekly\":{\"lastRewardWeek\":\"2026-12-07\",\"tierWeeks\":[2,1,0],\"weeks\":{\"2026-12-07\":{\"tier\":2,\"best\":18250,\"runs\":3,\"board\":[{\"score\":18250,\"time\":251.4,\"kills\":913,\"level\":21,\"extracted\":true,\"characterId\":\"nova\",\"zoneIndex\":1,\"at\":1801641600000,\"name\":\"VoidVeteran\"},{\"score\":9100,\"time\":122,\"kills\":402,\"level\":13,\"extracted\":false,\"characterId\":\"nova\",\"zoneIndex\":1,\"at\":1801638000000,\"name\":\"VoidVeteran\"}]},\"2026-11-30\":{\"tier\":1,\"best\":6400,\"runs\":1,\"board\":[{\"score\":6400,\"time\":95.5,\"kills\":250,\"level\":10,\"extracted\":false,\"characterId\":\"vex\",\"zoneIndex\":0,\"at\":1800954000000,\"name\":\"VoidVeteran\"}]}}}}"
+ },
+ "expect": {
+  "v4Credits": 85340,
+  "rollbackRunCredits": 140,
+  "creditsAfterRollbackRun": 85480,
+  "runsAfter": 38,
+  "seeded": {
+   "runners": {
+    "vex": 100,
+    "nova": 100,
+    "krait": 100
+   },
+   "weapons": {
+    "plasma": 400,
+    "drones": 400,
+    "chain": 400,
+    "wave": 400,
+    "railgun": 400,
+    "mines": 400
+   }
+  },
+  "mastery": {
+   "runners": {
+    "vex": 5300,
+    "nova": 100,
+    "krait": 140
+   },
+   "weapons": {
+    "plasma": 3000,
+    "drones": 400,
+    "chain": 400,
+    "wave": 400,
+    "railgun": 400,
+    "mines": 475
+   }
+  },
+  "weekly": {
+   "lastRewardWeek": "2026-12-07",
+   "tierWeeks": [
+    2,
+    1,
+    0
+   ],
+   "weeks": {
+    "2026-12-07": {
+     "tier": 2,
+     "best": 18250,
+     "runs": 3,
+     "board": [
+      {
+       "score": 18250,
+       "time": 251.4,
+       "kills": 913,
+       "level": 21,
+       "extracted": true,
+       "characterId": "nova",
+       "zoneIndex": 1,
+       "at": 1801641600000,
+       "name": "VoidVeteran"
+      },
+      {
+       "score": 9100,
+       "time": 122,
+       "kills": 402,
+       "level": 13,
+       "extracted": false,
+       "characterId": "nova",
+       "zoneIndex": 1,
+       "at": 1801638000000,
+       "name": "VoidVeteran"
+      }
+     ]
+    },
+    "2026-11-30": {
+     "tier": 1,
+     "best": 6400,
+     "runs": 1,
+     "board": [
+      {
+       "score": 6400,
+       "time": 95.5,
+       "kills": 250,
+       "level": 10,
+       "extracted": false,
+       "characterId": "vex",
+       "zoneIndex": 0,
+       "at": 1800954000000,
+       "name": "VoidVeteran"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

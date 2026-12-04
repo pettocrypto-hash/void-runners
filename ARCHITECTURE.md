@@ -1001,7 +1001,7 @@ getroffenen Entscheidungen zusammen. Inhalte/Zahlen stehen in `src/config.js` (`
   Runs / 20 % Tode, billigster Kauf zuerst, mit Tagesbonus, Missionen, Daily, Mining, Pass): 4 Runs + Daily
   pro Tag → Shop nach 18–20 Tagen komplett (6,6–8,1 h Spielzeit, danach ≈ 24–31k Credits/Tag; Stand 1.x, mit
   ION-STURM und den Spezialattacken ging es 2.0 deutlich schneller, §30), schwache
-  Builds 33 Tage, 1 Run am Tag ≈ 66 Tage; danach halten die Sammler-Skins (50.000 / 100.000 / 200.000) die
+  Builds 33 Tage, 1 Run am Tag ≈ 66 Tage; danach halten die Sammler-Skins (50.000 / 100.000 / 200.000; 2.1: 5.000 bis 35.000, §31) die
   Credits bis ≈ Tag 30–32 wertvoll; Tor-K = Zone 3 (≈ 6.800). Glück erhöht Heil-/Magnet-Chancen und die
   Elite-Beute, nie die normale Credit-Drop-Chance.
 
@@ -1303,10 +1303,10 @@ als Test beschriftet.
   dieser Saison aus; ein neuer Kauf (`restored: false`) einer Saison, die das Profil schon ohne Premium
   beendet hat (Kauf erst später abgeschlossen, Profil der Uhr voraus), gilt für die laufende Saison; ein
   Wiederherstellen verschiebt nie eine alte Saison.
-- **Skins (rein kosmetisch):** Schiff- und Spurfarbe ersetzen die Charakterfarbe. Quellen: Pass (gratis
+- **Skins (bis 2.0.4 rein kosmetisch; 2.1: fünf Skins geben einen Bonus im Run, §31):** Schiff- und Spurfarbe ersetzen die Charakterfarbe. Quellen: Pass (gratis
   Synthwave/Toxin/Kryo, premium Gold-Chrom/Inferno/Void/Prisma), Starterpaket (Starter-Chrom), Erfolg
   (Veteran), Shop für Credits (Abendrot 6.000, Matrix 12.000, Polarlicht 25.000 und die Sammler-Skins Kobalt
-  50.000, Hochspannung 100.000, Hologramm 200.000 – Credit-Abfluss, wenn die Upgrades voll sind). Ein gekaufter Skin (und der des Starterpakets) wird gleich angelegt, verliehene nicht;
+  50.000, Hochspannung 100.000, Hologramm 200.000 – Credit-Abfluss, wenn die Upgrades voll sind; 2.1: neue Preise, §31). Ein gekaufter Skin (und der des Starterpakets) wird gleich angelegt, verliehene nicht;
   doppelte zahlen `cosmetics.duplicateCredits`. Auswahl im Shop-Tab SKINS; das Menü zeigt den gewählten Runner
   in Skin-Farbe; der Renderer baut das Skin-Schiff beim Run-Start vor.
 - **Werbung (Mock, fair):** Rewarded, immer freiwillig, jeder Werbe-Knopf mit kleinem Video-Symbol (mit
@@ -2416,7 +2416,7 @@ skins have a signature effect“). 2.0.1: `ghost` Neon-Geist und `corona` Sonnen
 - `chrome` **Starter-Chrom**: vorher kaum von Kryo zu unterscheiden. Jetzt Stahlsilber `#a9b2bf` mit Kupferspur
   `#ffb36b`. Die Flanke zum Licht hin leuchtet, je nach Flugrichtung. Alle 2,4 s läuft ein Spiegelreflex von der
   Spitze zum Heck, mit einem Lichtstern an der Spitze und dann an einer Flügelspitze.
-- `holo` **Hologramm**: der teuerste Credit-Skin, vorher ohne Effekt. Jetzt ein Projektionsrahmen aus vier Ecken,
+- `holo` **Hologramm**: der teuerste Credit-Skin (2.1: 35.000 wie Prismenbruch, dazu +10 % Schaden, §31), vorher ohne Effekt. Jetzt ein Projektionsrahmen aus vier Ecken,
   Farbversatz Rosa/Cyan, Scanlinien mit Bildlauf-Balken und alle 2,2 s eine kurze Bildstörung (der Rumpf reißt in
   zwei Streifen). Mit „Bewegung reduzieren“ gibt es keine Bildstörung.
 
@@ -2912,7 +2912,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - erscheint nur, solange man keins von beiden besitzt,
   - Wiederherstellen und der Abgleich beim Start (`storeOwnsMore`) kennen es.
 - **Echtgeld-Skins** `skinghost` „Neon-Geist“ (0,99 €) und `skinsolar` „Sonnensturm“ (1,99 €; 2.0.4: 4,99 € und 9,99 €, nur in der App, §29):
-  - rein optisch: Skins mit `source: 'product'`, `product: <id>`, je mit eigener Spur, Aura und Funken,
+  - rein optisch (bis 2.0.4; 2.1: getragen +20 % Schaden und +20 % HP, beide 9,99 €, §31): Skins mit `source: 'product'`, `product: <id>`, je mit eigener Spur, Aura und Funken,
   - kaufbar im Reiter PREMIUM und direkt im Reiter SKINS (Preis aus dem Store),
   - nach dem Kauf sofort angelegt; Wiederherstellen gibt den Skin zurück.
 - **Kernboost bei Stufe 25 gedeckelt** (Entscheidung vom 02.12.2026, vorher 100):
@@ -3134,3 +3134,225 @@ verschiedener Stärke (`PLAN-SCHWIERIGKEIT.md`, Skripte in `tools/balance/`).
 **Messen:** `tools/balance/` (`career.mjs`, `boss-rate.mjs`, `first-run.mjs`, `lib.mjs`; die Nutzung steht in den
 Kopfzeilen). `VR_REPO` wählt einen anderen Stand, zum Beispiel aus `git archive <commit> src`. Die 2.0.4-Hebel sind im
 Spiel: Gemessen wird mit `base`.
+
+## 31. 2.1 – Profil-Version 4, Meisterschaft (Kern), Zonen-Schritt und Heat-Deckel
+
+**Stand 04.12.2026:** in Arbeit, nichts veröffentlicht. Plan und Entscheidungen des Nutzers: `PLAN-2.1.md`. Gebaut sind
+bisher die Basis (Profil-Schritt, Kern der Meisterschaft, Farben der Runner), die Schwierigkeit je Zone, die Credits
+(Entscheidung „A und B“) und die Skin-Preise und Skin-Boni. Offen sind die Anzeige der Meisterschaft, die
+Wochen-Herausforderung und die Erinnerungen.
+
+**Profil-Version 4** (`src/meta/profile.js`):
+- Der Schritt 3 → 4 benennt keine Id um und kürzt keine Liste. Neu sind die Blöcke `mastery` (rohe XP je Runner und
+  Waffe) und `weekly` (Wochen-Herausforderung); beide kommen aus der Normalisierung.
+- Der Schritt selbst setzt nur den Startwert der Meisterschaft für Spielstände von vor 2.1 (`seedMastery`,
+  `CONFIG.mastery.seed`): Waffen aus dem Sammelbuch 100 XP, entwickelte 400 XP, eigene Runner 100 XP, sobald ein Run
+  gespielt wurde. Er läuft einmal; vorhandene XP senkt er nie.
+- Die Versionsnummer schützt den Rückweg: 2.0.x (Version 3) und ein alter Tab der Web-Demo lassen beide Blöcke eines
+  Version-4-Spielstands unangetastet. Ohne den Schritt würfen sie sie weg; bei der Rückkehr zu 2.1 begänne die
+  Meisterschaft neu, und die Wochen-Stufe würde ein zweites Mal bezahlt.
+- 2.1 bringt kein Shop-Upgrade. Kernboost bleibt darum unberührt (§29 A); `tests/kernboost.test.mjs` führt Version 4 mit
+  derselben Upgrade-Liste.
+
+**Meisterschaft, Kern** (`src/meta/mastery.js`, `CONFIG.mastery`):
+- Stufen 1–10 je Runner und Waffe aus roher XP. Die Tabelle wird nur angehängt, Schwellen steigen nie.
+- Ein Run bringt die XP der Pass-Formel (`runPassXp`). Jede Waffe, die man am Ende hält, bekommt Run-XP × (Stufe im Run,
+  +1 wenn entwickelt) ÷ `weaponShare` (6).
+- Gebucht wird einmal je Run in `applyRunResult`, direkt nach dem Sammelbuch. Daily-Runs zählen; CREDITS VERDOPPELN und
+  der Booster geben keine XP.
+- Nur kosmetisch: Weder die Simulation noch der Shop noch Kernboost lesen den Block (§29 C).
+
+**Farben der Runner** (`CONFIG.characters`): NOVA ist grün wie ihr Drohnen-Orbit, KRAIT rosa wie seine Schockwelle
+(Korrektur des Nutzers vom 04.12.2026). Jeder Runner trägt damit die Farbe seiner Startwaffe.
+
+**Schwierigkeit je Zone.** Anlass: Beim Test aller Zonen war 2.0.4 dem Nutzer viel zu leicht. Die erste DEV-APK
+(Schritt +20 / 40 / 60 %, Credits ×1,3 / 1,6 / 2,0) war ihm zu schwer; außerdem ließ sich Zone 1 als Credit-Farm
+spielen und Heat schon dort voll machen. Gebaut ist darum (Entscheidung vom 04.12.2026, 17:10 Uhr):
+- **Zonen-Schritt** (`CONFIG.zoneStep`, angewendet in `heatMods`, `src/game/world.js`): Für die Zone mit Index i halten
+  Horde und Mini-Bosse `1 + hp × i` mal so viel aus und alles trifft `1 + damage × i` mal so hart; `hp: 0.1`,
+  `damage: 0.05`.
+  - Horde ×1 / 1,54 / 2,4 / 3,38, Mini-Bosse ×1 / 1,32 / 1,74 / 1,56, Schaden ×1 / 1,155 / 1,32 / 1,4375.
+  - Zonen-Bosse: `bossHpMul + dailyBossHpMul × hp × i`, also OVERSEER 26.000, SANDWURM 52.200, VOID-HERZ 60.682,5,
+    TEMPEST 66.495.
+  - Die Werte in `CONFIG.zones` bleiben die von 2.0.4; was ein Run spielt, steht in `world.mods`. Ein Schritt von 0
+    schaltet die Regel ab. XP je Zone bleibt.
+- **Heat-Deckel je Zone** (`CONFIG.zones[i].heatMax` = 3 / 5 / 7 / 10):
+  - Ein Run spielt mit `min(Profil-Heat, Deckel)`. `createWorld` klemmt, `world.heat` ist das gespielte Heat; Ergebnis,
+    HUD und Ranglisten-Eintrag tragen es.
+  - `progression.nextHeat(heat, outcome, daily, zoneIndex)`: Eine Extraktion hebt Heat nur bis zum Deckel der Zone,
+    ein Tod senkt es wie bisher. Liegt das Profil-Heat über dem Deckel, bleibt es stehen, bei Extraktion und Tod.
+  - Kein Spielstand wird geändert: Ein Profil mit Heat 10 behält es und spielt in Zone 1 mit Heat 3.
+  - Bremst der Deckel eine Extraktion, sagt das Ergebnis, wo es mehr Heat gibt (`heatCapText`, Notiz `kind: 'info'`).
+  - Helfer: `shop.zoneHeatMax(zoneIndex)` (dort, um einen Import-Kreis zwischen `progression` und `missions` zu
+    vermeiden), `progression.runHeat`, `game/world.js` `zoneHeatMax`. Simulation und Meta spiegeln sich;
+    `tests/heat-cap.test.mjs` vergleicht beide für jede Zone und jedes Heat.
+  - Die Mission „Extrahiere bei Heat n“ wird nur so weit gezogen, wie die offenen Zonen tragen (`missions.reachHeat`).
+  - Die Erfolge bleiben: Heat 6 braucht jetzt Zone 3, Heat 10 Zone 4.
+- **Credits:** `creditMul` wieder 1 / 1,5 / 2,2 / 3,0 (wie 2.0.4, gleich `dailyCreditMul`), `heat.credits` 0,10 statt
+  0,25 (zuerst 0,15; 0,10 seit der Entscheidung „A und B“, siehe unten). Der höchste Faktor je Zone (Zone × Heat am
+  Deckel) ist ×1,3 / 2,25 / 3,74 / 6; in 2.0.4 waren es ×3,5 / 5,25 / 7,7 / 10,5.
+- **Anzeige:** Das Menü zeigt das Heat des nächsten Runs („HEAT 3 · statt 8“, „HEAT 3 · Limit“), die Zonen-Kacheln den
+  Deckel („bis 3“). Das Portal sagt am Deckel, dass Heat nicht weiter steigt (`menuModel.runHeat / heatCap /
+  heatCapText`, `portalModel.capText`).
+- **Die Daily bleibt die Welt von 2.0.4:** kein Zonen-Schritt, Heat 0, `dailyBossHpMul`, `dailyCreditMul`. Ältere
+  Versionen tragen auf dieselben Bretter ein, `MIN_VERSION` bleibt 2.0.1. `tests/balance-2.1.test.mjs` spielt dafür einen
+  aufgezeichneten 2.0.4-Run je Zone nach (`tests/fixtures/daily-golden-2.0.4.json`, `tools/make-daily-golden.mjs`).
+- **Rangliste:** Eingetragen wird das gespielte Heat. Der Server nimmt 0 bis `heat.max` an, es braucht keinen Deploy.
+  Geräte mit 2.0.4 können weiter Zone-1-Runs mit Heat 10 auf die normalen Bretter schicken, bis `MIN_VERSION` steigt
+  (Entscheidung des Nutzers beim Release).
+
+**Belohnungen wachsen mit der Zone** (Entscheidung „A und B“ des Nutzers vom 04.12.2026, abends; `PLAN-2.1.md` §4).
+Anlass: Späte Runs brachten etwa siebenmal so viel wie alle täglichen Belohnungen zusammen.
+- **A:** `CONFIG.zones[i].rewardMul` = 1 / 1,5 / 2,2 / 3,0. `shop.zoneRewardMul(profile)` ist der Faktor der höchsten
+  offenen Zone (nie unter 1), `shop.zoneReward(profile, credits)` der Betrag damit, in 10er-Schritten und nie unter dem
+  Grundbetrag.
+  - Er gilt für die Credits von Tagesbonus (`login.loginReward(index, profile)`), Missionen (`missions.viewOf`,
+    `applyRunToMissions`) und Daily-Belohnung (`daily.recordDaily`, `views.dailyReward`).
+  - Pass-XP, Mining, Pass-Stufen und Erfolge bleiben unverändert.
+  - `applyRunResult` öffnet eine Zone, bevor Missionen und Daily gebucht werden: Der Run, der die Zone öffnet, wird
+    schon mit dem neuen Faktor bezahlt.
+  - Eine erledigte Mission merkt sich ihren Betrag (`paid`, in `normMissions` nur an erledigten Einträgen) und zeigt
+    ihn weiter. Vor 2.1 erledigte Missionen zeigen den Tabellenwert.
+- **B:** `CONFIG.heat.credits` 0,10. Heat am Deckel zahlt ×1,3 / 1,5 / 1,7 / 2,0.
+- Die Daily selbst (Punkte, Welt, `dailyCreditMul`) bleibt unberührt; nur ihre Belohnung in Credits wächst.
+
+**Skins: Preise und Boni** (Vorgabe des Nutzers vom 04.12.2026, abends):
+- **Preise für Credits:** Abendrot, Matrix, Polarlicht, Kobalt je 5.000; Hochspannung und Herzschlag je 10.000; Glutkern
+  20.000; Prismenbruch und Hologramm je 35.000. Alle neun zusammen 130.000 (2.0.4: 663.000). Niemand bekommt etwas
+  erstattet, auch nicht, wer in 2.0.4 teurer gekauft hat (Entscheidung des Nutzers vom 04.12.2026, `PLAN-2.1.md` §8,
+  Entscheidung 13).
+- **Boni** (`CONFIG.cosmetics.skins[id].bonus`, Anteile am Endwert): Prismenbruch, Hologramm und der Erfolgs-Skin
+  Weltenbrecher `{ damage: 0.1 }`, Neon-Geist und Sonnensturm `{ damage: 0.2, maxHp: 0.2 }`. `skinghost` kostet im Spieltext 9,99 € wie `skinsolar`;
+  den Preis in der Play Console setzt der Nutzer, und erst mit dem Release von 2.1.
+- **Weg des Bonus:**
+  - `cosmetics.skinBonus(id)` prüft den Eintrag: nur `damage` und `maxHp`, nur Werte über 0, höchstens +100 %.
+  - `cosmetics.wornSkinBonus(profile)` nimmt den getragenen Skin, also den gewählten, den das Profil auch besitzt. Es
+    zählt immer nur dieser eine.
+  - `shop.computeMetaBonuses(profile)` gibt dann zusätzlich `mul: { damage: 1.2, maxHp: 1.2 }` zurück. Ohne Bonus fehlt
+    das Feld, die MetaBonuses sind dann die von 2.0.4.
+  - `game/stats.js` `recomputeStats` multipliziert nach `(Basis + ADD) × (1 + PCT)` und vor den Grenzen aus
+    `CONFIG.stats`. Der Bonus ist damit ein echter Faktor: +20 % sind 20 % mehr, auch mit allen Upgrades und Kernboost.
+    Fremde Schlüssel und ungültige Faktoren ändern nichts.
+  - Die Option `skin` von `createWorld` bleibt reines Aussehen.
+- **Die Daily kennt keinen Bonus:** `createWorld` verwirft dort alle MetaBonuses. Ein Schnappschuss behält `meta.mul`,
+  ein fortgesetzter Run also seinen Bonus.
+- **Anzeige:** `skinsView` liefert `bonus` und `bonusText` („+10 % Schaden“, „+20 % Schaden · +20 % HP“), die Skin-Karte
+  zeigt die Zeile in Grün (`.vr-srow-fx.is-bonus`), die Skin-Leiste im Menü nennt den Bonus des getragenen Skins. Der
+  Hinweis unter SKINS und die Produkttexte sagen nicht mehr „rein optisch“. `views.damageMulOf` rechnet den Faktor
+  ein, die Zeilen Waffenkalibrierung und Kernboost zeigen also den echten Startschaden.
+- **Web-Demo:** Bis 2.0.3 gab es die beiden Kauf-Skins dort als kostenlosen Testkauf. `demoBoosted`
+  (`src/services/purchases.js`) zählt darum auch ein Profil, das einen Kauf-Skin mit Bonus besitzt: Es kommt nicht in
+  die Online-Rangliste. In der App ist jeder Kauf echt, dort gilt die Regel nicht.
+- **Rangliste:** Die Bots von `tests/ranking-bot.mjs` tragen den stärksten Bonus-Skin; der Test L4 bewertet jeden Run
+  mit dem gespielten Heat. Gemessen mit 288 Bot-Runs (Maximum des Shops, je zur Hälfte mit und ohne Skin): kein
+  ehrlicher Run markiert, Punkte im Schnitt +4 %, höchster Run 115 % statt 114 % der Hüllkurve (markiert ab 125 %).
+  `LIMITS` und `ENVELOPE` bleiben, es braucht keinen Deploy. Der längste Bot-Run dauerte 17:50 min (ohne Skin,
+  markiert ab 20:00): vor dem Release mit `tools/ranking-envelope.mjs` ganz nachmessen.
+
+**Reihenfolge der Skins** (Wunsch des Nutzers vom 04.12.2026, abends: geordnet, die besten ganz zum Schluss):
+- `cosmetics.skinOrder()` liefert jede Id aus `SKIN_IDS` genau einmal: Werkslack, die Skins für Credits nach Preis, die
+  Pass-Skins Saison für Saison, die Erfolgs-Skins, Starter-Chrom, Kauf-Skins ohne Bonus; ganz am Ende die Skins mit
+  Bonus, sortiert nach der Summe ihrer Anteile (der stärkste zuletzt). Bei Gleichstand gilt die Reihenfolge aus `CONFIG`.
+- `skinsView` listet in dieser Reihenfolge, die Skin-Leiste im Menü (`views.menuSkins`) folgt ihr damit.
+- Nur Anzeige: `SKIN_IDS`, `ownedSkins` und der Spielstand bleiben in der Reihenfolge aus `CONFIG`. Die Reihenfolge
+  wird bei jedem Aufruf aus `CONFIG` gelesen, nichts davon wird gespeichert.
+
+**Querformat als Standard** (Wunsch des Nutzers vom 04.12.2026, abends; Hochformat bleibt die Option):
+- `DEFAULT_SETTINGS.orientation` ist `'landscape'` (`src/meta/profile.js`, Kopie in `src/main.js`); unbekannte Werte
+  werden zu Querformat. Die Einstellungen nennen Querformat zuerst.
+- **Einmaliger Wechsel:** 2.0.x speichert in jedem Spielstand `'portrait'`, gewählt oder nicht. Der Merker
+  `settings.landscapeDefault` sagt, dass ein Spielstand den Wechsel hinter sich hat. Fehlt er, setzt
+  `normalizeProfile` die Ausrichtung einmal auf Querformat und den Merker auf `true`; danach bleibt die Wahl des
+  Spielers unangetastet. Der Merker ist keine Einstellung: `setSetting` und `onSetting` lehnen ihn ab. 2.0.x behält
+  ihn in einem neueren Spielstand (unbekannte Einstellungen bleiben dort erhalten).
+- **Android:** `AndroidManifest.xml` startet mit `sensorLandscape`, `MainActivity.applySavedOrientation` nimmt ohne
+  gespeicherte Wahl Querformat. Eine Installation von 2.0.x hat `landscape = false` gespeichert: Sie öffnet nach dem
+  Update einmal im Hochformat und dreht dann, sobald das Spiel den Wechsel meldet (`VrSystem.setOrientation`).
+- **Start der App:** Die nativen Plugins können vor dem Profil geladen sein. `main.js` sperrt die Ausrichtung dann
+  noch nicht (`if (profile) applyOrientation()`), sonst gälte kurz der Standard: Die App eines Spielers mit der anderen
+  Wahl drehte sich bei jedem Start hin und zurück. Diese Lücke gab es seit 2.0 für Querformat-Spieler; mit dem neuen
+  Standard hätte sie die Hochformat-Spieler getroffen.
+- **Vor dem ersten Bild:** `index.html` setzt `html.vr-landscape` in einem kleinen Skript im `<head>`, nach
+  derselben Regel wie `normalizeProfile` (Hochformat nur mit `orientation: 'portrait'` und dem Merker). Sonst wäre die
+  Seite bis zum Start von `main.js` eine Hochformat-Seite, und ein quer gehaltenes Handy zeigte „Bitte ins Hochformat
+  drehen“. Wer die Regel ändert, ändert beide Stellen; `tests/landscape.test.mjs` vergleicht sie.
+- **Tablets und Falt-Handys (Android 16):** Mit `targetSdk 36` ignoriert Android ab 600 dp kleinster Breite jede
+  Sperre der Ausrichtung (Manifest und `setRequestedOrientation`), außer bei Spielen. Das Manifest nennt darum
+  `android:appCategory="game"`. Ohne das zeigte ein aufrecht gehaltenes Tablet den Hinweis „Bitte ins Querformat
+  drehen“. Auf einem solchen Gerät ist es nicht getestet.
+- **Web:** `manifest.webmanifest` `"orientation": "landscape"`. Ein Browser-Tab kann nicht sperren; dort bleibt der
+  Dreh-Hinweis mit „Hochformat verwenden“.
+- Ein laufender oder fortgesetzter Run behält seinen Rahmen (`world.frame`, §28), der Wechsel gilt ab dem Ergebnis.
+- Entschieden (`PLAN-2.1.md` §8, Entscheidung 15, 04.12.2026): Bestandsspieler werden einmal umgestellt. Der Schritt
+  3 → 4 setzt den Merker darum **nicht**; täte er es, begännen nur neue Profile im Querformat.
+- Vor dem Release: Gerätekatalog in der Play Console prüfen (die Start-Ausrichtung im Manifest ist ein Filter-Merkmal).
+
+**Meisterschafts-Anzeige (M1, 04.12.2026):**
+- `src/meta/mastery.js`: `romanNumeral`, `runnerRank`, `weaponRank`, `masteryFrame`, `masteryLevelLabel`
+  („MEISTER IV“), `masteryTitle`, `masteryLadder`, `masteryGoals`. Alles wird bei jeder Anzeige aus der XP
+  abgeleitet, nichts gespeichert.
+- `src/meta/views.js`: `masteryModel(profile)` (`{ runners, weapons, goals }`), im `menuModel` je Runner
+  `mastery` (nur eigene Runner ab Stufe 1), `masteryRunModel(reward.mastery)` für das Ergebnis. Normalisierer in
+  `src/ui/models.js`: `normMastery`, `normMasteryBadge`, `normMasteryRun`.
+- `src/ui/screens/mastery.js`: Fenster mit den Reitern RUNNER und WAFFEN, registriert in `ui.js`
+  (`showMastery`, `hideMastery`), geöffnet von `main.js` `openMastery(runnerId?)` über das Abzeichen der
+  Runner-Karte. Eine fokussierte Karte rollt nur die Liste, nie mit `scrollIntoView` (das verschiebt auch die
+  Vorfahren).
+- Menü: `masteryBadgeHtml` (das Abzeichen nutzt `<strong class="vr-char-mlv">`, kein `<b>`: die Namenszeile
+  gestaltet jedes `<b>` als Runner-Namen), Kartenrahmen `fr-bronze` bis `fr-master`. Ergebnis: `masteryRowHtml`
+  nach der Pass-Zeile; ein Run ohne XP zeigt keine Zeile.
+- Die einzige Endlos-Animation (`.vr-char.fr-master::before`) ruht unter `#app.vr-idle`, unter einem deckenden
+  Fenster und bei reduzierter Bewegung.
+- Noch offen (M2): Waffen-Abzeichen außerhalb des Fensters, Spur-Stile, Meister-Skins.
+
+**Gemessen** (`tools/balance/`, Nutzung in den Kopfzeilen; echte `src/game` und `src/meta`, Bots wie in §30):
+- `zone-pay.mjs`: behaltene Credits pro Minute je Ausbau, Zone, Heat und Spielweise (am 3. Portal extrahieren oder für
+  den Boss bleiben). Beim besten Heat der Zone, Profi-Bot: mittlerer Ausbau 196 / 228 / 263 / 207, starker 270 / 488 /
+  714 / 686, voller 353 / 673 / 1.139 / 1.227. Ab mittlerem Ausbau ist Zone 1 die schlechteste Farm; ohne Ausbau zahlt
+  sie am meisten. Zone 4 lohnt sich erst mit starkem Ausbau und ihrem höheren Heat.
+- `income-mix.mjs`: neue Profile, 30 Tage × 4 Runs, Credits aus Runs gegen tägliche Belohnungen (Tagesbonus, Mining,
+  Daily, Missionen, Gratis-Pass) und einmalige Erfolge.
+  - Wie gebaut (A und B): Späte Tage bringen dem Profi ≈ 13.800 Credits aus Runs gegen ≈ 4.800 aus Belohnungen
+    (≈ 2,9 : 1). Über 30 Tage sind es 468.000 Credits, 67 % aus Runs, 27 % aus Belohnungen, 6 % aus Erfolgen. Die
+    Hälfte aller Upgrades ist an Tag 17–18 bezahlt, alle um Tag 30.
+  - Vor der Entscheidung (`rw=1,1,1,1 hc=0.15`): ≈ 16.700 gegen ≈ 2.500 (≈ 7 : 1), zusammen 479.000.
+  - Mit den Werten von 2.0.4: ≈ 32.000 gegen ≈ 2.800, alle Upgrades an Tag 18–19.
+  - Die ganze Auswertung steht in `PLAN-2.1.md` §4.
+
+**Tests:**
+- `tests/heat-cap.test.mjs`: Deckel je Zone, Simulation gegen Meta für jede Zone und jedes Heat, `nextHeat`, zwölf
+  Extraktionen in Zone 1 enden bei Heat 3, ein Profil über dem Deckel behält sein Heat, Texte, Heat-Mission, Menü- und
+  Portal-Modell. Gegenprobe mit 30 absichtlichen Fehlern (der alte Code und naheliegende Versehen): alle gefangen.
+- `tests/balance-2.1.test.mjs`: Schritt für Horde, Mini-Bosse, Zonen-Bosse und Schaden, Credits und Höchstfaktoren,
+  Schritt 0, die Daily Feld für Feld und als nachgespielter 2.0.4-Run.
+- `tests/economy-2.1.test.mjs`: Faktor je Zone, 10er-Schritte, Tagesbonus-Woche, Missionen (gezeigt, gezahlt, `paid`),
+  Daily-Belohnung, der Run, der eine Zone öffnet, was gleich bleibt, Skin-Preise. Gegenprobe: 37 absichtliche Fehler,
+  alle gefangen.
+- `tests/skin-bonus.test.mjs`: welche Skins welchen Bonus haben, Preise und Produkttexte, Prüfung von `skinBonus`,
+  nur getragen und nur im Besitz, echter Faktor für jeden Runner und mit vollem Shop, Neuberechnung und Schnappschuss,
+  ungültige Faktoren, die Daily ohne Bonus, Shop-Karte und Menü, `demoBoosted`. Gegenprobe: 54 absichtliche Fehler,
+  alle gefangen. `tests/ranking.test.mjs` (L4) prüft, dass die Bots den Skin wirklich tragen.
+- `tests/skins.test.mjs`: die Reihenfolge der Anzeige (jede Id einmal, Gruppen, Preis, Bonus-Skins am Ende, Shop-Liste
+  und Menü-Leiste, aus `CONFIG` gelesen). Gegenprobe: 5 absichtliche Fehler, alle gefangen.
+- `tests/landscape.test.mjs`: Querformat als Standard, der einmalige Wechsel eines Spielstands von vor 2.1 und die Wahl
+  danach, Android-Manifest (auch `appCategory`), `MainActivity`, Web-Manifest, `main.js`, das frühe Skript in
+  `index.html` (stimmt in jedem Fall mit dem Profil überein), Reihenfolge in den Einstellungen. Gegenprobe:
+  5 absichtliche Fehler, alle gefangen.
+- `tests/mastery-view.test.mjs`: Helfer, Modelle, Normalisierer, Fenster, Abzeichen, Ergebniszeile, Verdrahtung in
+  `main.js`, CSS. Gegenprobe des Agenten: 16 absichtliche Fehler, alle gefangen.
+- `tests/profile-2.1.test.mjs`, `tests/saves-2.0.4.test.mjs` (echte 2.0.4-Spielstände, Update und Rückweg),
+  `tests/mastery.test.mjs`, `tests/runner-colors.test.mjs`, `tests/kernboost.test.mjs` (Version 4).
+- `tests/sim.test.mjs`, Zonen-Gate (mittlerer Ausbau, Heat 0, Bot ohne Attacken): Dieses Profil ist ab VOID-KERN
+  gewollt unterlegen, das Gate steht darum auf den neuen Messwerten. JÄGER im Schnitt ≤ 60 s (VOID-KERN 51 s, vorher
+  ≈ 35 s). Zonen-Boss besiegt: SYNTH-WÜSTE ≥ 35 %, VOID-KERN ≥ 20 % (gemessen 31–36 %), ION-STURM mindestens einmal und
+  in einem Drittel der Runs erreicht (gemessen 12,5 %). Credits pro Minute: SYNTH-WÜSTE mindestens wie Zone 1, ab
+  VOID-KERN mindestens 70 % davon. Nach dem Handy-Urteil des Nutzers werden die Schranken neu gesetzt.
+- **Nach der Gegenprüfung** (ein unabhängiger Prüfer, 04.12.2026) behoben, je mit Test in `tests/heat-cap.test.mjs`:
+  - Ein Tod über dem Deckel lässt Heat stehen; das Ergebnis sagt jetzt auch dort, warum (`heatCapText`).
+  - Ein Zonen-Index, der keine Zone ist, bedeutet in `shop.zoneHeatMax` die Zone, die `createWorld` spielen würde, und
+    nicht mehr „kein Deckel“. `createWorld` spielt Heat nur noch ganzzahlig und endlich, wie `runHeat`.
+  - Bekannt und belassen: Eine unter 2.0.4 gezogene Heat-Mission kann am Update-Tag unerfüllbar sein (Tausch geht). Die
+    Ersatz-Ansicht des Portals (`fallbackPortalModel`, nur wenn die Meta-Schicht ausfällt) rechnet mit dem gespielten
+    Heat. Ein unterbrochener Run eines älteren Stands wird nur bei gleicher `CONFIG.version` fortgesetzt; mit 2.1.0
+    verfallen die Schnappschüsse von 2.0.4, wie vorgesehen. Ein späteres viertes Wochen-Tier braucht wieder einen
+    Profil-Schritt, weil `normWeekly` auf `CONFIG.weekly.tiers` begrenzt.

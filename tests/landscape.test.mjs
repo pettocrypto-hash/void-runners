@@ -12,7 +12,7 @@ import { makeFrame } from '../src/game/world.js';
 import { spawnPointAt } from '../src/game/spawner.js';
 import { spawnBossAt, updateBosses } from '../src/game/bosses.js';
 import { fitDirection, openFinalPortal, openPortalNow, updateExtraction } from '../src/game/extraction.js';
-import { DEFAULT_SETTINGS, defaultProfile as createProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
+import { DEFAULT_SETTINGS, defaultProfile as createProfile, migrateProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
 import { createUI } from '../src/ui/ui.js';
 import { createDocument, installDom, matchesSelector } from './fake-dom.mjs';
 import { loadCss, valueOf } from './css-cascade.mjs';
@@ -459,18 +459,101 @@ test('a landscape run keeps its frame through the run snapshot', () => {
   assert.equal(back.frame.landscape, true);
 });
 
-test('setting "Ausrichtung": portrait by default, landscape kept, anything else portrait', () => {
-  assert.equal(DEFAULT_SETTINGS.orientation, 'portrait');
+// 2.1 (user decision 04.12.2026): landscape is the default, portrait the option
+test('setting "Ausrichtung": landscape by default, portrait kept once chosen, anything else landscape', () => {
+  assert.equal(DEFAULT_SETTINGS.orientation, 'landscape');
+  assert.equal(DEFAULT_SETTINGS.landscapeDefault, true);
   const p = createProfile();
-  assert.equal(p.settings.orientation, 'portrait');
-  assert.equal(setSetting(p, 'orientation', 'landscape'), true);
   assert.equal(p.settings.orientation, 'landscape');
-  assert.equal(normalizeProfile(JSON.parse(JSON.stringify(p))).settings.orientation, 'landscape', 'saved and loaded');
+  assert.equal(p.settings.landscapeDefault, true, 'a new profile is born with the landscape default');
+  assert.equal(setSetting(p, 'orientation', 'portrait'), true);
+  assert.equal(p.settings.orientation, 'portrait');
+  const loaded = normalizeProfile(JSON.parse(JSON.stringify(p)));
+  assert.equal(loaded.settings.orientation, 'portrait', 'saved and loaded: the choice stays');
+  assert.equal(normalizeProfile(JSON.parse(JSON.stringify(loaded))).settings.orientation, 'portrait', 'and again');
   assert.equal(setSetting(p, 'orientation', 'sideways'), true);
-  assert.equal(p.settings.orientation, 'portrait', 'unknown values are portrait');
+  assert.equal(p.settings.orientation, 'landscape', 'unknown values are the default');
+  assert.equal(setSetting(p, 'orientation', 'landscape'), false, 'already there');
+  // the mark is not a setting: nobody takes it back
+  assert.equal(setSetting(p, 'landscapeDefault', false), false);
+  assert.equal(p.settings.landscapeDefault, true);
+});
+
+test('2.1: a save from before the landscape default opens once in landscape – after that the choice is the player’s', () => {
+  // every 2.0.x save stores 'portrait', chosen or not, and has no mark
   const old = createProfile();
-  delete old.settings.orientation;
-  assert.equal(normalizeProfile(old).settings.orientation, 'portrait', 'a 1.1.2 save starts in portrait');
+  old.version = 3;
+  old.settings.orientation = 'portrait';
+  delete old.settings.landscapeDefault;
+  delete old.mastery;
+  delete old.weekly;
+  const raw = JSON.parse(JSON.stringify(old));
+  const p = migrateProfile(raw, 3);
+  assert.equal(p.version, 4);
+  assert.equal(p.settings.orientation, 'landscape', 'once: the new default');
+  assert.equal(p.settings.landscapeDefault, true, 'marked');
+  assert.equal(raw.settings.orientation, 'portrait', 'the loaded data itself is not changed');
+  // every other setting stays exactly as it was
+  const rest = (s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'orientation' && k !== 'landscapeDefault'));
+  assert.deepEqual(rest(p.settings), rest(old.settings));
+  // the player goes back to portrait: it stays, load after load
+  assert.equal(setSetting(p, 'orientation', 'portrait'), true);
+  let q = p;
+  for (let i = 0; i < 3; i++) {
+    q = normalizeProfile(JSON.parse(JSON.stringify(q)));
+    assert.equal(q.settings.orientation, 'portrait', 'load ' + (i + 1));
+    assert.equal(q.settings.landscapeDefault, true);
+  }
+  // a 2.0.x player who had chosen landscape keeps it; a version-4 save of an earlier 2.1 build (no mark) switches once too
+  const land = JSON.parse(JSON.stringify(old));
+  land.settings.orientation = 'landscape';
+  assert.equal(migrateProfile(land, 3).settings.orientation, 'landscape');
+  const dev = createProfile();
+  dev.settings.orientation = 'portrait';
+  delete dev.settings.landscapeDefault;
+  const d = normalizeProfile(JSON.parse(JSON.stringify(dev)));
+  assert.deepEqual([d.settings.orientation, d.settings.landscapeDefault], ['landscape', true]);
+  // a broken mark is no mark; a 1.1.2 save (no key at all) starts in landscape
+  for (const junk of [false, 'true', 1, null, {}]) {
+    const j = createProfile();
+    j.settings.orientation = 'portrait';
+    j.settings.landscapeDefault = junk;
+    assert.equal(normalizeProfile(j).settings.orientation, 'landscape', 'mark ' + JSON.stringify(junk));
+  }
+  const v1 = createProfile();
+  delete v1.settings.orientation;
+  delete v1.settings.landscapeDefault;
+  assert.equal(normalizeProfile(v1).settings.orientation, 'landscape', 'a 1.1.2 save starts in landscape');
+});
+
+test('2.1: the app, the installed web app and the settings open in landscape by default', async () => {
+  const read = (rel) => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+  // Android: the activity starts in landscape, and a start without a saved choice asks for landscape
+  const manifest = read('android/app/src/main/AndroidManifest.xml');
+  assert.match(manifest, /android:screenOrientation="sensorLandscape"/);
+  assert.doesNotMatch(manifest, /android:screenOrientation="portrait"/);
+  // 2.1 review: from Android 16 (targetSdk 36) the system ignores orientation locks on large screens (tablets,
+  // unfolded foldables) – except for games. Without the category neither the default nor the setting holds there.
+  assert.match(manifest, /<application\b[^>]*\sandroid:appCategory="game"/);
+  const activity = read('android/app/src/main/java/io/github/pettocrypto_hash/voidrunners/MainActivity.java');
+  assert.match(activity, /getBoolean\(VrSystemPlugin\.KEY_LANDSCAPE, true\)/);
+  // the installed web app
+  assert.equal(JSON.parse(read('manifest.webmanifest')).orientation, 'landscape');
+  // main.js (Node cannot load it): its copy of the defaults and its fallback
+  const main = read('src/main.js');
+  assert.match(main, /const DEFAULT_SETTINGS = Object\.freeze\(\{[^}]*orientation: 'landscape'[^}]*landscapeDefault: true[^}]*\}\)/);
+  assert.match(main, /if \(key === 'orientation'\) return value === 'portrait' \? 'portrait' : 'landscape';/);
+  // the native plugins can arrive before the profile: the lock waits for the real choice (never the defaults),
+  // or a portrait player's app would turn to landscape and back at every start
+  assert.match(main, /nativePlugins = p;\n(?:\s*\/\/[^\n]*\n)*\s*if \(profile\) applyOrientation\(\);/);
+  assert.doesNotMatch(main, /nativePlugins = p;\n\s*applyOrientation\(\);/);
+  // the settings screen lists the default first
+  const S = await import('../src/ui/screens/settings.js');
+  const html = S.settingsRowsHtml(S.normalizeSettings({}), { orientation: true });
+  const at = (v) => html.indexOf('data-key="orientation" data-value="' + v + '"');
+  assert.ok(at('landscape') > 0 && at('portrait') > at('landscape'), 'Querformat first, Hochformat as the option');
+  assert.match(html, /aria-checked="true" data-key="orientation" data-value="landscape"/);
+  assert.match(html, /data-note="orientation">Das Handy quer halten</);
 });
 
 test('css/landscape.css: every rule is scoped to html.vr-landscape, and index.html loads it after ui.css', () => {
@@ -491,7 +574,8 @@ test('the settings screen offers "Ausrichtung" in the menu only, never in the pa
   const S = await import('../src/ui/screens/settings.js');
   const state = S.normalizeSettings({ orientation: 'landscape' });
   assert.equal(state.orientation, 'landscape');
-  assert.equal(S.normalizeSettings({}).orientation, 'portrait');
+  assert.equal(S.normalizeSettings({}).orientation, 'landscape', '2.1: the default');
+  assert.equal(S.normalizeSettings({ orientation: 'portrait' }).orientation, 'portrait');
   const menu = S.settingsRowsHtml(state, { orientation: true });
   assert.match(menu, /data-key="orientation" data-value="landscape"/);
   assert.match(menu, /aria-checked="true" data-key="orientation" data-value="landscape"/);
@@ -554,4 +638,57 @@ test('2.0.2: under a native window (the Google Play purchase sheet, an ad) the a
   const changes = [...main.matchAll(/\n[ \t]*overlayDepth(?:\+\+|--|\s*[-+]?=(?!=))[^\n]*\n[ \t]*([^\n]*)/g)].map((m) => m[1].trim());
   assert.deepEqual(changes, ['syncNativeOverlay();', 'syncNativeOverlay();'], 'the depth changes nowhere else (the class could stick)');
   assert.match(body('rotateBlocked'), /\n  if \(botEnabled \|\| \(NATIVE_APP && overlayDepth > 0\)\) return false;/, 'no run pauses under a native window');
+});
+
+// 2.1 review: until main.js has booted the page had no layout class – it was a portrait page, and a phone held
+// sideways (every start of the app now) showed "Bitte ins Hochformat drehen" over a game that wants landscape.
+test('2.1: index.html sets the landscape class before the first paint – by the same rule as the profile', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => ({ code: m[1], at: m.index }));
+  const early = scripts.filter((s) => s.code.includes('vr-landscape'));
+  assert.equal(early.length, 1, 'one early script sets the class');
+  assert.ok(early[0].at < html.indexOf('<body'), 'in the head: it runs before anything is painted');
+  assert.ok(early[0].at > html.indexOf('css/landscape.css'), 'after the stylesheets');
+  const run = (saved, opts = {}) => {
+    const cls = new Set();
+    const localStorage = {
+      getItem(key) {
+        if (opts.throws) throw new Error('storage blocked');
+        return key === 'voidrunners.save' ? saved : null;
+      },
+    };
+    const document = { documentElement: { classList: { add: (c) => cls.add(c) } } };
+    new Function('localStorage', 'document', early[0].code)(localStorage, document);
+    return cls.has('vr-landscape');
+  };
+  const save = (settings) => {
+    const p = createProfile();
+    if (settings === null) delete p.settings;
+    else {
+      Object.assign(p.settings, settings);
+      for (const k of Object.keys(settings)) if (settings[k] === undefined) delete p.settings[k];
+    }
+    return p;
+  };
+  const cases = [
+    ['a new profile', save({})],
+    ['portrait chosen in 2.1', save({ orientation: 'portrait' })],
+    ['landscape chosen', save({ orientation: 'landscape' })],
+    ['a 2.0.x save: portrait stored, no mark', save({ orientation: 'portrait', landscapeDefault: undefined })],
+    ['a 2.0.x save that chose landscape', save({ orientation: 'landscape', landscapeDefault: undefined })],
+    ['a broken mark', save({ orientation: 'portrait', landscapeDefault: 'true' })],
+    ['an unknown value', save({ orientation: 'sideways' })],
+    ['no settings at all', save(null)],
+  ];
+  for (const [name, p] of cases) {
+    const want = normalizeProfile(JSON.parse(JSON.stringify(p))).settings.orientation === 'landscape';
+    assert.equal(run(JSON.stringify(p)), want, name + ': the page agrees with the profile');
+  }
+  assert.equal(run(JSON.stringify(save({ orientation: 'portrait' }))), false, 'only a chosen portrait starts as a portrait page');
+  // no save, a broken save, a blocked storage: the default
+  assert.equal(run(null), true);
+  assert.equal(run('{ not json'), true);
+  assert.equal(run('null'), true);
+  assert.equal(run('"text"'), true);
+  assert.equal(run(null, { throws: true }), true);
 });

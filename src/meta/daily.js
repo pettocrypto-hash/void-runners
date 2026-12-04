@@ -30,6 +30,7 @@ import { t } from '../core/i18n.js';
 import { dayIndex, dayKey, isDayKey, msUntilNextDay } from '../core/time.js';
 import { compareEntries, defaultCharacterId, normalizeName } from './profile.js';
 import { grantReward } from './rewards.js';
+import { zoneReward } from './shop.js';
 import { fmtInt, fmtTime } from './views.js';
 
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -257,7 +258,9 @@ export function recordDaily(profile, summary, now) {
   out.board = dailyBoard(profile, day);
 
   if (dailyRewardDue(profile, day)) {
-    const g = grantReward(profile, { credits: count(D().reward), passXp: count(D().passXp) }, now);
+    // 2.1: the credits × the factor of the highest zone the profile has opened (shop.zoneReward). Only what this
+    // device pays itself – score, seed and board stay the 2.0.4 daily (older versions post to the same boards).
+    const g = grantReward(profile, { credits: zoneReward(profile, count(D().reward)), passXp: count(D().passXp) }, now);
     d.lastRewardDay = day;
     d.days = Math.min(MAX_COUNT, count(d.days) + 1);
     out.reward = { credits: g.credits, passXp: g.passXp };

@@ -830,11 +830,27 @@ async function mainTests() {
       // ≥ 35 % still holds ≈ 100 % of the re-rolls in SYNTH-WÜSTE and VOID-KERN; in ION-STURM it failed 3 of 13
       // re-rolled 36-seed sets and ≥ 20 % would fail ≈ 1–2 %, so its floor is 15 % (≈ 0.3 %). A TEMPEST beaten in only
       // 10 % of the fights still fails ≈ 80 % of the sets; with all three abilities he falls in ≈ 85 %.
-      const zbMin = CONFIG.zones[row.z].id === 'storm' ? 0.15 : 0.35;
-      assert.ok(row.j1Mean <= 48, `${name}: JÄGER at 2:00 takes ${fmt(row.j1Mean)} s on average (mid meta, target ≤ 25 s, VOID-KERN ≈ 35 s)`);
-      assert.ok(row.zbWon >= row.zbN * zbMin && row.zbN >= ZONE_GATE_SEEDS / 2, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times (floor ${zbMin * 100} %)`);
-      // creditMul must pay off: the zone's better policy earns at least zone 1's better policy
-      assert.ok(row.best >= best[0], `${name}: ${fmt(row.best)} kept credits/min vs zone 1 ${fmt(best[0])}`);
+      // 2.1 (zone step hp 0,1 / damage 0,05 and a heat cap per zone – the first values after the user's verdict of
+      // 04.12.2026 „pro Zone etwas schwieriger“; to be set again after the phone test): every zone is a little
+      // tougher than the one before, so this profile – mid meta and never an ability – is under-geared from
+      // VOID-KERN on. Measured here (36 seeds) and with tools/balance/zone-pay.mjs (modes=bot ab=0 heats=0
+      // metas=mid seeds=48): JÄGER mean 30.5 / 51.0 / 37.9 s; zone boss beaten 63 / 31 / 12.5 % here and 62 / 36 /
+      // 12.5 % there, TEMPEST reached in only 16 of 36 runs. With the abilities a player owns by then it is the
+      // old picture (zone-pay, 0.2-s bot, mid meta: beaten 6/8, 7/8, 3/8; strong meta 8/8, 8/8, 7/8). So the floors
+      // of SYNTH-WÜSTE stay, VOID-KERN's fall to 20 % (≈ 3 % of re-rolled seed sets would fail) and ION-STURM only
+      // asks that TEMPEST is reached in a third of the runs and falls at least once.
+      const id = CONFIG.zones[row.z].id;
+      const zbMin = id === 'storm' ? 0 : id === 'core' ? 0.2 : 0.35;
+      const zbReach = id === 'storm' ? ZONE_GATE_SEEDS / 3 : ZONE_GATE_SEEDS / 2;
+      assert.ok(row.j1Mean <= 60, `${name}: JÄGER at 2:00 takes ${fmt(row.j1Mean)} s on average (mid meta; 2.1: VOID-KERN ≈ 51 s, was ≈ 35 s)`);
+      assert.ok(row.zbWon >= Math.max(1, row.zbN * zbMin) && row.zbN >= zbReach, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times (floor ${zbMin * 100} %, reached in ≥ ${fmt(zbReach, 0)} runs)`);
+      // creditMul must pay off: the zone's better policy earns at least zone 1's better policy. 2.1: that holds for
+      // SYNTH-WÜSTE; from VOID-KERN on this under-geared profile may earn less than in zone 1 (81 / 71 vs 90 here,
+      // 112 / 92 vs 102 with 48 seeds) but never far less. With abilities every zone pays more per minute than the
+      // one before from mid meta on, for the 0.2-s bot and for random cards alike (zone-pay), and
+      // tests/balance-2.1.test.mjs pins the factors and the heat caps that keep zone 1 from being the best farm.
+      const payMin = row.z === 1 ? 1 : 0.7;
+      assert.ok(row.best >= best[0] * payMin, `${name}: ${fmt(row.best)} kept credits/min vs zone 1 ${fmt(best[0])} (floor × ${payMin})`);
     }
   });
 
@@ -973,7 +989,7 @@ async function mainTests() {
       const zw = G.createWorld({ zoneIndex: z, heat: 3, seed: 7 });
       assert.equal(zw.zone, CONFIG.zones[z]);
       assert.ok(zw.mods.hp > 1 && zw.mods.credits > 1 && zw.mods.spawn > 1);
-      // credits × (1 + 0.25 · heat) × zone.creditMul
+      // credits × (1 + heat.credits · heat) × zone.creditMul
       assert.ok(Math.abs(zw.mods.credits - CONFIG.zones[z].creditMul * (1 + 3 * CONFIG.heat.credits)) < 1e-9);
     }
     assert.equal(CONFIG.zones[1].name, 'SYNTH-WÜSTE');
@@ -1832,9 +1848,11 @@ async function mainTests() {
     assert.equal(d.meta, null);
     assert.deepEqual(d.stats, plain.stats, 'meta: null ⇒ no shop bonuses');
     // 2.0.4 review: the daily keeps the 2.0.3 zone boss (zones[].dailyBossHpMul) – 2.0.1–2.0.3 still post to the same
-    // daily boards; everything else is the plain heat-0 world
-    const dailyMods = { ...plain.mods, bossHp: CONFIG.zones[base.zoneIndex].dailyBossHpMul ?? plain.mods.bossHp };
+    // daily boards. 2.1: it keeps the whole 2.0.4 world (no zone step, the old credits; tests/balance-2.1.test.mjs
+    // pins every zone) – here VOID-KERN, spelled out
+    const dailyMods = { hp: 2.0, bossHp: 1.45, miniHp: 1.45, damage: 1.2, speed: 1, spawn: 1, spawnMax: 1, xp: 1.7, credits: 2.2 };
     assert.deepEqual(d.mods, dailyMods);
+    assert.notDeepEqual(plain.mods, dailyMods, 'a normal run plays the 2.1 zone step');
     // the fair daily ignores shop bonuses, arsenal weapons and heat even if a caller passes them
     const forced = G.createWorld({ ...base, daily: true, heat: 7, meta: MAX_META });
     assert.equal(forced.heat, 0);

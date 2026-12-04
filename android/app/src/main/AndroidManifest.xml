@@ -1,23 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 2.1: appCategory "game". From Android 16 (targetSdk 36) the system ignores orientation locks on large
+         screens (tablets, unfolded foldables: smallest width from 600 dp) unless the app is a game. Without it
+         neither the landscape default nor the setting "Ausrichtung" would hold there. It does not change the
+         category in the Play Store (that one is set in the Play Console). -->
     <application
         android:allowBackup="true"
+        android:appCategory="game"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- Portrait by default; the setting "Ausrichtung" switches to landscape at run time
-             (VrSystemPlugin.setOrientation, kept for the next start). The phone's own rotation never does. -->
+        <!-- 2.1: landscape by default (both sides, the sensor picks which); the setting "Ausrichtung" switches to
+             portrait at run time (VrSystemPlugin.setOrientation, kept for the next start: MainActivity). The
+             phone's own rotation never changes between the two. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
-            android:screenOrientation="portrait"
+            android:screenOrientation="sensorLandscape"
             android:exported="true">
 
             <intent-filter>

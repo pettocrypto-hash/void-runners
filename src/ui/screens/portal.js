@@ -56,6 +56,12 @@ function heatNoteHtml(step) {
   );
 }
 
+/** 2.1: why extracting leaves heat as it is (model.capText from meta/views.portalModel): the zone's heat cap. */
+function capNoteHtml(text) {
+  if (typeof text !== 'string' || !text) return '';
+  return `<p class="vr-heat-note is-cap">${icon('heat', null, { glow: false })}<span>${esc(nbsp(text))}</span></p>`;
+}
+
 /**
  * Daily run (heat stays, so no heat note): what the extraction is worth in the challenge – the
  * points make "noch eine Minute?" a real question there too.
@@ -109,7 +115,7 @@ export function createPortal(layer, ctx) {
   function sigOf(m) {
     const t = m.nextThreat && typeof m.nextThreat === 'object' ? m.nextThreat : null;
     return [m.credits, m.keepExtract, m.keepDeath, m.retentionPct, m.heat, m.heatAfterExtract, m.heatAfterDeath, m.final ? 1 : 0, m.index, m.daily ? 1 : 0, Math.floor(Number(m.time) || 0),
-      t ? t.kind + ':' + t.name + ':' + Math.ceil(Number(t.inSeconds) || 0) : ''].join('|');
+      t ? t.kind + ':' + t.name + ':' + Math.ceil(Number(t.inSeconds) || 0) : '', typeof m.capText === 'string' ? m.capText : ''].join('|');
   }
 
   function render(m) {
@@ -155,7 +161,7 @@ export function createPortal(layer, ctx) {
       heatHtml(heat, m.heatAfterDeath, daily) +
       '</div>' +
       '</div>' +
-      (daily ? dailyNoteHtml() : heatNoteHtml(m.heatStep)) +
+      (daily ? dailyNoteHtml() : heatNoteHtml(m.heatStep) || capNoteHtml(m.capText)) +
       threatHtml(m.nextThreat) +
       '<footer class="vr-portal-foot">' +
       `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-extract" data-pick="extract">${icon('portal')}<span>${t('EXTRAHIEREN')}</span><span class="vr-key" aria-hidden="true">1</span></button>` +

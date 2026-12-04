@@ -67,11 +67,12 @@ const QUALITIES = [
 ];
 const qualityOf = (v) => (QUALITIES.some((c) => c.value === v) ? v : 'auto');
 // 2.0: "Ausrichtung" – only in the menu's settings (never in the pause: a run keeps its orientation)
+// 2.1 (user decision 04.12.2026): landscape is the default and stands first, portrait is the option
 const ORIENTATIONS = [
-  { value: 'portrait', label: t('Hochformat'), note: t('Das Handy aufrecht halten') },
-  { value: 'landscape', label: t('Querformat'), note: t('Das Handy quer halten – Menüs und Anzeigen ordnen sich neu') },
+  { value: 'landscape', label: t('Querformat'), note: t('Das Handy quer halten') },
+  { value: 'portrait', label: t('Hochformat'), note: t('Das Handy aufrecht halten – Menüs und Anzeigen ordnen sich neu') },
 ];
-const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
+const orientationOf = (v) => (v === 'portrait' ? 'portrait' : 'landscape');
 // 2.0: "Sprache" – each language named in itself; the page's language (core/i18n.js LANG) is marked
 const LANGUAGES = [
   { value: 'de', label: 'Deutsch' },

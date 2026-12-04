@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import * as sim from '../src/game/index.js';
-import { SKIN_SIGNATURES, SKIN_TRAILS, buySkin, effectText, ownsSkin, selectSkin, selectedSkinId, skinEffect, skinFor, skinsView } from '../src/meta/cosmetics.js';
+import { SKIN_IDS, SKIN_SIGNATURES, SKIN_TRAILS, buySkin, effectText, ownedSkins, ownsSkin, selectSkin, selectedSkinId, skinBonus, skinCost, skinEffect, skinFor, skinOrder, skinsView } from '../src/meta/cosmetics.js';
 import { achievementValue, achievementsView, checkAchievements } from '../src/meta/achievements.js';
 import { defaultProfile } from '../src/meta/profile.js';
 import { menuModel } from '../src/meta/views.js';
@@ -88,7 +88,7 @@ test('effect model: validated, null for plain skins, readable text', () => {
 
 test('effect skins: the shop sells three, the achievements grant three', () => {
   const p = fresh();
-  p.credits = 40000;
+  p.credits = 10000; // 2.1: Herzschlag costs 10.000 (2.0.4: 40.000)
   const r = buySkin(p, 'heartbeat');
   assert.equal(r.ok, true);
   assert.equal(p.credits, 0);
@@ -131,7 +131,7 @@ test('menu: the skin bar lists the owned skins with their effect, the selection 
   p.cosmetics.owned.push('sunset', 'ember', 'prismatic');
   selectSkin(p, 'ember');
   const m = menuModel(p, NOW);
-  assert.deepEqual(m.skins.map((k) => k.id), ['default', 'sunset', 'ember', 'prismatic'], 'config order, owned only');
+  assert.deepEqual(m.skins.map((k) => k.id), ['default', 'sunset', 'ember', 'prismatic'], 'display order (2.1), owned only');
   const ember = m.skins.find((k) => k.id === 'ember');
   assert.equal(ember.selected, true);
   assert.equal(ember.fx, 'flame');
@@ -299,3 +299,99 @@ function oklab(hex) {
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
   return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
 }
+
+// --- 2.1: the display order (user wish 04.12.2026: "in an ordered sequence, the best at the very end") -------------
+
+const bonusSum = (id) => {
+  const b = skinBonus(id);
+  return b ? Object.values(b).reduce((a, v) => a + v, 0) : 0;
+};
+
+test('2.1 skin order: every skin once – Werkslack first, the bonus skins at the very end, the strongest last', () => {
+  const order = skinOrder();
+  assert.equal(order.length, SKIN_IDS.length);
+  assert.deepEqual([...order].sort(), [...SKIN_IDS].sort(), 'every id exactly once');
+  assert.equal(order[0], 'default');
+  // the end of the list: +10 % damage (Hologramm, Prismenbruch, Weltenbrecher), then +20 % damage and HP
+  assert.deepEqual(order.slice(-5), ['holo', 'prismatic', 'worldbreaker', 'neonghost', 'solarflare']);
+  const firstBonus = order.findIndex((id) => bonusSum(id) > 0);
+  assert.equal(firstBonus, order.length - 5, 'no bonus skin before the last five');
+  for (let i = 0; i < firstBonus; i++) assert.equal(skinBonus(order[i]), null, order[i] + ' is a look only');
+  for (let i = firstBonus + 1; i < order.length; i++) assert.ok(bonusSum(order[i]) >= bonusSum(order[i - 1]), order[i] + ' is not weaker than the one before');
+  assert.ok(bonusSum(order[order.length - 1]) > bonusSum(order[firstBonus]), 'the strongest bonus is the last one');
+});
+
+test('2.1 skin order: credits by price, then the Battle Pass season by season, achievements, Starter-Chrom', () => {
+  const order = skinOrder();
+  const S = CONFIG.cosmetics.skins;
+  const plain = order.filter((id) => !skinBonus(id));
+  const groupOf = (id) => ({ default: 0, shop: 1, pass: 2, premium: 2, achievement: 3, starter: 4, product: 5 })[S[id].source];
+  const groups = plain.map(groupOf);
+  for (let i = 1; i < groups.length; i++) assert.ok(groups[i] >= groups[i - 1], plain[i] + ' stands in its group');
+  // the skins for credits: cheapest first, the same price in config order
+  const shop = plain.filter((id) => S[id].source === 'shop');
+  assert.deepEqual(shop, ['sunset', 'matrix', 'aurora', 'cobalt', 'volt', 'heartbeat', 'ember']);
+  for (let i = 1; i < shop.length; i++) assert.ok(skinCost(shop[i]) >= skinCost(shop[i - 1]), shop[i] + ' costs no less than the one before');
+  // pass skins: as listed in CONFIG (season by season, the free track before the premium one)
+  const pass = plain.filter((id) => S[id].source === 'pass' || S[id].source === 'premium');
+  assert.deepEqual(pass, SKIN_IDS.filter((id) => S[id].source === 'pass' || S[id].source === 'premium'));
+  assert.deepEqual(pass.slice(0, 7), CONFIG.pass.themes[0].skins, 'season 1 first');
+  assert.deepEqual(plain.filter((id) => S[id].source === 'achievement'), ['veteran', 'stormrider', 'glitch', 'stormrunner']);
+  assert.equal(plain[plain.length - 1], 'starter');
+  // display only: the save and the id list keep the config order
+  assert.deepEqual(SKIN_IDS, Object.keys(S));
+  const p = fresh();
+  p.cosmetics.owned.push('solarflare', 'sunset', 'toxic');
+  assert.deepEqual(ownedSkins(p), ['default', 'toxic', 'sunset', 'solarflare'], 'ownedSkins: config order');
+});
+
+test('2.1 skin order: the shop list and the menu bar follow it – also with pass skins of later seasons left out', () => {
+  const p = fresh();
+  const view = skinsView(p, NOW).map((k) => k.id);
+  const order = skinOrder();
+  assert.deepEqual(view, order.filter((id) => view.includes(id)), 'the shop list is a part of the order, in order');
+  assert.ok(view.length < order.length, 'later pass seasons are left out');
+  assert.equal(view[0], 'default');
+  assert.deepEqual(view.slice(-5), ['holo', 'prismatic', 'worldbreaker', 'neonghost', 'solarflare']);
+  // the menu bar: what the player owns, the best at the right end
+  p.cosmetics.owned.push('solarflare', 'holo', 'veteran', 'synth', 'volt', 'starter', 'worldbreaker', 'sunset');
+  selectSkin(p, 'holo');
+  const m = menuModel(p, NOW);
+  assert.deepEqual(m.skins.map((k) => k.id), ['default', 'sunset', 'volt', 'synth', 'veteran', 'starter', 'holo', 'worldbreaker', 'solarflare']);
+  assert.equal(m.skins.find((k) => k.selected).id, 'holo');
+  // an owned pass skin of a later season stays listed, in its place
+  const q = fresh();
+  const laterSkin = CONFIG.pass.themes[2].skins[0];
+  q.cosmetics.owned.push(laterSkin, 'neonghost');
+  const ids = skinsView(q, NOW).map((k) => k.id);
+  assert.ok(ids.includes(laterSkin));
+  assert.ok(ids.indexOf(laterSkin) > ids.indexOf('ember') && ids.indexOf(laterSkin) < ids.indexOf('veteran'));
+});
+
+test('2.1 skin order: read from CONFIG – a look-only skin that gets the strongest bonus moves to the very end', () => {
+  const S = CONFIG.cosmetics.skins;
+  const had = Object.prototype.hasOwnProperty.call(S.sunset, 'bonus');
+  assert.equal(had, false);
+  try {
+    S.sunset.bonus = { damage: 0.5, maxHp: 0.5 };
+    assert.equal(skinOrder()[SKIN_IDS.length - 1], 'sunset');
+    S.sunset.bonus = { damage: 0.05 };
+    assert.deepEqual(skinOrder().slice(-6), ['sunset', 'holo', 'prismatic', 'worldbreaker', 'neonghost', 'solarflare'], 'the weakest bonus opens the group');
+    S.sunset.bonus = { damage: 'viel' };
+    assert.equal(skinOrder()[1], 'sunset', 'a broken bonus is no bonus');
+  } finally {
+    delete S.sunset.bonus;
+  }
+  assert.equal(skinOrder()[1], 'sunset');
+  // the skins for credits follow their price, not their place in CONFIG
+  const cost = S.ember.cost;
+  try {
+    S.ember.cost = 1000;
+    assert.deepEqual(skinOrder().slice(0, 3), ['default', 'ember', 'sunset'], 'the cheapest skin opens the shop group');
+    S.ember.cost = 10000;
+    assert.deepEqual(skinOrder().slice(5, 8), ['volt', 'heartbeat', 'ember'], 'the same price: config order');
+  } finally {
+    S.ember.cost = cost;
+  }
+  assert.deepEqual(skinOrder().slice(5, 8), ['volt', 'heartbeat', 'ember']);
+});

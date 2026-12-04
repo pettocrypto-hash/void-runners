@@ -38,7 +38,7 @@ test('2.0.4: the one-time rewards of a first run and of the first days are about
   );
 });
 
-test('2.0.4: the zone bosses of zones 2–4 have 35 % more HP; zone 1 and the mini-bosses stay as in 2.0.3', () => {
+test('2.0.4: the zone bosses of zones 2–4 have 35 % more HP; zone 1 and the mini-bosses stay as in 2.0.3 (before the 2.1 zone step)', () => {
   // 2.0.3: zone.bossHpMul 1 / 1,2 / 1,45 / 1,55; the mini-bosses used bossHpMul, ION-STURM its own miniHpMul 1,2
   const OLD = [
     { boss: 1, mini: 1 },
@@ -47,15 +47,23 @@ test('2.0.4: the zone bosses of zones 2–4 have 35 % more HP; zone 1 and the mi
     { boss: 1.55, mini: 1.2 },
   ];
   assert.equal(CONFIG.zones.length, OLD.length);
-  for (const heat of [0, 7]) {
-    const h = 1 + heat * CONFIG.heat.hp;
-    for (let z = 0; z < OLD.length; z++) {
-      const w = createWorld({ seed: 'zb', zoneIndex: z, heat });
-      const name = `${CONFIG.zones[z].name}, heat ${heat}`;
-      const want = OLD[z].boss * (z === 0 ? 1 : 1.35);
-      assert.ok(Math.abs(w.mods.bossHp / h - want) < 0.005, `${name}: zone boss × ${w.mods.bossHp / h}, want ≈ ${want}`);
-      assert.ok(Math.abs(w.mods.miniHp / h - OLD[z].mini) < 1e-9, `${name}: mini-bosses × ${w.mods.miniHp / h} as in 2.0.3`);
+  // 2.1 puts a step per zone on top (CONFIG.zoneStep, tests/balance-2.1.test.mjs); this is the base it counts on
+  const keep = { ...CONFIG.zoneStep };
+  try {
+    CONFIG.zoneStep.hp = 0;
+    for (const heat of [0, 7]) {
+      for (let z = 0; z < OLD.length; z++) {
+        const w = createWorld({ seed: 'zb', zoneIndex: z, heat });
+        // 2.1: a run plays at most at its zone's heat cap (zone 1: 3, zone 2: 5) – w.heat is what it plays at
+        const h = 1 + w.heat * CONFIG.heat.hp;
+        const name = `${CONFIG.zones[z].name}, heat ${w.heat}`;
+        const want = OLD[z].boss * (z === 0 ? 1 : 1.35);
+        assert.ok(Math.abs(w.mods.bossHp / h - want) < 0.005, `${name}: zone boss × ${w.mods.bossHp / h}, want ≈ ${want}`);
+        assert.ok(Math.abs(w.mods.miniHp / h - OLD[z].mini) < 1e-9, `${name}: mini-bosses × ${w.mods.miniHp / h} as in 2.0.3`);
+      }
     }
+  } finally {
+    Object.assign(CONFIG.zoneStep, keep);
   }
 });
 
@@ -90,7 +98,10 @@ test('2.0.4: the daily keeps the 2.0.3 boss rules – 2.0.1–2.0.3 still post t
   const n = nova(false);
   const capped = A.nova.damage * Math.min(8, A.bossDirector) * n.w.mods.bossHp * n.w.stats.damage;
   assert.ok(Math.abs(n.lost - capped) < 1e-6, `normal run: TEMPEST lost ${n.lost}, 2.0.4 rule ${capped}`);
-  assert.equal(n.w.mods.bossHp, CONFIG.zones[3].bossHpMul, 'normal run: the 2.0.4 zone boss');
+  // 2.1: a normal run puts the zone step on the 2.0.4 zone boss (bossHpMul + 2.0.3 HP × step × zone index)
+  const z4 = CONFIG.zones[3];
+  assert.ok(Math.abs(n.w.mods.bossHp - (z4.bossHpMul + z4.dailyBossHpMul * CONFIG.zoneStep.hp * 3)) < 1e-9, 'normal run: the 2.0.4 zone boss plus the 2.1 zone step');
+  assert.ok(n.w.mods.bossHp >= z4.bossHpMul && z4.bossHpMul > d.w.mods.bossHp, 'normal run: never the 2.0.3 zone boss of the daily');
 });
 
 test('2.0.4: ERFOLGE shows no credit amount for an unlocked achievement – a 2.0.3 player got the old one', () => {

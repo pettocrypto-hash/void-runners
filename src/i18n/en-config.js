@@ -417,9 +417,9 @@ export default {
   'Credit-Booster · 7 Tage': 'Credit Booster · 7 days',
   '+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.': '+100% Credits from every run for 7 days. Another purchase adds 7 days – up to 56 days ahead.',
   'Skin „Neon-Geist“': 'Skin “Neon Ghost”',
-  'Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.': 'Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only.',
+  'Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Getragen: +20 % Schaden und +20 % HP.': 'Exclusive: translucent cyan with a pulsing trail and aura. Worn: +20% damage and +20% HP.',
   'Skin „Sonnensturm“': 'Skin “Solar Flare”',
-  'Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.': 'Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only.',
+  'Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Getragen: +20 % Schaden und +20 % HP.': 'Exclusive: bright gold core, a blazing trail and solar sparks. Worn: +20% damage and +20% HP.',
   // zones
   'NEON-DISTRIKT': 'NEON DISTRICT',
   'SYNTH-WÜSTE': 'SYNTH DESERT',
@@ -440,4 +440,14 @@ export default {
   'Ein Wirbel aus Void-Energie trifft drei Sekunden lang alles im weiten Umkreis.': 'A vortex of Void energy hits everything in a wide radius for three seconds.',
   'Kollaps': 'Collapse',
   'zum Schluss ein schwerer Schlag': 'a heavy blow at the end',
+  // 2.1 mastery (CONFIG.mastery): runner ranks, weapon ranks, titles across everything
+  'Rekrut': 'Recruit',
+  'Pilot': 'Pilot',
+  'Elite': 'Elite',
+  'Legende': 'Legend',
+  'Profi': 'Pro',
+  'Meister': 'Master',
+  'Staffelführer': 'Squadron Leader',
+  'Waffenmeister': 'Weapon Master',
+  'Großmeister': 'Grandmaster',
 };

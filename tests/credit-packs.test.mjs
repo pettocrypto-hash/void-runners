@@ -4,6 +4,7 @@
 // packs, the "Werbefrei + Starterpaket" bundle, two real-money skins, the starter pack at 10.000 and
 // Kernboost capped at 25 (levels above refunded). 2.0.4: the skins at 4,99 € / 9,99 €, sold in the Android
 // app only; a bigger ladder planned the same day was taken back before any build (tests/price-ladder.test.mjs).
+// 2.1 (user decision 04.12.2026): Neon-Geist 9,99 € like Sonnensturm – both bring a bonus now (tests/skin-bonus.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -37,7 +38,7 @@ test('config: the packs, booster, bundle and skins with the prices the user set 
   assert.equal(CONFIG.products.credits200k, undefined);
   assert.deepEqual([CONFIG.products.booster7.type, CONFIG.products.booster7.price, CONFIG.products.booster7.grants], ['consumable', '4,99 €', { boostDays: 7 }]);
   assert.deepEqual([CONFIG.products.bundle.type, CONFIG.products.bundle.price], ['nonconsumable', '5,99 €']);
-  for (const [pid, skin, price] of [['skinghost', 'neonghost', '4,99 €'], ['skinsolar', 'solarflare', '9,99 €']]) {
+  for (const [pid, skin, price] of [['skinghost', 'neonghost', '9,99 €'], ['skinsolar', 'solarflare', '9,99 €']]) {
     assert.deepEqual([CONFIG.products[pid].type, CONFIG.products[pid].price, CONFIG.products[pid].grants], ['nonconsumable', price, { skin }]);
     assert.equal(CONFIG.cosmetics.skins[skin].source, 'product');
     assert.equal(CONFIG.cosmetics.skins[skin].product, pid);

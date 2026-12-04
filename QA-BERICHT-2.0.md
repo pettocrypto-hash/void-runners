@@ -157,7 +157,12 @@ Wünsche vom 04.12.2026, Details in `ARCHITECTURE.md` §19 (Skins) und §29:
   - Gemessen mit dem echten Spielcode; Stand, Messwerte, Handy-Test und deine Entscheidungen in `PLAN-SCHWIERIGKEIT.md`.
   - Kein Server-Deploy nötig: Die Rangliste prüft nur Zeiten, Raten und Punkte pro Zeit; L4 ist grün.
   - Die Daily behält die Boss-Regeln von 2.0.3 und ist darum in allen Versionen gleich.
-- **Danach** (deine Wahl vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen und Meisterschaft.
+- **Danach** (deine Wahl vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen und Meisterschaft, dazu jede Zone deutlich schwerer und weniger Credits. Der Plan steht in `PLAN-2.1.md`.
+
+## Nach dem Release von 2.0.4 (04.12.2026) – Befunde
+
+1. **Startwaffen in der Farbe des anderen Runners** – kommt mit 2.1 (kosmetisch, deine Wahl vom 04.12.2026): Auf der Runner-Karte im Menü und im Shop trägt die Startwaffe die Farbe der Waffe, nicht die des Runners. Drohnen-Orbit ist grün (`#5effa8`), die Schockwelle pink (`#ff7ad9`), also stand NOVA (pink) mit grüner und KRAIT (grün) mit pinker Startwaffe da. Bei VEX fiel es nicht auf, weil Plasma-Bolzen dasselbe Cyan hat. So seit 1.0.0 (`src/meta/views.js`, `characterEntries`); ein Test schrieb es sogar fest (`tests/meta.test.mjs`). Erste Behebung: Karte und Shop-Chip nehmen die Farbe des Runners. Deine Korrektur vom selben Tag („Krait mit Schockwelle muss rosa sein und Nova mit dem Orbit grün“): NOVA und KRAIT tauschen ihre Farben (NOVA grün, KRAIT rosa), die Waffen behalten ihre; so passen Runner und Startwaffe auch im Run zusammen (`PLAN-2.1.md`, Abschnitt 5, `tests/runner-colors.test.mjs`).
+2. **Schwierigkeit beim Test aller Zonen** – kommt mit 2.1 (deine Wahl vom 04.12.2026): Nach dem ersten Handy-Test war 2.0.4 schwer genug. Beim Test aller Zonen am Nachmittag ist es dir noch viel zu einfach, und Credits kommen zu leicht. Ab Zone 2 soll jede Zone deutlich schwerer werden als die davor, bei normalen Gegnern und Bossen, und das soll sich von Zone zu Zone steigern. Heute steigen Gegner-Schaden und Boss-HP nach Zone 2 kaum noch (TEMPEST hält 3 % mehr aus als VOID-HERZ), die Credits dagegen bis zum Dreifachen. Grundlage ist dein Vorschlag vom Mittag (Gegner und Mini-Bosse +20 / 40 / 60 % je Zone, Zonen-Bosse +55 / 75 / 95 % gegenüber 2.0.3); Plan: `PLAN-2.1.md`, Abschnitt 4.
 
 ## Offen – deine Entscheidung
 

@@ -104,8 +104,8 @@ test('profile: abilities default to level 1 each, right after the Kernboost fiel
   assert.deepEqual(Object.keys(p.abilities), IDS, 'config order');
   const keys = Object.keys(p);
   assert.equal(keys.indexOf('abilities'), keys.indexOf('overclock') + 1);
-  assert.equal(PROFILE_VERSION, 3, 'Phase 9 bumped the version (step 2 → 3, ARCHITECTURE §26)');
-  assert.equal(p.version, 3);
+  assert.ok(PROFILE_VERSION >= 3, 'Phase 9 bumped the version (step 2 → 3, ARCHITECTURE §26); 2.1 is version 4');
+  assert.equal(p.version, PROFILE_VERSION);
   assert.notEqual(fresh().abilities, p.abilities, 'every profile gets its own object');
   assert.deepEqual(load(p), p, 'a default profile survives the normalisation unchanged');
 });

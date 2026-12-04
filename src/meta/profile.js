@@ -1,9 +1,9 @@
-// Player profile v3 (ARCHITECTURE §13.3, §14.4, §26): defaults, stepwise migrations, normalisation and the
+// Player profile v4 (ARCHITECTURE §13.3, §14.4, §26, §31): defaults, stepwise migrations, normalisation and the
 // one-time import of the stage-1 localStorage keys. Pure: no DOM, no window, no Date or
 // Math.random – callers pass `now` (ms). Persistence itself is core/storage.js;
 // createProfileStorage() wires the two together for main.js.
 //
-//   PROFILE_VERSION = 3 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
+//   PROFILE_VERSION = 4 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
 //   RECENT_RUNS = 50 (booked run ids kept in recentRunIds)
 //   LEGACY_KEYS = { settings: 'voidrunners.settings', hints: 'voidrunners.hints' }
 //   DEFAULT_SETTINGS · HINT_IDS
@@ -22,8 +22,9 @@
 //   normalizeRunId(v) → string | number | null
 //   compareEntries(a, b) → board order of daily entries (score ↓, then the earlier attempt)
 //   isFreeCharacter(id) → boolean · freeCharacterIds() → [id] · defaultCharacterId() → id
+//   MAX_MASTERY_XP (2.1: the most XP one runner or weapon holds)
 //
-// Profile v3 = { version: 3, createdAt, updatedAt (ms), credits, heat, bestHeat,
+// Profile v4 = { version: 4, createdAt, updatedAt (ms), credits, heat, bestHeat,
 //   upgrades: { [id]: level } (every CONFIG.shop.upgrades id, 0 = not bought),
 //   overclock: n (stage 4, bought Kernboost levels 0..CONFIG.shop.overclock.maxLevel; added by the
 //              normalisation like every new field; 2.0: levels above the cap of 25 are refunded),
@@ -51,14 +52,17 @@
 //   settings: { music, sfx, vibration, control: 'fixed' | 'float' | 'trail', showFps,
 //             autoAbility, musicVol, sfxVol (2.0 Phase 7: slider 0..1 in steps of 0.05, default 1),
 //             quality: 'auto' | 'max' | 'high' | 'medium' | 'low' (2.0 Phase 8; 'max' 2.0.1), stickRight (2.0: stick right, buttons left),
-//             orientation: 'portrait' | 'landscape' (2.0: "Ausrichtung", menu only),
+//             orientation: 'landscape' | 'portrait' (2.0: "Ausrichtung", menu only; 2.1: landscape is the default),
+//             landscapeDefault: true (2.1: the save has been through the change to the landscape default – a save
+//             without it opens once in landscape, see DEFAULT_SETTINGS),
 //             lang: 'auto' | 'de' | 'en' (2.0: "Sprache", menu only; 'auto' = the device's language) },
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
 //   name: null | string (≤ NAME_MAX), lastSeenAt (ms, the largest time ever seen),
 //   daily: { lastRewardDay: utcDay | null, days, boards: { [utcDay]: [entry] }, best: { [utcDay]: score } },
 //   login: { lastDay: localDay | null, claims },
-//   missions: { day: localDay | null, list: [{ id, tier, progress, done }], swaps },
+//   missions: { day: localDay | null, list: [{ id, tier, progress, done, paid? }], swaps },
+//             (paid, 2.1: the credits a done mission paid – only shown; missing on missions from before 2.1)
 //   mining: { lastAt (ms) },
 //   collection: { weapons: { id: true }, evolutions: { id: true }, passives: { id: true }, enemies: { type: kills },
 //                 abilities: { id: true } (2.0 Phase 6) },
@@ -67,7 +71,16 @@
 //   cosmetics: { owned: ['default', …], selected },
 //   purchases: { noads, starter, passSeasons: [season], tx: [token] }  (tx 2.0: credited credit-pack purchases),
 //   ads: { runsSinceInterstitial, offerShown: { starter }, doubled: runId | null },
-//   seen: { missions: localDay | null, achievements: n, collection: n } }   (menu badges, §14.7)
+//   seen: { missions: localDay | null, achievements: n, collection: n },   (menu badges, §14.7)
+//   // 2.1 (§31)
+//   mastery: { runners: { [characterId]: xp }, weapons: { [weaponId]: xp } } (raw XP, whole numbers; every runner
+//             and weapon of this build has its entry, 0 = none; meta/mastery.js turns XP into levels. Cosmetic
+//             only, never read by the shop or Kernboost),
+//   weekly: { lastRewardWeek: weekKey | null (the newest week a tier was paid for – a clock turned back never
+//             pays an older week), tierWeeks: [n] (weeks in which tier 1, 2, 3 was reached; outlives the history),
+//             weeks: { [weekKey]: { tier (highest tier paid, 0..weekly.tiers), best (score), runs (finished
+//             attempts), board: [entry] } } (the newest weekly.historyWeeks weeks, newest first) } }
+//   weekKey = the UTC day key of the week's Monday
 // entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
 //
 // normalizeProfile: deep merge with the defaults; wrong types → default; credits integer
@@ -90,6 +103,9 @@
 // integers ≥ 1; ads counters ≥ 0, doubled = a run id or null; the four new stats are counts.
 // 2.0: ability levels integer 1..abilities.maxLevel (missing / broken → 1), unknown ids dropped;
 // recentRunIds valid run ids, each once, the newest RECENT_RUNS, lastRunId always among them.
+// 2.1: mastery XP whole numbers 0..MAX_MASTERY_XP, unknown ids dropped; weekly only real Mondays as week keys,
+// the newest weekly.historyWeeks of them, tier 0..weekly.tiers, the board like a daily board (weekly.boardSize
+// entries, best ≥ its top score, runs ≥ its length), tierWeeks never rising from tier to tier.
 // Future saves (version > PROFILE_VERSION, e.g. after an app rollback) are never wiped: their
 // version, unknown top-level fields, unknown ids and upgrade / ability levels above today's maximum
 // are kept (shop.js clamps when reading); only what this version uses is made safe.
@@ -101,7 +117,12 @@ import { dayIndex, isDayKey } from '../core/time.js';
 // stats, zone 4, the extraction records) come from the normalisation. The number itself matters for
 // a rollback: 1.1.2 (version 2) treats a version-3 save as "future" and keeps every field it does
 // not know instead of normalising it away (tests/saves.test.mjs with real 1.1.2 saves).
-export const PROFILE_VERSION = 3;
+// 4 = 2.1. The step 3 → 4 renames nothing and shortens no list either: it only starts the mastery of a save
+// from before 2.1 (MIGRATIONS[3]); the blocks `mastery` and `weekly` themselves come from the normalisation.
+// Again the number is what protects the way back: 2.0.x (version 3) and an old web-demo tab keep both blocks
+// of a version-4 save untouched. Without the step they would drop them, and the return to 2.1 would start the
+// mastery again and pay this week's tier a second time (tests/saves-2.0.4.test.mjs with real 2.0.4 saves).
+export const PROFILE_VERSION = 4;
 // The upgrades of 1.1.2 (its Kernboost unlocked once these were at max; 2.0 added three more).
 export const UPGRADES_112 = Object.freeze(['hp', 'damage', 'speed', 'cooldown', 'magnet', 'armor', 'regen', 'crit', 'area', 'xp', 'credits', 'luck', 'retention', 'reroll', 'revive', 'mining']);
 export const SAVE_KEY = 'voidrunners.save';
@@ -114,11 +135,16 @@ export const NAME_MAX = 16;
 export const RECENT_RUNS = 50;
 // 2.0 Phase 5: autoAbility – „Spezial automatisch" (NOVA / STORM fire on their own; off by default)
 // stickRight (2.0): „Joystick rechts" – the fixed stick bottom right, the ability buttons bottom left
-export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
+export const DEFAULT_SETTINGS = Object.freeze({ music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true });
+// 2.1 (user decision 04.12.2026): landscape is the default, portrait the option. Every 2.0.x save stores
+// 'portrait' whether the player chose it or not, so a stored value alone says nothing: `landscapeDefault` marks a
+// save that has been through the change. A save without the mark opens ONCE in landscape (normalizeProfile sets
+// the mark); from then on "Ausrichtung" is the player's own choice again and is never touched.
 // 2.0: "Sprache" – 'auto' (the device decides, core/i18n.js) until the player picks one
 const langOf = (v) => (v === 'de' || v === 'en' ? v : 'auto');
 // 2.0: "Ausrichtung" – the app's orientation, chosen in the settings only (never by turning the phone)
-const orientationOf = (v) => (v === 'landscape' ? 'landscape' : 'portrait');
+// (2.1: anything unknown is the default, landscape)
+const orientationOf = (v) => (v === 'portrait' ? 'portrait' : 'landscape');
 // 2.0 Phase 8: „Grafik" – 'auto' follows the device (render/quality.js), the others fix a level
 export const QUALITY_SETTINGS = Object.freeze(['auto', 'max', 'high', 'medium', 'low']); // 2.0.1: + 'max' (full resolution)
 const qualityOf = (v) => (QUALITY_SETTINGS.includes(v) ? v : 'auto');
@@ -153,6 +179,7 @@ const MAX_EXTRA_HINTS = 64;
 const MAX_RUN_ID = 128; // characters
 const MAX_SEASON = 100000;
 const MAX_ADS_COUNTER = 1e6;
+export const MAX_MASTERY_XP = 1e9; // far beyond the last level (18.000): a broken save cannot overflow a sum
 const ID_RE = /^[A-Za-z0-9_.-]{1,40}$/;
 // invisible / control characters a display name must not carry (zero-width, bidi overrides …)
 const NAME_STRIP_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
@@ -190,6 +217,16 @@ const MIGRATIONS = [
     const up = isObj(d.upgrades) ? d.upgrades : {};
     const had = UPGRADES_112.every((id) => !CONFIG.shop.upgrades[id] || clampInt(up[id], 0, KEEP_LEVEL_MAX, 0) >= upgradeMax(id));
     if (had || clampInt(d.overclock, 0, KEEP_OVERCLOCK_MAX, 0) > 0) out.overclockOpen = true;
+    return out;
+  },
+  // 3 → 4 (2.1): no id renamed, no list shortened; everything of 2.0.x stays as it is. New: the blocks
+  // `mastery` and `weekly`, from the defaults in normalizeProfile. One thing only this step can do: a save
+  // from before 2.1 starts its mastery with what the save proves (seedMastery). It runs once – the step only
+  // ever sees a save of version ≤ 3, and 2.0.x keeps the block of a version-4 save on the way back.
+  // 2.1 adds no shop upgrade, so nothing here touches Kernboost (a version that does: ARCHITECTURE §29 A).
+  (d) => {
+    const out = { ...d };
+    out.mastery = seedMastery(d);
     return out;
   },
 ];
@@ -286,6 +323,41 @@ function overclockMax() {
   return m > 0 ? Math.min(KEEP_OVERCLOCK_MAX, m) : 0;
 }
 
+function masterySeed(key) {
+  const s = isObj(CONFIG.mastery) && isObj(CONFIG.mastery.seed) ? CONFIG.mastery.seed : {};
+  return clampInt(s[key], 0, MAX_MASTERY_XP, 0);
+}
+
+/**
+ * The mastery a save from before 2.1 starts with (step 3 → 4, PLAN-2.1 §3): every weapon in the collection
+ * book mastery.seed.weapon XP, one whose evolution is in the book mastery.seed.evolved XP, and – once a run
+ * was played – every owned runner mastery.seed.runner XP. More would be invented: the game kept no run history
+ * per runner or weapon. Reads the raw save, so everything is checked; an XP value already there is never lowered.
+ */
+function seedMastery(d) {
+  const had = isObj(d.mastery) ? d.mastery : {};
+  const out = { runners: isObj(had.runners) ? { ...had.runners } : {}, weapons: isObj(had.weapons) ? { ...had.weapons } : {} };
+  const raise = (map, id, xp) => {
+    if (xp > clampInt(hasOwn(map, id) ? map[id] : 0, 0, MAX_MASTERY_XP, 0)) map[id] = xp;
+  };
+  const col = isObj(d.collection) ? d.collection : {};
+  const weapons = isObj(col.weapons) ? col.weapons : {};
+  const evolutions = isObj(col.evolutions) ? col.evolutions : {};
+  for (const id in CONFIG.weapons) if (hasOwn(weapons, id) && weapons[id] === true) raise(out.weapons, id, masterySeed('weapon'));
+  for (const id in CONFIG.evolutions) {
+    const evo = CONFIG.evolutions[id];
+    if (!hasOwn(evolutions, id) || evolutions[id] !== true || !isObj(evo) || typeof evo.weapon !== 'string' || !hasOwn(CONFIG.weapons, evo.weapon)) continue;
+    raise(out.weapons, evo.weapon, masterySeed('evolved'));
+  }
+  const runs = clampInt(isObj(d.stats) ? d.stats.runs : 0, 0, MAX_COUNT, 0);
+  if (runs > 0) {
+    const owned = new Set(freeCharacterIds());
+    if (Array.isArray(d.characters)) for (let i = 0; i < d.characters.length && i < MAX_LIST; i++) if (isCharacter(d.characters[i])) owned.add(d.characters[i]);
+    for (const id of owned) raise(out.runners, id, masterySeed('runner'));
+  }
+  return out;
+}
+
 function isCharacter(id) {
   return typeof id === 'string' && hasOwn(CONFIG.characters, id);
 }
@@ -306,6 +378,20 @@ function boardSize() {
 
 function historyDays() {
   return cfgInt(CONFIG.daily && CONFIG.daily.historyDays, 14, 400);
+}
+
+function weeklyBoardSize() {
+  return cfgInt(isObj(CONFIG.weekly) ? CONFIG.weekly.boardSize : 0, 10, 100);
+}
+
+function weeklyHistory() {
+  return cfgInt(isObj(CONFIG.weekly) ? CONFIG.weekly.historyWeeks : 0, 8, 520);
+}
+
+/** Reward tiers of the weekly challenge (the profile stores the highest tier paid per week). */
+function weeklyTiers() {
+  const list = isObj(CONFIG.weekly) && Array.isArray(CONFIG.weekly.tiers) ? CONFIG.weekly.tiers : [];
+  return Math.min(list.length, KEEP_LEVEL_MAX);
 }
 
 function missionsPerDay() {
@@ -425,6 +511,9 @@ export function defaultProfile(now = 0) {
     boostUntil: 0, // 2.0 credit booster (ms; active while > now)
     ads: { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null },
     seen: { missions: null, achievements: 0, collection: 0 },
+    // 2.1 (appended, so the fields of 2.0 keep their place in the save)
+    mastery: normMastery(null, false),
+    weekly: normWeekly(null, false),
   };
 }
 
@@ -520,7 +609,11 @@ function normMissions(src) {
     const tier = clampInt(e.tier, 0, def.n.length - 1, 0);
     const target = Math.max(0, toNum(def.n[tier]) || 0);
     const done = e.done === true;
-    out.list.push({ id: e.id, tier, progress: done ? target : round2(clampNum(e.progress, 0, target, 0)), done });
+    const entry = { id: e.id, tier, progress: done ? target : round2(clampNum(e.progress, 0, target, 0)), done };
+    // 2.1: what a done mission paid (missions.js: its reward × the zone factor of that moment) – only shown
+    const paid = done ? clampInt(e.paid, 0, MAX_CREDITS, 0) : 0;
+    if (paid > 0) entry.paid = paid;
+    out.list.push(entry);
   }
   return out;
 }
@@ -675,6 +768,72 @@ function normSeen(src) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 2.1 blocks
+
+/** Week key: the UTC day key of a Monday (1970-01-01 was a Thursday, so day 4 was the first Monday). */
+function isWeekKey(v) {
+  return isDayKey(v) && (dayIndex(v) + 3) % 7 === 0;
+}
+
+function normMastery(src, future) {
+  const m = isObj(src) ? src : {};
+  const part = (raw, ids) => {
+    const r = isObj(raw) ? raw : {};
+    const out = {};
+    for (const id of ids) out[id] = clampInt(hasOwn(r, id) ? r[id] : 0, 0, MAX_MASTERY_XP, 0);
+    if (future) {
+      // a newer build's runner or weapon: its XP survives our saves
+      let extra = 0;
+      for (const id in r) {
+        if (hasOwn(out, id) || !safeKey(id)) continue;
+        const xp = clampInt(r[id], 0, MAX_MASTERY_XP, 0);
+        if (xp <= 0) continue;
+        if (++extra > MAX_LIST) break;
+        out[id] = xp;
+      }
+    }
+    return out;
+  };
+  return { runners: part(m.runners, Object.keys(CONFIG.characters).filter(isCharacter)), weapons: part(m.weapons, Object.keys(CONFIG.weapons).filter((id) => isObj(CONFIG.weapons[id]))) };
+}
+
+function normWeekly(src, future) {
+  const w = isObj(src) ? src : {};
+  const tiers = weeklyTiers();
+  // a newer build may know more tiers: their numbers survive (a cut tier would be paid again there)
+  const tierMax = future ? Math.max(tiers, KEEP_LEVEL_MAX) : tiers;
+  const out = { lastRewardWeek: isWeekKey(w.lastRewardWeek) ? w.lastRewardWeek : null, tierWeeks: [], weeks: {} };
+  const tw = Array.isArray(w.tierWeeks) ? w.tierWeeks : [];
+  const counts = future ? Math.min(Math.max(tiers, tw.length), KEEP_LEVEL_MAX) : tiers;
+  for (let i = 0; i < counts; i++) out.tierWeeks.push(clampInt(tw[i], 0, MAX_COUNT, 0));
+  // tiers build on each other: a week that reached tier 2 reached tier 1
+  for (let i = counts - 2; i >= 0; i--) out.tierWeeks[i] = Math.max(out.tierWeeks[i], out.tierWeeks[i + 1]);
+  const weeks = isObj(w.weeks) ? w.weeks : {};
+  const keys = [];
+  for (const k in weeks) if (isWeekKey(k) && isObj(weeks[k])) keys.push(k);
+  keys.sort((a, b) => dayIndex(b) - dayIndex(a));
+  keys.length = Math.min(keys.length, weeklyHistory());
+  const size = weeklyBoardSize();
+  for (const k of keys) {
+    const e = weeks[k];
+    const board = [];
+    const raw = Array.isArray(e.board) ? e.board : [];
+    for (let i = 0; i < raw.length && i < MAX_LIST; i++) if (isObj(raw[i])) board.push(normEntry(raw[i]));
+    board.sort(compareEntries);
+    if (board.length > size) board.length = size;
+    const entry = {
+      tier: clampInt(e.tier, 0, tierMax, 0),
+      best: Math.max(board.length ? board[0].score : 0, clampInt(e.best, 0, MAX_COUNT, 0)),
+      runs: Math.max(board.length, clampInt(e.runs, 0, MAX_COUNT, 0)),
+      board,
+    };
+    if (future) keepExtra(entry, e);
+    out.weeks[k] = entry;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
 
 export function normalizeProfile(p, opts) {
   const src = isObj(p) ? p : {};
@@ -784,7 +943,9 @@ export function normalizeProfile(p, opts) {
     if (k === 'control') out.settings.control = controlMode(s.control);
     else if (VOL_KEYS.has(k)) out.settings[k] = volumeOf(s[k]);
     else if (k === 'quality') out.settings.quality = qualityOf(s.quality);
-    else if (k === 'orientation') out.settings.orientation = orientationOf(s.orientation);
+    // 2.1: a save from before the landscape default opens once in landscape (DEFAULT_SETTINGS)
+    else if (k === 'orientation') out.settings.orientation = s.landscapeDefault === true ? orientationOf(s.orientation) : DEFAULT_SETTINGS.orientation;
+    else if (k === 'landscapeDefault') out.settings.landscapeDefault = true;
     else if (k === 'lang') out.settings.lang = langOf(s.lang);
     else out.settings[k] = typeof s[k] === 'boolean' ? s[k] : DEFAULT_SETTINGS[k];
   }
@@ -821,9 +982,12 @@ export function normalizeProfile(p, opts) {
   out.cosmetics = normCosmetics(src.cosmetics, future);
   out.ads = normAds(src.ads);
   out.seen = normSeen(src.seen);
+  // 2.1
+  out.mastery = normMastery(src.mastery, future);
+  out.weekly = normWeekly(src.weekly, future);
   if (future) {
     // a newer build may have added fields inside these blocks: they survive our saves
-    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen']) keepExtra(out[k], src[k]);
+    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen', 'mastery', 'weekly']) keepExtra(out[k], src[k]);
   }
   return out;
 }
@@ -930,7 +1094,8 @@ export function touchClock(profile, now) {
 
 /** Writes one of DEFAULT_SETTINGS' keys (control: one of CONTROL_MODES, musicVol / sfxVol: 0..1, others boolean). */
 export function setSetting(profile, key, value) {
-  if (!isObj(profile) || typeof key !== 'string' || !hasOwn(DEFAULT_SETTINGS, key)) return false;
+  // (landscapeDefault is a mark of normalizeProfile, not a setting: nobody takes it back)
+  if (!isObj(profile) || typeof key !== 'string' || !hasOwn(DEFAULT_SETTINGS, key) || key === 'landscapeDefault') return false;
   if (!isObj(profile.settings)) profile.settings = { ...DEFAULT_SETTINGS };
   const v =
     key === 'control' ? controlMode(value) : key === 'quality' ? qualityOf(value) : key === 'orientation' ? orientationOf(value) : key === 'lang' ? langOf(value) : VOL_KEYS.has(key) ? volumeOf(value) : !!value;

@@ -16,31 +16,53 @@ import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
 
-function heatMods(zone, heat, daily) {
+/**
+ * 2.1: the highest heat a run in `zone` plays at (zone.heatMax, never above CONFIG.heat.max; a zone without one:
+ * heat.max). Heat used to be one value for every zone, so it could be filled up in zone 1 and then farmed there
+ * or carried into a zone the player had never seen (user feedback 04.12.2026). meta/shop.zoneHeatMax is the same
+ * rule for the profile: an extraction raises heat only up to the cap of the zone it happened in.
+ */
+function zoneHeatMax(zone) {
+  const max = CONFIG.heat.max;
+  return zone && typeof zone.heatMax === 'number' && zone.heatMax >= 0 ? Math.min(max, Math.floor(zone.heatMax)) : max;
+}
+
+function heatMods(zone, zoneIndex, heat, daily) {
   const h = CONFIG.heat;
+  // 2.1: the zone step (CONFIG.zoneStep, user feedback 04.12.2026: every zone clearly harder than the one before).
+  // Never in the daily: 2.0.1–2.0.4 post to the same daily boards (worker MIN_VERSION 2.0.1), so it keeps the
+  // 2.0.4 world – no step, the 2.0.3 zone boss (dailyBossHpMul) and what it paid (dailyCreditMul).
+  const s = (!daily && CONFIG.zoneStep) || null;
+  const hpStep = s ? (+s.hp || 0) * zoneIndex : 0;
+  const dmgStep = s ? (+s.damage || 0) * zoneIndex : 0;
+  const boss = zone.bossHpMul ?? zone.hpMul ?? 1;
+  // the 2.0.3 zone boss: what the daily fights, and what the zone step counts on (like the +35 % of 2.0.4)
+  const boss203 = zone.dailyBossHpMul ?? boss;
   return {
-    hp: (zone.hpMul ?? 1) * (1 + heat * h.hp),
-    // 2.0.4 review: the daily keeps the 2.0.3 zone boss (zone.dailyBossHpMul, see CONFIG.zones)
-    bossHp: ((daily ? zone.dailyBossHpMul : undefined) ?? zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
+    hp: (zone.hpMul ?? 1) * (1 + hpStep) * (1 + heat * h.hp),
+    bossHp: (daily ? boss203 : boss + boss203 * hpStep) * (1 + heat * h.hp),
     // 2.0: mini-bosses (zone.miniHpMul, default the zone boss multiplier)
-    miniHp: (zone.miniHpMul ?? zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
-    damage: (zone.damageMul ?? 1) * (1 + heat * h.damage),
+    miniHp: (zone.miniHpMul ?? boss) * (1 + hpStep) * (1 + heat * h.hp),
+    damage: (zone.damageMul ?? 1) * (1 + dmgStep) * (1 + heat * h.damage),
     speed: 1 + heat * h.speed,
     spawn: 1 + heat * h.spawnRate,
     spawnMax: 1 + heat * h.spawnRate * 0.5,
     // XP of normal enemies (zone only: heat already adds spawns); offsets the zone's tougher horde
     xp: zone.xpMul ?? 1,
     // every credit source (drops, caches, chests, credit cards) × heat bonus × zone.creditMul
-    credits: (zone.creditMul ?? 1) * (1 + heat * h.credits),
+    credits: ((daily ? zone.dailyCreditMul : undefined) ?? zone.creditMul ?? 1) * (1 + heat * h.credits),
   };
 }
 
 /**
  * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
  *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null }
+ * heat (2.1): a run plays at most at its zone's heat cap (CONFIG.zones[i].heatMax); world.heat, the run summary
+ *   and everything derived from them carry that heat, not the heat passed in.
  * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
  *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id],
- *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1) }
+ *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1),
+ *     mul?: {stat: n} (2.1: factors on the final stat – the worn skin's bonus, game/stats.js) }
  * daily (stage 3): the fair daily challenge always plays at heat 0 without meta bonuses (no shop
  *   stats, rerolls, Phönix, vault, arsenal weapons or ability levels), whatever the caller passes; auto-aim uses the
  *   fixed CONFIG.targeting.dailyView, so a seed plus the same inputs give the same run on every screen.
@@ -94,9 +116,12 @@ export function createWorld(opts = {}) {
   const characterId = CONFIG.characters[opts.characterId] ? opts.characterId : 'vex';
   const zoneIndex = Math.max(0, Math.min(CONFIG.zones.length - 1, opts.zoneIndex | 0));
   const daily = !!opts.daily;
-  const heat = daily ? 0 : Math.max(0, Math.min(CONFIG.heat.max, +opts.heat || 0));
-  const meta = daily ? null : opts.meta || null;
   const zone = CONFIG.zones[zoneIndex];
+  // 2.1: at most the zone's heat cap, whatever heat the profile carries (world.heat is what the run plays at)
+  // (2.1 review: whole and finite like the meta layer's runHeat – 2.5 played as 2.5 and Infinity as the cap)
+  const rawHeat = Math.floor(Number(opts.heat));
+  const heat = daily || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
+  const meta = daily ? null : opts.meta || null;
   const rng = new RNG(seed);
   const pools = createEnemyPools();
   const enemyKills = {};
@@ -134,7 +159,7 @@ export function createWorld(opts = {}) {
     characterId,
     character: CONFIG.characters[characterId],
     meta,
-    mods: heatMods(zone, heat, daily),
+    mods: heatMods(zone, zoneIndex, heat, daily),
     player: createPlayer(characterId, opts.skin),
     enemies: pools.enemies,
     bullets: createBulletPool(),

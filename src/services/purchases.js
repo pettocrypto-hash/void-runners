@@ -26,7 +26,8 @@
 //   threw; the purchase stays recorded, restore() grants it again). KAUFEN is armed 400 ms after
 //   opening (the tap that opened the dialog never buys).
 // - 2.0.4: a product marked appOnly (the exclusive skins) → 'app-only' as well – a free test purchase
-//   would give them away; one bought in the demo before stays owned and restorable.
+//   would give them away; one bought in the demo before stays owned and restorable (2.1: such a
+//   profile stays off the online board – the skins bring +20 % damage and HP now, demoBoosted).
 // - 2.0 audit (decision 03.12.2026): a consumable (credit pack, booster) → 'app-only' without a
 //   dialog – sold in the Android app only, a free test purchase could be repeated without limit. The
 //   other test purchases that bring gameplay value (starter pack, bundle, pass) say in their dialog
@@ -190,12 +191,27 @@ function demoValue(p) {
  * gameplay value from one – the starter pack (also through the bundle), a premium pass season, a credit
  * pack or the booster (their purchase tokens, from the demo before it stopped selling them) – stays off
  * the global online leaderboard (main.js queueOnline). Werbefrei (the demo ad is free for everyone
- * anyway) and skins (cosmetic) carry none. Reads what meta/rewards.applyPurchase writes.
+ * anyway) and skins that are only a look carry none. Reads what meta/rewards.applyPurchase writes.
+ * 2.1 (user decision 04.12.2026): the exclusive skins give +20 % damage and HP while worn – the demo
+ * gave them away as free test purchases until 2.0.3 (one bought then stays owned), so a profile that
+ * owns one stays off the board as well (ownsBonusSkin).
  */
 export function demoBoosted(profile) {
-  const pu = isObj(profile) && isObj(profile.purchases) ? profile.purchases : null;
+  if (!isObj(profile)) return false;
+  if (ownsBonusSkin(profile)) return true;
+  const pu = isObj(profile.purchases) ? profile.purchases : null;
   if (!pu) return false;
   return pu.starter === true || (Array.isArray(pu.passSeasons) && pu.passSeasons.length > 0) || (Array.isArray(pu.tx) && pu.tx.length > 0);
+}
+
+/** 2.1: the profile owns a skin sold for money (skins[].product) that brings a bonus in the run (skins[].bonus). */
+function ownsBonusSkin(profile) {
+  const owned = isObj(profile.cosmetics) && Array.isArray(profile.cosmetics.owned) ? profile.cosmetics.owned : [];
+  const skins = isObj(CONFIG.cosmetics) && isObj(CONFIG.cosmetics.skins) ? CONFIG.cosmetics.skins : {};
+  return owned.some((id) => {
+    const def = typeof id === 'string' && Object.prototype.hasOwnProperty.call(skins, id) ? skins[id] : null;
+    return isObj(def) && typeof def.product === 'string' && isObj(def.bonus) && Object.keys(def.bonus).some((k) => typeof def.bonus[k] === 'number' && def.bonus[k] > 0);
+  });
 }
 
 export function createPurchaseService(opts) {

@@ -9,9 +9,25 @@ Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.4.
 spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete blieben wie in 2.0; eine größere Preisleiter wurde vor dem
 Build zurückgenommen. Dazu kam **mehr Schwierigkeit** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im
 ersten Versuch besiegt): Attacken treffen Bosse mit festem Maß, die Zonen-Bosse 2–4 halten 35 % mehr aus, und 18
-einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. Nach dem Handy-Test des
-Nutzers ist es schwer genug. Weitere Hebel, falls Spieler es doch zu leicht finden: `PLAN-SCHWIERIGKEIT.md` §8.
-**Als Nächstes** (Wahl des Nutzers vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen und Meisterschaft.
+einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. Nach dem ersten Handy-Test
+war es schwer genug; beim Test aller Zonen (04.12.2026, nachmittags) ist es dem Nutzer viel zu leicht, und Credits
+kommen zu leicht. Die erste Fassung für 2.1 (+20 / 40 / 60 % je Zone, weniger Credits in späteren Zonen) war ihm zu
+schwer und machte Zone 1 zur Credit-Farm. Gebaut ist darum (04.12.2026, nicht committet, Handy-Test offen): Gegner je
+Zone +10 / 20 / 30 % (Schaden halb so viel), ein Heat-Deckel je Zone (3 / 5 / 7 / 10) und Credits je Zone wie in 2.0.4
+(`ARCHITECTURE.md` §31, `PLAN-2.1.md` §4). Dazu seine Entscheidung „A und B“ vom selben Abend: Heat zahlt nur noch
++10 % Credits je Stufe, und Tagesbonus, Daily und Missionen zahlen mit dem Faktor der höchsten offenen Zone
+(×1 / 1,5 / 2,2 / 3, `shop.zoneReward`). Die Skins für Credits kosten nach seiner Vorgabe 5.000 bis 35.000 (auch
+Hologramm). Fünf Skins geben getragen einen Bonus im Run, nie in der Daily: Prismenbruch, Hologramm und Weltenbrecher +10 % Schaden,
+Neon-Geist und Sonnensturm +20 % Schaden und +20 % HP; Neon-Geist kostet 9,99 € (`ARCHITECTURE.md` §31,
+`tests/skin-bonus.test.mjs`). Den Play-Preis setzt der Nutzer erst mit dem Release von 2.1. Shop und Menü zeigen die
+Skins geordnet, die mit Bonus ganz am Ende (`cosmetics.skinOrder`). Querformat ist der Standard, Hochformat die Option;
+ein Spielstand von vor 2.1 wechselt einmal ins Querformat (`settings.landscapeDefault`; vom Nutzer so entschieden,
+`PLAN-2.1.md` §8, Entscheidung 15). Die Anzeige der Meisterschaft ist gebaut (Fenster, Abzeichen und Rahmen im Menü, Zeile im Ergebnis).
+Weitere Hebel:
+`PLAN-SCHWIERIGKEIT.md` §8.
+**Als Nächstes** (Wahl des Nutzers vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen, Meisterschaft und
+mehr Schwierigkeit je Zone, dazu NOVA und KRAIT mit getauschten Farben (jeder Runner trägt die Farbe seiner
+Startwaffe); Plan und offene Entscheidungen in `PLAN-2.1.md`.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 
@@ -81,6 +97,13 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
 - Die Daily spielt seit 2.0.4 mit den Boss-Regeln von 2.0.3 (`zones[].dailyBossHpMul`; `bossScale` gibt dort 1
   zurück), denn ältere Versionen tragen auf dieselben Daily-Bretter ein. Wer daran oder an `daily.*` dreht, hebt
   `MIN_VERSION` im Worker mit an, nur mit OK des Nutzers (`backend/README.md`).
+- `settings.landscapeDefault` (2.1) ist ein Merker, keine Einstellung: Fehlt er, stellt `normalizeProfile` die
+  Ausrichtung einmal auf Querformat. Ein Test-Spielstand, der Hochformat braucht, setzt `orientation` und den Merker.
+  Dieselbe Regel steht im frühen Skript von `index.html` (Layout vor dem ersten Bild); `tests/landscape.test.mjs`
+  vergleicht beide.
+- Der Heat-Deckel je Zone (`zones[].heatMax`, 2.1) steht zweimal im Code: `zoneHeatMax` in `src/game/world.js` und in
+  `src/meta/shop.js`. Wer eine Stelle ändert, ändert beide; `tests/heat-cap.test.mjs` vergleicht sie. Die Daily kennt
+  weder Deckel noch Zonen-Schritt (`tests/balance-2.1.test.mjs` spielt dafür 2.0.4-Runs nach).
 - Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost
   offen bleibt. Die Checkliste steht in `ARCHITECTURE.md` §29, `tests/kernboost.test.mjs` erzwingt sie.
 

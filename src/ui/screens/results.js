@@ -25,6 +25,8 @@
 // updateResults(reward with the new balance) → doubled state with a count-up; notes that reward
 // no longer carries (recomputed with the doubled balance) leave the header, new ones join it.
 // Time tiles use "m:ss" (ARCHITECTURE §14.1).
+// 2.1 mastery: opts.mastery (views.masteryRunModel(reward.mastery), main.js finishRun) → the row MEISTERSCHAFT
+// after the pass row (masteryRowHtml): runner, +XP, level label, a level reached highlighted, the weapons.
 // 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
@@ -63,7 +65,7 @@ import {
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normRunExtras, runGoal } from '../models.js';
+import { normMasteryRun, normRunExtras, runGoal } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { NUM, t } from '../../core/i18n.js';
 
@@ -313,10 +315,39 @@ function achievementRow(a, attrs = '', owned = null) {
 }
 
 /**
+ * 2.1 mastery: the row MEISTERSCHAFT (opts.mastery = views.masteryRunModel(reward.mastery), normalized by
+ * models.normMasteryRun) – the runner's name, its level label and '+118 XP'; a level reached in this run is
+ * highlighted (is-up, the arrow badge); the weapons that gained XP as compact chips (name, +XP, level label).
+ * '' when the run brought no mastery XP. `attrs`: rowAttrs (sound, entrance delay).
+ */
+export function masteryRowHtml(m, attrs = '') {
+  if (!m || (!m.runner && !(m.weapons && m.weapons.length))) return '';
+  const r = m.runner;
+  const lvl = (text, up) =>
+    text ? (up ? `<em class="vr-pg-up">${icon('arrowUp', null, { glow: false })}${esc(text)}</em>` : `<em class="vr-pg-lvl">${esc(text)}</em>`) : '';
+  const head = r
+    ? `<span class="vr-pg-ma"><b style="--c:${r.color}">${esc(r.name)}</b>${lvl(r.levelText, r.levelUp)}</span>`
+    : '';
+  let chips = '';
+  for (const w of m.weapons || []) {
+    chips +=
+      `<span class="vr-pg-chip vr-pg-mw${w.levelUp ? ' is-up' : ''}" style="--c:${w.color}">${icon(hasIcon(w.icon) ? w.icon : 'fallback', w.color, { glow: false })}` +
+      `<span>${esc(w.name)}</span><b>${esc(w.gainText)}</b>${w.levelText ? `<small>${w.levelUp ? icon('arrowUp', null, { glow: false }) : ''}${esc(w.levelText)}</small>` : ''}</span>`;
+  }
+  const up = !!(r && r.levelUp) || (m.weapons || []).some((w) => w.levelUp);
+  return (
+    `<li class="vr-pg is-mastery${up ? ' is-up' : ''}"${attrs}>${icon('medal', null, { glow: false })}` +
+    `<span class="vr-pg-t"><small>${t('Meisterschaft')}</small>${head}${chips ? `<span class="vr-pg-chips">${chips}</span>` : ''}</span>` +
+    (r ? `<b class="vr-pg-xp">${esc(r.gainText)}</b>` : '') +
+    '</li>'
+  );
+}
+
+/**
  * Pass XP, completed missions, unlocked achievements and new collection entries (compact). Each row
  * enters ROW_GAP_MS after the previous one; rows with a sound carry it in data-sfx.
  */
-function progressHtml(x, owned) {
+function progressHtml(x, owned, mastery = null) {
   let rows = '';
   let k = 0;
   if (x.passXp > 0 || x.passTierUps > 0) {
@@ -324,6 +355,8 @@ function progressHtml(x, owned) {
     const up = x.passTierUps > 0 ? `<em class="vr-pg-up">${icon('arrowUp', null, { glow: false })}${x.passTier > 0 ? t('Stufe {tier}').replace('{tier}', x.passTier) : x.passTierUps > 1 ? t('+{0} Stufen', x.passTierUps) : t('Neue Stufe')}</em>` : '';
     rows += `<li class="vr-pg is-pass"${rowAttrs(k++, x.passTierUps > 0 ? 'tierUp' : '')}>${icon('pass', null, { glow: false })}<span class="vr-pg-t">${t('Battle Pass')}</span><b class="vr-pg-xp">${t('+{0} XP', fmtInt(x.passXp))}</b>${up}</li>`;
   }
+  // 2.1: the mastery row right after the pass – both are the run's XP; a level reached sounds like a new tier
+  if (mastery) rows += masteryRowHtml(mastery, rowAttrs(k++, mastery.runner && mastery.runner.levelUp ? 'tierUp' : mastery.weapons.some((w) => w.levelUp) ? 'tierUp' : ''));
   for (const m of x.missions) {
     rows +=
       `<li class="vr-pg is-mission"${rowAttrs(k++, 'mission')}>${icon('check', null, { glow: false })}<span class="vr-pg-t"><small>${t('Mission erfüllt')}</small>${esc(m.text)}</span>` +
@@ -684,7 +717,7 @@ export function createResults(layer, ctx) {
       rewardHtml(reward, s) +
       goalHtml(goalShown) +
       dailyHtml(x.daily) +
-      progressHtml(x, ownedBefore) +
+      progressHtml(x, ownedBefore, normMasteryRun(opts.mastery)) +
       '<div class="vr-stats">' +
       tile(0, t('Zeit'), fmtDur(s.time), 'time') +
       tile(1, t('Kills'), fmtInt(s.kills), 'kills') +

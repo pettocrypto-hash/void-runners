@@ -40,6 +40,7 @@ export function normChar(c, i = 0) {
         }
       : null,
     bars: { hp: clamp01(num(bars.hp, 0.5)), speed: clamp01(num(bars.speed, 0.5)), power: clamp01(num(bars.power, 0.5)) },
+    mastery: normMasteryBadge(src.mastery), // 2.1: the menu card's badge and frame (null: none)
   };
 }
 
@@ -57,6 +58,7 @@ export function normZone(z, i = 0) {
     cleared: !!src.cleared,
     bossName: str(src.bossName),
     isNew: src.isNew === true,
+    heatMax: src.heatMax != null && Number.isFinite(Number(src.heatMax)) ? Number(src.heatMax) : null, // 2.1: the zone's heat cap
     lockText: str(src.lockText, src.bossName ? t('Besiege {0}', src.bossName) : t('Gesperrt')),
     bestTime: num(best.time),
     bestCredits: num(best.credits),
@@ -197,6 +199,7 @@ export function normMenuSkin(s, i = 0) {
     sig: typeof src.sig === 'string' && /^[a-z]{1,12}$/.test(src.sig) ? src.sig : '', // 2.0.1: exclusive skins
     exclusive: src.exclusive === true,
     effectText: str(src.effectText),
+    bonusText: str(src.bonusText), // 2.1
     selected: src.selected === true,
   };
 }
@@ -633,6 +636,7 @@ export function normSkin(s, i = 0) {
     fx: obj(src.effect) && typeof src.effect.trail === 'string' && /^[a-z]{0,12}$/.test(src.effect.trail) ? src.effect.trail : '',
     aura: obj(src.effect) ? safeColor(src.effect.aura) || '' : '',
     effectText: nbsp(str(src.effectText)),
+    bonusText: nbsp(str(src.bonusText)), // 2.1: '+10 % Schaden' – the skin's bonus in a run while worn
     product: typeof src.product === 'string' && /^[a-z0-9_.]{1,40}$/.test(src.product) ? src.product : '', // 2.0 real-money skin
     // 2.0.1: the exclusive skins' signature effect ('ghost' | 'corona') and their EXKLUSIV look
     sig: obj(src.effect) && typeof src.effect.signature === 'string' && /^[a-z]{1,12}$/.test(src.effect.signature) ? src.effect.signature : '',
@@ -817,4 +821,136 @@ export function runGoal(seen, reward, summary, taken) {
   if (zone && frontier) return zone;
   if (next && !known(next.name)) return buyGoal(next, 0);
   return zone;
+}
+
+// --- 2.1 mastery ------------------------------------------------------------------------------
+
+const FRAMES = new Set(['bronze', 'silver', 'gold', 'master']);
+const frameOf = (v) => (typeof v === 'string' && FRAMES.has(v) ? v : '');
+const level0 = (v) => Math.min(99, int0(v));
+const icon0 = (v, d) => (typeof v === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v) ? v : d);
+
+/** MenuModel.characters[i].mastery → null | { level, levelText, pct, max, frame, title, xpText }; no level text, no badge. */
+export function normMasteryBadge(m) {
+  const src = obj(m);
+  if (!src) return null;
+  const levelText = str(src.levelText);
+  if (!levelText) return null;
+  return {
+    level: level0(src.level),
+    levelText,
+    pct: clamp01(num(src.pct)),
+    max: src.max === true,
+    frame: frameOf(src.frame),
+    title: str(src.title),
+    xpText: nbsp(str(src.xpText)),
+  };
+}
+
+function normLadder(list) {
+  return arr(list)
+    .slice(0, 30)
+    .map((s, i) => {
+      const o = obj(s) || {};
+      return {
+        level: level0(o.level) || i + 1,
+        roman: typeof o.roman === 'string' && /^[IVXLCDM]{1,12}$/.test(o.roman) ? o.roman : '',
+        levelText: str(o.levelText),
+        xpText: nbsp(str(o.xpText)),
+        reached: o.reached === true,
+        rewards: arr(o.rewards)
+          .slice(0, 4)
+          .map((r) => obj(r))
+          .filter((r) => r && typeof r.text === 'string' && r.text)
+          .map((r) => ({ kind: r.kind === 'badge' || r.kind === 'title' || r.kind === 'frame' ? r.kind : 'title', frame: frameOf(r.id), text: nbsp(r.text) })),
+      };
+    });
+}
+
+function normMasteryEntry(e, i, kind) {
+  const o = obj(e) || {};
+  const state = o.state === 'locked' || o.state === 'empty' ? o.state : 'active';
+  const runner = kind === 'runner';
+  return {
+    id: str(o.id, kind + i),
+    kind,
+    name: str(o.name, str(o.id, '?')),
+    color: safeColor(o.color) || '#3ef6ff',
+    icon: icon0(o.icon, runner ? 'ship' : 'fallback'),
+    owned: o.owned === true,
+    state,
+    note: nbsp(str(o.note)),
+    level: level0(o.level),
+    max: o.max === true,
+    levelText: str(o.levelText),
+    title: str(o.title),
+    frame: runner ? frameOf(o.frame) : '',
+    xpText: nbsp(str(o.xpText)),
+    pct: clamp01(num(o.pct)),
+    ladder: normLadder(o.ladder),
+  };
+}
+
+/** views.masteryModel → { runners: [Entry], weapons: [Entry], goals: [{ id, title, text, desc, have, total, done, pct }] }. */
+export function normMastery(v) {
+  const src = obj(v) || {};
+  return {
+    runners: arr(src.runners).slice(0, 12).map((e, i) => normMasteryEntry(e, i, 'runner')),
+    weapons: arr(src.weapons).slice(0, 24).map((e, i) => normMasteryEntry(e, i, 'weapon')),
+    goals: arr(src.goals)
+      .slice(0, 6)
+      .map((g, i) => {
+        const o = obj(g) || {};
+        const total = int0(o.total);
+        const have = Math.min(total, int0(o.have));
+        return {
+          id: str(o.id, 'g' + i),
+          title: str(o.title),
+          text: nbsp(str(o.text)),
+          desc: nbsp(str(o.desc)),
+          have,
+          total,
+          done: total > 0 && have >= total && o.done !== false,
+          pct: total > 0 ? have / total : 0,
+        };
+      })
+      .filter((g) => g.title),
+  };
+}
+
+/** views.masteryRunModel → null | { runner: null | { id, name, color, gainText, levelText, levelUp, title, pct, xpText }, weapons: [{ id, name, icon, color, gainText, levelText, levelUp }], levelUps } */
+export function normMasteryRun(v) {
+  const src = obj(v);
+  if (!src) return null;
+  const r = obj(src.runner);
+  const runner =
+    r && int0(r.gain) > 0
+      ? {
+          id: str(r.id, 'runner'),
+          name: str(r.name, str(r.id, '?')),
+          color: safeColor(r.color) || '#3ef6ff',
+          gainText: nbsp(str(r.gainText, t('+{0} XP', group(int0(r.gain))))),
+          levelText: str(r.levelText),
+          levelUp: r.levelUp === true,
+          title: str(r.title),
+          pct: clamp01(num(r.pct)),
+          xpText: nbsp(str(r.xpText)),
+        }
+      : null;
+  const weapons = arr(src.weapons)
+    .slice(0, 8)
+    .map((w) => obj(w))
+    .filter((w) => w && int0(w.gain) > 0)
+    .map((w, i) => ({
+      id: str(w.id, 'w' + i),
+      name: str(w.name, str(w.id, '?')),
+      icon: icon0(w.icon, 'fallback'),
+      color: safeColor(w.color) || '#3ef6ff',
+      gainText: nbsp(str(w.gainText, t('+{0} XP', group(int0(w.gain))))),
+      levelText: str(w.levelText),
+      levelUp: w.levelUp === true,
+    }));
+  if (!runner && !weapons.length) return null;
+  const levelUps = arr(src.levelUps).filter((u) => obj(u) && int0(u.level) > 0).length;
+  return { runner, weapons, levelUps };
 }

@@ -2,9 +2,11 @@
 
 Texte und Grafiken für die Play Console (Wachsen → Store-Präsenz → Haupteintrag). Grafiken in diesem Ordner:
 `play-icon-512.png` (App-Symbol, `node tools/make-icons.mjs`), `feature-1024x500.jpg` (Feature-Grafik) und
-`screenshots/` (Hochformat 1620 × 2880 = 9:16, das Format, das die Play Console für Smartphones verlangt; 2.0: nur
-Spielszenen – jede Zone einmal mit eigenem Boss und Skin, Rangliste, Sammelbuch; nichts mit Käufen) – erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf Port 5173 und für das
-Ranglisten-Bild `node tools/lb-dev-server.mjs 8787 --seed 120`).
+`screenshots/` (seit 2.1 nur Querformat, 2880 × 1620 = 16:9, das Format, das die Play Console für Smartphones
+verlangt: fünf Bilder – ein Run auf Level 3, 15 und 30, jeder in einer anderen Zone, mit anderem Runner und einem
+Skin, den man nicht kaufen kann (die Erfolgs-Skins Störsignal, Sturmläufer und Weltenbrecher), dazu Menü und
+Sammelbuch) – erzeugt mit `node tools/store-shots.mjs` (Dev-Server auf Port 5173). Die sechs Hochformat-Bilder von
+2.0 sind entfernt.
 
 ## App-Name (max. 30 Zeichen)
 
@@ -36,7 +38,7 @@ BAU DEINEN RUNNER
 VIER ZONEN, NEUE BOSSE
 Kämpf dich durch den Neon-Distrikt, die Synth-Wüste und den Void-Kern – und überlebe den ION-STURM mit
 Blitzeinschlägen und neuen Gegnern. Die Mini-Bosse JÄGER und PHALANX jagen dich, jede Zone endet mit einem
-eigenen Boss, im Sturm wartet TEMPEST.
+eigenen Boss, im Sturm wartet TEMPEST. Jede Zone ist härter als die davor und lässt mehr Heat zu.
 
 DRANBLEIBEN LOHNT SICH
 • Weltweite Rangliste (freiwillig, ohne E-Mail) mit Allzeit- und Tagesliste
@@ -44,14 +46,51 @@ DRANBLEIBEN LOHNT SICH
 • Tägliche Daily Challenge mit gleichem Start für alle und Live-Punkten
 • Tagesmissionen, 7-Tage-Login-Bonus und Mining-Bot, der auch offline sammelt
 • Sammelbuch und 40 Erfolge
-• Skins mit eigenen Effekten und ein Battle Pass mit Saisons
+• Meisterschaft: Stufen für jeden Runner und jede Waffe – mit Abzeichen, Titeln und Rahmen
+• Skins mit eigenen Effekten, einige mit Bonus im Run, und ein Battle Pass mit Saisons
 
 FAIR
 Werbung schaust du nur, wenn du willst: für eine Wiederbelebung, doppelte Credits oder neue Karten. Höchstens
 nach jedem dritten Run kann eine kurze Werbung kommen. Mit „Werbefrei“ ist sie ganz weg. Käufe bringen
-Skins und Credits – in der Daily zählen sie nie.
+Skins und Credits. Einige Skins geben getragen einen Bonus im Run (+10 % Schaden oder +20 % Schaden und HP) – in der
+Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
-Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Hoch- oder Querformat, auf Deutsch oder Englisch.
+Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
+
+## Neuigkeiten in Version 2.1 (max. 500 Zeichen)
+
+Neu in 2.1:
+• Querformat ist jetzt Standard, Hochformat bleibt als Option
+• Meisterschaft: Stufen für Runner und Waffen mit Abzeichen, Titeln und Rahmen
+• Zonen: jede etwas schwerer, mit eigener Heat-Grenze (3/5/7/10); Heat gibt +10 % Credits je Stufe
+• Tagesbonus, Daily und Missionen zahlen in späteren Zonen mehr
+• Skins: neue Credit-Preise, fünf geben getragen einen Bonus im Run (nie in der Daily)
+• NOVA und KRAIT tragen die Farbe ihrer Startwaffe
+Dein Spielstand bleibt erhalten.
+
+## Play Console zum Release von 2.1 (Checkliste)
+
+Erst mit dem Release von 2.1 ändern, denn 2.0.4 verkauft die Skins noch ohne Bonus und zeigt Hochformat-Bilder.
+
+1. **Screenshots (Haupteintrag, Deutsch und Englisch getrennt):** die sechs alten Smartphone-Screenshots löschen und
+   die fünf neuen hochladen, in dieser Reihenfolge: `store/screenshots/1-level-3-neon-distrikt.jpg`,
+   `2-level-15-synth-wueste.jpg`, `3-level-30-ion-sturm.jpg`, `4-menue.jpg`, `5-sammelbuch.jpg`; für Englisch
+   dieselben Namen aus `store/screenshots-en/`. Die Feature-Grafik bleibt.
+2. **Vollständige Beschreibung:** den Text oben einsetzen (Englisch: `eintrag-en.md`).
+3. **Neuigkeiten:** den Text „Neu in 2.1“ beim Release eintragen (Deutsch und Englisch).
+4. **In-App-Produkte, die sich geändert haben** (Monetarisieren → Produkte → In-App-Produkte):
+
+   | Produkt-ID | Was sich ändert | Alt | Neu |
+   |---|---|---|---|
+   | `skinghost` (Neon-Geist) | Preis | 4,99 € | 9,99 € |
+   | `skinghost` (Neon-Geist) | Beschreibung Deutsch | „… Rein kosmetisch.“ | „Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Getragen: +20 % Schaden und +20 % HP.“ |
+   | `skinghost` (Neon-Geist) | Beschreibung Englisch | “… Cosmetic only.” | “Exclusive: translucent cyan with a pulsing trail and aura. Worn: +20% damage and +20% HP.” |
+   | `skinsolar` (Sonnensturm) | Beschreibung Deutsch | „… Rein kosmetisch.“ | „Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Getragen: +20 % Schaden und +20 % HP.“ |
+   | `skinsolar` (Sonnensturm) | Beschreibung Englisch | “… Cosmetic only.” | “Exclusive: bright gold core, a blazing trail and solar sparks. Worn: +20% damage and +20% HP.” |
+
+   Der Preis von `skinsolar` bleibt bei 9,99 €. Alle anderen Produkte bleiben, wie sie sind. Die Skins für Credits
+   (neue Preise, drei mit Bonus) sind keine Play-Produkte.
+5. **Gerätekatalog** ansehen: Das Manifest startet jetzt im Querformat.
 
 ## Neuigkeiten in Version 2.0.4 (max. 500 Zeichen, so am 04.12.2026 in der Play Console)
 
@@ -92,8 +131,14 @@ führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
 | `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
 | `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |
 | `booster7` | Credit-Booster · 7 Tage (+100 % Credits aus jedem Run) | 4,99 € | Verbrauchsprodukt (verlängert sich um 7 Tage, höchstens 56 Tage im Voraus – darüber verkauft ihn das Spiel nicht) |
-| `skinghost` | Skin „Neon-Geist“ | 4,99 € (vorher 0,99 €) | einmalig, nur in der App (ab 2.0.4) |
+| `skinghost` | Skin „Neon-Geist“ | 4,99 € (vorher 0,99 €); **ab 2.1: 9,99 €** | einmalig, nur in der App (ab 2.0.4) |
 | `skinsolar` | Skin „Sonnensturm“ | 9,99 € (vorher 1,99 €) | einmalig, nur in der App (ab 2.0.4) |
+
+**Mit 2.1** (deine Vorgabe vom 04.12.2026) geben beide Skins im Run einen Bonus, solange man sie trägt: +20 % Schaden
+und +20 % HP. Neon-Geist kostet dann 9,99 € wie Sonnensturm. Preis und Texte in der Play Console **erst mit dem Release
+von 2.1** ändern, denn 2.0.4 verkauft die Skins noch ohne Bonus. Die Beschreibungen heißen dann wie im Spiel:
+- Neon-Geist: „Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Getragen: +20 % Schaden und +20 % HP.“
+- Sonnensturm: „Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Getragen: +20 % Schaden und +20 % HP.“
 
 Starterpaket und Bündel bleiben mit 2.0.4 bei 10.000 Credits; ihre Texte in der Play Console bleiben, wie sie sind.
 Die Beschreibung des Credit-Boosters nennt die Grenze wie im Spiel: „+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer

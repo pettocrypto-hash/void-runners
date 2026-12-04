@@ -224,6 +224,8 @@ export function skinRow(s, fallbackColor, productPrice = '', busy = false, appOn
     (s.desc ? `<div class="vr-srow-desc">${esc(s.desc)}</div>` : '') +
     // 2.0.1: a hyphenated effect name ("Puls-Spur") never breaks at its hyphen
     (s.effectText ? `<div class="vr-srow-fx">${icon('sparkle', null, { glow: false })}<span>${esc(s.effectText).replace(/[A-Za-zÄÖÜäöüß]+-[A-Za-zÄÖÜäöüß]+/g, (w) => `<i class="vr-nobr">${w}</i>`)}</span></div>` : '') +
+    // 2.1 (user decision 04.12.2026): four skins bring a bonus in the run – the card says which
+    (s.bonusText ? `<div class="vr-srow-fx is-bonus">${icon('damage', null, { glow: false })}<span>${esc(s.bonusText)}</span></div>` : '') +
     src +
     '</div>' +
     `<div class="vr-srow-act">${act}</div>` +
@@ -477,7 +479,7 @@ export function createShop(layer, ctx) {
     } else if (tab === 'characters') {
       html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Jeder Runner startet mit eigener Waffe und eigenen Werten.')}</span></div>`;
     } else if (tab === 'skins') {
-      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Skins sind rein optisch: Schiff und Spur in neuer Farbe, kein Spielvorteil.')}</span></div>`;
+      html += `<div class="vr-shop-hint">${icon('info', null, { glow: false })}<span>${t('Skins geben Schiff und Spur eine neue Farbe. Steht ein Bonus auf der Karte, gilt er im Run, solange du den Skin trägst – nicht in der Daily.')}</span></div>`;
     } else if (tab === 'premium') {
       // 2.0: the web demo's mock purchases say so; the app sells for real through Google Play. 2.0 audit:
       // what really comes back – the pass for the season it was bought in (Play keeps it acknowledged

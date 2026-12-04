@@ -3,10 +3,12 @@
 //                              [--lang en]  (2.0: the English listing's pictures → store/screenshots-en/,
 //                                            store/feature-1024x500-en.jpg; the scene behind it is shared)
 //   ->  store/feature-1024x500.jpg              feature graphic (store/feature.html)
-//       store/screenshots/<n>-<name>.jpg         phone screenshots, portrait 1620 × 2880 (405 × 720 at DPR 4:
-//                                                 9:16 – the Play Console takes phone shots only in 16:9 / 9:16)
+//       store/screenshots/<n>-<name>.jpg         phone screenshots, landscape 2880 × 1620 (720 × 405 at DPR 4:
+//                                                 16:9 – the Play Console takes phone shots only in 16:9 / 9:16;
+//                                                 2.1: landscape is the game's default, the listing shows only that)
 // 2.0: the shots are the real game with a played save (tools/store-scenes.js, tests/fixtures/saves/late.json);
-// the ranking shot needs the local board with sample players: node tools/lb-dev-server.mjs 8787 --seed 120
+// 2.1: five pictures per language – a run at level 3, 15 and 30, each in another skin that cannot be bought
+// (achievement skins), the menu and the collection book. No ranking picture any more (no local board needed).
 // JPEG on purpose: Play takes JPEG or 24-bit PNG without alpha. Every shot is one headless run of
 // tools/browser-check.mjs (throw-away profile): the real game with the bot for the run, the UI preview
 // (dev/ui-preview.html, sample data) for the screens.
@@ -26,17 +28,17 @@ const SHOT_LANG = li > 0 && process.argv[li + 1] === 'en' ? 'en' : 'de';
 const shotsDir = join(outDir, SHOT_LANG === 'en' ? 'screenshots-en' : 'screenshots');
 mkdirSync(shotsDir, { recursive: true });
 
-const PHONE = ['--width', '405', '--height', '720', '--dpr', '4'];
+const PHONE = ['--width', '720', '--height', '405', '--dpr', '4'];
 const scene = (name) => ['--setup', `(async()=>{await import('/tools/store-scenes.js');return await storeScenes.${name}();})()`, '--setup-at', '1'];
 const SHOTS = [
-  // the game only (no shop, pass or offers – nothing that leads to a purchase), every zone once, each with
-  // its own boss and skin, plus the online leaderboard and the collection book
-  { file: '1-ion-sturm.jpg', url: '/?bot=1&seed=store-tempest', args: [...PHONE, ...scene('tempest')], seconds: 0.05 },
-  { file: '2-synth-wueste.jpg', url: '/?bot=1&seed=store-horde', args: [...PHONE, ...scene('horde')], seconds: 0.05 },
-  { file: '3-void-kern.jpg', url: '/?bot=1&seed=store-core', args: [...PHONE, ...scene('core')], seconds: 0.05 },
-  { file: '4-neon-distrikt.jpg', url: '/?bot=1&seed=store-phalanx', args: [...PHONE, ...scene('phalanx')], seconds: 0.05 },
-  { file: '5-rangliste.jpg', url: '/?lb=http://localhost:8787&seed=store-rank', args: [...PHONE, ...scene('ranking')], seconds: 0.05 },
-  { file: '6-sammelbuch.jpg', url: '/?seed=store-book', args: [...PHONE, ...scene('collection')], seconds: 0.05 },
+  // 2.1 (the user's wish of 04.12.2026): landscape only. Three runs at level 3, 15 and 30 – another zone, runner
+  // and skin each time, and only skins that cannot be bought (achievement skins) – then the menu and the collection
+  // book. Nothing with purchases.
+  { file: '1-level-3-neon-distrikt.jpg', url: '/?bot=1&land=1&seed=store-l3', args: [...PHONE, ...scene('level3')], seconds: 0.05 },
+  { file: '2-level-15-synth-wueste.jpg', url: '/?bot=1&land=1&seed=store-l15', args: [...PHONE, ...scene('level15')], seconds: 0.05 },
+  { file: '3-level-30-ion-sturm.jpg', url: '/?bot=1&land=1&seed=store-l30', args: [...PHONE, ...scene('level30')], seconds: 0.05 },
+  { file: '4-menue.jpg', url: '/?land=1&seed=store-menu', args: [...PHONE, ...scene('menu')], seconds: 0.05 },
+  { file: '5-sammelbuch.jpg', url: '/?land=1&seed=store-book', args: [...PHONE, ...scene('collection')], seconds: 0.05 },
   // last: the feature graphic – the new icon and its own ION-STURM scene (not screenshot 1 again), no HUD
   { file: 'feature-scene.jpg', dir: outDir, url: '/?bot=1&seed=store-feature', args: ['--width', '360', '--height', '720', '--dpr', '2', ...scene('feature')], seconds: 0.05 },
   { file: 'feature-1024x500.jpg', dir: outDir, url: '/store/feature.html', args: ['--desktop', '--width', '1024', '--height', '500', '--dpr', '1'], seconds: 1.5 },
@@ -80,8 +82,11 @@ for (const s of SHOTS.filter((x) => !only || only.some((o) => x.file.startsWith(
     report = null;
   }
   const shot = report && Array.isArray(report.screenshots) ? report.screenshots[0] : null;
-  if (!shot || (report.errors && report.errors.length)) {
-    console.error(`${s.file}: failed`, report ? report.errors : r.stderr || r.stdout);
+  // (2.1: a scene that never found its picture – 'timeout', 'no …' – is a failure, not a shot of something else)
+  const staged = report ? report.setupResult : null;
+  const missed = staged === 'timeout' || (typeof staged === 'string' && staged.startsWith('no '));
+  if (!shot || missed || (report.errors && report.errors.length)) {
+    console.error(`${s.file}: failed`, missed ? staged : report ? report.errors : r.stderr || r.stdout);
     process.exitCode = 1;
     continue;
   }

@@ -27,6 +27,22 @@
     <link rel="stylesheet" href="./css/style.css" />
     <link rel="stylesheet" href="./css/ui.css" />
     <link rel="stylesheet" href="./css/landscape.css" />
+    <script>
+      // 2.1: landscape is the default ("Ausrichtung", src/meta/profile.js). The layout class is set here, before the
+      // first paint, from the saved choice: portrait only when the player chose it in 2.1 or later (the mark
+      // settings.landscapeDefault says the save has been through the change of the default – the same rule as
+      // normalizeProfile). Without this the page is a portrait page until main.js has booted, and a phone held
+      // sideways shows "Bitte ins Hochformat drehen" over a game that wants landscape (2.1 review).
+      (function () {
+        var portrait = false;
+        try {
+          var p = JSON.parse(localStorage.getItem('voidrunners.save') || 'null');
+          var s = p && p.settings;
+          portrait = !!s && s.orientation === 'portrait' && s.landscapeDefault === true;
+        } catch (e) {}
+        if (!portrait) document.documentElement.classList.add('vr-landscape');
+      })();
+    </script>
     <!-- main.js imports the meta layer dynamically (a broken module degrades instead of blocking the
          boot); preloading it here keeps that from costing an extra round trip on the first start. -->
     <link rel="modulepreload" href="./src/core/storage.js" />

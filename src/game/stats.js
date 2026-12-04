@@ -1,4 +1,5 @@
-// Stat derivation: character base ⊕ meta bonuses (stage 2) ⊕ passives → world.stats (ARCHITECTURE §5.5).
+// Stat derivation: character base ⊕ meta bonuses (stage 2) ⊕ passives → world.stats (ARCHITECTURE §5.5);
+// 2.1: × meta.mul (the worn skin's bonus) on the result.
 // Recomputed on every build change (never per frame). Modifier format: { add: {stat: n}, pct: {stat: n} }.
 import { CONFIG } from '../config.js';
 
@@ -40,6 +41,11 @@ export function recomputeStats(world) {
   }
   const s = world.stats;
   for (const k in base) s[k] = (base[k] + ADD[k]) * (1 + PCT[k]);
+  // 2.1 (user decision 04.12.2026): factors on the final stat – meta.mul, the bonus of the worn skin (damage,
+  // max HP). After the pool, so „+10 %“ is 10 % whatever upgrades and passives add. A daily has no meta.
+  const mul = world.meta ? world.meta.mul : null;
+  // (own stats only: 'toString' in base is true as well, and a factor there would add a NaN stat)
+  if (mul) for (const k in mul) if (Object.prototype.hasOwnProperty.call(base, k) && typeof mul[k] === 'number' && Number.isFinite(mul[k]) && mul[k] > 0) s[k] *= mul[k];
 
   const mn = CONFIG.stats.min;
   const mx = CONFIG.stats.max;

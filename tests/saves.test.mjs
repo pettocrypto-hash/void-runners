@@ -2,7 +2,7 @@
 // tests/fixtures/saves/ come from tools/make-save-fixtures.mjs: careers played with the 1.1.2 code of
 // commit 14f670b (its simulation, bot, shop, pass, login, mining and daily) and written by its own
 // storage – exactly what a player of the closed test has on the phone. Covered: the update to 2.0
-// (profile version 2 → 3), the ids and keys 1.1.2 used, the app identity (same app id, same WebView
+// (profile version 2 → 3; since 2.1 on to 4, which also starts the mastery), the ids and keys 1.1.2 used, the app identity (same app id, same WebView
 // origin = same localStorage), a re-save, a pending death from 1.1.2, damaged data and the way back
 // (2.0 → 1.1.2 → 2.0).
 import { test } from 'node:test';
@@ -157,7 +157,7 @@ for (const name of CAREERS) {
     assert.equal(res.migratedFrom, 2);
     assert.equal(res.error, null);
     assert.deepEqual(errors, []);
-    assert.equal(p.version, 3);
+    assert.equal(p.version, 4, '2 → 3 → 4 in one load');
     assert.equal(backend.getItem(KEY + '.bak'), fx.storage[KEY], 'the backup is the untouched 1.1.2 save');
     // money, progress, purchases
     assert.equal(p.credits, e.credits);
@@ -212,6 +212,16 @@ for (const name of CAREERS) {
     assert.deepEqual(p.recentRunIds, [old.lastRunId]);
     for (const cat of Object.keys(old.collection)) assert.deepEqual(p.collection[cat], old.collection[cat], 'collection ' + cat);
     assert.deepEqual(p.collection.abilities, {});
+    // 2.1 (step 3 → 4): the mastery starts with what the save proves – weapons of the collection book 100 XP,
+    // evolved ones 400 XP, owned runners 100 XP; the weekly challenge starts empty
+    const S = CONFIG.mastery.seed;
+    for (const id of Object.keys(CONFIG.weapons)) {
+      const evolved = Object.keys(CONFIG.evolutions).some((e) => CONFIG.evolutions[e].weapon === id && old.collection.evolutions[e] === true);
+      assert.equal(p.mastery.weapons[id], evolved ? S.evolved : old.collection.weapons[id] === true ? S.weapon : 0, 'mastery of ' + id);
+    }
+    for (const id of Object.keys(CONFIG.characters)) assert.equal(p.mastery.runners[id], e.characters.includes(id) ? S.runner : 0, 'mastery of ' + id);
+    assert.ok(Object.values(p.mastery.weapons).some((xp) => xp > 0), 'every career has used a weapon');
+    assert.deepEqual(p.weekly, { lastRewardWeek: null, tierWeeks: [0, 0, 0], weeks: {} });
     // every screen of 2.0 can show it
     assert.doesNotThrow(() => {
       menuModel(p, now);
@@ -235,7 +245,7 @@ for (const name of CAREERS) {
     const written = a.backend.getItem(KEY);
     const b = open(Object.fromEntries(a.backend.map), now);
     assert.equal(b.res.source, 'main');
-    assert.equal(b.res.migratedFrom, null, 'already version 3');
+    assert.equal(b.res.migratedFrom, null, 'already version 4');
     assert.deepEqual(b.p, a.p);
     assert.equal(b.store.save(b.p), true);
     assert.equal(b.backend.getItem(KEY), written, 'byte-identical on the second save');
@@ -316,9 +326,9 @@ test('saves: the way back – 2.0 → 1.1.2 → 2.0 keeps the 2.0 progress', () 
   assert.equal(e.creditsAfterRollbackRun, e.v3Credits + e.rollbackRunCredits, 'the 1.1.2 run was booked');
   const { res, p, errors } = open(fx.storage, fx.now + HOUR);
   assert.equal(res.source, 'main');
-  assert.equal(res.migratedFrom, null);
+  assert.equal(res.migratedFrom, 3, 'a 2.0 save (version 3, kept by 1.1.2): one step behind since 2.1');
   assert.deepEqual(errors, []);
-  assert.equal(p.version, 3);
+  assert.equal(p.version, 4);
   assert.equal(p.credits, e.creditsAfterRollbackRun, 'credits of both versions');
   assert.equal(p.stats.runs, e.runsAfter);
   assert.deepEqual(p.abilities, e.abilities);
@@ -349,7 +359,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
   // the main key was cut by an interrupted write, 1.1.2's backup is intact
   const a = open(fx.storage, now);
   assert.equal(a.res.source, 'backup');
-  assert.equal(a.p.version, 3);
+  assert.equal(a.p.version, 4);
   assert.equal(a.p.credits, e.credits);
   assert.deepEqual(a.p.upgrades.hp, e.upgrades.hp);
   assert.equal(a.p.stats.runs, e.stats.runs);
@@ -367,7 +377,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
   // both broken: a fresh profile, nothing thrown
   const both = open({ [KEY]: main.slice(0, 500), [KEY + '.bak']: main.slice(0, 900) }, now);
   assert.equal(both.res.source, 'new');
-  assert.equal(both.p.version, 3);
+  assert.equal(both.p.version, 4);
   assert.equal(both.p.credits, 0);
   // valid JSON but not a profile → the backup
   for (const text of ['null', '[]', '"save"', '42', 'true']) {
@@ -392,7 +402,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
     doc[k] = v;
     assert.doesNotThrow(() => {
       const o = open({ [KEY]: JSON.stringify(doc) }, now);
-      assert.equal(o.p.version, 3, k + '=' + v);
+      assert.equal(o.p.version, 4, k + '=' + v);
       assert.ok(Number.isInteger(o.p.credits) && o.p.credits >= 0 && o.p.credits <= P.MAX_CREDITS, k + '=' + v);
     });
   }

@@ -761,7 +761,11 @@ test('purchases (2.0 audit): a test purchase with gameplay value says it keeps t
     return demoBoosted(p);
   };
   assert.equal(after(), false, 'a fresh profile');
-  assert.equal(after('noads', 'skinghost', 'skinsolar'), false, 'Werbefrei and skins bring no gameplay value');
+  assert.equal(after('noads'), false, 'Werbefrei brings no gameplay value');
+  // 2.1: the exclusive skins give +20 % damage and HP while worn – a demo profile that got one for free (a test
+  // purchase up to 2.0.3) stays off the board like the other purchases with gameplay value
+  assert.equal(after('skinghost'), true, 'Neon-Geist');
+  assert.equal(after('skinsolar'), true, 'Sonnensturm');
   for (const id of ['starter', 'bundle', 'pass', 'credits5k', 'booster7']) assert.equal(after(id), true, id);
   assert.equal(demoBoosted({ purchases: { passSeasons: [1] } }), true, 'a 1.x demo pass');
   assert.equal(demoBoosted(null), false);

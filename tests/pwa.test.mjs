@@ -671,7 +671,7 @@ test('sw.js tracks.json: network-first; offline, on a server error or a slow net
 
 // --- manifest, icons, index.html -------------------------------------------------------------------
 
-test('manifest: installable fullscreen portrait app with the theme colour', () => {
+test('manifest: installable fullscreen app (2.1: landscape by default) with the theme colour', () => {
   const m = MANIFEST;
   assert.equal(m.start_url, './?source=pwa');
   assert.equal(m.scope, './');
@@ -695,7 +695,7 @@ test('manifest: installable fullscreen portrait app with the theme colour', () =
   assert.equal(m.lang, 'de');
   assert.equal(m.display, 'fullscreen');
   assert.deepEqual(m.display_override, ['fullscreen', 'standalone']);
-  assert.equal(m.orientation, 'portrait');
+  assert.equal(m.orientation, 'landscape'); // 2.1: landscape is the default (the setting "Ausrichtung" offers portrait)
   assert.equal(m.theme_color, BG);
   assert.equal(m.background_color, BG);
   assert.ok(Array.isArray(m.categories) && m.categories.includes('games'));

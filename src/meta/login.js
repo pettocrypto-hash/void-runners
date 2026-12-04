@@ -11,13 +11,15 @@
 //   claimLogin(profile, now) → { ok, reward: { credits, passXp } | null, dayInCycle, achievements }
 //        reward granted via rewards.grantReward; login.lastDay = today, login.claims + 1,
 //        stats.loginClaims + 1; achievements = newly unlocked ones (e.g. 'Hole 7 Tagesboni ab')
-//   loginReward(index) → { credits, passXp }   0-based field of the cycle
+//   loginReward(index, profile?) → { credits, passXp }   0-based field of the cycle; with a profile the credits
+//        are what it is paid (2.1: × the factor of its highest zone, shop.zoneReward), without one the table's
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
 import { DAY_MS, dayIndex, dayKey, formatCountdown, isDayKey, msUntilNextDay } from '../core/time.js';
 import { checkAchievements } from './achievements.js';
 import { touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
+import { zoneReward } from './shop.js';
 import { fmtInt } from './views.js';
 
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -35,11 +37,12 @@ function rewardsList() {
   return r.length ? r : [{ credits: 0 }];
 }
 
-export function loginReward(index) {
+export function loginReward(index, profile) {
   const list = rewardsList();
   const i = Number.isInteger(index) && index >= 0 ? index % list.length : 0;
   const r = isObj(list[i]) ? list[i] : {};
-  return { credits: count(r.credits), passXp: count(r.passXp) };
+  const credits = count(r.credits);
+  return { credits: isObj(profile) ? zoneReward(profile, credits) : credits, passXp: count(r.passXp) };
 }
 
 function rewardText(r) {
@@ -68,7 +71,7 @@ export function loginStatus(profile, now) {
   if (!claimable) nextInMs = msUntilNextDay(now) + Math.max(0, ahead) * DAY_MS;
   const rewards = [];
   for (let i = 0; i < cycle; i++) {
-    const r = loginReward(i);
+    const r = loginReward(i, profile);
     rewards.push({ day: i + 1, credits: r.credits, passXp: r.passXp, claimed: i < taken, today: i === field, text: rewardText(r) });
   }
   return {
@@ -87,7 +90,7 @@ export function claimLogin(profile, now) {
   const out = { ok: false, reward: null, dayInCycle: status.dayInCycle, achievements: [] };
   if (!isObj(profile) || !status.claimable) return out;
   if (!isObj(profile.login)) profile.login = { lastDay: null, claims: 0 };
-  const r = loginReward(status.dayInCycle - 1);
+  const r = loginReward(status.dayInCycle - 1, profile);
   profile.login.lastDay = status.today;
   profile.login.claims = Math.min(MAX_COUNT, count(profile.login.claims) + 1);
   if (!isObj(profile.stats)) profile.stats = {};

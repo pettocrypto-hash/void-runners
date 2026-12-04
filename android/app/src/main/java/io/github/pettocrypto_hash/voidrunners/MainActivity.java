@@ -84,14 +84,14 @@ public class MainActivity extends BridgeActivity {
         super.onStop();
     }
 
-    /** 2.0: opens in the orientation chosen in the settings (VrSystemPlugin.setOrientation); portrait by default. */
+    /** 2.0: opens in the orientation chosen in the settings (VrSystemPlugin.setOrientation); 2.1: landscape by default. */
     private void applySavedOrientation() {
         try {
-            boolean landscape = getSharedPreferences(VrSystemPlugin.PREFS, Context.MODE_PRIVATE).getBoolean(VrSystemPlugin.KEY_LANDSCAPE, false);
+            boolean landscape = getSharedPreferences(VrSystemPlugin.PREFS, Context.MODE_PRIVATE).getBoolean(VrSystemPlugin.KEY_LANDSCAPE, true);
             int want = VrSystemPlugin.orientationFor(landscape);
             if (getRequestedOrientation() != want) setRequestedOrientation(want);
         } catch (Exception ignored) {
-            // the manifest's portrait stays
+            // the manifest's landscape stays
         }
     }
 

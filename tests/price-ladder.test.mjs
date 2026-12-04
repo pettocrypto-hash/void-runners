@@ -8,6 +8,8 @@
 // rewards (1.650 since the 2.0.4 balance, ARCHITECTURE.md §30); an early run in zone 1 keeps a few hundred
 // (ARCHITECTURE.md §29). The withdrawn ids never reached Play.
 // The web demo's app-only skins have a 2.0.4 test in services.test.mjs as well.
+// 2.1 (user decision 04.12.2026, evening): Neon-Geist costs 9,99 € like Sonnensturm – worn, both give +20 % damage
+// and +20 % HP (tests/skin-bonus.test.mjs). The ids and everything else here stay as in 2.0.4.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,7 +28,7 @@ const PACKS = [
 ];
 const WITHDRAWN = ['credits25k', 'credits75k', 'credits200k'];
 const SKINS = [
-  ['skinghost', 'neonghost', '4,99 €'],
+  ['skinghost', 'neonghost', '9,99 €'], // 2.1 (2.0.4: 4,99 €)
   ['skinsolar', 'solarflare', '9,99 €'],
 ];
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -38,7 +40,7 @@ function fnText(src, name) {
   return src.slice(at, src.indexOf('\n}\n', at) + 2);
 }
 
-test('2.0.4 config: the 2.0 packs, the starter pack at 10.000, the exclusive skins at 4,99 € / 9,99 € (app only) – the withdrawn ladder is gone', () => {
+test('2.0.4 config: the 2.0 packs, the starter pack at 10.000, the exclusive skins (app only; 2.1: both 9,99 €) – the withdrawn ladder is gone', () => {
   for (const [id, name, price, credits] of PACKS) {
     assert.ok(P[id], id);
     assert.deepEqual([P[id].name, P[id].type, P[id].price, P[id].grants, P[id].appOnly === true], [name, 'consumable', price, { credits }, false], id);

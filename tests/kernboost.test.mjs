@@ -25,10 +25,13 @@ const fixture = (name) => JSON.parse(readFileSync(new URL('./fixtures/saves/' + 
 const IDS_112 = fixture('ids-1.1.2.json');
 
 // The shop upgrades (id → maxLevel, in order) of every profile version that had Kernboost. Version 3 =
-// 2.0 … 2.0.4. A version that adds an upgrade or raises a maxLevel adds its own entry (with the step).
+// 2.0 … 2.0.4, version 4 = 2.1 (mastery and the weekly challenge: the same shop – the step was for the way
+// back, not for an upgrade). A version that adds an upgrade or raises a maxLevel adds its own entry (with the step).
+const UPGRADES_20 = { hp: 5, damage: 5, speed: 5, cooldown: 5, magnet: 5, armor: 3, regen: 3, crit: 5, area: 5, xp: 5, credits: 5, luck: 5, retention: 4, reroll: 3, revive: 1, mining: 5, abilityCore: 5, lightningRod: 5, bossBreaker: 5 };
 const UPGRADE_SETS = {
   2: IDS_112.upgrades,
-  3: { hp: 5, damage: 5, speed: 5, cooldown: 5, magnet: 5, armor: 3, regen: 3, crit: 5, area: 5, xp: 5, credits: 5, luck: 5, retention: 4, reroll: 3, revive: 1, mining: 5, abilityCore: 5, lightningRod: 5, bossBreaker: 5 },
+  3: UPGRADES_20,
+  4: { ...UPGRADES_20 },
 };
 
 /** Runs fn while CONFIG sells one more upgrade – what a later update would bring. */

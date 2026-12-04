@@ -3,7 +3,8 @@
 //   applyRunResult(profile, summary, { now, hints = false }) → RunReward   mutates profile,
 //                                                     idempotent per runId
 //   RunReward = { credits (the run's kept credits, credited), balance (after everything below),
-//                 heatBefore, heatAfter, zoneUnlocked: index | null,
+//                 heatBefore, heatAfter, heatCap (2.1: the heat cap of the run's zone | null),
+//                 zoneUnlocked: index | null,
 //                 records: [{ key: 'time' | 'kills' | 'level' | 'combo' | 'credits', value, prev }],
 //                 firstExtraction, firstBossKill, duplicate,
 //                 firstDeath,                    (extra, for the one-time death explanation)
@@ -46,8 +47,14 @@
 //                    enemiesPct = heat × heat.spawnRate (spawns, +45 % at heat 3), hpPct = heat × heat.hp
 //                    (enemy and boss HP, +36 %), speedPct = heat × heat.speed (enemy speed, +9 %),
 //                    dmgPct = heat × heat.damage (enemy and boss damage, +15 %)
-//   nextHeat(heat, outcome, daily) → heat after a run: 'extracted' + heat.extract, otherwise
-//                                    + heat.death, clamped 0..heat.max; daily runs keep it
+//   nextHeat(heat, outcome, daily, zoneIndex) → heat after a run: 'extracted' + heat.extract, otherwise
+//                                    + heat.death, clamped 0..heat.max; daily runs keep it. 2.1: with a
+//                                    zone, an extraction raises heat only up to the zone's cap
+//                                    (shop.zoneHeatMax), and a profile above the cap keeps its heat
+//   runHeat(heat, zoneIndex, daily) → 2.1: the heat a run in that zone plays at (min(heat, the zone's cap);
+//                                    daily: 0) – what game/world.js createWorld applies
+//   heatCapText(heat, zoneIndex) → 2.1: 'Heat 3 ist hier das Maximum – mehr Heat gibt es in SYNTH-WÜSTE' when
+//                                    an extraction there leaves heat as it is because of the zone's cap, else null
 //   RECORD_KEYS = ['time', 'kills', 'level', 'combo', 'credits']
 //
 // applyRunResult rules:
@@ -59,6 +66,9 @@
 //   balance is capped at MAX_CREDITS; stats.creditsEarned counts what was credited for the run.
 // - heat (not for daily runs): extraction CONFIG.heat.extract (+1), death heat.death (−1), clamped
 //   0..heat.max; bestHeat follows. A run given up via the pause menu arrives as outcome 'dead'.
+//   2.1: the zone of the run caps it (zones[].heatMax): an extraction raises heat only up to the cap, a profile
+//   above the cap keeps its heat whatever happens (the run played at the cap, not at the profile's heat), and
+//   such an extraction adds a note (kind 'info', icon 'heat') that names the next zone.
 // - summary.bossKilled (or zoneCleared) in a zone the player had unlocked → zonesUnlocked =
 //   max(zonesUnlocked, zoneIndex + 2), capped at the zone count; zoneUnlocked = the index that just
 //   opened, else null. Counts even if the player died after the kill. A boss in a zone the player
@@ -88,10 +98,11 @@ import { addPassXp, runPassXp, syncSeason, tierForXp } from './battlepass.js';
 import { collectionCount, updateCollection } from './collection.js';
 import { recordDaily } from './daily.js';
 import { applyRunToMissions, ensureMissions } from './missions.js';
+import { applyRunToMastery } from './mastery.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
-import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zonesUnlockedOf } from './shop.js';
+import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zoneHeatMax, zonesUnlockedOf } from './shop.js';
 
 export const RECORD_KEYS = Object.freeze(['time', 'kills', 'level', 'combo', 'credits']);
 
@@ -133,11 +144,35 @@ function clampHeat(v) {
   return Number.isFinite(n) ? Math.max(0, Math.min(heatMax(), n)) : 0;
 }
 
-export function nextHeat(heat, outcome, daily) {
+/** 2.1: the heat a run in zone `zoneIndex` plays at – the profile's heat, at most the zone's cap (daily: 0). */
+export function runHeat(heat, zoneIndex, daily) {
+  return daily ? 0 : Math.min(clampHeat(heat), zoneHeatMax(zoneIndex));
+}
+
+export function nextHeat(heat, outcome, daily, zoneIndex) {
   const h = clampHeat(heat);
   if (daily) return h;
+  // 2.1: a run plays at most at its zone's heat cap (shop.zoneHeatMax). A profile above the cap did not play at
+  // its own heat, so that run moves nothing; at or below the cap an extraction raises heat up to the cap and no
+  // further, a death lowers it as ever. Without a zone (older callers) only heat.max counts.
+  const cap = zoneHeatMax(zoneIndex);
+  if (h > cap) return h;
   const d = Number(outcome === 'extracted' ? CONFIG.heat.extract : CONFIG.heat.death);
-  return clampHeat(h + (Number.isFinite(d) ? d : 0));
+  return Math.min(cap, clampHeat(h + (Number.isFinite(d) ? d : 0)));
+}
+
+/**
+ * 2.1: why an extraction in zone `zoneIndex` leaves the profile's `heat` as it is – the zone's heat cap. null
+ * when the extraction raises heat, at heat.max (nothing to explain) and for an unknown zone.
+ */
+export function heatCapText(heat, zoneIndex) {
+  if (!Number.isInteger(zoneIndex) || zoneIndex < 0 || zoneIndex >= CONFIG.zones.length) return null;
+  const h = clampHeat(heat);
+  const cap = zoneHeatMax(zoneIndex);
+  if (cap >= heatMax() || h < cap) return null;
+  if (h > cap) return t('Diese Zone läuft mit höchstens Heat {0} – dein Heat {1} bleibt', cap, h);
+  const next = CONFIG.zones[zoneIndex + 1];
+  return isObj(next) && next.name ? t('Heat {0} ist hier das Maximum – mehr Heat gibt es in {1}', cap, String(next.name)) : t('Heat {0} ist hier das Maximum', cap);
 }
 
 /** heat × per-level rate as whole percent (rate missing or broken → 0). */
@@ -230,6 +265,7 @@ export function applyRunResult(profile, summary, opts) {
     balance,
     heatBefore,
     heatAfter: heatBefore,
+    heatCap: null, // 2.1: the heat cap of the run's zone (null: daily run or unknown zone)
     zoneUnlocked: null,
     abilitiesUnlocked: [], // 2.0: abilities this run unlocked (a zone boss beaten): [{ id, name, color, icon }]
     boostCredits: 0, // 2.0: the credit booster's bonus on top of credits (already credited)
@@ -244,6 +280,7 @@ export function applyRunResult(profile, summary, opts) {
     missions: [],
     achievements: [],
     collectionNew: [],
+    mastery: null, // 2.1: what the run added to the mastery of its runner and weapons (mastery.applyRunToMastery)
     passXp: 0,
     passTierUps: 0,
     passTier: 0,
@@ -294,7 +331,8 @@ export function applyRunResult(profile, summary, opts) {
   }
 
   // heat
-  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily);
+  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily, zoneIndex);
+  reward.heatCap = daily || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
   profile.heat = reward.heatAfter;
   profile.bestHeat = Math.max(clampHeat(profile.bestHeat), reward.heatAfter);
 
@@ -362,6 +400,9 @@ export function applyRunResult(profile, summary, opts) {
   reward.missions = applyRunToMissions(profile, summary, t);
   if (daily) reward.daily = recordDaily(profile, summary, t);
   reward.collectionNew = updateCollection(profile, summary);
+  // 2.1: mastery XP for the run's runner and the weapons held at its end – once per run (a booked run id
+  // never gets here again), from the summary alone: no ad, booster or purchase adds to it
+  reward.mastery = applyRunToMastery(profile, summary);
   const runXp = runPassXp(summary);
   if (runXp > 0) addPassXp(profile, runXp, t);
   reward.achievements = checkAchievements(profile, t);
@@ -389,6 +430,14 @@ export function applyRunResult(profile, summary, opts) {
     if (abBefore.indexOf(id) >= 0 || !abilityUnlocked(profile, id)) continue;
     const def = CONFIG.abilities[id];
     reward.abilitiesUnlocked.push({ id, name: String(def.name || id), color: def.color || '#3ef6ff', icon: def.icon || id });
+  }
+
+  // 2.1: an extraction that the zone's heat cap kept from raising heat says why – the next zone is the way up.
+  // 2.1 review: so does a death above the cap – the results show the run's heat and „Heat bleibt 8“, and
+  // without the reason that read like a bug (heatCapText is null wherever a death costs heat as ever)
+  if (!daily && reward.heatAfter === heatBefore) {
+    const capText = heatCapText(heatBefore, zoneIndex);
+    if (capText) reward.notes.push({ text: capText, kind: 'info', icon: 'heat' });
   }
 
   const explain = o.hints === true ? deathExplanation(profile, summary) : null;

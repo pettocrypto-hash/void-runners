@@ -35,7 +35,7 @@ import {
   themeOfSkin,
   tierForXp,
 } from '../src/meta/battlepass.js';
-import { SKIN_IDS, buySkin, grantSkin, isRewardSkin, ownedSkins, ownsSkin, rewardText, selectSkin, selectedSkinId, skinFor, skinsView } from '../src/meta/cosmetics.js';
+import { SKIN_IDS, buySkin, grantSkin, isRewardSkin, ownedSkins, ownsSkin, rewardText, selectSkin, selectedSkinId, skinFor, skinOrder, skinsView } from '../src/meta/cosmetics.js';
 
 const DAY = 86400000;
 const EPOCH = Date.UTC(2026, 10, 2); // CONFIG.pass.epoch '2026-11-02', 00:00 UTC
@@ -825,7 +825,9 @@ test('skins: shop list with sources, prices and affordability; reward texts', ()
   p.credits = 7000;
   const list = skinsView(p, NOW);
   const later = new Set(CONFIG.pass.themes.slice(1).flatMap((t) => t.skins)); // stage 4: not started yet
-  assert.deepEqual(list.map((s) => s.id), SKIN_IDS.filter((id) => !later.has(id)));
+  // 2.1: listed in the display order (cosmetics.skinOrder – the bonus skins last), every listed skin once
+  assert.deepEqual(list.map((s) => s.id), skinOrder().filter((id) => !later.has(id)));
+  assert.deepEqual(list.map((s) => s.id).sort(), SKIN_IDS.filter((id) => !later.has(id)).sort());
   assert.deepEqual(skinsView(p).map((s) => s.id), list.map((s) => s.id), 'without now: the last time the profile saw');
   const by = (id) => list.find((s) => s.id === id);
   assert.equal(by('default').sourceText, 'Standard');
@@ -836,8 +838,9 @@ test('skins: shop list with sources, prices and affordability; reward texts', ()
   assert.equal(by('starter').sourceText, 'Starterpaket');
   assert.equal(by('veteran').sourceText, 'Erfolg „Phantom“');
   assert.equal(by('sunset').sourceText, 'Shop');
-  assert.deepEqual([by('sunset').cost, by('sunset').costText, by('sunset').affordable], [6000, '6.000', true]);
-  assert.deepEqual([by('aurora').affordable, by('aurora').missing, by('aurora').missingText], [false, 18000, '18.000']);
+  // 2.1: the user's prices of 04.12.2026 (Abendrot 5.000 instead of 6.000, Glutkern 20.000 instead of 80.000)
+  assert.deepEqual([by('sunset').cost, by('sunset').costText, by('sunset').affordable], [5000, '5.000', true]);
+  assert.deepEqual([by('ember').affordable, by('ember').missing, by('ember').missingText], [false, 13000, '13.000']);
   assert.equal(by('gold').cost, null);
   assert.equal(by('gold').affordable, false);
   assert.ok(list.every((s) => s.id === 'default' || /^#[0-9a-f]{6}$/i.test(s.color)));
@@ -1020,5 +1023,6 @@ test('pass themes: the SKINS tab lists started themes (owned skins always) and n
   syncSeason(ahead, atSeason(2));
   assert.ok(ids(skinsView(ahead, NOW)).includes('coral'));
   // once every theme has started, the list is complete
-  assert.deepEqual(ids(skinsView(defaultProfile(atSeason(T.length)), atSeason(T.length))), SKIN_IDS);
+  assert.deepEqual(ids(skinsView(defaultProfile(atSeason(T.length)), atSeason(T.length))), skinOrder(), '2.1: in the display order');
+  assert.deepEqual([...skinOrder()].sort(), [...SKIN_IDS].sort());
 });

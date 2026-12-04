@@ -92,6 +92,7 @@ import { dailyBest, dailyBoard, dailyDayOf, dailyInfo, dailyRewardDue, dailyScor
 import { claimLogin, loginReward, loginStatus } from '../src/meta/login.js';
 import { applyRunToMissions, draftMissions, ensureMissions, missionStat, missionView, swapMission, swapsLeft } from '../src/meta/missions.js';
 import { claimMining, miningRate, miningStatus } from '../src/meta/mining.js';
+import { skinOrder } from '../src/meta/cosmetics.js';
 import { nearMissNotes } from '../src/meta/nearmiss.js';
 import { applyPurchase, grantReward, isNoAds, markOfferShown, offerDue } from '../src/meta/rewards.js';
 import { passView, seasonBounds, seasonInfo, seasonTheme } from '../src/meta/battlepass.js';
@@ -583,15 +584,16 @@ test('time: local days follow the zone offset of each instant (DST, half hours, 
 // ---------------------------------------------------------------------------------------------
 // meta/profile.js
 
-test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
+test('profile: defaults have the v4 shape of §13.3 / §14.4 / §26 / §31', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
     'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'overclockOpen', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'recentRunIds', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'boostUntil', 'ads', 'seen',
+    'mastery', 'weekly', // 2.1: appended, the fields of 2.0 keep their place
   ]);
   assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
-  assert.equal(PROFILE_VERSION, 3, '2.0 (Phase 9)');
+  assert.equal(PROFILE_VERSION, 4, '2.1 (step 3 → 4: mastery and weekly survive a way back to 2.0.x)');
   assert.equal(p.version, PROFILE_VERSION);
   assert.equal(p.createdAt, NOW);
   assert.deepEqual(Object.keys(p.upgrades), Object.keys(CONFIG.shop.upgrades));
@@ -606,7 +608,7 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   assert.deepEqual(Object.keys(p.best), ['time', 'kills', 'level', 'combo', 'credits']);
   assert.equal(p.zoneBest.length, ZONES);
   assert.ok(p.zoneBest.every((z) => JSON.stringify(z) === '{"time":0,"credits":0,"cleared":false,"extractions":0,"extractHeat":0}'));
-  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
+  assert.deepEqual(p.settings, { music: true, sfx: true, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true });
   assert.deepEqual(p.hints, { move: false, portal: false, boss: false, chest: false, death: false });
   assert.equal(p.name, null);
   assert.equal(p.lastSeenAt, NOW);
@@ -621,6 +623,8 @@ test('profile: defaults have the v3 shape of §13.3 / §14.4 / §26', () => {
   assert.deepEqual(p.purchases, { noads: false, starter: false, passSeasons: [], tx: [] });
   assert.deepEqual(p.ads, { runsSinceInterstitial: 0, offerShown: { starter: false }, doubled: null });
   assert.deepEqual(p.seen, { missions: null, achievements: 0, collection: 0 });
+  assert.deepEqual(p.mastery, { runners: { vex: 0, nova: 0, krait: 0 }, weapons: { plasma: 0, drones: 0, chain: 0, wave: 0, railgun: 0, mines: 0 } });
+  assert.deepEqual(p.weekly, { lastRewardWeek: null, tierWeeks: [0, 0, 0], weeks: {} });
   assert.deepEqual(normalizeProfile(clone(p), { now: 5 }), p, 'normalising a valid profile changes nothing');
   assert.deepEqual(defaultProfile(0).mining, { lastAt: 0 }, 'without a time the first load starts it');
 });
@@ -679,7 +683,7 @@ test('profile: clamps wrong types, NaN, negatives, huge numbers and unknown ids'
   assert.deepEqual(p.zoneBest[0], { time: 61.23, credits: 40, cleared: false, extractions: 4, extractHeat: HEAT_MAX });
   assert.deepEqual(p.zoneBest[1], { time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
   assert.equal(p.lastRunId, null);
-  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
+  assert.deepEqual(p.settings, { music: true, sfx: false, vibration: true, control: 'fixed', showFps: false, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true });
   assert.deepEqual(p.hints, { move: false, portal: true, boss: false, chest: false, death: false, shopVisited: true });
   assert.equal('junk' in p, false);
 });
@@ -811,7 +815,7 @@ test('profile: stage-1 keys are imported once as version 0', () => {
   assert.equal(r.migratedFrom, 0);
   assert.equal(r.data.version, PROFILE_VERSION, '0 → 1 → 2');
   assert.equal(r.data.createdAt, NOW);
-  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' });
+  assert.deepEqual(r.data.settings, { music: false, sfx: true, vibration: false, control: 'float', showFps: true, autoAbility: false, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true });
   assert.equal(r.data.hints.move, true);
   assert.equal(r.data.stats.runs, 0);
   assert.equal(r.data.mining.lastAt, NOW);
@@ -853,7 +857,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId']) {
     assert.deepEqual(p[k], v1[k], k);
   }
-  assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'portrait', lang: 'auto' }, 'settings kept, 2.0 volume sliders at full, graphics on auto, stick left');
+  assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true }, 'settings kept, 2.0 volume sliders at full, graphics on auto, stick left');
   assert.equal(p.upgrades.hp, 2);
   assert.equal(p.upgrades.mining, 0, 'the new upgrade starts at 0');
   assert.deepEqual(p.zoneBest[0], { ...v1.zoneBest[0], extractions: 0, extractHeat: 0 }, '2.0 Phase 6: the new zone counters start at 0');
@@ -1533,10 +1537,14 @@ test('progression: heatInfo', () => {
     assert.deepEqual(heatInfo(7), { creditsMul: 2.75, enemiesPct: 105, hpPct: 84, speedPct: 21, dmgPct: 35 });
   });
   // what the menu and portal texts say is what the simulation applies (world.mods over heat 0)
-  const base = createWorld({ seed: 'heat', heat: 0 }).mods;
+  // 2.1: measured in the last zone – it carries every heat (zone 1 plays at heat 3 at most, tests/heat-cap.test.mjs)
+  const top = CONFIG.zones.length - 1;
+  const base = createWorld({ seed: 'heat', heat: 0, zoneIndex: top }).mods;
   const near = (shown, mod, key) => Math.abs(shown - (mod[key] / base[key] - 1) * 100) <= 0.5 + 1e-6;
   for (let h = 0; h <= HEAT_MAX; h++) {
-    const m = createWorld({ seed: 'heat', heat: h }).mods;
+    const w = createWorld({ seed: 'heat', heat: h, zoneIndex: top });
+    assert.equal(w.heat, h);
+    const m = w.mods;
     const i = heatInfo(h);
     assert.ok(Math.abs(i.creditsMul - m.credits / base.credits) < 1e-3, `credits at heat ${h}`);
     assert.ok(near(i.enemiesPct, m, 'spawn'), `spawns at heat ${h}`);
@@ -2036,13 +2044,15 @@ test('missions: the zone-boss mission waits for the first zone boss; swaps follo
   assert.ok(bossDays > 10, 'drawn on ' + bossDays + ' of 120 days');
   assert.ok(swapIns((p) => (p.stats.bossKills = 1), 120).some((m) => m.id === 'boss'));
   // the heat mission by swap counts from the current heat too
-  const heatTargets = (heat, bestHeat) => {
-    const ins = swapIns((p) => Object.assign(p, { heat, bestHeat }), 200).filter((m) => m.id === 'heat');
+  const heatTargets = (heat, bestHeat, zonesUnlocked = 1) => {
+    const ins = swapIns((p) => Object.assign(p, { heat, bestHeat, zonesUnlocked }), 200).filter((m) => m.id === 'heat');
     return [...new Set(ins.map((m) => heatDef.n[m.tier]))].sort((a, b) => a - b);
   };
   assert.deepEqual(heatTargets(0, 3), [], 'heat 0: no heat mission by swap');
   assert.deepEqual(heatTargets(1, 5), [heatDef.n[0]], 'heat 1: one extraction away at most');
-  assert.deepEqual(heatTargets(3, 3), heatDef.n.slice().sort((a, b) => a - b), 'heat 3: every tier');
+  // 2.1: zone 1 carries heat 3, so „Heat 4" only comes once zone 2 is open (tests/heat-cap.test.mjs)
+  assert.deepEqual(heatTargets(3, 3), [heatDef.n[0]], 'heat 3, zone 1 only: the first tier');
+  assert.deepEqual(heatTargets(3, 3, 2), heatDef.n.slice().sort((a, b) => a - b), 'heat 3, zone 2 open: every tier');
 });
 
 test('missions: a clock turned back never re-rolls a finished day', () => {
@@ -2378,13 +2388,17 @@ test('views: menuModel shape and content', () => {
   const m = menuModel(p, NOW);
   assert.deepEqual(p, before, 'views never mutate the profile');
   assert.deepEqual(Object.keys(m), [
-    'credits', 'creditsText', 'heat', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'boost', 'version',
+    'credits', 'creditsText', 'heat', 'runHeat', 'heatCap', 'heatCapText', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'boost', 'version',
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
   ]);
   assert.equal(m.credits, 1234);
   assert.equal(m.creditsText, '1.234');
   assert.deepEqual(m.heatInfo, { ...heatInfo(3), label: heatLabel(3), detail: heatDetail(3) });
   assert.equal(m.bestHeat, 4);
+  // 2.1: zone 1 carries heat 3 – the next run plays at it, and an extraction there no longer raises heat
+  assert.equal(m.runHeat, 3);
+  assert.equal(m.heatCap, 3);
+  assert.equal(m.heatCapText, 'Heat 3 ist hier das Maximum – mehr Heat gibt es in ' + CONFIG.zones[1].name);
   assert.deepEqual(m.character, { id: 'vex', name: 'VEX', title: CONFIG.characters.vex.title, desc: CONFIG.characters.vex.desc, color: CONFIG.characters.vex.color });
   assert.deepEqual(m.characters.map((c) => [c.id, c.owned, c.selected, c.affordable]), [
     ['vex', true, true, false],
@@ -2394,7 +2408,17 @@ test('views: menuModel shape and content', () => {
   const nova = m.characters[1];
   assert.equal(nova.costText, fmtInt(CONFIG.characters.nova.cost));
   assert.equal(nova.missing, CONFIG.characters.nova.cost - 1234);
-  assert.deepEqual(nova.startWeapon, { id: 'drones', name: CONFIG.weapons.drones.name, icon: 'drones', color: CONFIG.weapons.drones.color });
+  // 2.1 (user report 04.12.2026): the start weapon wears the runner's colour, not the weapon's (NOVA is pink, her
+  // Drohnen-Orbit green; KRAIT is green, his Schockwelle pink) – on the runner card and in the shop, for every runner
+  assert.deepEqual(nova.startWeapon, { id: 'drones', name: CONFIG.weapons.drones.name, icon: 'drones', color: CONFIG.characters.nova.color });
+  assert.notEqual(CONFIG.weapons.drones.color, CONFIG.characters.nova.color, 'the two colours differ, so this test can tell');
+  for (const list of [m.characters, shopModel(p, null, NOW).characters]) {
+    assert.deepEqual(list.map((c) => c.id), Object.keys(CONFIG.characters));
+    for (const c of list) {
+      assert.equal(c.startWeapon.id, CONFIG.characters[c.id].startWeapon);
+      assert.equal(c.startWeapon.color, CONFIG.characters[c.id].color, `${c.id}: its start weapon wears its colour`);
+    }
+  }
   for (const c of m.characters) {
     assert.deepEqual(Object.keys(c.bars), ['hp', 'speed', 'power']);
     for (const v of Object.values(c.bars)) assert.ok(v > 0 && v <= 1);
@@ -2529,7 +2553,9 @@ test('views: shopModel effects, prices, skins and premium', () => {
   // skins (cosmetics.skinsView: season 1 – the skins of later pass themes are not listed yet) and
   // premium products
   const later = new Set(CONFIG.pass.themes.slice(1).flatMap((t) => t.skins));
-  assert.deepEqual(s.skins.map((k) => k.id), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)));
+  // 2.1: in the display order (cosmetics.skinOrder), no longer the config order
+  assert.deepEqual(s.skins.map((k) => k.id), skinOrder().filter((id) => !later.has(id)));
+  assert.deepEqual([...s.skins.map((k) => k.id)].sort(), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)).sort(), 'nothing lost, nothing twice');
   assert.ok(s.skins[0].owned && s.skins[0].selected);
   assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products));
   assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'blocked', 'blockedText', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
@@ -2622,15 +2648,22 @@ test('views: dailyModel, missionsModel and loginModel', () => {
 
 test('views: portalModel stakes, heat preview and next threat', () => {
   const p = defaultProfile(NOW);
-  p.heat = 3;
-  const world = { credits: 1000.8, retention: 0.35, heat: 3, time: 65, daily: false, zoneIndex: 0, portal: { index: 1, final: false }, nextMiniBossAt: 120, zoneBossDone: false };
+  p.heat = 2;
+  const world = { credits: 1000.8, retention: 0.35, heat: 2, time: 65, daily: false, zoneIndex: 0, portal: { index: 1, final: false }, nextMiniBossAt: 120, zoneBossDone: false };
   const m = portalModel(world, p);
   assert.deepEqual(m, {
     credits: 1000, creditsText: '1.000', keepExtract: 1000, keepExtractText: '1.000', keepDeath: 350, keepDeathText: '350',
-    retentionPct: 35, heat: 3, heatAfterExtract: 4, heatAfterDeath: 2, time: 65, final: false, index: 1, daily: false,
+    retentionPct: 35, heat: 2, heatAfterExtract: 3, heatAfterDeath: 1, time: 65, final: false, index: 1, daily: false,
     nextThreat: { kind: 'mini', id: 'hunter', name: CONFIG.bosses.hunter.name, inSeconds: 55 },
-    heatStep: heatStep(3, 4),
+    heatStep: heatStep(2, 3),
+    capText: null,
   });
+  // 2.1: at the cap of zone 1 an extraction keeps heat and says where more is; a death lowers it as ever
+  p.heat = 3;
+  const capped = portalModel({ ...world, heat: 3 }, p);
+  assert.deepEqual([capped.heat, capped.heatAfterExtract, capped.heatAfterDeath, capped.heatStep], [3, 3, 2, null]);
+  assert.equal(capped.capText, 'Heat 3 ist hier das Maximum – mehr Heat gibt es in ' + CONFIG.zones[1].name);
+  p.heat = 2;
   assert.match(m.heatStep.riskText, /^Gegner: \+\d+ % Anzahl, \+\d+ % HP, \+\d+ % Tempo, \+\d+ % Schaden$/, 'what extracting costs');
   assert.equal(portalModel({ ...world, daily: true, heat: 0 }, p).heatAfterExtract, 0, 'daily: heat stays');
   assert.equal(portalModel({ ...world, daily: true, heat: 0 }, p).heatAfterDeath, 0);
@@ -2728,10 +2761,11 @@ test('purity: src/meta, core/storage and core/time use no Math.random, clock, DO
 
 test('integration: heat missions ask for one extraction more at most; given-up runs get no near-death notes', () => {
   const def = CONFIG.missions.pool.find((d) => d.id === 'heat');
-  const targets = (heat, bestHeat = heat) => {
+  const targets = (heat, bestHeat = heat, zonesUnlocked = 1) => {
     const p = defaultProfile(NOW);
     p.heat = heat;
     p.bestHeat = bestHeat;
+    p.zonesUnlocked = zonesUnlocked;
     const seen = new Set();
     for (let d = 0; d < 400; d++) {
       const m = draftMissions(p, keyOfIndex(dayIndex('2026-11-03') + d)).find((x) => x.id === 'heat');
@@ -2740,15 +2774,17 @@ test('integration: heat missions ask for one extraction more at most; given-up r
     return [...seen].sort((a, b) => a - b);
   };
   assert.deepEqual(targets(1), [def.n[0]], 'heat 1: never "extract at heat 4" (three extractions away)');
-  assert.deepEqual(targets(3), def.n.slice().sort((a, b) => a - b), 'heat 3: every tier');
-  for (const h of [1, 2, 3, 5]) assert.ok(targets(h).every((n) => n <= Math.max(def.n[0], h + 1)), 'heat ' + h);
+  // 2.1: zone 1 carries heat 3, so „Heat 4" only comes once zone 2 is open (tests/heat-cap.test.mjs)
+  assert.deepEqual(targets(3), [def.n[0]], 'heat 3, zone 1 only: the first tier');
+  assert.deepEqual(targets(3, 3, 2), def.n.slice().sort((a, b) => a - b), 'heat 3, zone 2 open: every tier');
+  for (const h of [1, 2, 3, 5]) assert.ok(targets(h, h, 4).every((n) => n <= Math.max(def.n[0], h + 1)), 'heat ' + h);
   // counted from the heat the next run starts at, not the best heat (a death lowers it)
   assert.deepEqual(targets(0, 3), [], 'heat 0 / best 3: "extract at heat 2" would be three extractions away');
   assert.deepEqual(targets(1, 5), [def.n[0]], 'heat 1 / best 5');
   assert.deepEqual(targets(1, 6), [def.n[0]], 'heat 1 / best 6: never "extract at heat 4"');
   assert.deepEqual(targets(2, 6), [def.n[0]], 'heat 2 / best 6');
-  assert.deepEqual(targets(3, 6), def.n.slice().sort((a, b) => a - b), 'heat 3 / best 6: every tier');
-  for (const [h, b] of [[0, 1], [0, 6], [1, 6], [2, 9], [4, 9]]) assert.ok(targets(h, b).every((n) => n <= h + 1), `heat ${h} / best ${b}`);
+  assert.deepEqual(targets(3, 6, 2), def.n.slice().sort((a, b) => a - b), 'heat 3 / best 6, zone 2 open: every tier');
+  for (const [h, b] of [[0, 1], [0, 6], [1, 6], [2, 9], [4, 9]]) assert.ok(targets(h, b, 4).every((n) => n <= h + 1), `heat ${h} / best ${b}`);
   // the other missions keep their whole tier range (the draw sequence is unchanged)
   const p0 = defaultProfile(NOW);
   const tiers = new Set();

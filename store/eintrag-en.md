@@ -2,7 +2,8 @@
 
 English translation of `eintrag.md` for the Play Console (Grow → Store presence → Main store listing →
 Manage translations → English (United States) – en-US). Own English graphics: the screenshots in
-`store/screenshots-en/` (1620 × 2880, 9:16) and `store/feature-1024x500-en.jpg`, made with
+`store/screenshots-en/` (landscape only since 2.1: 2880 × 1620, 16:9 – the same five pictures as in
+`eintrag.md`) and `store/feature-1024x500-en.jpg`, made with
 `node tools/store-shots.mjs --lang en`; the app icon is the German one.
 
 ## App name (max. 30 characters)
@@ -34,7 +35,7 @@ BUILD YOUR RUNNER
 FOUR ZONES, NEW BOSSES
 Fight your way through the Neon District, the Synth Desert and the Void Core – and survive the ION STORM
 with lightning strikes and new enemies. The mini-bosses HUNTER and PHALANX hunt you, every zone ends with its
-own boss, and TEMPEST waits in the storm.
+own boss, and TEMPEST waits in the storm. Every zone is harder than the one before and allows more Heat.
 
 WORTH COMING BACK
 • Global leaderboard (optional, no email) with all-time and daily lists
@@ -42,14 +43,26 @@ WORTH COMING BACK
 • Daily Challenge with the same start for everyone and live scores
 • Daily missions, 7-day login bonus and a mining bot that collects even offline
 • Codex and 40 achievements
-• Skins with their own effects and a Battle Pass with seasons
+• Mastery: levels for every runner and every weapon – with badges, titles and frames
+• Skins with their own effects, some with a bonus in a run, and a Battle Pass with seasons
 
 FAIR
 You only watch ads when you want to: for a revive, double credits or new cards. At most after every third
-run a short ad may play. With “No Ads” they are gone completely. Purchases bring skins and credits – in the
-Daily Challenge they never count.
+run a short ad may play. With “No Ads” they are gone completely. Purchases bring skins and credits. Some skins give a bonus in a run while worn (+10% damage, or +20% damage and
+HP) – none of it counts in the Daily Challenge: everyone starts the same there.
 
-Plus: its own soundtrack, vibration, offline play, portrait or landscape, in English or German.
+Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
+
+## What's new in version 2.1 (max. 500 characters)
+
+New in 2.1:
+• Landscape is now the default, portrait stays as an option
+• Mastery: levels for runners and weapons with badges, titles and frames
+• Zones: each a little harder, with its own Heat limit (3/5/7/10); Heat gives +10% credits per level
+• Login bonus, Daily and missions pay more in later zones
+• Skins: new credit prices, five give a bonus in a run while worn (never in the Daily)
+• NOVA and KRAIT wear the color of their start weapon
+Your progress is kept.
 
 ## What's new in version 2.0.4 (max. 500 characters, as entered in the Play Console on 04.12.2026)
 
@@ -97,3 +110,11 @@ name and description next to the German one:
 | `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days – up to 56 days ahead. |
 | `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
 | `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only. |
+
+From 2.1 on (not before its release – 2.0.4 still sells both skins without a bonus) the two descriptions read as
+follows; the checklist for the release is in `eintrag.md` („Play Console zum Release von 2.1“):
+
+| Product id | Name | Description |
+|---|---|---|
+| `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Worn: +20% damage and +20% HP. |
+| `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Worn: +20% damage and +20% HP. |

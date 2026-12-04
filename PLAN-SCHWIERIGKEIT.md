@@ -4,6 +4,13 @@
 > Store (Produktion, voller Roll-out), die Web-Demo ist ebenfalls 2.0.4. Dein Handy-Test ergab: schwer genug.
 > Veröffentlicht ist der Stand, wie er in Abschnitt 4 umgesetzt ist; die Reserve-Hebel (Abschnitt 8) kommen nur bei
 > neuer Rückmeldung.
+>
+> **Nachtrag (04.12.2026, nachmittags):** Beim Test aller Zonen ist es dir noch viel zu einfach, und Credits kommen zu
+> leicht. Mehr Schwierigkeit je Zone und weniger Credits kommen mit 2.1 (`PLAN-2.1.md`, Abschnitt 4).
+>
+> **Nachtrag (04.12.2026, abends):** Die erste Fassung dafür war dir zu schwer, und Zone 1 wurde zur Credit-Farm.
+> Gebaut ist jetzt ein kleinerer Schritt je Zone, ein Heat-Deckel je Zone (3 / 5 / 7 / 10) und die Zonen-Credits von
+> 2.0.4; dazu die Auswertung „Run-Verdienst gegen Belohnungen“ (`PLAN-2.1.md`, Abschnitt 4).
 
 ## Auf einen Blick
 
@@ -277,6 +284,11 @@ Boss-HP von 2.0.3.
 | R5 Boss-Angriffe | z. B. Schaden ×1,2, `phaseRate` 0,24, `enrageAfter` 75 | Der Bot merkt keinen Unterschied (±8 Punkte). | nur am Handy zu beurteilen; trifft auch die Daily |
 
 R4 und R5 ändern die Daily mit: Sie bräuchten eine Daily-Ausnahme wie `zones[].dailyBossHpMul` oder `MIN_VERSION` 2.0.4.
+
+**Stand 2.1 (04.12.2026, gebaut, nicht veröffentlicht):** R2 ist gezogen und geht weiter als hier gemessen:
+`heat.credits` steht auf 0,10, dazu kommt der Heat-Deckel je Zone (3 / 5 / 7 / 10). Im Gegenzug zahlen Tagesbonus,
+Daily und Missionen mit dem Faktor der höchsten offenen Zone (deine Entscheidung „A und B“). Die Zahlen dazu stehen in
+`PLAN-2.1.md` §4.
 
 ## 9. Selbst nachmessen
 

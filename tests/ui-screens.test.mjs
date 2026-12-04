@@ -137,6 +137,7 @@ function renderAll(landscape) {
   add((ui) => ui.showMissions(V.missionsModel(PROFILE, NOW), handlers()));
   add((ui) => ui.showLogin(V.loginModel(PROFILE, NOW), handlers()));
   add((ui) => ui.showCollection(CO.collectionView(PROFILE), handlers()));
+  add((ui) => ui.showMastery(V.masteryModel(PROFILE), handlers())); // 2.1
   add((ui) => ui.showAchievements(AC.achievementsView(PROFILE), handlers()));
   add((ui) => ui.showAchievements([], handlers()));
   add((ui) => ui.showPass(BP.passView(PROFILE, NOW), handlers()));

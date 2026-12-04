@@ -194,11 +194,12 @@ test('missions: progress, rewards, texts and icons of the new missions', () => {
   const credits = p.credits;
   const done = applyRunToMissions(p, run({ enemyKills: { boss4: 1 }, abilitiesUsed: { nova: 1, dash: 1, storm: 0 } }), NOW + H);
   assert.deepEqual(done.map((m) => m.id), ['tempest', 'abilities']);
-  assert.equal(p.credits - credits, P.tempest.reward[0] + P.abilities.reward[0]);
+  // 2.1 (decision 11): a profile that has opened ION-STURM is paid × 3 (tests/economy-2.1.test.mjs)
+  assert.equal(p.credits - credits, (P.tempest.reward[0] + P.abilities.reward[0]) * 3);
   assert.equal(p.missions.list[0].progress, 1);
   assert.deepEqual(applyRunToMissions(p, run({ outcome: 'dead' }), NOW + 2 * H), [], 'a death in ION-STURM counts nothing');
   const last = applyRunToMissions(p, run({ daily: true }), NOW + 3 * H);
-  assert.deepEqual(last, [{ id: 'ionExtract', text: 'Extrahiere 2× im Ion-Sturm', reward: P.ionExtract.reward[1], passXp: CONFIG.missions.passXp }], 'a daily run there counts too');
+  assert.deepEqual(last, [{ id: 'ionExtract', text: 'Extrahiere 2× im Ion-Sturm', reward: P.ionExtract.reward[1] * 3, passXp: CONFIG.missions.passXp }], 'a daily run there counts too');
   assert.equal(p.stats.missionsDone, 3);
 
   const q = defaultProfile(NOW);

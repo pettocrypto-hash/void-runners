@@ -5,6 +5,8 @@
 // limits with headroom, and the limits stop growing where no honest run is still alive. 2.0.1: the
 // points have their own limit (ENVELOPE: twice the best honest bots at that time and heat), so the
 // audit's forged runs (618.500, 262.700, the daily 145.700) are flagged.
+// 2.1: L4's bots also wear the skin with the largest bonus (+20 % damage and HP), and every run is judged with
+// the heat it really played – a zone caps it (zones[].heatMax).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
@@ -257,23 +259,39 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
     jobs.push({ seed: `daily-2026-12-0${(i % 9) + 1}`, characterId, zoneIndex: i % zones, heat: 0, meta: false, daily: true, extractAt: 3, extractFinal: true, maxTime: 1200 });
     i++;
   }
-  // the envelope: cannot die, highest heat, maxed shop, 15 minutes
-  jobs.push({ seed: 'rank-god-a', characterId: 'nova', zoneIndex: 0, heat: CONFIG.heat.max, meta: true, god: true, extractAt: 0, extractFinal: false, maxTime: 900 });
-  jobs.push({ seed: 'rank-god-b', characterId: 'krait', zoneIndex: zones - 1, heat: 8, meta: true, god: true, extractAt: 0, extractFinal: false, maxTime: 900 });
-  const results = await runBots(jobs);
-  assert.equal(results.length, jobs.length);
+  // the envelope: cannot die, highest heat, maxed shop, 15 minutes. 2.1: a zone caps the heat (zones[].heatMax), so
+  // the highest heat is played in the last zone and the second run at the cap of the zone before it (until 2.0.4:
+  // zone 1 at heat 10 and the last zone at heat 8)
+  const capOf = (zi) => Math.min(CONFIG.heat.max, CONFIG.zones[zi].heatMax || CONFIG.heat.max);
+  jobs.push({ seed: 'rank-god-a', characterId: 'nova', zoneIndex: zones - 1, heat: capOf(zones - 1), meta: true, god: true, extractAt: 0, extractFinal: false, maxTime: 900 });
+  jobs.push({ seed: 'rank-god-b', characterId: 'krait', zoneIndex: zones - 2, heat: capOf(zones - 2), meta: true, god: true, extractAt: 0, extractFinal: false, maxTime: 900 });
+  // 2.1: "the shop's real maximum" includes the skin with the largest bonus, worn (+20 % damage and HP) – two
+  // probes of half a second show what the bots really play with
+  const probe = { seed: 'rank-probe', characterId: 'vex', zoneIndex: 0, heat: 0, meta: true, extractAt: 0, extractFinal: false, maxTime: 0.5, probe: true };
+  jobs.push({ ...probe, skin: null }, probe);
+  const all = await runBots(jobs);
+  assert.equal(all.length, jobs.length);
+  const bare = all.find((r) => r.job.probe && r.job.skin === null);
+  const worn = all.find((r) => r.job.probe && r.job.skin !== null);
+  assert.ok(Math.abs(worn.stats.damage / bare.stats.damage - 1.2) < 1e-9, `the bots wear the +20 % skin: damage ×${worn.stats.damage / bare.stats.damage}`);
+  assert.ok(Math.abs(worn.stats.maxHp - bare.stats.maxHp * 1.2) <= 0.5, `… and its HP: ${worn.stats.maxHp} vs ${bare.stats.maxHp}`);
+  const results = all.filter((r) => !r.job.probe);
   const lines = [];
   for (const r of results) {
     const j = r.job;
-    const limit = scoreLimit(r.time, j.heat, !!j.daily);
+    // 2.1: the heat the run really played – a zone caps it (zones[].heatMax), and the server judges the run by
+    // that heat, not by the one asked for (a limit for heat 8 would be far too kind to a run at zone 1's heat 3)
+    const heat = r.run.heat;
+    assert.ok(heat <= j.heat, `${j.seed}: played heat ${heat} of ${j.heat}`);
+    const limit = scoreLimit(r.time, heat, !!j.daily);
     lines.push(
-      `${j.seed.padEnd(22)} ${r.state.padEnd(9)} t ${Math.round(r.time)} kills ${r.kills} (limit ${Math.round(LIMITS.killsAt(r.time, j.heat))}) level ${r.level} (limit ${Math.round(LIMITS.levelAt(r.time))}) points ${r.run.score} (limit ${limit})`,
+      `${j.seed.padEnd(22)} ${r.state.padEnd(9)} t ${Math.round(r.time)} heat ${heat} kills ${r.kills} (limit ${Math.round(LIMITS.killsAt(r.time, heat))}) level ${r.level} (limit ${Math.round(LIMITS.levelAt(r.time))}) points ${r.run.score} (limit ${limit}, ${Math.round((r.run.score / (limit / ENVELOPE.factor)) * 100)} % of the envelope)`,
     );
     assert.equal(r.run.score, r.dailyScore, `${j.seed}: the submitted score is the daily formula`);
     assert.equal(r.verdict.ok, true, `${j.seed}: ${r.verdict.error}`);
     if (j.god) {
       // a player that cannot die: still clearly under the limits (the margin covers stronger luck)
-      assert.ok(r.kills < LIMITS.killsAt(r.time, j.heat) / 1.3, `${j.seed}: kills ${r.kills} too close to the limit`);
+      assert.ok(r.kills < LIMITS.killsAt(r.time, heat) / 1.3, `${j.seed}: kills ${r.kills} too close to the limit`);
       assert.ok(r.level < LIMITS.levelAt(r.time) / 1.2, `${j.seed}: level ${r.level} too close to the limit`);
       // since „Streng“ (03.12.2026) their points are held back (SCORE_RATE): nobody honest lives like that
       assert.equal(r.verdict.flags & ~(FLAG.LONG_RUN | FLAG.SCORE_RATE), 0, `${j.seed}: flags ${r.verdict.flags}`);
@@ -282,7 +300,7 @@ test('L4: honest bot runs are never flagged; the god-mode envelope stays under t
       // 2.0.1: the points envelope still describes the game – an honest run above 1.15 × the measured
       // best (92 % of the flag limit since „Streng“; measured ≤ 1.10) means the game got stronger:
       // re-measure (tools/ranking-envelope.mjs)
-      assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.15, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${j.heat} (limit ${limit})`);
+      assert.ok(r.run.score <= (limit / ENVELOPE.factor) * 1.15, `${j.seed}: ${r.run.score} points at ${Math.round(r.time)} s, heat ${heat} (limit ${limit})`);
       // the limits stop growing with t² at the horizon because no bot lives that long (one of 984
       // lasted 15:03) – a stronger game (new upgrades, a rebalance) that outlives longRun needs new
       // measurements

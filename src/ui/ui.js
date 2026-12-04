@@ -20,6 +20,7 @@
 //   ui.showMissions(model, { onSwap(index), onClose });  ui.updateMissions(model);  ui.hideMissions();
 //   ui.showLogin(status, { onClaim, onClose });  ui.updateLogin(status);  ui.hideLogin();
 //   ui.showCollection(view, { onClose });  ui.hideCollection();
+//   ui.showMastery(view /* views.masteryModel */, { onClose, focus? });  ui.hideMastery();   (2.1, menu onMastery(id))
 //   ui.showAchievements(list, { onClose });  ui.hideAchievements();
 //   ui.showPass(view, { onClaim(tier?, track?), onBuyPremium, onClose });  ui.updatePass(view);  ui.hidePass();
 //   ui.showOffer(product, { onBuy, onClose });  ui.hideOffer();
@@ -41,7 +42,7 @@
 // then call the callback, so a callback that also calls hide*() is harmless. While a screen is
 // open, only the topmost one gets keys (1/2/3/R, Enter/Space, Escape, ←/→); everything else
 // passes through. Stack (top first): offer · login · settings · shop | pass | daily | missions |
-// collection | achievements · pause · portal · revive · results · level-up · menu.
+// collection | mastery | achievements · pause · portal · revive · results · level-up · menu.
 // Toasts wait while a screen other than the menu is open (hidden by CSS, timers held) and show
 // afterwards; the results screen, NEUSTART and RUN AUFGEBEN drop them, so nothing carries over.
 
@@ -60,6 +61,7 @@ import { createDaily } from './screens/daily.js';
 import { createMissions } from './screens/missions.js';
 import { createLogin } from './screens/login.js';
 import { createCollection } from './screens/collection.js';
+import { createMastery } from './screens/mastery.js';
 import { createAchievements } from './screens/achievements.js';
 import { createRanking } from './screens/ranking.js';
 import { createPass } from './screens/pass.js';
@@ -178,12 +180,13 @@ export function createUI(root, options) {
   const daily = createDaily(layers.screens, ctx);
   const missions = createMissions(layers.screens, ctx);
   const collection = createCollection(layers.screens, ctx);
+  const mastery = createMastery(layers.screens, ctx); // 2.1
   const achievements = createAchievements(layers.screens, ctx);
   const ranking = createRanking(layers.screens, ctx); // 2.0 global leaderboard
   const pass = createPass(layers.screens, ctx);
   const login = createLogin(layers.screens, ctx);
   const offer = createOffer(layers.screens, ctx);
-  const sheets = [pass, daily, missions, collection, achievements, ranking]; // opaque hub screens (like the shop)
+  const sheets = [pass, daily, missions, collection, mastery, achievements, ranking]; // opaque hub screens (like the shop)
   // topmost first
   const keyOrder = [offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
   const byName = {
@@ -199,6 +202,7 @@ export function createUI(root, options) {
     daily,
     missions,
     collection,
+    mastery,
     achievements,
     ranking,
     pass,
@@ -409,6 +413,13 @@ export function createUI(root, options) {
     hideCollection() {
       collection.hide();
     },
+    /** 2.1: the mastery window (screens/mastery.js); o.focus = a runner id opens it on that runner. */
+    showMastery(view, o) {
+      mastery.show(view, o);
+    },
+    hideMastery() {
+      mastery.hide();
+    },
     showAchievements(list, o) {
       achievements.show(list, o);
     },
@@ -454,7 +465,7 @@ export function createUI(root, options) {
     isBlocking,
     /**
      * 'menu' | 'shop' | 'settings' | 'portal' | 'levelup' | 'results' | 'pause' | 'revive' |
-     * 'daily' | 'missions' | 'login' | 'collection' | 'achievements' | 'ranking' | 'pass' | 'offer'
+     * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'achievements' | 'ranking' | 'pass' | 'offer'
      */
     isOpen(name) {
       const s = byName[name];

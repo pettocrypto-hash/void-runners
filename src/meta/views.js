@@ -18,6 +18,8 @@
 //                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar';
 //                                 short: the shop's one-line note ('Wieder kaufbar ab 11.12.')
 //   portalModel(world, profile?) → PortalModel
+//   masteryModel(profile) → MasteryModel (2.1, shape at the function) · masteryRunModel(reward.mastery) →
+//                                 the results row's model, null when the run brought no mastery XP
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
@@ -39,11 +41,13 @@
 //   fmtInt(n) '1.234' · fmtNum(n, maxDecimals = 1) '0,4' · fmtSigned(n, d = 1) '+0,4' / '-8'
 //   fmtPct(share, d = 1) '16 %' · fmtMul(x) '×1,75' · fmtTime(s) '4:12'
 //
-// MenuModel = { credits, creditsText, heat, bestHeat,
-//   heatInfo: { creditsMul, enemiesPct, hpPct, speedPct, dmgPct, label, detail },
+// MenuModel = { credits, creditsText, heat (the profile's), bestHeat,
+//   runHeat (2.1: the heat the next run plays at – heat, at most the selected zone's cap), heatCap (that cap),
+//   heatCapText (2.1: why an extraction in the selected zone leaves heat as it is | null),
+//   heatInfo: { creditsMul, enemiesPct, hpPct, speedPct, dmgPct, label, detail } (of runHeat),
 //   character: { id, name, title, desc, color }, characters: [Character],
 //   zone: { index, name, palette, bossName },
-//   zones: [{ index, name, palette, unlocked, selected, cleared, bossName,
+//   zones: [{ index, name, palette, unlocked, selected, cleared, bossName, heatMax (2.1: the heat cap),
 //             lockText (null when unlocked), best: { time, credits, timeText, creditsText } }],
 //   shopBadge (purchases affordable right now: countAffordable + 2.0 ability levels
 //              (countAffordableAbilities), skins excluded), version,
@@ -70,6 +74,8 @@
 //   rulesText ('Heat 0 · ohne Shop-Boni · geliehener Runner') }
 // MissionsModel = { day, list: missions.missionView(…), swapsLeft, done, total, resetInMs, resetInText }
 // Character = { id, name, title, desc, color, owned, selected, cost, costText, affordable,
+//   mastery (menu only, 2.1): null | { level, levelText 'MEISTER IV', pct, max, frame, title, xpText }
+//            (owned runners with XP; the card's badge and frame),
 //   missing (credits still needed; 0 when owned or affordable), missingText,
 //   startWeapon: { id, name, icon, color }, bars: { hp, speed, power } }
 // ShopModel = { credits, creditsText,
@@ -105,7 +111,8 @@
 //               buy: onBuy('overclock')
 // PortalModel = { credits, creditsText, keepExtract, keepExtractText, keepDeath, keepDeathText,
 //   retentionPct (whole %, e.g. 35), heat, heatAfterExtract, heatAfterDeath, time, final, index,
-//   daily, nextThreat, heatStep }
+//   daily, nextThreat, heatStep, capText (2.1: progression.heatCapText – the zone's heat cap keeps an
+//   extraction from raising heat | null) }
 //   keepDeath = ⌊credits × round(world.retention × 100) / 100⌋ (whole percent, the formula of
 //   getRunSummary; without world.retention: CONFIG.run.deathRetention + meta bonus, capped);
 //   heat = the profile's heat (daily: the run's,
@@ -130,10 +137,23 @@ import { collectionCount, collectionPct } from './collection.js';
 import { skinsView } from './cosmetics.js';
 import { dailyBest, dailyBoard, dailyInfo, dailyRewardDue, dailyScore } from './daily.js';
 import { loginStatus } from './login.js';
+import {
+  masteryFrame,
+  masteryGoals,
+  masteryInfo,
+  masteryLadder,
+  masteryLevel,
+  masteryLevelLabel,
+  masteryTitle,
+  masteryXp,
+  romanNumeral,
+  runnerRank,
+  weaponRank,
+} from './mastery.js';
 import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
 import { boostInfo, defaultProfile } from './profile.js';
-import { heatInfo, nextHeat } from './progression.js';
+import { heatCapText, heatInfo, nextHeat, runHeat } from './progression.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
@@ -149,6 +169,7 @@ import {
   countAffordableAbilities,
   creditsOf,
   deathRetention,
+  isArsenalWeapon,
   overclockCost,
   overclockLevel,
   overclockMaxLevel,
@@ -162,6 +183,8 @@ import {
   upgradeMaxLevel,
   upgradesMaxed,
   weaponCost,
+  zoneHeatMax,
+  zoneReward,
   zonesUnlockedOf,
 } from './shop.js';
 
@@ -350,6 +373,7 @@ function damageMulOf(p) {
   const add = part(mods.add) + part(meta.add);
   const pct = part(mods.pct) + part(meta.pct);
   let v = ((Number(CONFIG.stats.base[k]) || 0) + add) * (1 + pct);
+  if (isObj(meta.mul) && finite(meta.mul[k]) && meta.mul[k] > 0) v *= meta.mul[k]; // 2.1: the worn skin's bonus
   const mn = isObj(CONFIG.stats.min) ? Number(CONFIG.stats.min[k]) : NaN;
   const mx = isObj(CONFIG.stats.max) ? Number(CONFIG.stats.max[k]) : NaN;
   if (Number.isFinite(mn) && v < mn) v = mn;
@@ -558,7 +582,11 @@ function characterEntries(p, credits) {
       affordable,
       missing,
       missingText: fmtInt(missing),
-      startWeapon: { id: wid, name: w ? w.name : '', icon: w ? w.icon || wid : wid, color: w ? w.color : c.color },
+      // 2.1 (user report 04.12.2026): the start weapon wears its runner's colour on the runner card and in the shop.
+      // Until 2.0.4 it wore the weapon's own colour, and NOVA (then pink) showed a green one, KRAIT (then green) a
+      // pink one. The user's decision the same day: the two runners swap their colours (config.js characters), so
+      // runner and start weapon are one colour family in the run too; the chip keeps the runner's exact shade.
+      startWeapon: { id: wid, name: w ? w.name : '', icon: w ? w.icon || wid : wid, color: c.color },
       bars: { ...(bars[id] || { hp: BAR_MIN, speed: BAR_MIN, power: BAR_MIN }) },
     };
   });
@@ -590,6 +618,7 @@ function zoneEntries(p) {
       cleared: isUnlocked && b.cleared === true, // a locked zone never shows as cleared
       bossName: bossNameOf(z.boss),
       isNew: z.isNew === true, // 2.0: only the newest zone carries the „Neu" badge
+      heatMax: zoneHeatMax(i), // 2.1: the highest heat a run here plays at (the tile says „bis 3")
       lockText: isUnlocked ? null : prevBoss ? t('Besiege {0}', prevBoss) : t('Gesperrt'),
       best: { time, credits, timeText: fmtTime(time), creditsText: fmtInt(credits) },
     };
@@ -621,9 +650,10 @@ function rewardText(credits, passXp) {
   return parts.join(' + ');
 }
 
-function dailyReward() {
+function dailyReward(p) {
   const d = isObj(CONFIG.daily) ? CONFIG.daily : {};
-  const credits = finite(d.reward) && d.reward > 0 ? Math.floor(d.reward) : 0;
+  // 2.1: what this profile is paid (× the factor of its highest zone, like daily.recordDaily)
+  const credits = zoneReward(p, finite(d.reward) && d.reward > 0 ? Math.floor(d.reward) : 0);
   const passXp = finite(d.passXp) && d.passXp > 0 ? Math.floor(d.passXp) : 0;
   return { credits, passXp, text: rewardText(credits, passXp) };
 }
@@ -650,7 +680,7 @@ function dailyMenu(p, ms) {
     played: attempts > 0,
     attempts,
     rewardAvailable: dailyRewardDue(p, info.day),
-    rewardText: dailyReward().text,
+    rewardText: dailyReward(p).text,
   };
 }
 
@@ -709,6 +739,7 @@ function menuSkins(p, ms) {
       sig: s.effect && s.effect.signature ? s.effect.signature : '', // 2.0.1: exclusive skins' own effect
       exclusive: s.source === 'product', // 2.0.1: bought with real money – marked everywhere
       effectText: s.effectText || '',
+      bonusText: s.bonusText || '', // 2.1: '+10 % Schaden' – what the skin adds to a run while worn
       selected: s.selected,
     }));
 }
@@ -718,11 +749,15 @@ export function menuModel(profile, now, products) {
   const ms = timeOf(now, p);
   const credits = creditsOf(p);
   const heat = heatOf(p.heat);
-  const info = heatInfo(heat);
   const characters = characterEntries(p, credits);
+  // 2.1: the runner card's mastery badge and frame (menu only – the shop's runner list does not show it)
+  for (const c of characters) c.mastery = runnerMasteryBadge(p, c.id, c.owned);
   const cur = characters.find((c) => c.selected) || characters[0];
   const zones = zoneEntries(p);
   const zone = zones.find((z) => z.selected) || zones[0];
+  // 2.1: the chip says what the next run plays with – the profile's heat, at most the selected zone's cap
+  const run = runHeat(heat, zone.index, false);
+  const info = heatInfo(run);
   const ach = achievementCounts(p);
   const collected = collectionCount(p);
   const login = loginStatus(p, ms);
@@ -730,6 +765,9 @@ export function menuModel(profile, now, products) {
     credits,
     creditsText: fmtInt(credits),
     heat,
+    runHeat: run, // 2.1: the heat of the next run in the selected zone (≤ heat)
+    heatCap: zone.heatMax, // 2.1: the selected zone's heat cap
+    heatCapText: heatCapText(heat, zone.index), // 2.1: why an extraction there leaves heat as it is, else null
     bestHeat: Math.max(heat, heatOf(p.bestHeat)),
     heatInfo: {
       creditsMul: info.creditsMul,
@@ -737,8 +775,8 @@ export function menuModel(profile, now, products) {
       hpPct: info.hpPct,
       speedPct: info.speedPct,
       dmgPct: info.dmgPct,
-      label: heatLabel(heat),
-      detail: heatDetail(heat),
+      label: heatLabel(run),
+      detail: heatDetail(run),
     },
     character: { id: cur.id, name: cur.name, title: cur.title, desc: cur.desc, color: cur.color },
     characters,
@@ -1024,7 +1062,7 @@ export function dailyModel(profile, now) {
     played: board.length > 0,
     attempts: board.length,
     rewardAvailable: dailyRewardDue(p, info.day),
-    reward: dailyReward(),
+    reward: dailyReward(p),
     rules,
     rulesText: [t('Heat 0'), t('ohne Shop-Boni')].concat(lent).join(' · '),
   };
@@ -1123,7 +1161,9 @@ export function portalModel(world, profile) {
   const heat = !daily && isObj(profile) ? heatOf(profile.heat) : heatOf(w.heat);
   const portal = isObj(w.portal) ? w.portal : null;
   const index = portal ? Number(portal.index) : 0;
-  const heatAfterExtract = nextHeat(heat, 'extracted', daily);
+  // 2.1: the zone's heat cap decides what an extraction does (progression.nextHeat)
+  const zi = Number.isInteger(w.zoneIndex) ? w.zoneIndex : -1;
+  const heatAfterExtract = nextHeat(heat, 'extracted', daily, zi);
   return {
     credits,
     creditsText: fmtInt(credits),
@@ -1134,12 +1174,180 @@ export function portalModel(world, profile) {
     retentionPct: Math.round(retention * 100),
     heat,
     heatAfterExtract,
-    heatAfterDeath: nextHeat(heat, 'dead', daily),
+    heatAfterDeath: nextHeat(heat, 'dead', daily, zi),
     time: finite(w.time) && w.time > 0 ? w.time : 0,
     final: !!(portal && portal.final),
     index: Number.isInteger(index) && index > 0 ? index : 0,
     daily,
     nextThreat: nextThreat(w),
     heatStep: heatStep(heat, heatAfterExtract),
+    capText: daily ? null : heatCapText(heat, zi), // 2.1: why extracting leaves heat as it is (the zone's cap), else null
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.1 mastery (M1): the window, the runner card's badge and the results row. Cosmetic only – read from
+// profile.mastery through meta/mastery.js; titles and frames follow from the level, nothing is chosen.
+
+function masteryXpText(info) {
+  return info.max ? t('Maximum erreicht') : t('{0} / {1} XP', fmtInt(info.xp), fmtInt(info.next));
+}
+
+function ladderModel(kind, name, level) {
+  return masteryLadder(kind, name).map((s) => ({
+    level: s.level,
+    roman: romanNumeral(s.level),
+    levelText: masteryLevelLabel(s.level),
+    xp: s.xp,
+    xpText: t('{0} XP', fmtInt(s.xp)),
+    reached: level >= s.level,
+    rewards: s.rewards.map((r) => ({ kind: r.kind, id: r.id, text: r.text })),
+  }));
+}
+
+/** One card of the window: a runner (kind 'runners') or a weapon (kind 'weapons'). */
+function masteryEntry(p, kind, id) {
+  const runner = kind === 'runners';
+  const def = runner ? CONFIG.characters[id] : CONFIG.weapons[id];
+  const name = isObj(def) && typeof def.name === 'string' && def.name ? def.name : id.toUpperCase();
+  const info = masteryInfo(masteryXp(p, kind, id));
+  const owned = runner ? ownsCharacter(p, id) : !isArsenalWeapon(id) || ownsWeapon(p, id);
+  const rank = runner ? runnerRank(info.level) : weaponRank(info.level);
+  // the one honest line of a card without XP: why it has none and how it gets some
+  let state = 'active';
+  let note = '';
+  if (info.xp <= 0) {
+    state = owned ? 'empty' : 'locked';
+    if (runner) note = owned ? t('Noch keine XP – spiele einen Run mit {0}.', name) : t('Noch nicht freigeschaltet – {0} gibt es im Shop.', name);
+    else note = owned ? t('Noch keine XP – halte die Waffe am Ende eines Runs.') : t('Noch nicht freigeschaltet – im Shop-Arsenal kaufen.');
+  } else if (runner && !owned) {
+    // the daily lends runners: their XP counts before the runner is bought
+    note = t('Noch nicht gekauft – die XP aus der Daily bleiben dir.');
+  }
+  return {
+    id,
+    kind: runner ? 'runner' : 'weapon',
+    name,
+    color: isObj(def) && typeof def.color === 'string' ? def.color : '#3ef6ff',
+    icon: runner ? 'ship' : isObj(def) && typeof def.icon === 'string' && def.icon ? def.icon : id,
+    owned,
+    state,
+    note,
+    level: info.level,
+    maxLevel: info.maxLevel,
+    max: info.max,
+    levelText: masteryLevelLabel(info.level),
+    rank,
+    title: masteryTitle(name, rank),
+    // only runner cards wear a frame (the menu's card); a weapon's mark outside this window comes later
+    frame: runner ? masteryFrame(info.level) : '',
+    xp: info.xp,
+    next: info.next,
+    xpText: masteryXpText(info),
+    pct: info.pct,
+    ladder: ladderModel(kind, name, info.level),
+  };
+}
+
+/**
+ * MasteryModel = { runners: [Entry], weapons: [Entry], goals: [Goal] }
+ * Entry = { id, kind: 'runner' | 'weapon', name, color, icon, owned, state: 'active' | 'empty' | 'locked',
+ *   note (the honest line without XP / for a runner not bought yet, else ''), level, maxLevel, max,
+ *   levelText 'MEISTER IV' ('' at 0), rank, title 'VEX-Pilot' ('' without a rank), frame ('' for weapons),
+ *   xp, next, xpText '1.250 / 1.700 XP' | 'Maximum erreicht', pct 0..1,
+ *   ladder: [{ level, roman 'IV', levelText, xp, xpText, reached, rewards: [{ kind, id, text }] }] }
+ * Goal = mastery.masteryGoals: { id, kind, level, title, have, total, done, pct, text, desc }
+ */
+export function masteryModel(profile) {
+  const p = isObj(profile) ? profile : defaultProfile(0);
+  return {
+    runners: Object.keys(CONFIG.characters).map((id) => masteryEntry(p, 'runners', id)),
+    weapons: Object.keys(CONFIG.weapons)
+      .filter((id) => isObj(CONFIG.weapons[id]))
+      .map((id) => masteryEntry(p, 'weapons', id)),
+    goals: masteryGoals(p),
+  };
+}
+
+/** MenuModel.characters[i].mastery: the runner card's badge and frame; null for a runner not owned or without XP. */
+function runnerMasteryBadge(p, id, owned) {
+  if (!owned) return null;
+  const info = masteryInfo(masteryXp(p, 'runners', id));
+  if (info.xp <= 0) return null;
+  const rank = runnerRank(info.level);
+  const def = CONFIG.characters[id];
+  return {
+    level: info.level,
+    levelText: masteryLevelLabel(info.level),
+    pct: info.pct,
+    max: info.max,
+    frame: masteryFrame(info.level),
+    title: masteryTitle(isObj(def) ? def.name : '', rank),
+    xpText: masteryXpText(info),
+  };
+}
+
+function runGainText(gain) {
+  return t('+{0} XP', fmtInt(gain));
+}
+
+/**
+ * The results row from RunReward.mastery (mastery.applyRunToMastery) – null when the run brought none:
+ * { xp, runner: null | { id, name, color, gain, gainText '+118 XP', level, levelText, levelUp, title, pct,
+ *   xpText }, weapons: [{ id, name, icon, color, gain, gainText, level, levelText, levelUp }],
+ *   levelUps: [{ kind, id, name, level, levelText }] }
+ */
+export function masteryRunModel(mastery) {
+  const m = isObj(mastery) ? mastery : null;
+  if (!m) return null;
+  const whole = (v) => (finite(v) && v > 0 ? Math.floor(v) : 0);
+  const runnerOf = (r) => {
+    if (!isObj(r) || typeof r.id !== 'string' || !hasOwn(CONFIG.characters, r.id) || whole(r.gain) <= 0) return null;
+    const def = CONFIG.characters[r.id];
+    const info = masteryInfo(r.xp);
+    return {
+      id: r.id,
+      name: def.name,
+      color: def.color,
+      gain: whole(r.gain),
+      gainText: runGainText(whole(r.gain)),
+      level: info.level,
+      levelText: masteryLevelLabel(info.level),
+      levelUp: info.level > whole(r.levelBefore),
+      title: masteryTitle(def.name, runnerRank(info.level)),
+      pct: info.pct,
+      xpText: masteryXpText(info),
+    };
+  };
+  const weaponOf = (w) => {
+    if (!isObj(w) || typeof w.id !== 'string' || !hasOwn(CONFIG.weapons, w.id) || !isObj(CONFIG.weapons[w.id]) || whole(w.gain) <= 0) return null;
+    const def = CONFIG.weapons[w.id];
+    const level = masteryLevel(w.xp);
+    return {
+      id: w.id,
+      name: def.name,
+      icon: def.icon || w.id,
+      color: def.color,
+      gain: whole(w.gain),
+      gainText: runGainText(whole(w.gain)),
+      level,
+      levelText: masteryLevelLabel(level),
+      levelUp: level > whole(w.levelBefore),
+    };
+  };
+  const runner = runnerOf(m.runner);
+  const weapons = (Array.isArray(m.weapons) ? m.weapons : []).slice(0, 8).map(weaponOf).filter(Boolean);
+  if (!runner && !weapons.length) return null;
+  const levelUps = (Array.isArray(m.levelUps) ? m.levelUps : [])
+    .filter((u) => isObj(u) && (u.kind === 'runner' || u.kind === 'weapon') && typeof u.id === 'string')
+    .map((u) => {
+      // (own entries only: '__proto__' or 'constructor' is no runner – 2.1 review)
+      const table = u.kind === 'runner' ? CONFIG.characters : CONFIG.weapons;
+      const def = hasOwn(table, u.id) ? table[u.id] : null;
+      const level = whole(u.level);
+      return isObj(def) && level > 0 ? { kind: u.kind, id: u.id, name: def.name, level, levelText: masteryLevelLabel(level) } : null;
+    })
+    .filter(Boolean)
+    .slice(0, 20);
+  return { xp: whole(m.xp), runner, weapons, levelUps };
 }

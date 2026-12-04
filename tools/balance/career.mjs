@@ -5,7 +5,7 @@
 // no pass claims, no ads (CREDITS VERDOPPELN), no runner/weapon/ability purchases.
 // Usage: node career.mjs profiles=6 days=3 runs=5 modes=bot,lag,lagmix patch=base
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { load, runOne, applyPatch, med, range, pool } from './lib.mjs';
+import { load, runOne, applyPatch, med, range, pool, workerLimit } from './lib.mjs';
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 11, 4, 8, 0); // 04.12.2026 09:00 CET
@@ -90,7 +90,7 @@ if (!isMainThread) {
   const jobs = [];
   for (const patch of patches) for (const mode of modes) for (let i = 0; i < profiles; i++) jobs.push({ idx: i, mode, patch, days, runs, bossHeat });
   const t0 = Date.now();
-  const res = await pool(new URL(import.meta.url), jobs, Math.min(4, +(args.workers || 4)), Worker);
+  const res = await pool(new URL(import.meta.url), jobs, workerLimit(args.workers), Worker);
   for (const patch of patches)
     for (const mode of modes) {
       const cs = res.filter((c) => c.mode === mode && c.patch === patch);

@@ -1,5 +1,6 @@
 // Cosmetic ship skins (ARCHITECTURE §14.1, §14.5): ownership, selection, credit purchases and the
-// colours a run uses. Purely visual – a skin never changes a stat. Pure: mutates only the profile
+// colours a run uses. Until 2.0.4 purely visual; 2.1 (user decision 04.12.2026): five skins carry a `bonus`
+// for the run while they are worn (skinBonus) – every other skin still changes no stat. Pure: mutates only the profile
 // passed in, no DOM, no clock; every reward goes through rewards.grantReward. Tolerates a profile
 // that is not normalised yet (missing containers are created by the writing functions).
 //
@@ -23,9 +24,17 @@
 //        one of SKIN_TRAILS or '', aura / sparks '#rrggbb' or ''; signature (2.0.1: the exclusive
 //        real-money skins, 2.0.4: also Starter-Chrom and Hologramm) one of SKIN_SIGNATURES, left out
 //        when the skin has none; null when it has no effect at all (purely visual)
+//   skinBonus(id) → { damage?, maxHp? } | null   2.1: what the skin adds to a run while worn, as shares of the
+//        final stat (0.1 = 10 % more), validated (known stats, > 0); null for a skin that is a look only
+//   wornSkinBonus(profile) → the bonus of the selected (owned) skin | null   (shop.computeMetaBonuses → mul)
+//   bonusText(bonus) → '+10 % Schaden' | '+20 % Schaden · +20 % HP' ('' for none)
 //   effectText(effect) → 'Flammen-Spur · Funken' ('' for none); a signature comes first and stands for
 //        the aura ('Nachbilder & Irrlichter · Puls-Spur')
-//   skinsView(profile, now?) → [{ id, name, desc, color, trail, effect, effectText, owned, selected, source, sourceText,
+//   skinOrder() → every id of SKIN_IDS once, in the order the game shows the skins (2.1, shop tab SKINS and the
+//        menu's skin bar): Werkslack, the skins for credits by price, the Battle Pass skins season by season, the
+//        achievement skins, Starter-Chrom, the real-money skins – and at the very end the skins with a bonus, the
+//        strongest last. Display only: SKIN_IDS, ownedSkins and the save keep the config order
+//   skinsView(profile, now?) → [{ id, name, desc, color, trail, effect, effectText, bonus, bonusText, owned, selected, source, sourceText,
 //                          cost, costText, affordable, missing, missingText }]   (ShopModel.skins)
 //        sourceText: 'Standard' | 'Starterpaket' | 'Battle Pass · Stufe 10' |
 //                    'Premium-Pass · Stufe 5' | 'Erfolg „Phantom“' | 'Shop'; a pass skin of another
@@ -209,6 +218,39 @@ export function skinEffect(id) {
   return out.trail || out.aura || out.sparks || out.signature ? out : null;
 }
 
+// 2.1 (user decision 04.12.2026): the stats a skin's `bonus` may raise, and the most a share may be
+const BONUS_STATS = Object.freeze(['damage', 'maxHp']);
+const BONUS_MAX = 1;
+
+/**
+ * 2.1: the validated bonus of skin `id` – { damage?, maxHp? } as shares of the run's final stat (0.1 = 10 %
+ * more), or null. It counts while the skin is worn (shop.computeMetaBonuses → meta.mul), never in the daily.
+ */
+export function skinBonus(id) {
+  const def = skinDef(id);
+  const b = def && isObj(def.bonus) ? def.bonus : null;
+  if (!b) return null;
+  const out = {};
+  for (const k of BONUS_STATS) if (typeof b[k] === 'number' && Number.isFinite(b[k]) && b[k] > 0) out[k] = Math.min(BONUS_MAX, b[k]);
+  return Object.keys(out).length ? out : null;
+}
+
+/** The bonus of the skin the profile wears (owned and selected), or null. */
+export function wornSkinBonus(profile) {
+  return skinBonus(selectedSkinId(profile));
+}
+
+const sharePct = (share) => String(Math.round(share * 1000) / 10).replace('.', NUM.decimal) + NUM.pct;
+
+/** '+10 % Schaden' · '+20 % Schaden · +20 % HP' – '' without a bonus. */
+export function bonusText(bonus) {
+  if (!isObj(bonus)) return '';
+  const parts = [];
+  if (bonus.damage > 0) parts.push(t('+{0} Schaden', sharePct(bonus.damage)));
+  if (bonus.maxHp > 0) parts.push(t('+{0} HP', sharePct(bonus.maxHp)));
+  return parts.join(' · ');
+}
+
 export function effectText(effect) {
   if (!isObj(effect)) return '';
   const parts = [];
@@ -254,16 +296,56 @@ function notYetInPass(id, season) {
   return slot !== null && slot.index + 1 > season;
 }
 
+// 2.1 (user wish 04.12.2026: the skins in an ordered sequence, the best at the very end): where a skin without a
+// bonus stands, by its source. Pass and premium skins share a rank – they stay season by season, as listed in
+// CONFIG. A source this table does not know comes after all of these, still before the bonus skins.
+const SOURCE_RANK = Object.freeze({ default: 0, shop: 1, pass: 2, premium: 2, achievement: 3, starter: 4, product: 5 });
+const SOURCE_RANK_OTHER = 6;
+
+/** What a skin's bonus adds in total (its shares summed): 0 for a look only. Orders the bonus skins. */
+function bonusWeight(id) {
+  const b = skinBonus(id);
+  let sum = 0;
+  if (b) for (const k in b) sum += b[k];
+  return sum;
+}
+
+/**
+ * 2.1: the order the skins are shown in – every id of SKIN_IDS exactly once. Skins without a bonus first, by
+ * source (SOURCE_RANK), the skins for credits by price; then the skins with a bonus, the stronger one later.
+ * Ties keep the config order. Read from CONFIG on every call (a test may change a skin), never stored.
+ */
+export function skinOrder() {
+  const rows = SKIN_IDS.map((id, index) => {
+    const def = skinDef(id);
+    const weight = bonusWeight(id);
+    const source = def && typeof def.source === 'string' ? def.source : '';
+    const cost = skinCost(id);
+    return {
+      id,
+      index,
+      weight,
+      rank: hasOwn(SOURCE_RANK, source) ? SOURCE_RANK[source] : SOURCE_RANK_OTHER,
+      // only the skins for credits are ordered by price (a bonus skin by its bonus alone)
+      cost: weight === 0 && source === 'shop' && cost !== null ? cost : 0,
+    };
+  });
+  rows.sort((a, b) => (a.weight > 0) - (b.weight > 0) || (a.weight > 0 ? a.weight - b.weight : a.rank - b.rank) || a.cost - b.cost || a.index - b.index);
+  return rows.map((r) => r.id);
+}
+
 export function skinsView(profile, now) {
   const credits = creditsOf(profile);
   const selected = selectedSkinId(profile);
   const season = currentSeason(profile, now);
-  return SKIN_IDS.filter((id) => ownsSkin(profile, id) || !notYetInPass(id, season)).map((id) => {
+  // 2.1: in the display order (skinOrder) – the menu's skin bar takes its owned skins from this list
+  return skinOrder().filter((id) => ownsSkin(profile, id) || !notYetInPass(id, season)).map((id) => {
     const def = CONFIG.cosmetics.skins[id];
     const owned = ownsSkin(profile, id);
     const cost = skinCost(id);
     const missing = !owned && cost !== null && credits < cost ? cost - credits : 0;
     const effect = skinEffect(id);
+    const bonus = skinBonus(id);
     return {
       id,
       name: def.name,
@@ -272,6 +354,8 @@ export function skinsView(profile, now) {
       trail: def.trail || def.color || null,
       effect, // 2.0
       effectText: effectText(effect),
+      bonus, // 2.1: what the skin adds to a run while worn ({ damage?, maxHp? } shares) | null
+      bonusText: bonusText(bonus),
       owned,
       selected: id === selected,
       source: def.source,

@@ -30,9 +30,11 @@
 //   draftMissions(profile, day) → [{ id, tier, progress: 0, done: false }]   the draw of a day
 //
 // Eligibility (draw, top-up and swap alike) – a mission only comes when the player can finish it:
-// - minHeat (the heat mission): max(heat, bestHeat) ≥ minHeat AND its easiest target ≤ heat + 1;
-//   tiers only up to the target ≤ heat + 1 (one extraction away, never three). heat = profile.heat,
-//   the heat the next run starts at (a death lowers it below bestHeat – the target counts from here).
+// - minHeat (the heat mission): max(heat, bestHeat) ≥ minHeat AND its easiest target ≤ reach;
+//   tiers only up to the target ≤ reach. reach = heat + 1 (one extraction away, never three), heat =
+//   profile.heat, the heat the next run starts at (a death lowers it below bestHeat – the target counts
+//   from here). 2.1: never above the heat cap of the highest zone the player has unlocked – a run plays at
+//   most at its zone's cap (shop.zoneHeatMax), so „Heat 4" is not drawn while only zone 1 (cap 3) is open.
 // - minBossKills (the zone-boss mission): profile.stats.bossKills ≥ minBossKills – it waits for the
 //   first zone boss beaten. A pool entry may set it; without it a mission on 'bossKills' needs 1.
 // - 2.0 Phase 6: zone (a mission about one zone, e.g. ION-STURM): that zone is unlocked
@@ -47,7 +49,7 @@ import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { RNG, hashString } from '../core/rng.js';
 import { touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
-import { abilityIds, abilityUnlocked, zonesUnlockedOf } from './shop.js';
+import { abilityIds, abilityUnlocked, zoneHeatMax, zoneReward, zonesUnlockedOf } from './shop.js';
 import { fmtInt, fmtTime } from './views.js';
 
 const MAX_COUNT = Number.MAX_SAFE_INTEGER;
@@ -188,26 +190,34 @@ function minBossKills(def) {
 }
 
 /**
- * Highest tier of `def` a player at `heat` (runHeat) can finish today: missions with minHeat
- * (extract at heat n or higher) only up to n ≤ heat + 1 – one extraction away, never three;
- * -1 when not even the easiest tier is (the mission is not eligible then).
+ * The highest heat the next runs can be extracted at: one extraction above the heat they start at (runHeat),
+ * and – 2.1 – never above the heat cap of the highest zone the player has unlocked (shop.zoneHeatMax).
  */
-function tierCap(def, heat) {
+function reachHeat(profile) {
+  return Math.min(runHeat(profile) + 1, zoneHeatMax(zonesUnlockedOf(profile) - 1));
+}
+
+/**
+ * Highest tier of `def` a player who can reach heat `reach` (reachHeat) can finish today: missions with
+ * minHeat (extract at heat n or higher) only up to n ≤ reach – one extraction away, never three, and never
+ * above what the unlocked zones carry; -1 when not even the easiest tier is (the mission is not eligible then).
+ */
+function tierCap(def, reach) {
   if (!(Number(def.minHeat) > 0)) return def.n.length - 1;
   let cap = -1;
-  for (let i = 0; i < def.n.length; i++) if (Number(def.n[i]) <= heat + 1) cap = i;
+  for (let i = 0; i < def.n.length; i++) if (Number(def.n[i]) <= reach) cap = i;
   return cap;
 }
 
 function eligible(profile) {
   const known = knownHeat(profile);
-  const heat = runHeat(profile);
+  const reach = reachHeat(profile);
   const bosses = bossKillsOf(profile);
-  return pool().filter((d) => !(Number(d.minHeat) > known) && tierCap(d, heat) >= 0 && !(minBossKills(d) > bosses) && contentReady(profile, d));
+  return pool().filter((d) => !(Number(d.minHeat) > known) && tierCap(d, reach) >= 0 && !(minBossKills(d) > bosses) && contentReady(profile, d));
 }
 
 /** Deterministic pick of `count` missions for `day` from `defs`, excluding `skip` ids. */
-function draw(defs, label, count, skip, heat = 0) {
+function draw(defs, label, count, skip, reach = 1) {
   const rng = new RNG(hashString(label));
   const avail = defs.filter((d) => skip.indexOf(d.id) < 0);
   const out = [];
@@ -215,14 +225,14 @@ function draw(defs, label, count, skip, heat = 0) {
     const i = Math.floor(rng.next() * avail.length);
     const def = avail.splice(i, 1)[0];
     const tier = Math.floor(rng.next() * def.n.length); // always drawn: the sequence stays the same
-    out.push({ id: def.id, tier: Math.max(0, Math.min(tier, tierCap(def, heat))), progress: 0, done: false });
+    out.push({ id: def.id, tier: Math.max(0, Math.min(tier, tierCap(def, reach))), progress: 0, done: false });
   }
   return out;
 }
 
 export function draftMissions(profile, day) {
   if (!isDayKey(day)) return [];
-  return draw(eligible(profile), 'missions:' + day, perDay(), [], runHeat(profile));
+  return draw(eligible(profile), 'missions:' + day, perDay(), [], reachHeat(profile));
 }
 
 function missionsOf(profile) {
@@ -266,7 +276,7 @@ export function ensureMissions(profile, now) {
     const list = storedList(m);
     if (list.length < perDay()) {
       // a damaged list of the same day: keep what is there (done stays done), add the missing ones
-      const extra = draw(eligible(profile), 'missions:' + day + ':fill:' + list.length, perDay() - list.length, list.map((e) => e.id), runHeat(profile));
+      const extra = draw(eligible(profile), 'missions:' + day + ':fill:' + list.length, perDay() - list.length, list.map((e) => e.id), reachHeat(profile));
       m.list = list.concat(extra);
     } else if (list.length !== m.list.length) {
       m.list = list;
@@ -346,12 +356,17 @@ function iconOf(def) {
   return k ? 'skull' : 'star';
 }
 
-function viewOf(e) {
+function viewOf(e, profile) {
   const def = defOf(e.id);
   const target = targetOf(def, e.tier);
   const done = e.done === true;
   const progress = done ? target : Math.min(target, num(e.progress));
-  const reward = rewardOf(def, e.tier);
+  // 2.1: an open mission shows what it pays this profile today (× the factor of its highest zone). A done one
+  // shows what it paid: `paid`, or the table value for one booked before 2.1, when there was no factor (browser
+  // check 04.12.2026: a mission of the morning said „Gutgeschrieben +840“ after the update, it had paid 280).
+  const base = rewardOf(def, e.tier);
+  const paid = Math.floor(num(e.paid));
+  const reward = done ? (paid > 0 ? paid : base) : zoneReward(profile, base);
   const xp = passXp();
   const parts = [];
   if (reward > 0) parts.push(t('{0} Credits', fmtInt(reward)));
@@ -372,7 +387,7 @@ function viewOf(e) {
 }
 
 export function missionView(profile, now) {
-  return currentList(profile, now).map(viewOf);
+  return currentList(profile, now).map((e) => viewOf(e, profile));
 }
 
 export function applyRunToMissions(profile, summary, now) {
@@ -392,7 +407,10 @@ export function applyRunToMissions(profile, summary, now) {
     if (next < target) continue;
     e.done = true;
     e.progress = target;
-    const g = grantReward(profile, { credits: rewardOf(def, e.tier), passXp: passXp() }, now);
+    // 2.1: × the factor of the highest zone the profile has opened – a run that just opened one pays with it
+    const credits = zoneReward(profile, rewardOf(def, e.tier));
+    if (credits > 0) e.paid = credits; // what the list shows from now on, whatever zone opens later
+    const g = grantReward(profile, { credits, passXp: passXp() }, now);
     if (!isObj(profile.stats)) profile.stats = {};
     profile.stats.missionsDone = Math.min(MAX_COUNT, Math.floor(num(profile.stats.missionsDone)) + 1);
     out.push({ id: e.id, text: missionText(def, e.tier), reward: g.credits, passXp: g.passXp });
@@ -415,7 +433,7 @@ export function swapMission(profile, index, now) {
   const e = list[index];
   if (!isObj(e) || e.done === true) return false;
   const used = Math.floor(num(m.swaps));
-  const fresh = draw(eligible(profile), 'missions:' + m.day + ':swap:' + used, 1, list.map((x) => x.id), runHeat(profile));
+  const fresh = draw(eligible(profile), 'missions:' + m.day + ':swap:' + used, 1, list.map((x) => x.id), reachHeat(profile));
   if (!fresh.length) return false;
   // a swap replaces a mission the player does not want – it never hands out a harder tier
   const def = defOf(e.id);

@@ -53,7 +53,7 @@ Skins und Credits – in der Daily zählen sie nie.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Hoch- oder Querformat, auf Deutsch oder Englisch.
 
-## Neuigkeiten in Version 2.0.4 (Entwurf, max. 500 Zeichen)
+## Neuigkeiten in Version 2.0.4 (max. 500 Zeichen, so am 04.12.2026 in der Play Console)
 
 Neu in 2.0.4:
 • Mehr Herausforderung: Zonen-Bosse ab der SYNTH-WÜSTE halten mehr aus. Spezialattacken treffen Bosse und Mini-Bosse schwächer (auch gekaufte Stufen), die Horde wie bisher. Hohe Heat wird härter, die Daily bleibt gleich.

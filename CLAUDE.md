@@ -1,18 +1,17 @@
 # VOID RUNNERS – Kurzanleitung für Agenten
 
 Mobiles Neon-Roguelite: Canvas 2D und DOM-Overlays, native ES-Module, kein Build-Schritt. Es läuft als
-Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.3 (versionCode 20003) ist seit dem
-04.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen; Werkslack-Chip
-in der Farbe des Runners). Davor lief 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die
-Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.3.
-In Arbeit: **2.0.4 (versionCode 20004)**, nicht veröffentlicht und nicht gepusht (lokale Commits auf `feature/v2.0`).
-Es bringt exklusive Skins für 4,99 € / 9,99 € nur in der App, zwei neue Skin-Looks und die Kernboost-Regel für
-spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete bleiben wie in 2.0; eine größere Preisleiter wurde vor dem
-Build zurückgenommen. Dazu kommt **mehr Schwierigkeit** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im
+Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.4 (versionCode 20004) ist seit dem
+04.12.2026, 14:15 Uhr im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen). Davor liefen
+2.0.3 (20003, ab 04.12.2026, 00:48) und 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die Produktion.
+Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.4.
+2.0.4 brachte exklusive Skins für 4,99 € / 9,99 € nur in der App, zwei neue Skin-Looks und die Kernboost-Regel für
+spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete blieben wie in 2.0; eine größere Preisleiter wurde vor dem
+Build zurückgenommen. Dazu kam **mehr Schwierigkeit** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im
 ersten Versuch besiegt): Attacken treffen Bosse mit festem Maß, die Zonen-Bosse 2–4 halten 35 % mehr aus, und 18
-einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. **Als Nächstes:**
-`PLAN-SCHWIERIGKEIT.md`; dort stehen Stand, Messwerte, die offenen Entscheidungen, der Handy-Test und die
-Release-Schritte. Der Play-Console-Schritt steht im QA-Bericht.
+einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. Nach dem Handy-Test des
+Nutzers ist es schwer genug. Weitere Hebel, falls Spieler es doch zu leicht finden: `PLAN-SCHWIERIGKEIT.md` §8.
+**Als Nächstes** (Wahl des Nutzers vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen und Meisterschaft.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 

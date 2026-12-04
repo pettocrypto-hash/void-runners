@@ -1,7 +1,9 @@
 # Schwierigkeit und Credits – Bericht vom 04.12.2026
 
-> Über Nacht in deinem Auftrag erledigt. **Nichts ist gepusht, gebaut oder veröffentlicht.** Alles liegt als lokale
-> Commits auf `feature/v2.0`. Push, AAB, Play Console und Web-Demo warten auf dein OK.
+> Über Nacht in deinem Auftrag erledigt. **Stand 04.12.2026, 14:15 Uhr: veröffentlicht.** 2.0.4 (20004) ist im Play
+> Store (Produktion, voller Roll-out), die Web-Demo ist ebenfalls 2.0.4. Dein Handy-Test ergab: schwer genug.
+> Veröffentlicht ist der Stand, wie er in Abschnitt 4 umgesetzt ist; die Reserve-Hebel (Abschnitt 8) kommen nur bei
+> neuer Rückmeldung.
 
 ## Auf einen Blick
 
@@ -22,10 +24,11 @@
   - Vier Prüfer mit Gegenprüfung (Abschnitt 7).
   - Browser: ERFOLGE auf Deutsch und Englisch (erhaltene ohne Betrag, offene mit dem neuen), keine Konsolenfehler.
     Schon vor der Prüfung: Attacke gegen einen Boss im echten Run, Run-Wiederherstellung.
-- **Wartet auf dich:**
-  1. deine Entscheidungen (Abschnitt 4)
-  2. der Handy-Test (Abschnitt 5)
-  3. Push und Release (Abschnitt 6), jeder Schritt nur mit deinem OK
+- **Erledigt am 04.12.2026**, jeder Schritt mit deinem OK:
+  1. deine Entscheidungen (Abschnitt 4): Veröffentlicht ist der umgesetzte Stand, also die Empfehlungen.
+  2. der Handy-Test (Abschnitt 5): schwer genug. Deinen Vorschlag, die Gegner jeder weiteren Zone 20 % mehr aushalten
+     zu lassen, hast du danach zurückgezogen.
+  3. Push und Release (Abschnitt 6): um 14:15 Uhr veröffentlicht.
 
 ## 1. Warum (gemessen vor der Änderung)
 
@@ -125,6 +128,7 @@ Ich habe jeweils die Empfehlung umgesetzt; die Alternativen stehen dabei.
    - Wer zwischen Profi und Mittel spielt, liegt zwischen 79 und 26 %.
    - Empfehlung: erst der Handy-Test A. Gewinnst du die ersten Versuche dort klar, kommt ×1,5 Boss-HP, danach R5
      (Boss-Angriffe, Abschnitt 5 D).
+   - **Ergebnis (04.12.2026):** Dein Handy-Test sagt: Es reicht. ×1,5 Boss-HP und R5 bleiben in Reserve.
 2. **Gekaufte Spezial-Stufen gegen Bosse.** Umgesetzt: Sie treffen Bosse schwächer, wie alle Attacken. TEMPEST mit allen
    Attacken auf Stufe 5 fällt im Bot-Test in ≈ 32 statt ≈ 10 s. Gegen die Horde bleiben sie so stark wie bisher, und der
    Release-Text sagt es offen.
@@ -163,7 +167,7 @@ Ich habe jeweils die Empfehlung umgesetzt; die Alternativen stehen dabei.
    > • Kernboost bleibt freigeschaltet, auch wenn neue Upgrades kommen
    > • Kleine Verbesserungen und Fehlerbehebungen
    > Dein Spielstand bleibt erhalten.
-9. **Version:** bleibt 2.0.4 (20004). Sie steht schon überall und wurde nie gebaut.
+9. **Version:** 2.0.4 (20004), so gebaut und am 04.12.2026 veröffentlicht.
 
 ## 5. Handy-Test (≈ 1,5–2 h)
 
@@ -222,15 +226,18 @@ Ich habe jeweils die Empfehlung umgesetzt; die Alternativen stehen dabei.
 - Nach jeder Änderung `npm test` laufen lassen; die Gates in `tests/sim.test.mjs` und `tests/balance-2.0.4.test.mjs`
   passen sich nicht von selbst an.
 
-## 6. Release-Schritte (jeder nur mit deinem OK)
+## 6. Release-Schritte (jeder nur mit deinem OK) – erledigt am 04.12.2026
 
-1. `feature/v2.0` pushen (nie `main`).
-2. Play Console: `skinghost` auf 4,99 €, `skinsolar` auf 9,99 € (`QA-BERICHT-2.0.md`, Punkt 9).
-3. `npm run build:android:release`. Das Passwort tippst du.
-4. Interner Test mit dem Kurztest 2.0.4 (`TESTANLEITUNG-2.0.1.md`, Punkte 1–7).
-5. Produktion. Die verwaltete Veröffentlichung ist an: Live geht es erst nach deinem Klick.
+1. `feature/v2.0` pushen (nie `main`). Erledigt (`e883c4e`).
+2. Play Console: `skinghost` auf 4,99 €, `skinsolar` auf 9,99 € (`QA-BERICHT-2.0.md`, Punkt 9). Erledigt.
+3. `npm run build:android:release`. Das Passwort tippst du. Erledigt; der Build ist gegen 2.0.3 geprüft.
+4. Interner Test mit dem Kurztest 2.0.4 (`TESTANLEITUNG-2.0.1.md`, Punkte 1–7). Entfallen: Du hast mit der DEV-APK am
+   Handy gespielt. Käufe und Play-Preise (Punkte 1–2) gehen dort nicht; `purchases-play.js` ist byte-gleich mit 2.0.3.
+5. Produktion. Die verwaltete Veröffentlichung ist an: Live geht es erst nach deinem Klick. Erledigt: eingereicht um
+   13:42, veröffentlicht um 14:15 Uhr (voller Roll-out).
 6. `main` pushen (Web-Demo), nur mit eigenem OK. Am besten am Tag der App-Freischaltung, damit Web und App gleich sind.
    Die Daily ist in allen Versionen gleich, die Rangliste braucht keinen Deploy, und `MIN_VERSION` bleibt 2.0.1.
+   Erledigt nach der Veröffentlichung, zusammen mit diesem Stand der Doku.
 
 ## 7. Prüfung über Nacht
 

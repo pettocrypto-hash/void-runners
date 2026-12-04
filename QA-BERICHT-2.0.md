@@ -1,6 +1,8 @@
 # QA-Bericht VOID RUNNERS 2.0
 
-Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 04.12.2026: **2.0.3 im Play Store veröffentlicht** (davor 2.0.2) · Branch `feature/v2.0`, auf GitHub gleich `main`
+Erstellt 02.12.2026 (Phase 10 aus `PLAN-2.0.md`) · Stand 04.12.2026: **2.0.4 im Play Store veröffentlicht** (davor 2.0.3) · Branch `feature/v2.0`, auf GitHub gleich `main`
+
+**Update (04.12.2026, 14:15):** 2.0.4 (versionCode 20004) ist im Play Store veröffentlicht: Produktion, voller Roll-out, 178 Länder/Regionen. Eingereicht um 13:42, von Google zwischen 14:07 und 14:14 genehmigt, mit deinem OK um 14:15 veröffentlicht. Vorher, je mit deinem OK: die Preise der beiden Skins in der Play Console geändert (Punkt 9) und den signierten Build gegen 2.0.3 geprüft (gleiches Upload-Zertifikat, nativer Teil byte-gleich, jede geänderte Spieldatei gleich dem Repo). Den Handy-Test hast du mit der DEV-APK gemacht: schwer genug (Punkt 12). Was 2.0.4 bringt: Abschnitt „2.0.4“ weiter unten. Die Web-Demo auf GitHub Pages ist ebenfalls 2.0.4. Play nennt zu 20004 drei Empfehlungen (zweimal randlose Anzeige, einmal R8); sie betreffen den nativen Teil, der seit 2.0.3 unverändert ist.
 
 **Update (04.12.2026):** 2.0.3 (versionCode 20003) ist im Play Store veröffentlicht: Produktion, voller Roll-out, 178 Länder/Regionen. Eingereicht um 00:21, von Google um 00:43 genehmigt, mit deinem OK um 00:48 veröffentlicht. Es bringt nur die Korrektur am Werkslack-Chip (Befund 1 unter „Nach dem Release von 2.0.2“). Die Web-Demo auf GitHub Pages ist ebenfalls 2.0.3. Auf dem Handy noch zu sehen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
 
@@ -141,7 +143,7 @@ Offen ist kein Test. In dieser Phase schlug zuerst Folgendes fehl:
 
 1. **Werkslack-Chip in der falschen Farbe** – behoben in 2.0.3, veröffentlicht am 04.12.2026 (kosmetisch): Mit einem farbigen Skin wie Sonnensturm wurde der Werkslack-Chip in der Skin-Leiste gelb statt blau. Und nach dem Kauf eines Runners im Karussell (erst kurz ansehen, dann kaufen) blieb er in der Farbe des vorherigen Runners, bis das Menü neu geöffnet wurde – NOVA zeigte Blau statt Rosa. Jetzt zeigt Werkslack immer die eigene Farbe des Runners: VEX Blau, NOVA Rosa, KRAIT Grün (`main.js` menuModelNow, `src/ui/models.js` normChar, `src/ui/screens/menu.js`; zwei Tests in `tests/app-flow.test.mjs`). Auf dem Handy zu prüfen: Kurztest 2.0.3 in `TESTANLEITUNG-2.0.1.md`.
 
-## 2.0.4 (vorbereitet am 04.12.2026, nicht veröffentlicht)
+## 2.0.4 (veröffentlicht am 04.12.2026, 14:15)
 
 Wünsche vom 04.12.2026, Details in `ARCHITECTURE.md` §19 (Skins) und §29:
 - **Preise:** Neon-Geist kostet 4,99 €, Sonnensturm 9,99 € (vorher 0,99 € und 1,99 €); beide gibt es nur noch in der App. Die Credit-Pakete bleiben wie in 2.0, Starterpaket und Bündel bei 10.000 Credits. Eine größere Preisleiter (25.000 / 75.000 / 200.000, Starterpaket 50.000) war am selben Tag eingebaut und wurde vor dem Build zurückgenommen: Sie beruhte auf der Annahme, ein Run bringe über 4.000 Credits. Früh schafft das nur der erste Run, fast ganz mit einmaligen Erfolgen; der Run selbst behält 650–800. Spät behält ein Run im ION-STURM ab Heat 3 über 4.000 (`ARCHITECTURE.md` §29).
@@ -174,19 +176,13 @@ Wünsche vom 04.12.2026, Details in `ARCHITECTURE.md` §19 (Skins) und §29:
 6. ~~**Phase 11:**~~ – **erledigt:** Push von `feature/v2.0` und, mit deinem OK, auch `main` (zuletzt am 03.12.2026 auf `5157638`); Handy-Test mit 2.0.1 aus dem internen Test am 03.12.2026.
 7. ~~**Rangliste, erfundene Runs (2.0.1):**~~ – **entschieden am 03.12.2026: streng.** Markiert wird über dem 1,25-Fachen der besten ehrlichen Bots (höchstens 125.000 Punkte, Daily 57.500); alles darüber wartet auf die Freigabe von Hand (`backend/README.md`, „Pflege“). Wirkt mit dem Worker-Update. Vorher: Unter dem Doppelten der besten ehrlichen Bots (≈ 200.000 Punkte, Daily ≈ 92.000) kommt ein erfundener Run ungeprüft auf Platz 1. Belohnungen für Plätze gibt es keine. (a) Streng: Was über dem gemessenen besten ehrlichen Ergebnis liegt (mit kleinem Puffer), bleibt verborgen, bis es freigegeben wird (SQL in `backend/README.md`) – ein echter Ausnahmespieler sieht seinen Rekord dann erst danach in der Liste. (b) So lassen und Fälschungen von Hand löschen.
 8. ~~**Upgrade-Wert (2.0.1, `tests/upgrade-value.test.mjs`):**~~ – **entschieden am 03.12.2026: A und B behoben, C und D bleiben.** (A) Jede Waffe nimmt den Rest ihres 60-Hz-Frames in die nächste Wartezeit mit (`weapons.js` `nextWait`): Jede Kühlsystem-Stufe bringt ihren vollen Wert. (B) Die Drohnen kreisen mit dem gekauften Kühlsystem schneller und warten je Gegner kürzer (nur die Shop-Stufen; der Übertakter im Run und KRAITs Grundwert wirken auf sie wie vorher, sonst überlebten Max-Meta-Runs 20:00). Der Beweis-Test prüft beides. Die Titanhülle nennt die 1-Punkt-Regel, die Waffenkalibrierung zeigt den Run-Multiplikator. Vorher: Jede kaufbare Stufe bringt den Wert, den ihr Text verspricht, und wirkt im Spiel. Vier Grenzfälle: (A) Kühlsystem bei schnellen Waffen – das 60-Hz-Raster schluckt einen Teil (5 Stufen: +38,5 % statt +44,4 % Schüsse); (B) NOVAs Drohnen rammen fest alle 0,4 s, das Kühlsystem hilft ihnen nicht; (C) Blitzableiter gegen schwache Blitze – ganze Lebenspunkte, manche Stufe spart bei einem einzelnen Treffer nichts (die Summe sinkt jede Stufe); (D) Titanhülle gegen sehr schwache Treffer – mindestens 1 Lebenspunkt je Treffer. Dazu: Die Waffenkalibrierung zeigt „+24 % → +30 %“ vom Grundschaden (im Run ×1,24 → ×1,30, +4,8 %), der Kernboost zeigt schon den Run-Multiplikator; die SPEZIAL-Zeile auf Stufe 1 zeigt „Schaden +20 %“ ohne Pfeil (das ist die nächste Stufe).
-9. **Play Console für 2.0.4** (nur mit deinem OK): die Preise von `skinghost` auf 4,99 € und `skinsolar` auf 9,99 € ändern. Die App zeigt immer den Preis von Google Play, also zeigt auch 2.0.3 dann schon die neuen Preise. Sonst nichts: keine neuen Pakete; die Credit-Pakete, Starterpaket und Bündel bleiben samt ihren Texten, wie sie sind.
+9. ~~**Play Console für 2.0.4**~~ – **erledigt am 04.12.2026** (dein OK, vor dem Release): `skinghost` kostet 4,99 €, `skinsolar` 9,99 € (die anderen Länder über die Preisumrechnung der Play Console). Die App zeigt immer den Preis von Google Play, also zeigte auch 2.0.3 schon die neuen Preise. Sonst nichts geändert: keine neuen Pakete; die Credit-Pakete, Starterpaket und Bündel blieben samt ihren Texten, wie sie waren.
 10. ~~**Frühere Käufer des Starterpakets**~~ – **entfällt (04.12.2026):** Das Starterpaket bleibt bei 10.000 Credits, es gibt nichts nachzureichen.
 11. **Kernboost für neue Spieler** (offen, kein Handlungsbedarf): Heute gilt die Entscheidung vom 02.12.2026: Wer Kernboost noch nie hatte, braucht alle Upgrades auf Max, auch spätere neue. Die Alternative wäre, die Bedingung auf die heutigen 19 Upgrades einzufrieren.
-12. **Schwierigkeit 2.0.4** (offen, vor dem Release): Umgesetzt sind die empfohlenen Pakete A–C. Nach der Prüfung kamen
-    dazu: Die Daily behält die Regeln von 2.0.3, und ERFOLGE zeigt bei erhaltenen Erfolgen keinen Betrag mehr. Zu
-    entscheiden, Einzelheiten in `PLAN-SCHWIERIGKEIT.md`, Abschnitt „Deine Entscheidungen“:
-    - ob es für geübte Spieler reicht: Im Bot-Test gewinnen sie den ersten Versuch bei den Bossen 2–4 weiter in
-      ≈ 4 von 5 Fällen (79 %, vorher 92 %)
-    - gekaufte Spezial-Stufen gegen Bosse
-    - OVERSEER
-    - Stärke der Erfolgs-Kürzung
-    - Reserve-Hebel nach dem Handy-Test
-    - die Daily
-    - Release-Text
-
-    Vor dem Release: der Handy-Test aus dem Plan.
+12. ~~**Schwierigkeit 2.0.4**~~ – **entschieden am 04.12.2026:** Dein Handy-Test sagt: schwer genug. Veröffentlicht
+    sind die empfohlenen Pakete A–C, dazu aus der Prüfung: Die Daily behält die Regeln von 2.0.3, und ERFOLGE zeigt bei
+    erhaltenen Erfolgen keinen Betrag mehr. Deinen Vorschlag, die Gegner jeder weiteren Zone 20 % mehr aushalten zu
+    lassen, hast du nach weiteren Tests zurückgezogen. Weitere Hebel nur bei neuer Rückmeldung (`PLAN-SCHWIERIGKEIT.md`,
+    Abschnitt 8). Vorher offen waren: ob es für geübte Spieler reicht (im Bot-Test gewinnen sie den ersten Versuch bei
+    den Bossen 2–4 weiter in ≈ 4 von 5 Fällen, 79 % statt 92 %), gekaufte Spezial-Stufen gegen Bosse, OVERSEER, die
+    Stärke der Erfolgs-Kürzung, die Reserve-Hebel, die Daily und der Release-Text.

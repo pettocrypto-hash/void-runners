@@ -4,7 +4,7 @@ Stand 02.12.2026 · Branch `feature/v2.0` · gegenüber 1.1.2 (geschlossener Tes
 bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details und Belege: `QA-BERICHT-2.0.md`,
 `ARCHITECTURE.md` §17–§27, `PLAN-2.0.md`.
 
-## 2.0.4 (vorbereitet am 04.12.2026, versionCode 20004)
+## 2.0.4 (veröffentlicht am 04.12.2026, versionCode 20004)
 
 - **Mehr Herausforderung** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im ersten Versuch besiegt):
   - Die Zonen-Bosse von SYNTH-WÜSTE, VOID-KERN und ION-STURM halten 35 % mehr aus. JÄGER und PHALANX bleiben, wie sie waren.
@@ -17,7 +17,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
 - **Neuer Look:** Starter-Chrom mit Chrom-Reflex, Lichtstern und Kupferspur; Hologramm mit Projektionsrahmen, Scanlinien und kurzer Bildstörung.
 - **Kernboost bleibt freigeschaltet**, auch wenn spätere Updates neue Upgrades bringen. Die gesperrte Karte sagt das, und die Freischaltung wird sofort gespeichert.
 - **Kleinigkeiten:** Das Starterpaket meldet nach dem Kauf seine Credits, nicht nur den Skin. Die Skin-Effekte in Skin-Leiste, Shop und Angebot ruhen im Akku-Leerlauf, und Starter-Chroms Glanz flackert nicht mehr, wenn man genau entlang der Lichtachse fliegt.
-- Details: `ARCHITECTURE.md` §19, §29 und §30, offene Schritte in der Play Console: `QA-BERICHT-2.0.md`.
+- Details: `ARCHITECTURE.md` §19, §29 und §30, Release-Schritte: `QA-BERICHT-2.0.md`.
 
 ## Neu im Spiel
 

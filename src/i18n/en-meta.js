@@ -58,6 +58,7 @@ export default {
   'Höchstens {0} Tage im Voraus – wieder kaufbar ab {1}': 'At most {0} days ahead – buy again from {1}',
   'Wieder kaufbar ab {0}': 'Buy again from {0}',
   'Gerade nicht verfügbar': 'Not available right now',
+  'Nicht mehr erhältlich': 'No longer available', // 2.0.4: a retired product (the 2.0 credit packs)
   'Gegner': 'Enemies',
   'Zeit': 'Time',
   'Level': 'Level',
@@ -129,6 +130,8 @@ export default {
   'Funken': 'Sparks',
   'Nachbilder & Irrlichter': 'Afterimages & wisps',
   'Korona & Sonnenausbrüche': 'Corona & solar flares',
+  'Spiegelglanz & Lichtblitze': 'Mirror sheen & glints',
+  'Scanlinien & Farbversatz': 'Scanlines & color split',
   'Standard': 'Default',
   'Starterpaket': 'Starter Pack',
   'Battle Pass': 'Battle Pass',

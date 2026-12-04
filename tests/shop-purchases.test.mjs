@@ -19,20 +19,20 @@ function fnText(src, name) {
   return src.slice(at, end + 2);
 }
 
-const pack = { id: 'credits5k', name: '5.000 Credits', desc: 'Für Upgrades.', price: '1,99 €', owned: false, ownedText: '', validText: '', lateText: '' };
+const pack = { id: 'credits25k', name: '25.000 Credits', desc: 'Für Upgrades.', price: '1,99 €', owned: false, ownedText: '', validText: '', lateText: '' };
 
 test('shop: in the web demo a credit pack / the booster is „Nur in der Android-App“ – no buy button; elsewhere the price button', () => {
   const app = productRow(pack, false, true, true);
   assert.doesNotMatch(app, /data-product=/, 'nothing to tap');
   assert.match(app, /Nur in der Android-App/);
   const normal = productRow(pack, false, true, false);
-  assert.match(normal, /class="vr-money" data-product="credits5k"/);
+  assert.match(normal, /class="vr-money" data-product="credits25k"/);
   assert.doesNotMatch(normal, /Nur in der Android-App/);
   assert.match(productRow(pack, true, true, false), /class="vr-money is-busy"/, 'busy while the store dialog is open');
   assert.match(productRow({ ...pack, owned: true, ownedText: 'GEKAUFT' }, false, true, true), /GEKAUFT/, 'owned stays owned');
-  // main.js hands the web demo's consumables to the shop as appOnly – the app sells them all
+  // main.js hands the web demo's consumables (2.0.4: and the app-only skins) to the shop as appOnly – the app sells them all
   const main = read('src/main.js');
-  assert.match(main, /appOnly: NATIVE_APP \? \[\] : Object\.keys\(PRODUCTS_CFG\)\.filter\(\(id\) => isObj\(PRODUCTS_CFG\[id\]\) && PRODUCTS_CFG\[id\]\.type === 'consumable'\)/);
+  assert.match(main, /appOnly: NATIVE_APP \? \[\] : Object\.keys\(PRODUCTS_CFG\)\.filter\(\(id\) => isObj\(PRODUCTS_CFG\[id\]\) && \(PRODUCTS_CFG\[id\]\.type === 'consumable' \|\| PRODUCTS_CFG\[id\]\.appOnly === true\)\)/);
 });
 
 test('shop: a real-money skin’s price button is busy only while its purchase runs – the SKINS tab drops it when the purchase ends', () => {
@@ -47,14 +47,14 @@ test('shop: a real-money skin’s price button is busy only while its purchase r
   assert.match(buy, /if \(tab === 'premium'\) renderList\(\);\s*\/\/[^\n]*\n[^\n]*\n\s*else if \(tab === 'skins' && el\.list\) \{\s*for \(const b of el\.list\.querySelectorAll\('\.vr-money\.is-busy'\)\) if \(b\.getAttribute\('data-product'\) === id\) b\.classList\.remove\('is-busy'\);/);
   assert.match(buy, /v\.note/);
   // merged with the economy package: the store price comes from skinProductPrice (never while blocked)
-  assert.match(shop, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\)\)/);
+  assert.match(shop, /skinRow\(s, runnerColor\(\), s\.product \? skinProductPrice\(data, s\.product\) : '', !!s\.product && busyProducts\.has\(s\.product\), !!s\.product && appOnly\.includes\(s\.product\)\)/);
 });
 
 test('main.js: every purchase outcome that is no purchase names what happened – „Kauf abgebrochen“ only for a cancellation', () => {
   const main = read('src/main.js');
   const t = (s, ...a) => s.replace(/\{(\d+)\}/g, (_, i) => String(a[Number(i)] ?? ''));
   const isObj = (v) => v !== null && typeof v === 'object';
-  const make = (native) => new Function('t', 'isObj', 'NATIVE_APP', fnText(main, 'purchaseNote') + '\nreturn purchaseNote;')(t, isObj, native);
+  const make = (native) => new Function('t', 'isObj', 'NATIVE_APP', 'PRODUCTS_CFG', fnText(main, 'purchaseNote') + '\nreturn purchaseNote;')(t, isObj, native, CONFIG.products);
   const app = make(true);
   const web = make(false);
   assert.equal(app('pending', {}).text, 'Zahlung ausstehend – der Kauf kommt automatisch, sobald sie bestätigt ist');
@@ -85,7 +85,7 @@ test('texts: the restore hint says what really comes back; English money wording
   assert.ok(!shop.includes("t('Werbefrei, Starterpaket und Pass holst du"), 'the old hint is gone');
   assert.match(EN[key], /current season/);
   // English players are mostly outside the euro zone, and outside the EU Play prices exclude the tax
-  for (const k of ['Preise inkl. MwSt. · bezahlt wird über Google Play.', 'Preis inkl. MwSt. · bezahlt wird über Google Play.', CONFIG.products.credits15k.desc, CONFIG.products.credits35k.desc]) {
+  for (const k of ['Preise inkl. MwSt. · bezahlt wird über Google Play.', 'Preis inkl. MwSt. · bezahlt wird über Google Play.', CONFIG.products.credits75k.desc, CONFIG.products.credits200k.desc]) {
     assert.ok(EN[k], k);
     assert.doesNotMatch(EN[k], /\beuros?\b|€|VAT/i, k + ' → ' + EN[k]);
   }

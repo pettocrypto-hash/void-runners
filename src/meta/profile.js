@@ -31,9 +31,12 @@
 //   abilities: { [id]: level } (2.0 Phase 5: every CONFIG.abilities.order id, 1..CONFIG.abilities.maxLevel;
 //              level 1 is free and owned by everyone, the SPEZIAL tab sells 2..max; an older save gets
 //              level 1 each),
-//   overclockOpen: boolean (2.0: Kernboost unlocked for good – set once every upgrade is at max, and by
-//              the step 2 → 3 for a 1.1.2 save whose 16 upgrades were at max; new upgrades never lock
-//              it again, shop.js overclockUnlocked),
+//   overclockOpen: boolean (2.0: Kernboost unlocked for good – new upgrades never lock it again, shop.js
+//              overclockUnlocked. Set by the purchase that completes the shop (shop.buyUpgrade →
+//              markOverclockOpen, 2.0.4), by buyOverclock (2.0.4), by every load when every upgrade is at
+//              max or a Kernboost level is bought (2.0.4), and by the step 2 → 3 for a 1.1.2 save whose
+//              16 upgrades were at max. A version that adds an upgrade or raises a maxLevel needs its own
+//              step for the saves of the version before – tests/kernboost.test.mjs, ARCHITECTURE §26),
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
 //   selected: { character, zone }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
@@ -729,8 +732,10 @@ export function normalizeProfile(p, opts) {
     }
   }
   // 2.0: Kernboost unlocked for good – once true it stays (an update that adds upgrades never locks it
-  // again); every upgrade at max sets it
-  out.overclockOpen = src.overclockOpen === true || Object.keys(out.upgrades).every((id) => !CONFIG.shop.upgrades[id] || out.upgrades[id] >= upgradeMax(id));
+  // again); every upgrade at max sets it. 2.0.4 review: a bought level sets it too – a 2.0.0–2.0.3 save
+  // that completed the shop and bought Kernboost in one session reached the disk without the flag
+  out.overclockOpen =
+    src.overclockOpen === true || out.overclock > 0 || Object.keys(out.upgrades).every((id) => !CONFIG.shop.upgrades[id] || out.upgrades[id] >= upgradeMax(id));
 
   out.characters = idList(src.characters, Object.keys(CONFIG.characters), isCharacter, freeCharacterIds(), future);
   out.weapons = idList(src.weapons, Object.keys(CONFIG.weapons), isArsenalWeapon, [], future);

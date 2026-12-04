@@ -422,7 +422,7 @@ const dialogOf = (doc) => doc.body.children.find((c) => c.classList.contains('vr
 test('purchases: demo dialog „Testkauf – es wird nichts berechnet“, KAUFEN grants and records in its own key', async () => {
   const { doc, clock, backend, grants, shop } = shopSetup();
   const products = await shop.getProducts();
-  assert.deepEqual(products.map((p) => p.id), Object.keys(CONFIG.products));
+  assert.deepEqual(products.map((p) => p.id), Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].retired !== true), 'everything on sale (2.0.4: no retired pack)');
   for (const p of products) {
     assert.equal(p.name, CONFIG.products[p.id].name);
     assert.equal(p.price, CONFIG.products[p.id].price);
@@ -725,11 +725,11 @@ test('services: no Math.random; texts go in via textContent (only the static SVG
 
 test('purchases (2.0 audit, decision 03.12.2026): the web demo sells no credit pack and no booster – app-only, no dialog, nothing granted', async () => {
   const { doc, backend, grants, shop } = shopSetup();
-  for (const id of Object.keys(CONFIG.products).filter((k) => CONFIG.products[k].type === 'consumable')) {
+  for (const id of Object.keys(CONFIG.products).filter((k) => CONFIG.products[k].type === 'consumable' && CONFIG.products[k].retired !== true)) {
     assert.deepEqual(await shop.purchase(id), { ok: false, id, error: 'app-only' }, id);
     assert.equal(dialogOf(doc), undefined, id + ': no test dialog');
   }
-  assert.equal(['credits5k', 'credits15k', 'credits35k', 'booster7'].filter((id) => CONFIG.products[id].type === 'consumable').length, 4, 'the packs and the booster are among them');
+  assert.equal(['credits25k', 'credits75k', 'credits200k', 'booster7'].filter((id) => CONFIG.products[id].type === 'consumable').length, 4, 'the packs and the booster are among them');
   assert.deepEqual(grants, []);
   assert.equal(backend.getItem(MOCK_STORE_KEY), null, 'nothing recorded');
   assert.equal(shop.owns('credits5k'), false);
@@ -749,7 +749,8 @@ test('purchases (2.0 audit): a test purchase with gameplay value says it keeps t
     return pending.then(() => has);
   };
   for (const id of ['starter', 'bundle', 'pass']) assert.equal(await warns(id), true, id + ' warns');
-  for (const id of ['noads', 'skinghost', 'skinsolar']) assert.equal(await warns(id), false, id + ' (no gameplay value) does not');
+  assert.equal(await warns('noads'), false, 'noads (no gameplay value) does not');
+  // (2.0.4: the exclusive skins are app-only – no test dialog at all, services 2.0.4 test)
   assert.deepEqual(grants, [], 'all cancelled');
   shop.destroy();
 
@@ -761,7 +762,7 @@ test('purchases (2.0 audit): a test purchase with gameplay value says it keeps t
   };
   assert.equal(after(), false, 'a fresh profile');
   assert.equal(after('noads', 'skinghost', 'skinsolar'), false, 'Werbefrei and skins bring no gameplay value');
-  for (const id of ['starter', 'bundle', 'pass', 'credits5k', 'booster7']) assert.equal(after(id), true, id);
+  for (const id of ['starter', 'bundle', 'pass', 'credits25k', 'credits5k', 'booster7']) assert.equal(after(id), true, id);
   assert.equal(demoBoosted({ purchases: { passSeasons: [1] } }), true, 'a 1.x demo pass');
   assert.equal(demoBoosted(null), false);
   // main.js keeps such a profile's runs off the global board (only the web build: in the app every purchase is real)
@@ -800,4 +801,34 @@ test('ranking (2.0 review): RANGLISTE tells a web profile with test-purchase adv
   assert.match(model, /const demo = demoBoosted\(\);/);
   assert.match(model, /lost: !!idn\.lost, demo \}/);
   assert.match(model, /view: 'list',\s+demo,/);
+});
+
+test('purchases (2.0.4): the exclusive skins are app-only in the web demo – no dialog; a retired pack is never listed or sold; a skin bought in the demo before stays restorable', async () => {
+  const { doc, clock, backend, grants, shop } = shopSetup();
+  for (const id of ['skinghost', 'skinsolar']) {
+    const pending = shop.purchase(id);
+    const dlg = dialogOf(doc);
+    if (dlg) {
+      // before 2.0.4 the free test dialog opened: closed here, so the failing test does not hang
+      byClass(dlg, 'vr-buy-cancel').click();
+      clock.advance(500);
+    }
+    assert.equal(dlg, undefined, id + ': no test dialog');
+    assert.deepEqual(await pending, { ok: false, id, error: 'app-only' }, id);
+  }
+  const retired = Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].retired === true);
+  assert.deepEqual(retired, ['credits5k', 'credits15k', 'credits35k']);
+  for (const id of retired) assert.deepEqual(await shop.purchase(id), { ok: false, id, error: 'unknown' }, id);
+  const ids = (await shop.getProducts()).map((p) => p.id);
+  assert.deepEqual(ids, Object.keys(CONFIG.products).filter((id) => !retired.includes(id)), 'listed: everything on sale (PREMIUM shows the app-only ones as such)');
+  assert.deepEqual(grants, []);
+  assert.equal(backend.getItem(MOCK_STORE_KEY), null, 'nothing recorded');
+  shop.destroy();
+  // Neon-Geist bought as a test purchase before 2.0.4 (0,99 €): it stays the player's
+  const b = shopSetup({ backend: fakeBackend({ [MOCK_STORE_KEY]: JSON.stringify({ version: 1, owned: ['skinghost'], passSeasons: [] }) }) });
+  assert.equal(b.shop.owns('skinghost'), true);
+  assert.equal((await b.shop.getProducts()).find((p) => p.id === 'skinghost').owned, true);
+  assert.deepEqual(await b.shop.restore(), ['skinghost']);
+  assert.deepEqual(b.grants, [['skinghost', { season: null, restored: true }]]);
+  b.shop.destroy();
 });

@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.0.3',
+  version: '2.0.4',
 
   sim: {
     dt: 1 / 60,
@@ -1172,8 +1172,10 @@ export const CONFIG = {
       // stage 3: offline mining bot level (CONFIG.mining.rate[level]); no effect inside a run
       mining: { name: t('Mining-Rig'), desc: t('Mining-Bot sammelt mehr Credits pro Stunde'), icon: 'mining', color: '#3ef6ff', maxLevel: 5, cost: [200, 550, 1500, 6700, 27600], effect: { mining: 1 } },
       // 2.0 Phase 6: upgrades for the 2.0 content (stats.base abilityCooldown / hazardDamage /
-      // bossDamage). Appended (display order); a profile that bought Kernboost before them waits for
-      // these three at max to buy the next level – the bought levels keep working (meta/shop.js).
+      // bossDamage). Appended (display order). Whoever had Kernboost keeps it (user decision 02.12.2026:
+      // profile.overclockOpen, 2.0.4 also a bought level – meta/shop.js overclockUnlocked); only a profile
+      // that never had it needs these at max as well. A later upgrade (or a higher maxLevel) needs a
+      // profile version step for Kernboost – tests/kernboost.test.mjs, ARCHITECTURE §26.
       // Blitzableiter: everything on the ground that hurts – ION-STURM and TEMPEST lightning, WEBER
       // trails, TEMPEST's wheel and storm eye, PHALANX mines (never bullets or contact damage).
       // Bossbrecher: JÄGER, PHALANX and the zone bosses (every enemy with boss > 0).
@@ -1184,7 +1186,8 @@ export const CONFIG = {
     // Stage 4 "Kernboost" (id 'overclock', profile.overclock; meta/shop.js): the late credit sink.
     // Named "Übertakten" until the 1.0.0 polish: one letter away from the passive Übertakter
     // (passives.overclock, "Evo braucht: Übertakter" on the level-up cards), the two read as one
-    // thing; the ids stay, no migration. Unlocked once every upgrade above is maxed; level n costs
+    // thing; the ids stay, no migration. Unlocked once every upgrade above is maxed – and open for good
+    // from then on (a later upgrade only counts for players who never had it); level n costs
     // baseCost × growth^(n − 1), rounded to 100 (20.000, 23.000, 26.500 … level 10: 70.400, level
     // 20: 284.600; levels 1–10 together ≈ 406k, 1–20 ≈ 2,05M; from level 79 on a level costs more
     // than MAX_CREDITS, so maxLevel is a formality). Every level adds `mods`
@@ -1383,7 +1386,9 @@ export const CONFIG = {
     // (colour: engine sparks while moving). Renderer: drawPlayer and the menu ship.
     skins: {
       default: { name: t('Werkslack'), desc: t('Die Originalfarbe deines Runners.'), color: null, trail: null, source: 'default' },
-      starter: { name: t('Starter-Chrom'), desc: t('Silberner Glanz aus dem Starterpaket.'), color: '#dfe8ff', trail: '#8fb8ff', source: 'starter' },
+      // 2.0.4 (user request 04.12.2026: it looked like Kryo): steel silver with a copper trail instead of
+      // icy blue-white, and polished chrome as its signature effect – flank light, mirror glints, stars
+      starter: { name: t('Starter-Chrom'), desc: t('Poliertes Chrom – Lichtreflexe gleiten über den Rumpf.'), color: '#a9b2bf', trail: '#ffb36b', source: 'starter', effect: { signature: 'chrome' } },
       synth: { name: t('Synthwave'), desc: t('Pink und Cyan wie ein Sonnenuntergang 1986.'), color: '#ff6ad5', trail: '#3ef6ff', source: 'pass' },
       toxic: { name: t('Toxin'), desc: t('Giftgrün aus den Kühltanks des Kerns.'), color: '#9dff3a', trail: '#4dff88', source: 'pass' },
       ice: { name: t('Kryo'), desc: t('Eisblau, gestochen scharf.'), color: '#c8f4ff', trail: '#7fd8ff', source: 'pass' },
@@ -1399,7 +1404,9 @@ export const CONFIG = {
       // ≈ 18–20 days, then earning ≈ 25–30k a day owns them on ≈ day 30; months at one run a day).
       cobalt: { name: t('Kobalt'), desc: t('Tiefes Neonblau mit eisiger Spur.'), color: '#4d7cff', trail: '#9fe8ff', source: 'shop', cost: 50000 },
       volt: { name: t('Hochspannung'), desc: t('Funkengelb mit Lichtbogen-Spur.'), color: '#f4ff3a', trail: '#3ef6ff', source: 'shop', cost: 100000 },
-      holo: { name: t('Hologramm'), desc: t('Schimmert zwischen Türkis und Rosa.'), color: '#b5fffa', trail: '#ff6ad5', source: 'shop', cost: 200000 },
+      // 2.0.4 (user request 04.12.2026): the dearest credit skin gets a look of its own – a projection
+      // with a colour split, scanlines, picture glitches and a frame (signature effect 'holo')
+      holo: { name: t('Hologramm'), desc: t('Flackernde Projektion mit Scanlinien und Farbversatz.'), color: '#b5fffa', trail: '#ff6ad5', source: 'shop', cost: 200000, effect: { signature: 'holo' } },
       // Stage 4: the pass season themes 1–5 (CONFIG.pass.themes; free tiers 10/20/30, premium 5/15/25/30)
       // Season 2 „Tiefsee“
       coral: { name: t('Koralle'), desc: t('Lachsrot wie ein Riff, mit Seeschaum-Spur.'), color: '#f7807f', trail: '#8affc8', source: 'pass' },
@@ -1519,26 +1526,43 @@ export const CONFIG = {
   ],
 
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).
+  // 2.0.4 price ladder (user decision 04.12.2026): a single run already keeps over 4.000 credits, so the
+  // 2.0 packs (5.000 for 1,99 €) bought barely more than one run – now 25.000 / 75.000 / 200.000, the
+  // starter pack and the bundle with 50.000, and the exclusive skins at 9,99 € / 19,99 € (something
+  // special). The order here is the PREMIUM order.
+  //   retired: true – no longer sold: never listed in PREMIUM, never asked from the store, a purchase is
+  //     refused before the store sheet opens (meta/views productBlock 'retired'). The entry stays: a
+  //     purchase Play still holds (bought in an older version, its consume failed, a pending payment that
+  //     completes later) is credited and consumed – Play refunds what stays unsettled for 3 days. Never
+  //     remove or reuse such an id. Consumables only: a retired one-time product would vanish from
+  //     PREMIUM while owned (tests/price-ladder.test.mjs).
+  //   appOnly: true – the web demo never sells it (its free test purchase would give the skin away); the
+  //     app does. Owned stays owned: a demo test purchase from before is still restored.
   products: {
     noads: { name: t('Werbefrei'), desc: t('Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.'), price: t('3,99 €'), type: 'nonconsumable' },
-    starter: { name: t('Starterpaket'), desc: t('10.000 Credits und der Skin „Starter-Chrom“. Einmalig.'), price: t('2,99 €'), type: 'nonconsumable', grants: { credits: 10000, skin: 'starter' }, offerAfterRuns: 3 },
+    starter: { name: t('Starterpaket'), desc: t('50.000 Credits und der Skin „Starter-Chrom“. Einmalig.'), price: t('2,99 €'), type: 'nonconsumable', grants: { credits: 50000, skin: 'starter' }, offerAfterRuns: 3 },
     // 2.0: Werbefrei and the starter pack together, cheaper – offered only while neither is owned
-    bundle: { name: t('Werbefrei + Starterpaket'), desc: t('Keine Werbung, 10.000 Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.'), price: t('5,99 €'), type: 'nonconsumable', grants: { noads: true, starter: true } },
+    bundle: { name: t('Werbefrei + Starterpaket'), desc: t('Keine Werbung, 50.000 Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.'), price: t('5,99 €'), type: 'nonconsumable', grants: { noads: true, starter: true } },
     pass: { name: t('Premium-Pass'), desc: t('Schaltet die Premium-Spur der aktuellen Saison frei.'), price: t('4,99 €'), type: 'season' },
-    // 2.0 credit packs (user decision 02.12.2026): 'consumable' – bought any number of times, consumed
+    // credit packs (2.0, user decision 02.12.2026): 'consumable' – bought any number of times, consumed
     // on Play after the grant; each purchase counts once by its token (profile.purchases.tx). The
     // prices are end prices incl. VAT, as Google Play shows them in the EU (the Play Console price
     // includes the tax there) – the game shows the store's own price string when it has one.
-    credits5k: { name: t('5.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 5000 } },
-    credits15k: { name: t('15.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 15000 } },
-    credits35k: { name: t('35.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 35000 } },
-    // 2.0: instead of the 80.000 / 200.000 packs (they bought most of the progression at once): the
-    // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost); the
-    // text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
+    credits25k: { name: t('25.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 25000 } },
+    credits75k: { name: t('75.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 75000 } },
+    credits200k: { name: t('200.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 200000 } },
+    // 2.0: the booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost);
+    // the text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
     booster7: { name: t('Credit-Booster · 7 Tage'), desc: t('+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.'), price: t('4,99 €'), type: 'consumable', grants: { boostDays: 7 } },
-    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once
-    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('0,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' } },
-    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('1,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' } },
+    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once; 2.0.4: 9,99 € / 19,99 €
+    // (were 0,99 € / 1,99 €), sold in the Android app only
+    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' }, appOnly: true },
+    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('19,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' }, appOnly: true },
+    // the 2.0 packs (02.12.2026 – 2.0.3), retired by the 2.0.4 ladder: still credited and consumed when Play
+    // holds a purchase of them, never sold again (see retired above)
+    credits5k: { name: t('5.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 5000 }, retired: true },
+    credits15k: { name: t('15.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 15000 }, retired: true },
+    credits35k: { name: t('35.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 35000 }, retired: true },
   },
 
   // 2.0 credit booster (products.booster7): the run's kept credits × multiplier while it runs; a further

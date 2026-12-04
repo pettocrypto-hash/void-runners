@@ -34,10 +34,12 @@ export function createOffer(layer, ctx) {
     }
     if (grants && grants.skin) {
       const sk = skinInfo(grants.skin);
-      const c = (sk && sk.color) || '#dfe8ff';
+      const c = (sk && sk.color) || '#a9b2bf';
       const trail = (sk && sk.trail) || c;
+      // 2.0.4: the swatch previews the skin's signature effect (Starter-Chrom's mirror glint)
+      const sig = sk && sk.sig ? ' sig-' + sk.sig : '';
       items +=
-        `<li class="vr-of-item is-skin" style="--s:${c};--t:${trail}"><span class="vr-swatch">${icon('ship', c)}<i></i></span>` +
+        `<li class="vr-of-item is-skin" style="--s:${c};--t:${trail}"><span class="vr-swatch${sig}">${icon('ship', c)}<i></i></span>` +
         `<span><b>${esc(sk ? sk.name : grants.skin)}</b><small>${t('Skin – rein optisch')}</small></span></li>`;
     }
     return items ? `<ul class="vr-of-items">${items}</ul>` : '';

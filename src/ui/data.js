@@ -325,12 +325,16 @@ export function entryInfo(id) {
   return { name: itemName(id), color: itemColor(id), icon: itemIcon(id) };
 }
 
-const SKIN_FALLBACK = { name: t('Skin'), desc: '', color: null, trail: null, source: 'shop', cost: null };
+const SKIN_FALLBACK = { name: t('Skin'), desc: '', color: null, trail: null, source: 'shop', cost: null, sig: '' };
 
-/** CONFIG.cosmetics.skins[id] → { name, desc, color, trail, source, cost } (colours validated), or null. */
+/**
+ * CONFIG.cosmetics.skins[id] → { name, desc, color, trail, source, cost, sig } (colours validated), or
+ * null. sig (2.0.4): the skin's signature effect ('chrome', …; '' = none) – the offer's swatch shows it.
+ */
 export function skinInfo(id) {
   const s = cfg?.cosmetics?.skins?.[id];
   if (!isObj(s)) return id ? { ...SKIN_FALLBACK, name: String(id) } : null;
+  const sig = isObj(s.effect) ? str(s.effect.signature) : '';
   return {
     name: str(s.name) || String(id),
     desc: str(s.desc),
@@ -338,6 +342,7 @@ export function skinInfo(id) {
     trail: safeColor(s.trail) || null,
     source: str(s.source) || 'shop',
     cost: Number.isFinite(Number(s.cost)) && s.cost != null ? Number(s.cost) : null,
+    sig: /^[a-z]{1,12}$/.test(sig) ? sig : '',
   };
 }
 

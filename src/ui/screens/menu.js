@@ -245,6 +245,7 @@ export function createMenu(layer, ctx) {
         (fk.aura && !fk.sig ? '<span class="vr-char-aura" aria-hidden="true"></span>' : '') +
         (fk.sig === 'ghost' ? '<span class="vr-char-wisps" aria-hidden="true"><i></i><i></i></span>' : '') +
         (fk.sig === 'corona' ? '<span class="vr-char-corona" aria-hidden="true"></span><span class="vr-char-flare" aria-hidden="true"></span>' : '') +
+        (fk.sig === 'holo' ? '<span class="vr-char-holo" aria-hidden="true"></span>' : '') + // 2.0.4: projection frame
         (fk.sparks ? '<span class="vr-char-sparks" aria-hidden="true"><i></i><i></i><i></i></span>' : '')
       : '';
     return (
@@ -252,7 +253,8 @@ export function createMenu(layer, ctx) {
       `<div class="vr-char-ship${fxCls}"${fxStyle}>` +
       fxHtml +
       '<span class="vr-char-halo" aria-hidden="true"></span>' +
-      `<span class="vr-char-ico">${icon('ship', c.color)}</span>` +
+      // 2.0.4: Starter-Chrom's glint and star ride on the hull (inside the hovering icon)
+      `<span class="vr-char-ico">${icon('ship', c.color)}${fk && fk.sig === 'chrome' ? '<span class="vr-char-sheen" aria-hidden="true"></span><span class="vr-char-star" aria-hidden="true"></span>' : ''}</span>` +
       (locked
         ? `<span class="vr-char-lock" aria-hidden="true">${icon('lock', null, { glow: false })}</span>`
         : c.selected

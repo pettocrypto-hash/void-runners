@@ -12,10 +12,11 @@
 //                                 prices); now (default profile.lastSeenAt) = the pass season shown
 //   productPrice(id, products?) → string   2.0: the store's own price; '' when its list (an array) lacks
 //                                 the product – never a guessed price; without a list the CONFIG price
-//   productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store', until, text, short }
+//   productBlock(profile, id, now?, products?) → null | { reason: 'boost' | 'store' | 'retired', until, text, short }
 //                                 2.0: why it cannot be bought now (PREMIUM row, main.js purchase guard):
 //                                 'Höchstens 56 Tage im Voraus – wieder kaufbar ab 11.12.' (the booster's
-//                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar';
+//                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar' /
+//                                 2.0.4 'Nicht mehr erhältlich' (a retired product);
 //                                 short: the shop's one-line note ('Wieder kaufbar ab 11.12.')
 //   portalModel(world, profile?) → PortalModel
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
@@ -85,6 +86,7 @@
 //          sourceText, cost, costText, affordable, missing, missingText }],
 //   premium: [{ id, name, desc, price, type, owned, ownedText, restorable, blocked, blockedText,
 //               credits, season, endsAt, endsInMs, validText, lateText }],   CONFIG.products
+//          without the retired ones (2.0.4) and without the bundle once a part of it is owned
 //          (price = productPrice: with `products` only the store's), owned from profile.purchases (pass:
 //          the current season), restorable = the store knows it but this profile has not got it;
 //          blocked / blockedText = productBlock (not owned, cannot be bought now: show the text, no
@@ -100,7 +102,7 @@
 //               enough credits), missing, missingText, totalText 'Schaden ×1,78' (2.0: the damage
 //               multiplier a run starts with – runner, upgrades and Kernboost, no passives),
 //               nextText '×1,80' (the same after the next level; null at MAX), needText 'Alle Upgrades
-//               auf Max: 12/16' (null once unlocked), upgradesMaxed, upgradesTotal } }   stage 4,
+//               auf Max: 16/19' (null once unlocked), upgradesMaxed, upgradesTotal } }   stage 4,
 //               buy: onBuy('overclock')
 // PortalModel = { credits, creditsText, keepExtract, keepExtractText, keepDeath, keepDeathText,
 //   retentionPct (whole %, e.g. 35), heat, heatAfterExtract, heatAfterDeath, time, final, index,
@@ -803,12 +805,20 @@ function dayFromText(ms) {
  *        CONFIG.boost.maxDays (rewards.boostFullUntil)
  *   { reason: 'store', until: 0, text: 'Gerade nicht verfügbar', short: (the same) }   the store's list
  *        (`products`) has no price for it (productPrice)
+ *   { reason: 'retired', until: 0, text: 'Nicht mehr erhältlich', short: (the same) }   2.0.4: no longer
+ *        sold (CONFIG.products retired – the 2.0 credit packs); checked first, whatever the store says
  * short: 2.0.1 – the shop's one-line note when a purchase is refused (its row shows the text; the full
  * booster text would be cut off there, date and all).
  * Owning a product is no block (the store answers 'owned', the shop shows GEKAUFT).
  */
 export function productBlock(profile, id, now, products) {
   if (typeof id !== 'string' || !isObj(CONFIG.products) || !hasOwn(CONFIG.products, id)) return null;
+  // 2.0.4: a retired product (the 2.0 credit packs) is never sold again – also while Play still returns it
+  // with a price (until it is deactivated in the Play Console) and in an app that still shows an old row
+  if (isObj(CONFIG.products[id]) && CONFIG.products[id].retired === true) {
+    const text = t('Nicht mehr erhältlich');
+    return { reason: 'retired', until: 0, text, short: text };
+  }
   const p = isObj(profile) ? profile : defaultProfile(0);
   const until = boostFullUntil(p, id, timeOf(now, p));
   if (until > 0) {
@@ -848,8 +858,11 @@ function premiumEntries(p, products, ms) {
   const season = pv.season;
   const boost = boostInfo(p, ms);
   const ownedSkins = isObj(p.cosmetics) && Array.isArray(p.cosmetics.owned) ? p.cosmetics.owned : [];
-  // 2.0: the bundle only while neither of its parts is owned (else it would sell one twice)
-  const ids = Object.keys(isObj(CONFIG.products) ? CONFIG.products : {}).filter((id) => id !== 'bundle' || (pu.noads !== true && pu.starter !== true));
+  // 2.0: the bundle only while neither of its parts is owned (else it would sell one twice); 2.0.4: a
+  // retired product never (consumables only – CONFIG.products – so nothing owned disappears)
+  const ids = Object.keys(isObj(CONFIG.products) ? CONFIG.products : {}).filter(
+    (id) => CONFIG.products[id].retired !== true && (id !== 'bundle' || (pu.noads !== true && pu.starter !== true)),
+  );
   return ids.map((id) => {
     const def = CONFIG.products[id];
     const skinOf = id !== 'starter' && def.type === 'nonconsumable' && isObj(def.grants) && typeof def.grants.skin === 'string' ? def.grants.skin : null;

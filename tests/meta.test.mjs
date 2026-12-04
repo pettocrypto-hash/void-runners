@@ -1229,7 +1229,7 @@ test('overclock: price curve rounded to 100, unlock once every upgrade is maxed,
   assert.ok(overclockCost(O.maxLevel - 1) < MAX_CREDITS);
 });
 
-test('overclock: level × mods in the MetaBonuses, kept when a later update locks it, never in the daily', () => {
+test('overclock: level × mods in the MetaBonuses, bought levels keep it open, never in the daily', () => {
   const p = defaultProfile(NOW);
   p.overclock = 12;
   assert.deepEqual(computeMetaBonuses(p), { add: {}, pct: { damage: 0.24 }, rerolls: 0, revives: 0, retention: 0, weapons: [], abilities: { nova: 1, dash: 1, storm: 1 } });
@@ -1237,11 +1237,13 @@ test('overclock: level × mods in the MetaBonuses, kept when a later update lock
   assert.equal(computeMetaBonuses(p).pct.damage, 0.54, 'Waffenkalibrierung +30 % and Kernboost +24 % add up like upgrades');
   p.overclock = 1e6;
   assert.equal(computeMetaBonuses(p).pct.damage, Math.round((0.3 + CONFIG.shop.overclock.maxLevel * 0.02) * 100) / 100, 'clamped to maxLevel (2.0: 25 → +50 %)');
-  // bought levels keep working without the unlock (e.g. a new upgrade in an update) – only buying waits
+  // bought levels keep working when an upgrade is missing (e.g. a new one in an update) – and since 2.0.4
+  // they keep Kernboost open as well: levels were only ever sold while it was open
   const q = maxedShop();
   q.overclock = 5;
   q.upgrades.hp = 0;
-  assert.equal(canBuyOverclock(q).reason, 'locked');
+  assert.equal(overclockUnlocked(q), true);
+  assert.equal(canBuyOverclock(q).reason, 'credits');
   assert.equal(computeMetaBonuses(q).pct.damage, 0.4);
   // the run: (1 + Σpct) on the character's damage; the daily drops every MetaBonus
   const m = maxedShop();
@@ -1265,9 +1267,10 @@ test('overclock: profile normalisation – integer 0..maxLevel, default 0, never
   assert.equal(migrateProfile({ version: 1, credits: 5 }, 1, { now: NOW }).overclock, 0);
   assert.equal(normalizeProfile({ version: PROFILE_VERSION + 1, overclock: O.maxLevel + 50 }, { now: NOW }).overclock, O.maxLevel + 50, "a newer build's save keeps its level");
   const p = defaultProfile(NOW);
-  p.overclock = 3; // without the unlock (an update added an upgrade): still kept
+  p.overclock = 3; // a bought level without the flag (2.0.4: kept, and it keeps Kernboost open)
   const loaded = normalizeProfile(clone(p), { now: NOW });
   assert.deepEqual([loaded.overclock, overclockLevel(loaded)], [3, 3]);
+  assert.equal(loaded.overclockOpen, true);
 });
 
 test('overclock: shop model, effect texts, shop badge and the near-miss note', () => {
@@ -2528,7 +2531,7 @@ test('views: shopModel effects, prices, skins and premium', () => {
   const later = new Set(CONFIG.pass.themes.slice(1).flatMap((t) => t.skins));
   assert.deepEqual(s.skins.map((k) => k.id), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)));
   assert.ok(s.skins[0].owned && s.skins[0].selected);
-  assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products));
+  assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].retired !== true), '2.0.4: never a retired pack');
   assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'blocked', 'blockedText', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
   assert.ok(s.premium.every((e) => !e.owned && e.ownedText === null && e.price === CONFIG.products[e.id].price));
   assert.ok(s.premium.every((e) => e.blocked === false && e.blockedText === null), 'without a store list everything is for sale at the CONFIG price');

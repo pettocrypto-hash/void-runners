@@ -51,6 +51,15 @@ Daily Challenge they never count.
 
 Plus: its own soundtrack, vibration, offline play, portrait or landscape, in English or German.
 
+## What's new in version 2.0.4 (draft, max. 500 characters)
+
+New in 2.0.4:
+• Bigger credit packs: 25,000, 75,000 and 200,000 credits
+• The Starter Pack now brings 50,000 credits
+• Starter Chrome and Hologram with a new look of their own
+• Core Boost stays unlocked, even when new upgrades arrive
+Your progress is kept.
+
 ## What's new in version 2.0 (max. 500 characters)
 
 VOID RUNNERS 2.0 is here!
@@ -78,12 +87,15 @@ name and description next to the German one:
 | Product id | Name | Description |
 |---|---|---|
 | `noads` | No Ads | No more ad breaks – rewards come instantly, without a video. |
-| `starter` | Starter Pack | 10,000 credits and the skin “Starter Chrome”. One time only. |
-| `bundle` | No Ads + Starter Pack | No ads, 10,000 credits and the skin “Starter Chrome” – cheaper together. One time only. |
+| `starter` | Starter Pack | Credits and the skin “Starter Chrome”. One time only. |
+| `bundle` | No Ads + Starter Pack | No ads, credits and the skin “Starter Chrome” – cheaper together. One time only. |
 | `pass` | Premium Pass | Unlocks the premium track of the current season. |
-| `credits5k` | 5,000 Credits | For upgrades, runners, weapons and skins. |
-| `credits15k` | 15,000 Credits | More credits for your money. |
-| `credits35k` | 35,000 Credits | Popular – far more credits for your money. |
+| `credits25k` | 25,000 Credits | For upgrades, runners, weapons and skins. |
+| `credits75k` | 75,000 Credits | More credits for your money. |
+| `credits200k` | 200,000 Credits | Popular – far more credits for your money. |
 | `booster7` | Credit Booster · 7 days | +100% credits from every run for 7 days. Buying again adds 7 days – up to 56 days ahead. |
 | `skinghost` | Skin “Neon Ghost” | Exclusive: translucent cyan with a pulsing trail and aura. Cosmetic only. |
 | `skinsolar` | Skin “Solar Flare” | Exclusive: bright gold core, a blazing trail and solar sparks. Cosmetic only. |
+
+Starter Pack and bundle (2.0.4): while devices with 2.0.3 (10,000 credits) are still around, their name and description
+in the Play Console name no number – the game itself shows the amount (50,000 from 2.0.4).

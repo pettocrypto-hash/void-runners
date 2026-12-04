@@ -50,15 +50,22 @@
 // Stage 4 – Kernboost (CONFIG.shop.overclock, ARCHITECTURE §15.6), the credit sink after the upgrades
 // (2.0: capped at maxLevel 25; +0,02 on the damage multiplier per level – meta/views shows the real one):
 //   upgradesMaxed(profile) → { done, total }           upgrades at their max level (the unlock condition)
-//   overclockUnlocked(profile) → boolean               every CONFIG.shop.upgrades entry at max level
+//   overclockUnlocked(profile) → boolean               every CONFIG.shop.upgrades entry at max level – or
+//                                                     unlocked before, for good: profile.overclockOpen or
+//                                                     (2.0.4) a bought level. Weapons, abilities, runners
+//                                                     and skins never count
+//   markOverclockOpen(profile) → boolean               2.0.4: writes overclockOpen once it is unlocked (the
+//                                                     purchase that completes the shop: buyUpgrade) – true =
+//                                                     set just now
 //   overclockLevel(profile) → n (0..max) · overclockMaxLevel() → n
 //   overclockCost(level) → number | null               price of level + 1: baseCost × growth^level,
 //                                                     rounded to 100; null at max (or without config)
 //   canBuyOverclock(profile) / buyOverclock(profile) → { ok, reason: null | 'max' | 'locked' | 'credits'
-//                                                     | 'unknown', cost } / + level (after the call)
+//                                                     | 'unknown', cost } / + level (after the call);
+//                                                     buyOverclock writes overclockOpen too (2.0.4)
 //   buy(profile, 'overclock') → buyOverclock(profile)
-//   computeMetaBonuses adds level × overclock.mods (also when a later update adds an upgrade and the
-//   unlock lapses: bought levels keep working, only buying waits). Never in the daily: createWorld
+//   computeMetaBonuses adds level × overclock.mods – bought levels always work and, since 2.0.4, keep
+//   Kernboost open when a later update adds an upgrade. Never in the daily: createWorld
 //   ({ daily: true }) drops every MetaBonus.
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
@@ -144,6 +151,9 @@ export function buyUpgrade(profile, id) {
   profile.credits = creditsOf(profile) - check.cost;
   if (!isObj(profile.upgrades)) profile.upgrades = {};
   profile.upgrades[id] = level + 1;
+  // 2.0.4 review: the level that completes the shop writes the Kernboost unlock at once – before, only the
+  // next load did, and an update with a new upgrade in between locked it again
+  markOverclockOpen(profile);
   return { ok: true, reason: null, cost: check.cost, level: level + 1 };
 }
 
@@ -269,14 +279,28 @@ export function upgradesMaxed(profile) {
 }
 
 /**
- * Kernboost can be bought: every upgrade at max – or it was unlocked before (profile.overclockOpen:
- * a 1.1.2 player who had it, or anyone who once had every upgrade at max; user decision 02.12.2026).
+ * Kernboost can be bought: every upgrade at max – or it was unlocked before, for good (user decision
+ * 02.12.2026): profile.overclockOpen (a 1.1.2 player who had it, anyone who once had every upgrade at max)
+ * or, 2.0.4 review, a bought level (levels were only ever sold while it was open – a save that reached
+ * the disk before its flag never locks again). Weapons, abilities, runners and skins never count.
  */
 export function overclockUnlocked(profile) {
   if (overclockMaxLevel() <= 0) return false;
   if (isObj(profile) && profile.overclockOpen === true) return true;
+  if (overclockLevel(profile) > 0) return true;
   const m = upgradesMaxed(profile);
   return m.total > 0 && m.done === m.total;
+}
+
+/**
+ * 2.0.4: writes the unlock into the profile (overclockOpen = true) once Kernboost is unlocked – every path
+ * that hands out upgrade levels calls it, so the save holds the unlock before an update can add an
+ * upgrade. → true when the flag was set just now.
+ */
+export function markOverclockOpen(profile) {
+  if (!isObj(profile) || profile.overclockOpen === true || !overclockUnlocked(profile)) return false;
+  profile.overclockOpen = true;
+  return true;
 }
 
 export function overclockCost(level) {
@@ -307,6 +331,8 @@ export function buyOverclock(profile) {
   if (!check.ok) return { ok: false, reason: check.reason, cost: check.cost, level };
   profile.credits = creditsOf(profile) - check.cost;
   profile.overclock = level + 1;
+  // 2.0.4: the unlock is part of the save from now on (an older 2.0.x reads only the flag)
+  profile.overclockOpen = true;
   return { ok: true, reason: null, cost: check.cost, level: level + 1 };
 }
 

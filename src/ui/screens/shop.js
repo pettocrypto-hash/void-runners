@@ -21,12 +21,14 @@
 // SKINS tab too). A failed result's note ({ text, kind, icon }, main.js: pending, already owned, no
 // connection, not for sale right now – 'blocked', e.g. „Wieder kaufbar ab 11.12.“) is the snack,
 // otherwise „Kauf abgebrochen“. 2.0 audit: opts.appOnly (product ids the
-// web demo does not sell: packs, booster) shows those rows as „Nur in der Android-App“, no button.
+// web demo does not sell: packs, booster; 2.0.4: the exclusive skins) shows those rows as „Nur in der
+// Android-App“, no button – in PREMIUM and, for a skin not owned, in SKINS.
 // No red dot ever points at real-money items.
 // Escape / Backspace / ZURÜCK close the shop (then onClose); ←/→ switch tabs.
 // Global toasts wait while the shop is open, so the shop shows its own small toast ("snack").
 // Stage 4 (§15.6): the UPGRADES tab ends with the KERNBOOST card from model.overclock (missing =
-// no card): locked → what unlocks it ("Alle Upgrades auf Max: 12/16") with a progress bar; unlocked →
+// no card): locked → what unlocks it ("Alle Upgrades auf Max: 16/19") with a progress bar and, 2.0.4, the
+// line that it stays unlocked once unlocked, even when new upgrades come; unlocked →
 // "Stufe n/max", the damage multiplier now → next (totalText → nextText) and the usual arm/confirm
 // price button → onBuy('overclock'); MAX at maxLevel.
 // Sounds: price armed 'tap' → bought 'buy' / refused or too expensive 'error', tabs and
@@ -60,7 +62,8 @@ const ALL_TABS = [
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
 const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship', product: 'premium' };
-const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
+// (2.0.4: credits25k … credits200k; the retired 2.0 packs keep theirs for a purchase Play still delivers)
+const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits25k: 'credits', credits75k: 'credits', credits200k: 'credits', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
 
 let lastTab = 'upgrades'; // remembered for the session (module scope survives hide/show)
 
@@ -189,23 +192,29 @@ function skinProductPrice(d, pid) {
   return p && !p.owned && !p.blocked ? p.price : '';
 }
 
-export function skinRow(s, fallbackColor, productPrice = '', busy = false) {
+export function skinRow(s, fallbackColor, productPrice = '', busy = false, appOnly = false) {
   const key = 'skin:' + s.id;
   const color = s.color || fallbackColor;
   const trail = s.trail || color;
+  // 2.0.4: the web demo sells no exclusive skin (opts.appOnly) – the row says where it is sold instead;
+  // one bought there before stays owned and wearable
+  const app = appOnly && !!s.product && !s.owned;
   let act;
   if (s.selected) act = `<span class="vr-state is-on">${icon('check', null, { glow: false })}<b>${t('AKTIV')}</b></span>`;
   else if (s.owned) act = `<button type="button" class="vr-pick" data-skin="${esc(s.id)}">${t('WÄHLEN')}</button>`;
   else if (s.cost !== null) act = priceHtml(key, s);
+  else if (app) act = `<span class="vr-state is-lock" role="img" aria-label="${t('Nur in der Android-App')}">${icon('phone', null, { glow: false })}</span>`;
   // 2.0: a real-money skin – bought right here (the store asks for confirmation; busy meanwhile)
   else if (s.product && productPrice) act = `<button type="button" class="vr-money${busy ? ' is-busy' : ''}" data-product="${esc(s.product)}" aria-label="${t('{0} für {1} kaufen', esc(s.name), esc(productPrice))}"><b>${esc(productPrice)}</b></button>`;
   else act = `<span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span>`;
-  const src =
-    !s.owned && s.sourceText
+  const src = app
+    ? `<div class="vr-srow-src">${icon('phone', null, { glow: false })}<span>${t('Nur in der Android-App')}</span></div>`
+    : !s.owned && s.sourceText
       ? `<div class="vr-srow-src">${icon(SOURCE_ICON[s.source] || 'star', null, { glow: false })}<span>${esc(s.sourceText)}</span></div>`
       : '';
-  // 2.0: effect skins – the swatch hints the trail style / aura, a gold line names the effect
-  const fxCls = s.fx || s.aura ? `has-fx${s.fx ? ' fx-' + s.fx : ''}${s.aura ? ' has-aura' : ''}${s.sig ? ' sig-' + s.sig : ''}` : '';
+  // 2.0: effect skins – the swatch hints the trail style / aura, a gold line names the effect;
+  // 2.0.4: a skin with only a signature effect (Starter-Chrom, Hologramm) previews it, too
+  const fxCls = s.fx || s.aura || s.sig ? `has-fx${s.fx ? ' fx-' + s.fx : ''}${s.aura ? ' has-aura' : ''}${s.sig ? ' sig-' + s.sig : ''}` : '';
   // 2.0.1: a real-money skin stands out – a running gold frame and the EXKLUSIV ribbon
   const excl = s.exclusive ? `<span class="vr-excl">${t('EXKLUSIV')}</span>` : '';
   return (
@@ -260,6 +269,9 @@ function overclockRow(o, fresh) {
         ? `<div class="vr-oc-need"><span>${icon('lock', null, { glow: false })}${esc(o.needText || t('Alle Upgrades auf Max: {0}/{1}', o.need.done, o.need.total))}</span>` +
           `<i class="vr-oc-bar" aria-hidden="true"><b style="--v:${Math.round(frac * 1000) / 1000}"></b></i></div>`
         : '') +
+      // 2.0.4 (the user's question of 04.12.2026): the rule for later updates – whoever unlocked it keeps it
+      // (profile.overclockOpen, a bought level), a new upgrade only counts for players who never had it
+      `<div class="vr-oc-keep">${t('Einmal freigeschaltet, immer freigeschaltet – auch wenn neue Upgrades kommen.')}</div>` +
       '</div>' +
       `<div class="vr-srow-act"><span class="vr-state is-lock">${icon('lock', null, { glow: false })}</span></div>` +
       '</div>'
@@ -446,8 +458,10 @@ export function createShop(layer, ctx) {
     else if (tab === 'weapons') for (const w of data.weapons) html += weaponRow(w);
     else if (tab === 'spezial') for (const a of data.abilities || []) html += abilityRow(a, f['ability:' + a.id] || 0);
     else if (tab === 'skins') {
-      // 2.0: real-money skins show the store's price (the PREMIUM entry), bought from here too
-      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? skinProductPrice(data, s.product) : '', !!s.product && busyProducts.has(s.product));
+      // 2.0: real-money skins show the store's price (the PREMIUM entry), bought from here too; 2.0.4: the
+      // web demo's app-only ones say so instead
+      const appOnly = Array.isArray(opts.appOnly) ? opts.appOnly : [];
+      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? skinProductPrice(data, s.product) : '', !!s.product && busyProducts.has(s.product), !!s.product && appOnly.includes(s.product));
     }
     else {
       const appOnly = Array.isArray(opts.appOnly) ? opts.appOnly : [];

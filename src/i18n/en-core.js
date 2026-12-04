@@ -37,6 +37,7 @@ export default {
   'Google Play ist gerade nicht erreichbar – bitte später erneut versuchen': 'Google Play is not reachable right now – please try again later',
   'Google Play nicht erreichbar': 'Google Play not reachable',
   'Credit-Pakete und Booster gibt es nur in der Android-App.': 'Credit packs and the booster are only available in the Android app.',
+  'Exklusive Skins gibt es nur in der Android-App.': 'Exclusive skins are only available in the Android app.', // 2.0.4
   'Nur in der Android-App': 'Only in the Android app',
   'Wiederherstellen nicht möglich': 'Unable to restore purchases',
   'Käufe wiederhergestellt': 'Purchases restored',

@@ -92,6 +92,7 @@ export default {
   'Bis Stufe {0}': 'Up to level {0}',
   '{0} – bis Stufe {1}.': '{0} – up to level {1}.',
   'Alle Upgrades auf Max: {0}/{1}': 'All upgrades maxed: {0}/{1}',
+  'Einmal freigeschaltet, immer freigeschaltet – auch wenn neue Upgrades kommen.': 'Once unlocked, always unlocked – even when new upgrades arrive.', // 2.0.4: locked KERNBOOST card
   'Gesamt': 'Total',
   'Gilt nicht in der Daily': 'Not in the Daily',
   'Preis': 'price',

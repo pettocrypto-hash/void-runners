@@ -20,9 +20,9 @@
 //   skinFor(profile) → { color, trail, effect } | null  null for 'default' (= the character colour);
 //        2.0 effect = skinEffect(id) (null: a plain skin)
 //   skinEffect(id) → { trail, aura, sparks, signature? } | null   the skin's visual effect, validated: trail
-//        one of SKIN_TRAILS or '', aura / sparks '#rrggbb' or ''; signature (2.0.1, only the exclusive
-//        real-money skins) one of SKIN_SIGNATURES, left out when the skin has none; null when it has no
-//        effect at all (purely visual)
+//        one of SKIN_TRAILS or '', aura / sparks '#rrggbb' or ''; signature (2.0.1: the exclusive
+//        real-money skins, 2.0.4: also Starter-Chrom and Hologramm) one of SKIN_SIGNATURES, left out
+//        when the skin has none; null when it has no effect at all (purely visual)
 //   effectText(effect) → 'Flammen-Spur · Funken' ('' for none); a signature comes first and stands for
 //        the aura ('Nachbilder & Irrlichter · Puls-Spur')
 //   skinsView(profile, now?) → [{ id, name, desc, color, trail, effect, effectText, owned, selected, source, sourceText,
@@ -46,9 +46,17 @@ export const SKIN_IDS = Object.freeze(Object.keys(CONFIG.cosmetics.skins));
 /** 2.0: trail styles of effect skins (the renderer draws each one). */
 export const SKIN_TRAILS = Object.freeze(['pulse', 'flame', 'glitch', 'bolt', 'prism']);
 const TRAIL_TEXT = { pulse: t('Puls-Spur'), flame: t('Flammen-Spur'), glitch: t('Glitch-Spur'), bolt: t('Blitz-Spur'), prism: t('Prisma-Spur') };
-/** 2.0.1: the signature effects of the exclusive skins (renderer.js) – no other skin has them. */
-export const SKIN_SIGNATURES = Object.freeze(['ghost', 'corona']);
-const SIGNATURE_TEXT = { ghost: t('Nachbilder & Irrlichter'), corona: t('Korona & Sonnenausbrüche') };
+/**
+ * 2.0.1: the signature effects of the exclusive skins (renderer.js) – no other skin has them;
+ * 2.0.4: Starter-Chrom ('chrome') and Hologramm ('holo') get one each, too.
+ */
+export const SKIN_SIGNATURES = Object.freeze(['ghost', 'corona', 'chrome', 'holo']);
+const SIGNATURE_TEXT = {
+  ghost: t('Nachbilder & Irrlichter'),
+  corona: t('Korona & Sonnenausbrüche'),
+  chrome: t('Spiegelglanz & Lichtblitze'),
+  holo: t('Scanlinien & Farbversatz'),
+};
 const HEX6 = /^#[0-9a-f]{6}$/i;
 
 const DEFAULT_SKIN = 'default';
@@ -197,7 +205,7 @@ export function skinEffect(id) {
     aura: typeof fx.aura === 'string' && HEX6.test(fx.aura) ? fx.aura : '',
     sparks: typeof fx.sparks === 'string' && HEX6.test(fx.sparks) ? fx.sparks : '',
   };
-  if (SKIN_SIGNATURES.includes(fx.signature)) out.signature = fx.signature; // 2.0.1: exclusive skins only
+  if (SKIN_SIGNATURES.includes(fx.signature)) out.signature = fx.signature; // 2.0.1 / 2.0.4: four skins only
   return out.trail || out.aura || out.sparks || out.signature ? out : null;
 }
 

@@ -1931,7 +1931,8 @@ function purchaseFeedback(base) {
   if (base === 'booster7') return t('Credit-Booster aktiv – doppelte Credits aus jedem Run'); // 2.0
   {
     const d = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
-    const sk = d && d.type === 'nonconsumable' && isObj(d.grants) && typeof d.grants.skin === 'string' ? CONFIG.cosmetics.skins[d.grants.skin] : null;
+    // 2.0.4 review: the starter grants a skin too, but its message names the credits (below)
+    const sk = base !== 'starter' && d && d.type === 'nonconsumable' && isObj(d.grants) && typeof d.grants.skin === 'string' ? CONFIG.cosmetics.skins[d.grants.skin] : null;
     if (sk) return t('Skin „{0}“ freigeschaltet', sk.name); // 2.0 real-money skin
   }
   const def = isObj(PRODUCTS_CFG[base]) ? PRODUCTS_CFG[base] : null;
@@ -2083,8 +2084,12 @@ function purchaseNote(e, res) {
       ? { text: t('Google Play ist gerade nicht erreichbar – bitte später erneut versuchen'), short: t('Google Play nicht erreichbar'), kind: 'warn', icon: 'warn' }
       : { text: t('Käufe sind gerade nicht verfügbar'), short: t('Kauf nicht möglich'), kind: 'warn', icon: 'warn' };
   }
-  // the web demo sells no credit packs and no booster (services/purchases.js)
-  if (e === 'app-only') return { text: t('Credit-Pakete und Booster gibt es nur in der Android-App.'), short: t('Nur in der Android-App'), kind: 'info', icon: 'phone' };
+  // the web demo sells no credit packs and no booster (services/purchases.js) – 2.0.4: nor the exclusive skins
+  if (e === 'app-only') {
+    const def = isObj(res) && typeof res.id === 'string' && isObj(PRODUCTS_CFG[res.id]) ? PRODUCTS_CFG[res.id] : null;
+    const skin = !!def && def.type !== 'consumable' && isObj(def.grants) && typeof def.grants.skin === 'string';
+    return { text: skin ? t('Exklusive Skins gibt es nur in der Android-App.') : t('Credit-Pakete und Booster gibt es nur in der Android-App.'), short: t('Nur in der Android-App'), kind: 'info', icon: 'phone' };
+  }
   return null;
 }
 
@@ -2311,8 +2316,9 @@ function openShop(tab) {
     // 2.0: only the web demo's mock purchases are test purchases – the app sells through Google Play
     demo: !NATIVE_APP,
     // 2.0 audit: the web demo sells no credit packs and no booster (services/purchases.js: free test
-    // purchases must never reach the global online board) – PREMIUM shows them as app-only
-    appOnly: NATIVE_APP ? [] : Object.keys(PRODUCTS_CFG).filter((id) => isObj(PRODUCTS_CFG[id]) && PRODUCTS_CFG[id].type === 'consumable'),
+    // purchases must never reach the global online board) – PREMIUM shows them as app-only; 2.0.4: nor the
+    // exclusive skins (appOnly – SKINS and PREMIUM say so, one bought before stays wearable)
+    appOnly: NATIVE_APP ? [] : Object.keys(PRODUCTS_CFG).filter((id) => isObj(PRODUCTS_CFG[id]) && (PRODUCTS_CFG[id].type === 'consumable' || PRODUCTS_CFG[id].appOnly === true)),
   };
   if (typeof tab === 'string' && tab) o.tab = tab;
   ui.showShop(model, o);
@@ -5366,6 +5372,8 @@ function debugMaxUpgrades() {
       n++;
     }
   }
+  // 2.0.4: a grant past buyUpgrade writes the Kernboost unlock too, like every other path that maxes the shop
+  if (metaFn('shop', 'markOverclockOpen')) metaCall('shop', 'markOverclockOpen', profile);
   checkAchievementsNow();
   saveSoon();
   refreshMenus();

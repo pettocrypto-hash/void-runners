@@ -2003,7 +2003,8 @@ gilt dieser Abschnitt.
 4. **Akku:** Das Menü – und eine Pause oder ein Ergebnis mit eingefrorenem Canvas – drosselt nach 8 s ohne Eingabe
    auf 10 Bildaufrufe/s (`loop.throttle`, Timer statt jedes rAF); jede Eingabe (Zeiger, Rad, Taste) und die Rückkehr
    in den Vordergrund wecken sofort. `#app.vr-idle` hält jede Endlos-Animation in `css/ui.css` an (das Logo ruht in
-   voller Helligkeit; Einblendungen und Toasts laufen weiter – eine neue `infinite`-Animation gehört in diesen Block).
+   voller Helligkeit; Einblendungen und Toasts laufen weiter – eine neue `infinite`-Animation gehört in diesen Block;
+   für Skin-Chips, Shop-Swatches und Skin-Zeilen prüft das `tests/skins.test.mjs`).
    Der AudioContext schläft auf dem ruhenden Screen nach 3 s Stille (nicht, solange ein Song spielt) und immer, wenn
    Musik und Effekte beide aus sind (gemessen: Menü mit Musik aus → Kontext `suspended`, eine Bewegung weckt ihn). Ein
    laufender Run drosselt nie.
@@ -2406,6 +2407,22 @@ Effekt-Sprites vorab, `reset` leert die Funken. Das Menü-Schiff auf der Leinwan
 gezeichnet wird (`data-menu-ship`); die heutige Runner-Karte (HTML-Schiff) zeigt sie als CSS-Vorschau
 (`.vr-char-trail`, `.vr-char-aura`, `.vr-char-sparks`, pausiert im Leerlauf und unter Bildschirmen).
 
+**Signatur-Effekte** (`effect.signature`; jeder gehört genau einem Skin): `SKIN_SIGNATURES` in `meta/cosmetics.js`
+und `FX_SIGNATURES` in `game/player.js` müssen gleich sein, sonst verwirft die Simulation den Effekt (Test „four
+skins have a signature effect“). 2.0.1: `ghost` Neon-Geist und `corona` Sonnensturm (Echtgeld). 2.0.4 (Wunsch vom
+04.12.2026):
+- `chrome` **Starter-Chrom**: vorher kaum von Kryo zu unterscheiden. Jetzt Stahlsilber `#a9b2bf` mit Kupferspur
+  `#ffb36b`. Die Flanke zum Licht hin leuchtet, je nach Flugrichtung. Alle 2,4 s läuft ein Spiegelreflex von der
+  Spitze zum Heck, mit einem Lichtstern an der Spitze und dann an einer Flügelspitze.
+- `holo` **Hologramm**: der teuerste Credit-Skin, vorher ohne Effekt. Jetzt ein Projektionsrahmen aus vier Ecken,
+  Farbversatz Rosa/Cyan, Scanlinien mit Bildlauf-Balken und alle 2,2 s eine kurze Bildstörung (der Rumpf reißt in
+  zwei Streifen). Mit „Bewegung reduzieren“ gibt es keine Bildstörung.
+
+Renderer: `drawChrome`, `drawStar`, `drawHoloFrame`, `drawHoloShip`. Reflex und Scanlinien sind auf den Umriss des
+Rumpfs beschnitten (`traceShipHull` aus `sprites.js`, ein Clip pro Bild). Menü, Shop und Starterpaket-Angebot
+nutzen CSS (`.sig-chrome` / `.sig-holo`), die Runner-Karte `.vr-char-sheen` (Maske in Rumpfform), `.vr-char-star`
+und `.vr-char-holo`. Der Shop vergibt die Effekt-Klassen auch an Skins, die nur eine Signatur haben.
+
 **Skin-Leiste im Hauptmenü** (`.vr-skinbar` direkt unter der Runner-Karte): `MenuModel.skins` = die eigenen Skins
 in Config-Reihenfolge `{ id, name, color (null = Runner-Farbe), trail, fx, aura, sparks, effectText, selected }`
 (`meta/views.js`), Chips mit Schiff und Spur (Goldpunkt = Effekt-Skin, Spur-Stil und Aura als CSS-Andeutung),
@@ -2753,6 +2770,7 @@ Ausnahmespieler; das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nu
   - Die drei neuen Upgrades sperren ihn damit nicht wieder.
   - Sonst setzt jede Normalisierung das Feld, sobald alle Upgrades auf Max sind, und ein einmal gesetztes `true` bleibt. Eine spätere Erweiterung des Shops sperrt Kernboost also nie wieder.
   - `shop.js overclockUnlocked` ist wahr bei `overclockOpen` oder wenn alle Upgrades auf Max stehen.
+  - 2.0.4: Das Feld wird sofort geschrieben, und eine gekaufte Stufe zählt als Beweis. Dazu die Checkliste für spätere Updates: §29.
   - 1.1.2 behält das Feld bei einem Rückweg (unbekanntes Feld eines „zukünftigen“ Spielstands).
   - Tests: `progression2` (2 Tests), `saves` (der späte 1.1.2-Spielstand kauft weiter, der Rückweg behält das Feld).
 - **Zone 4:** Eine in 1.1.2 geschaffte Zone 3 öffnet den ION-STURM (Kette wie bisher).
@@ -2868,8 +2886,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Pause und Einstellungen:** zweispaltig.
     - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander. 2.0.1: das Kleingedruckte der Wiederbelebung steht in einer eigenen Zeile darunter (vorher dritte Spalte, WIEDERBELEBEN lief über NEIN, DANKE); Labels enden notfalls in „…“, die Tafel scrollt notfalls.
   - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, `fitDirection` (gleiche Seite und Hälfte, gleichmäßig verteilt), Portale (Zeitplan über 300 Seeds, jede Richtung, End-Portal, oben gegen die aus den Stylesheets gemessene HUD-Unterkante mit Boss-Leiste bei 640 × 360, 780 × 360 und 844 × 390 – dieselbe Rechnung trifft im Hochformat die gemessenen 118/156 px; Hochformat wie in 1.x), VOID-HERZ-Teleport in beiden Ausrichtungen, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü. `tests/ui-screens.test.mjs` (2.0.1): die echten Bildschirme in einem kleinen Test-DOM (`tests/fake-dom.mjs`) und die Stylesheets als Daten (`tests/css-cascade.mjs`) – jeder Selektor von `landscape.css` trifft ein Element, und die Korrekturen gewinnen die Kaskade; HUD-Zeile und Menü-Fuß werden ausgelegt (Roboto als obere Schranke für Androids Schriften, die Spurgrößen von CSS Grid), die Hub-Labels mit ganzzahligen Messwerten wie in Chrome.
-- **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000).
-- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften.
+- **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000). 2.0.4: 50.000 (§29).
+- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften. 2.0.4: neue Preisleiter mit 25.000 / 75.000 / 200.000, die drei Pakete hier sind zurückgezogen (§29).
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
   - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx` (je bis 4096 Zeichen, `PURCHASE_TX_LEN` – 2.0-Review: Googles Tokens haben keine feste Länge, bei 200 wäre ein längerer abgelehnt worden). So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
   - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` und `restore()` schreiben ein nicht verbrauchtes Paket einmal je Token gut und verbrauchen es dann, auch ein schon bestätigtes (2.0-Audit, §16); `restore()` nennt es nur, wenn es gerade erst gutgeschrieben wurde.
@@ -2885,7 +2903,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - wirkt wie beide Käufe einzeln, jeder höchstens einmal,
   - erscheint nur, solange man keins von beiden besitzt,
   - Wiederherstellen und der Abgleich beim Start (`storeOwnsMore`) kennen es.
-- **Echtgeld-Skins** `skinghost` „Neon-Geist“ (0,99 €) und `skinsolar` „Sonnensturm“ (1,99 €):
+- **Echtgeld-Skins** `skinghost` „Neon-Geist“ (0,99 €) und `skinsolar` „Sonnensturm“ (1,99 €; 2.0.4: 9,99 € und 19,99 €, nur in der App, §29):
   - rein optisch: Skins mit `source: 'product'`, `product: <id>`, je mit eigener Spur, Aura und Funken,
   - kaufbar im Reiter PREMIUM und direkt im Reiter SKINS (Preis aus dem Store),
   - nach dem Kauf sofort angelegt; Wiederherstellen gibt den Skin zurück.
@@ -2922,3 +2940,92 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - Für die Rangliste meldet sich der Spielstand am lokalen Testserver an (`tools/lb-dev-server.mjs 8787 --seed 120`, 60 verschiedene Beispielnamen) und lädt einen Run hoch, der die Plausibilitätsprüfung besteht.
   - Die Feature-Grafik (`store/feature.html`) verbindet Icon, Logo und 2.0-Hinweis mit einer eigenen ION-STURM-Szene (`store/feature-scene.jpg`, `storeScenes.feature`): anderer Seed und Skin als Bild 1, ohne HUD, ohne Schadenszahlen und ohne VOID STORM des Bots. Die Zahlen unterdrückt nur diese Aufnahme, indem sie die `hit`-Events verwirft; das Spiel bleibt unverändert.
   - `--only 4,5,feature` nimmt nur einzelne Bilder neu auf.
+
+## 29. 2.0.4 – Preisleiter, exklusive Skins und Kernboost für spätere Updates
+
+**Preisleiter** (Wunsch vom 04.12.2026): Ein Run bringt schon über 4.000 Credits; das 5.000er-Paket war kaum mehr
+wert als ein Run. Die Reihenfolge in `CONFIG.products` ist die Reihenfolge im Reiter PREMIUM.
+
+| Preis | Produkt (Play-ID) | Inhalt |
+|---|---|---|
+| 1,99 € | `credits25k` (neu) | 25.000 Credits |
+| 2,99 € | `starter` | 50.000 Credits und Starter-Chrom (vorher 10.000) |
+| 3,99 € | `noads` | unverändert |
+| 4,99 € | `credits75k` (neu) | 75.000 Credits |
+| 4,99 € | `booster7`, `pass` | unverändert |
+| 5,99 € | `bundle` | Werbefrei + Starterpaket, also jetzt mit 50.000 Credits |
+| 9,99 € | `credits200k` (neu) | 200.000 Credits |
+| 9,99 € | `skinghost` | Neon-Geist (vorher 0,99 €) |
+| 19,99 € | `skinsolar` | Sonnensturm (vorher 1,99 €) |
+
+- **Neue IDs statt neuer Mengen:** Die 2.0-Pakete `credits5k`, `credits15k` und `credits35k` bleiben in
+  `CONFIG.products`, mit ihren alten Mengen und `retired: true`. Hält Google Play noch einen Kauf davon (gekauft in
+  2.0.3, Verbrauch fehlgeschlagen, eine ausstehende Zahlung, die erst später durchgeht), schreibt das Spiel ihn wie
+  bisher gut und verbraucht ihn. Ohne den Eintrag bliebe er offen, und Play erstattet ihn nach drei Tagen. Eine solche
+  ID wird nie entfernt und nie neu vergeben.
+- **`retired`** wirkt so:
+  - `meta/views.js`: PREMIUM listet das Produkt nicht. `productBlock` meldet `{ reason: 'retired', text: 'Nicht mehr
+    erhältlich' }`, und zwar vor jeder anderen Prüfung. `main.js purchaseProduct` lehnt also schon vor dem Play-Blatt
+    ab, auch wenn Play noch einen Preis liefert.
+  - `native/purchases-play.js`: `sellable` ist die Liste für die Preisabfrage, die Rückgabe von `getProducts` und die
+    Kaufprüfung (`unknown`). `ids` bleibt die Liste für Abgleich, Gutschrift und Verbrauch.
+  - `services/purchases.js` (Web-Demo): weder gelistet noch verkauft (`unknown`).
+  - Nur für Verbrauchsprodukte. Ein zurückgezogenes Einmalprodukt verschwände sonst aus PREMIUM, obwohl man es
+    besitzt. Der Test prüft das.
+- **Exklusive Skins nur in der App** (`appOnly: true`): Die kostenlose Kauf-Simulation der Web-Demo würde sie
+  verschenken. `services/purchases.js` antwortet `app-only`. `main.js openShop` gibt sie mit den Paketen als
+  `opts.appOnly` an den Shop. Dort zeigen SKINS (`skinRow`, 5. Parameter) und PREMIUM „Nur in der Android-App“ ohne
+  Kaufknopf. Wer einen Skin in der Demo früher gekauft hat, behält ihn: Er ist weiter anlegbar und wiederherstellbar.
+  Die Meldung bei einem abgelehnten Kauf heißt jetzt für Skins „Exklusive Skins gibt es nur in der Android-App.“
+  (`purchaseNote`).
+- **Play Console** (jeder Schritt nur mit deinem OK, siehe `QA-BERICHT-2.0.md`):
+  1. Vor dem Livegang von 2.0.4: `credits25k`, `credits75k` und `credits200k` anlegen. Fehlt eins, zeigt die App
+     „Gerade nicht verfügbar“.
+  2. Die Preise der Skins ändern.
+  3. Name und Beschreibung von Starterpaket und Bündel prüfen, auf Deutsch und Englisch. Dort steht noch „10.000“.
+     Solange 2.0.3 installiert ist, würde „50.000“ dessen Käufer täuschen; Texte ohne Zahl passen zu beiden
+     Versionen (Vorschlag in `store/eintrag.md`).
+  4. Die alten Pakete erst nach dem Livegang deaktivieren, nie löschen. Geräte mit 2.0.3 kennen die neuen Pakete
+     nicht und können danach bis zu ihrem Update kein Credit-Paket mehr kaufen. Also erst, wenn die meisten Geräte
+     2.0.4 haben, oder das bewusst in Kauf nehmen.
+- **Tests:** `tests/price-ladder.test.mjs` (Konfiguration, PREMIUM, `productBlock`, alte Pakete, Shop im Test-DOM,
+  `main.js`), dazu je ein 2.0.4-Test in `services.test.mjs` und `purchases-play.test.mjs`. Die älteren Kauf-Tests
+  kaufen jetzt die neuen Pakete, alte kommen nur noch als offene Käufe vor.
+- **Aus der Prüfung vor dem Commit:** Die Kaufmeldung des Starterpakets nennt seine Credits, nicht nur den Skin
+  (`main.js purchaseFeedback`, Test in `price-ladder.test.mjs`). Die Skin-Effekte auf Chips, Shop-Swatches und
+  Skin-Zeilen ruhen im Akku-Leerlauf (§15.6; `skins.test.mjs` prüft jede Endlos-Animation davon). Starter-Chroms
+  Flanke blendet an der Lichtachse aus, statt mit 30 % die Seite zu wechseln (`renderer.js chromeFlankAlpha`).
+
+**Kernboost bleibt offen, auch wenn neue Upgrades kommen** (Frage vom 04.12.2026):
+- **Regel:** Einmal freigeschaltet, immer freigeschaltet. Neue Spieler brauchen weiter alle Upgrades auf Max
+  (Entscheidung vom 02.12.2026). Die gesperrte Karte sagt es: „Einmal freigeschaltet, immer freigeschaltet – auch
+  wenn neue Upgrades kommen.“
+- **Die Lücke vor 2.0.4:** `profile.overclockOpen` schrieb erst das nächste Laden. Wer im selben Spiel den Shop
+  vollmachte, Kernboost kaufte und dann ein Update mit einem neuen Upgrade bekam, hatte ihn wieder gesperrt.
+- **Jetzt:**
+  - `meta/shop.js`: `buyUpgrade` schreibt das Feld mit der letzten Stufe (`markOverclockOpen`), `buyOverclock`
+    ebenso. Debug „Upgrades maximieren“ ruft `markOverclockOpen`.
+  - `normalizeProfile` setzt es auch bei gekauften Stufen (`overclock > 0`).
+  - `overclockUnlocked` ist wahr bei gesetztem Feld, bei einer gekauften Stufe oder wenn alle Upgrades auf Max stehen.
+    Ein 2.0.0–2.0.3-Spielstand mit Stufen, aber ohne Feld bleibt damit offen.
+  - `PROFILE_VERSION` bleibt 3.
+- **Checkliste für spätere Updates** (die Wächter-Tests in `tests/kernboost.test.mjs` erzwingen Punkt A):
+  - **A) Neues Shop-Upgrade oder höhere Maximalstufe:**
+    - nur anhängen;
+    - `PROFILE_VERSION` + 1;
+    - die Upgrade-Liste der Version 3 einfrieren (`UPGRADES_V3`, wie `UPGRADES_112`);
+    - `MIGRATIONS[3]` setzt `overclockOpen` für jeden, der nach den alten Regeln offen war;
+    - `UPGRADE_SETS` im Test ergänzen;
+    - jede Gutschrift über `buyUpgrade` oder `markOverclockOpen`;
+    - die ganze neue Linie kostet höchstens etwa 40.000 Credits (Empfehlung der Prüfung vom 04.12.2026);
+    - die Ranglisten-Tests neu laufen lassen;
+    - ein Satz in den Neuigkeiten.
+  - **B) Neue Waffe:** Sie zählt nie für Kernboost. Ans Ende anhängen. Trotzdem `PROFILE_VERSION` + 1 mit leerem
+    Schritt, damit ein Rückweg die gekauften Waffen behält. Die Ranglisten-Hülle neu messen.
+  - **C) Spezialattacken, Runner, Skins:** zählen ebenso nie. Neue Stufensysteme (zum Beispiel Meisterschaft)
+    bekommen einen eigenen Block im Profil, nie `CONFIG.shop.upgrades`.
+  - **D) Kernboost selbst:** `maxLevel` nur erhöhen. Die Stufen 1–25 nie neu sperren. Ein „Kernboost II“ bekommt eine
+    eigene ID.
+  - **E) Spielstände zusammenführen** (falls es je eine Cloud-Sicherung gibt): `overclockOpen` mit ODER verbinden.
+- **Tests:** `tests/kernboost.test.mjs` (6 Tests, davon 2 Wächter), dazu angepasste Fälle in `progression2`, `meta`
+  und `shop-abilities` (Waffen und Runner zählen nie).

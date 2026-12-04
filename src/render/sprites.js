@@ -168,6 +168,14 @@ function trace(c, shape, r, offX = 0, offY = 0) {
   c.closePath();
 }
 
+/**
+ * 2.0.4: the player hull's outline at size px, the one sprites.ship draws (+x = nose) – the renderer
+ * clips Starter-Chrom's glints and Hologramm's scanlines to it (as a path under the hull's transform).
+ */
+export function traceShipHull(c, size) {
+  trace(c, 'ship', size);
+}
+
 function newCanvas(w, h) {
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.ceil(w));

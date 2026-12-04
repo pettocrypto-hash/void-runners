@@ -29,9 +29,9 @@ bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
 - **Faire Monetarisierung** (in der Web-Version als Demo, in der Android-App echt: Google AdMob und Google
   Play): Rewarded Ads (Wiederbeleben, Credits verdoppeln, Gratis neu mischen) – immer freiwillig, höchstens
   ein Interstitial alle 3 Runs und nur nach einem Tod, Werbefrei-Kauf, Starterpaket, Premium-Pass (nur
-  Kosmetik und Credits, nie in der Daily). Testkäufe der Web-Version sind als solche beschriftet; Credit-Pakete
-  und Booster gibt es nur in der App, und ein Spielstand mit Spielvorteilen aus Testkäufen schickt keine Runs in
-  die Online-Rangliste.
+  Kosmetik und Credits, nie in der Daily). Testkäufe der Web-Version sind als solche beschriftet; Credit-Pakete,
+  Booster und (ab 2.0.4) die exklusiven Skins gibt es nur in der App, und ein Spielstand mit Spielvorteilen aus
+  Testkäufen schickt keine Runs in die Online-Rangliste. Preise und Produkte: `store/eintrag.md`.
 - **Spielgefühl:** Screenshake und Hit-Stop dosiert, Partikel, Schadenszahlen, Combo-Meilensteine
   (×25 … ×1000), Evolutions-Banner mit Zeitlupe, gestaffelte Karten, weiche Übergänge, Musik,
   synthetische Soundeffekte und Vibration. „Bewegung reduzieren“ des Systems dämpft Shake und Blitze.

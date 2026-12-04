@@ -541,7 +541,7 @@ export function normPass(v, lookups) {
  * maxLevel, cost (null = MAX or locked), affordable, totalText, nextText, needText, need: { done, total } | null }
  * or null when the model has none (the card stays hidden). name / desc / icon / color: '' / null when missing
  * (the shop falls back to CONFIG). need: the way to the unlock – upgradesMaxed / upgradesTotal, else read from
- * needText ("Alle Upgrades auf Max: 12/16"), else counted from the shop's upgrades (`upgrades`, normalized).
+ * needText ("Alle Upgrades auf Max: 16/19"), else counted from the shop's upgrades (`upgrades`, normalized).
  */
 export function normOverclock(o, upgrades) {
   const src = obj(o);

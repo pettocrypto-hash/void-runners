@@ -5,6 +5,9 @@ Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.3 (versionCode 2000
 04.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen; Werkslack-Chip
 in der Farbe des Runners). Davor lief 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die
 Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.3.
+In Arbeit: **2.0.4 (versionCode 20004)**, nicht veröffentlicht. Es bringt die Preisleiter mit neuen Play-IDs. Die
+2.0-Pakete sind `retired`, und die Play-Console-Schritte stehen im QA-Bericht. Dazu kommen zwei neue Skin-Looks und
+die Kernboost-Regel für spätere Updates: `ARCHITECTURE.md` §29.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 
@@ -67,6 +70,11 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
   Reihenfolge laut `backend/README.md`: Migration, dann Worker, dann Spiel.
 - Seit dem Release (03.12.2026) stehen in der Rangliste echte Spieler: nie pauschal leeren. Einzelne
   Konten nur so, wie es `backend/README.md` unter „Pflege“ beschreibt.
+- Ein Play-Produkt nie aus `CONFIG.products` löschen oder umbenennen: Sonst wird ein offener Kauf weder
+  gutgeschrieben noch abgeschlossen, und Play erstattet ihn. Verbrauchsprodukte zieht man mit `retired: true`
+  zurück, Einmalprodukte nie (sie verschwänden bei Besitzern aus PREMIUM, `ARCHITECTURE.md` §29).
+- Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost
+  offen bleibt. Die Checkliste steht in `ARCHITECTURE.md` §29, `tests/kernboost.test.mjs` erzwingt sie.
 
 ## Commits
 Commit-Nachrichten auf Deutsch: erste Zeile „Bereich: was sich ändert“, darunter kurz das Warum.

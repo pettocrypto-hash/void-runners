@@ -1226,8 +1226,9 @@ test('6. credit booster: never sold while a purchase would add fewer than its 7 
 });
 
 test('6. credit packs: each purchase credits exactly its amount once per token – never twice, never without a token', () => {
+  // 2.0.4: the ladder on sale and the retired 2.0 packs (still credited when Play holds a purchase of them)
   const packs = Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].type === 'consumable' && CONFIG.products[id].grants.credits > 0);
-  assert.deepEqual(packs, ['credits5k', 'credits15k', 'credits35k']);
+  assert.deepEqual(packs, ['credits25k', 'credits75k', 'credits200k', 'credits5k', 'credits15k', 'credits35k']);
   for (const id of packs) {
     const amount = CONFIG.products[id].grants.credits;
     assert.equal(numbers(CONFIG.products[id].name)[0], amount, `${id}: the name says ${amount}`);
@@ -1247,7 +1248,7 @@ test('6. credit packs: each purchase credits exactly its amount once per token �
 test('6. starter pack, bundle and real-money skins: granted once – bought, restored or bundled', () => {
   const S = CONFIG.products.starter.grants;
   for (const id of ['starter', 'bundle']) assert.equal(numbers(CONFIG.products[id].desc)[0], S.credits, `${id}: the text says ${S.credits} credits`);
-  // the starter pack alone, then again (restore), then the bundle on top: 10.000 credits and the skin once
+  // the starter pack alone, then again (restore), then the bundle on top: its credits and the skin once
   {
     const p = defaultProfile(NOW);
     const r = applyPurchase(p, 'starter', NOW);
@@ -1255,7 +1256,7 @@ test('6. starter pack, bundle and real-money skins: granted once – bought, res
     assert.equal(applyPurchase(p, 'starter', NOW, { restored: true }).changed, false);
     const b = applyPurchase(p, 'bundle', NOW);
     assert.ok(b.ok && b.changed && p.purchases.noads === true, 'the bundle still brings Werbefrei');
-    assert.equal(p.credits, S.credits, 'no second 10.000');
+    assert.equal(p.credits, S.credits, 'no second helping of credits');
     assert.equal(shopModel(p, undefined, NOW).premium.find((e) => e.id === 'bundle'), undefined, 'the bundle is not offered once a part is owned');
   }
   // the bundle first: both parts once; the starter pack afterwards adds nothing

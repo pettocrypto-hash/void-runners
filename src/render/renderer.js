@@ -30,7 +30,7 @@
 import { TAU, damp, easeInCubic, easeOutBack } from '../core/math.js';
 import { DT } from '../core/loop.js';
 import { createCamera } from './camera.js';
-import { createSprites, quantize, rgba, mixColor, toRgb } from './sprites.js';
+import { createSprites, quantize, rgba, mixColor, toRgb, traceShipHull } from './sprites.js';
 
 const SPAWN_IN = 0.32; // s – enemy materialise animation
 const PICKUP_POP = 0.22; // s
@@ -99,6 +99,27 @@ const FLARE_EVERY = 1.5; // s – Sonnensturm: a solar flare …
 const FLARE_SPARKS = 14; // … of 14 sparks in one direction …
 const FLARE_FLASH = 0.42; // … with a flash ring for 0.42 s
 const FX_FLARES = 32;
+// 2.0.4 (user request 04.12.2026: Starter-Chrom looked like Kryo, and Hologramm – the dearest credit
+// skin – had no effect at all): their own signature effects, again drawn by no other skin
+const CHROME_EVERY = 2.4; // s – Starter-Chrom: a mirror glint sweeps over the hull …
+const CHROME_SWEEP = 0.5; // … nose to tail in 0.5 s, …
+const CHROME_TWINKLE = 0.34; // … a star of light flashes at the nose, then at a wing tip
+const CHROME_LIGHT = -2.2; // rad – where the light comes from (screen: up left); it lights one flank
+const CHROME_FLANK_FADE = 0.25; // |sin| below this: the lit flank fades out before it changes sides
+const HOLO_CYAN = '#3ef6ff'; // Hologramm: the cyan half of the colour split (the other: the trail colour)
+const HOLO_GLITCH_EVERY = 2.2; // s – one picture glitch per period, at a pseudo-random moment …
+const HOLO_GLITCH = 0.16; // … lasting 0.16 s
+const HOLO_LINE = 3; // CSS px between two scanlines
+
+/**
+ * Strength of Starter-Chrom's lit flank for lit = sin(heading − CHROME_LIGHT): 0.3 + 0.5·|lit|, faded out
+ * towards the light axis, where the lit side changes (2.0.4 review: steering along the axis flipped it
+ * from one half of the hull to the other at 30 % – a flicker).
+ */
+function chromeFlankAlpha(lit) {
+  const a = Math.abs(lit);
+  return (0.3 + 0.5 * a) * Math.min(1, a / CHROME_FLANK_FADE);
+}
 
 function makeSparkBuf(n) {
   return { n, head: 0, x: new Float32Array(n), y: new Float32Array(n), vx: new Float32Array(n), vy: new Float32Array(n), life: new Float32Array(n), max: new Float32Array(n), acc: 0 };
@@ -207,6 +228,9 @@ export function createRenderer(canvas, opts = {}) {
   const menuFlare = { t: 0, flash: 9, ang: 0 };
   let runFx = null;
   let menuFx = null;
+  // 2.0.4: Starter-Chrom's light gradients, built once on the canvas context (hull units, see chromeGrads)
+  let chromeFlank = null;
+  let chromeGlint = null;
 
   const trailX = new Float32Array(TRAIL);
   const trailY = new Float32Array(TRAIL);
@@ -650,7 +674,8 @@ export function createRenderer(canvas, opts = {}) {
 
   /**
    * 2.0: the sprites a skin effect needs (aura rings at run and menu size, spark and prism dots);
-   * 2.0.1: the exclusive skins' signature effects (afterimage hulls, wisps, corona, flare ring).
+   * 2.0.1: the exclusive skins' signature effects (afterimage hulls, wisps, corona, flare ring);
+   * 2.0.4: Starter-Chrom's stars of light, Hologramm's colour-split hulls and frame corners.
    */
   function prewarmFx(fx, color, trail) {
     if (!fx || typeof fx !== 'object') return;
@@ -675,6 +700,16 @@ export function createRenderer(canvas, opts = {}) {
       sprites.glow(a);
       sprites.glow(COL.white);
       sprites.dot(h);
+    } else if (fx.signature === 'chrome') {
+      sprites.dot(COL.white);
+      sprites.glow(COL.white);
+    } else if (fx.signature === 'holo' && typeof color === 'string' && color) {
+      const t = typeof trail === 'string' && trail ? trail : color;
+      for (const size of [quantize(playerR * pxPerUnit * 1.05), shipMenuSize()]) {
+        sprites.ship(t, size);
+        sprites.ship(HOLO_CYAN, size);
+      }
+      sprites.dot(color);
     }
     if (fx.aura) {
       sprites.dashRing(fx.aura, 10, auraBase(false));
@@ -912,6 +947,183 @@ export function createRenderer(canvas, opts = {}) {
       ctx.setTransform(sc, 0, 0, sc, sx, sy);
       blit(sprites.ring(ring, flareRingBase(menu)));
     }
+  }
+
+  // --- 2.0.4 signature effects of Starter-Chrom and Hologramm --------------------------------------
+  // Both work on the hull itself: (a, b, c, d, e, f) is the transform the hull sprite is drawn with,
+  // size its sprite size (traceShipHull clips to its outline), rs its radius on screen.
+
+  /**
+   * Starter-Chrom's light in hull units (nose at x = 1.38, wing tips at y = ±0.9): the lit flank,
+   * brightest at the keel where it ends sharply, and the mirror glint – a broad and a thin stripe.
+   */
+  function chromeGrads() {
+    if (chromeFlank !== null) return;
+    chromeFlank = ctx.createLinearGradient(0, -1, 0, 0);
+    chromeFlank.addColorStop(0, 'rgba(255,255,255,0.05)');
+    chromeFlank.addColorStop(0.7, 'rgba(255,255,255,0.32)');
+    chromeFlank.addColorStop(1, 'rgba(255,255,255,0.7)');
+    chromeGlint = ctx.createLinearGradient(-0.5, 0, 0.5, 0);
+    chromeGlint.addColorStop(0, 'rgba(255,255,255,0)');
+    chromeGlint.addColorStop(0.2, 'rgba(255,255,255,0)');
+    chromeGlint.addColorStop(0.38, 'rgba(255,255,255,1)');
+    chromeGlint.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+    chromeGlint.addColorStop(0.6, 'rgba(255,255,255,0.85)');
+    chromeGlint.addColorStop(0.68, 'rgba(255,255,255,0)');
+    chromeGlint.addColorStop(1, 'rgba(255,255,255,0)');
+  }
+
+  /**
+   * Starter-Chrom: polished metal. The flank facing the light (CHROME_LIGHT, fixed on screen, so
+   * steering moves the reflection) is lit up to a sharp edge at the keel; every CHROME_EVERY s a
+   * mirror glint runs from the nose to the tail, a star of light flashes at the nose and then at a
+   * wing tip (the two wings take turns).
+   */
+  function drawChrome(a, b, c, d, e, f, size, rs, facing) {
+    chromeGrads();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.setTransform(a, b, c, d, e, f);
+    ctx.save();
+    traceShipHull(ctx, size);
+    ctx.clip();
+    const lit = Math.sin(facing - CHROME_LIGHT); // > 0: the flank at hull y < 0 faces the light
+    ctx.globalAlpha = chromeFlankAlpha(lit);
+    ctx.transform(size, 0, 0, lit < 0 ? -size : size, 0, 0);
+    ctx.fillStyle = chromeFlank;
+    ctx.fillRect(-1, -1, 2.6, 1);
+    const ph = time % CHROME_EVERY;
+    if (ph < CHROME_SWEEP) {
+      ctx.globalAlpha = 0.95;
+      ctx.transform(1, 0, 0.5, 1, 1.75 - (ph / CHROME_SWEEP) * 3.1, 0); // slanted, nose → tail
+      ctx.fillStyle = chromeGlint;
+      ctx.fillRect(-0.5, -1, 1, 2);
+    }
+    ctx.restore();
+    if (ph < CHROME_TWINKLE) drawStar(a * 1.38 * size + e, b * 1.38 * size + f, rs * 0.95, Math.sin((Math.PI * ph) / CHROME_TWINKLE));
+    const u = (ph - CHROME_SWEEP * 0.75) / CHROME_TWINKLE;
+    if (u > 0 && u < 1) {
+      const lx = -0.9 * size;
+      const ly = (Math.floor(time / CHROME_EVERY) % 2 === 0 ? 0.9 : -0.9) * size;
+      drawStar(a * lx + c * ly + e, b * lx + d * ly + f, rs * 0.75, Math.sin(Math.PI * u));
+    }
+  }
+
+  /** Starter-Chrom: a four-point star of light at (x, y), s px, k = 0 … 1 (it grows and turns a little). */
+  function drawStar(x, y, s, k) {
+    if (!(k > 0)) return;
+    const dot = sprites.dot(COL.white);
+    const len = s * (0.7 + 1.7 * k);
+    const w = s * 0.2;
+    const ca = Math.cos(0.3 + 0.5 * k);
+    const sa = Math.sin(0.3 + 0.5 * k);
+    ctx.globalAlpha = k;
+    ctx.setTransform(ca * len, sa * len, -sa * w, ca * w, x, y);
+    blitUnit(dot);
+    ctx.setTransform(ca * w, sa * w, -sa * len, ca * len, x, y);
+    blitUnit(dot);
+    const g = sprites.glow(COL.white);
+    const gk = (s * 1.4 * k) / g.w;
+    ctx.globalAlpha = 0.7 * k;
+    ctx.setTransform(gk, 0, 0, gk, x, y);
+    blit(g);
+  }
+
+  /**
+   * Hologramm: 0 = no picture glitch right now, else 0 … 1 through it. One glitch per HOLO_GLITCH_EVERY
+   * s at a pseudo-random moment of the period (a hash of its index – the same in every frame); none
+   * with prefers-reduced-motion.
+   */
+  function holoGlitch() {
+    if (calm) return 0;
+    const n = Math.floor(time / HOLO_GLITCH_EVERY);
+    const h = Math.sin(n * 12.9898) * 43758.5453;
+    const at = (h - Math.floor(h)) * (HOLO_GLITCH_EVERY - HOLO_GLITCH);
+    const u = (time - n * HOLO_GLITCH_EVERY - at) / HOLO_GLITCH;
+    return u >= 0 && u < 1 ? Math.max(u, 0.001) : 0;
+  }
+
+  /** Hologramm: a second pseudo-random number 0 … 1 per glitch period (where it tears, which way). */
+  function holoRnd() {
+    const h = Math.sin(Math.floor(time / HOLO_GLITCH_EVERY) * 78.233) * 43758.5453;
+    return h - Math.floor(h);
+  }
+
+  /** Hologramm: the projection's frame – four corner brackets around the hull, breathing; a glitch jolts it. */
+  function drawHoloFrame(color, sx, sy, rs) {
+    ctx.globalCompositeOperation = 'lighter';
+    const dot = sprites.dot(color);
+    const gl = holoGlitch();
+    const R = rs * (1.95 + 0.08 * Math.sin(time * 2.1));
+    const L = rs * 0.8;
+    const w = Math.max(1.2 * dpr, rs * 0.13);
+    const jolt = gl > 0 ? rs * 0.25 * (holoRnd() < 0.5 ? 1 : -1) : 0;
+    ctx.globalAlpha = gl > 0 ? 0.32 : 0.65;
+    for (let q = 0; q < 4; q++) {
+      const ox = q & 1 ? 1 : -1;
+      const oy = q & 2 ? 1 : -1;
+      const cx = sx + ox * R + jolt;
+      const cy = sy + oy * R;
+      ctx.setTransform(L, 0, 0, w, cx - ox * L * 0.5, cy);
+      blitUnit(dot);
+      ctx.setTransform(w, 0, 0, L, cx, cy - oy * L * 0.5);
+      blitUnit(dot);
+    }
+  }
+
+  /**
+   * Hologramm: the hull as a projection – a trail-coloured and a cyan copy split sideways (wider in a
+   * glitch), the hull itself slightly see-through and, in a glitch, torn into two slices that shift
+   * apart; scanlines run down over it and a brighter refresh bar follows. alpha: 0.3 while blinking.
+   */
+  function drawHoloShip(ship, trail, a, b, c, d, x, y, size, rs, alpha) {
+    const gl = holoGlitch();
+    const rnd = gl > 0 ? holoRnd() : 0;
+    const split = rs * (gl > 0 ? 0.36 : calm ? 0.18 : 0.18 + 0.04 * Math.sin(time * 9));
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.6 * alpha;
+    ctx.setTransform(a, b, c, d, x - split, y);
+    blit(sprites.ship(trail, size));
+    ctx.setTransform(a, b, c, d, x + split, y);
+    blit(sprites.ship(HOLO_CYAN, size));
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.88 * alpha;
+    if (gl > 0) {
+      const cut = y + rs * (rnd * 1.2 - 0.6);
+      const off = rs * (0.22 + 0.2 * rnd) * (rnd < 0.5 ? 1 : -1);
+      const ext = rs * 3;
+      for (let part = 0; part < 2; part++) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.beginPath();
+        if (part === 0) ctx.rect(x - ext, y - ext, ext * 2, cut - y + ext);
+        else ctx.rect(x - ext, cut, ext * 2, y + ext - cut);
+        ctx.clip();
+        ctx.setTransform(a, b, c, d, x + (part === 0 ? off : -0.6 * off), y);
+        blit(ship);
+        ctx.restore();
+      }
+    } else {
+      ctx.setTransform(a, b, c, d, x, y);
+      blit(ship);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.setTransform(a, b, c, d, x, y);
+    ctx.save();
+    traceShipHull(ctx, size);
+    ctx.clip();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = COL.white;
+    const gap = HOLO_LINE * dpr;
+    const lw = Math.max(1, 0.8 * dpr);
+    const span = rs * 3.2;
+    const left = x - rs * 1.6;
+    const top = y - rs * 1.6;
+    ctx.globalAlpha = 0.34 * alpha;
+    for (let ly = top + ((time * 9 * dpr) % gap); ly < top + span; ly += gap) ctx.fillRect(left, ly, span, lw);
+    const bar = (time % 1.4) / 1.4;
+    ctx.globalAlpha = 0.45 * alpha * Math.sin(Math.PI * bar);
+    ctx.fillRect(left, top + bar * span - rs * 0.15, span, rs * 0.3);
+    ctx.restore();
   }
 
   /** Engine sparks: emits `rate` per s at (x, y) moving (vx, vy) ± spread, then moves and draws the buffer. */
@@ -2459,10 +2671,12 @@ export function createRenderer(canvas, opts = {}) {
       blitUnit(dot);
     }
     // 2.0 effect skin: aura around the hull, sparks from the engine (world space: they stay behind);
-    // 2.0.1: the exclusive skins have their own aura – Neon-Geist a halo, Sonnensturm the sun corona
+    // 2.0.1: the exclusive skins have their own aura – Neon-Geist a halo, Sonnensturm the sun corona;
+    // 2.0.4: Hologramm the projection's frame
     const sig = p.fxSignature || '';
     if (sig === 'corona') drawCorona(p.fxAura || FLAME_HOT, p.fxSparks || COL.white, sx, sy, zoom, coronaBase(false));
     else if (sig === 'ghost') drawGhostHalo(color, trailColor, sx, sy, rs);
+    else if (sig === 'holo') drawHoloFrame(color, sx, sy, rs);
     else if (p.fxAura) drawAura(p.fxAura, sx, sy, zoom, auraBase(false));
     if (p.fxSparks) {
       const er = r * 0.9;
@@ -2489,9 +2703,13 @@ export function createRenderer(canvas, opts = {}) {
     }
     if (sig === 'corona') drawSunCore(sx, sy, rs);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = blink ? 0.3 : sig === 'ghost' ? ghostAlpha() : 1;
-    ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy);
-    blit(ship);
+    if (sig === 'holo') {
+      drawHoloShip(ship, trailColor, fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy, shipSize, rs, blink ? 0.3 : 1);
+    } else {
+      ctx.globalAlpha = blink ? 0.3 : sig === 'ghost' ? ghostAlpha() : 1;
+      ctx.setTransform(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy);
+      blit(ship);
+    }
     if (sig === 'ghost') {
       // see-through, but lit from inside: the hull once more, additive – then the two wisps
       ctx.globalCompositeOperation = 'lighter';
@@ -2500,6 +2718,8 @@ export function createRenderer(canvas, opts = {}) {
       drawWisps(color, trailColor, sx, sy, rs);
     } else if (sig === 'corona') {
       drawFlares(runFlare, runFlares, dt, x, y, 170, 0.55, S, view.ox, view.oy, Math.max(2, rs * 0.36), sx, sy, zoom, false, p.fxSparks || COL.white, p.fxAura || FLAME_HOT);
+    } else if (sig === 'chrome' && !blink) {
+      drawChrome(fc * zoom, fs * zoom, -fs * zoom, fc * zoom, sx, sy, shipSize, rs, facing);
     }
     ctx.globalCompositeOperation = 'source-over';
 
@@ -2853,11 +3073,13 @@ export function createRenderer(canvas, opts = {}) {
     if (fx && fx.sparks) {
       sparksStep(menuSparks, menuStep, 26, ax - Math.sin(sway) * rs * 1.25, y + Math.cos(sway) * rs * 1.25, 0, 150 * dpr, 110 * dpr, 0.5, fx.sparks, 1, 0, 0, Math.max(2, rs * 0.14));
     } else if (menuSparks.acc !== 0 || menuSparks.life[menuSparks.head] > 0) clearSparks(menuSparks);
-    // 2.0.1: the exclusive skins have their own aura (halo / sun corona) instead of the ring
+    // 2.0.1: the exclusive skins have their own aura (halo / sun corona) instead of the ring;
+    // 2.0.4: Hologramm the projection's frame
     const sig = fx && fx.signature ? fx.signature : '';
     const mk = rs / (playerR * pxPerUnit * MENU_SHIP_SCALE);
     if (sig === 'corona') drawCorona(fx.aura || FLAME_HOT, fx.sparks || COL.white, ax, y, mk, coronaBase(true));
     else if (sig === 'ghost') drawGhostHalo(color, trail, ax, y, rs);
+    else if (sig === 'holo') drawHoloFrame(color, ax, y, rs);
     else if (fx && fx.aura) drawAura(fx.aura, ax, y, mk, auraBase(true));
     ctx.globalCompositeOperation = 'lighter';
     // engine flame (deterministic flicker)
@@ -2883,9 +3105,16 @@ export function createRenderer(canvas, opts = {}) {
     }
     if (sig === 'corona') drawSunCore(ax, y, rs);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = sig === 'ghost' ? ghostAlpha() : 1;
-    spin(-Math.PI / 2 + sway, 1, ax, y);
-    blit(hull);
+    const ha = -Math.PI / 2 + sway; // the hull's angle (it faces up)
+    const hc = Math.cos(ha);
+    const hs = Math.sin(ha);
+    if (sig === 'holo') {
+      drawHoloShip(hull, trail, hc, hs, -hs, hc, ax, y, shipMenuSize(), rs, 1);
+    } else {
+      ctx.globalAlpha = sig === 'ghost' ? ghostAlpha() : 1;
+      spin(ha, 1, ax, y);
+      blit(hull);
+    }
     if (sig === 'ghost') {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.3;
@@ -2893,10 +3122,13 @@ export function createRenderer(canvas, opts = {}) {
       drawWisps(color, trail, ax, y, rs);
     } else if (sig === 'corona') {
       drawFlares(menuFlare, menuFlares, menuStep, ax, y, 300 * dpr, 0.6, 1, 0, 0, Math.max(2, rs * 0.16), ax, y, mk, true, fx.sparks || COL.white, fx.aura || FLAME_HOT);
-    } else if (menuFlare.flash < 9) {
-      clearSparks(menuFlares); // another skin: no flare sparks left over for the next Sonnensturm preview
-      menuFlare.t = 0;
-      menuFlare.flash = 9;
+    } else {
+      if (sig === 'chrome') drawChrome(hc, hs, -hs, hc, ax, y, shipMenuSize(), rs, ha);
+      if (menuFlare.flash < 9) {
+        clearSparks(menuFlares); // another skin: no flare sparks left over for the next Sonnensturm preview
+        menuFlare.t = 0;
+        menuFlare.flash = 9;
+      }
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;

@@ -9,7 +9,8 @@ function colorOr(value, fallback) {
 }
 
 const FX_TRAILS = ['pulse', 'flame', 'glitch', 'bolt', 'prism']; // = meta/cosmetics SKIN_TRAILS
-const FX_SIGNATURES = ['ghost', 'corona']; // = meta/cosmetics SKIN_SIGNATURES (2.0.1, exclusive skins)
+// = meta/cosmetics SKIN_SIGNATURES (2.0.1: the exclusive skins; 2.0.4: + Starter-Chrom, Hologramm)
+const FX_SIGNATURES = ['ghost', 'corona', 'chrome', 'holo'];
 
 function fxTrailOf(skin) {
   const t = skin && skin.effect ? skin.effect.trail : '';

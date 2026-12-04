@@ -5,10 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import * as sim from '../src/game/index.js';
-import { SKIN_TRAILS, buySkin, effectText, ownsSkin, selectSkin, selectedSkinId, skinEffect, skinFor, skinsView } from '../src/meta/cosmetics.js';
+import { SKIN_SIGNATURES, SKIN_TRAILS, buySkin, effectText, ownsSkin, selectSkin, selectedSkinId, skinEffect, skinFor, skinsView } from '../src/meta/cosmetics.js';
 import { achievementValue, achievementsView, checkAchievements } from '../src/meta/achievements.js';
 import { defaultProfile } from '../src/meta/profile.js';
 import { menuModel } from '../src/meta/views.js';
+import { readFileSync } from 'node:fs';
+import { normSkin } from '../src/ui/models.js';
+import { setConfig, skinInfo } from '../src/ui/data.js';
+import { skinRow } from '../src/ui/screens/shop.js';
+import { parseCss } from './css-cascade.mjs';
 
 const NOW = Date.UTC(2026, 11, 1, 12);
 const NEW = ['heartbeat', 'ember', 'prismatic', 'glitch', 'stormrunner', 'worldbreaker'];
@@ -162,24 +167,135 @@ test('effects are purely visual: the same seed and inputs play the same with and
   assert.deepEqual([p.fxTrail, p.fxAura, p.fxSparks], ['', '', '']);
 });
 
-test('2.0.1: only the two exclusive real-money skins have a signature effect, validated and visual only', () => {
+test('2.0.1 / 2.0.4: four skins have a signature effect – the two exclusive ones, Starter-Chrom, Hologramm – validated and visual only', () => {
   const withSig = Object.keys(CONFIG.cosmetics.skins).filter((id) => skinEffect(id) && skinEffect(id).signature);
-  assert.deepEqual(withSig.sort(), ['neonghost', 'solarflare']);
-  for (const id of withSig) assert.equal(CONFIG.cosmetics.skins[id].source, 'product', `${id} is sold for money`);
+  assert.deepEqual(withSig.sort(), ['holo', 'neonghost', 'solarflare', 'starter']);
+  // one signature per skin, none shared
+  assert.deepEqual(withSig.map((id) => skinEffect(id).signature).sort(), [...SKIN_SIGNATURES].sort());
+  for (const id of ['neonghost', 'solarflare']) assert.equal(CONFIG.cosmetics.skins[id].source, 'product', `${id} is sold for money`);
+  assert.equal(CONFIG.cosmetics.skins.starter.source, 'starter');
+  assert.equal(CONFIG.cosmetics.skins.holo.source, 'shop');
   assert.deepEqual(skinEffect('neonghost'), { trail: 'pulse', aura: '#7df9ff', sparks: '', signature: 'ghost' });
   assert.deepEqual(skinEffect('solarflare'), { trail: 'flame', aura: '#ffb02e', sparks: '#fff1b8', signature: 'corona' });
+  assert.deepEqual(skinEffect('starter'), { trail: '', aura: '', sparks: '', signature: 'chrome' });
+  assert.deepEqual(skinEffect('holo'), { trail: '', aura: '', sparks: '', signature: 'holo' });
   // the signature stands first and replaces the plain "Aura" in the effect line
   assert.equal(effectText(skinEffect('neonghost')), 'Nachbilder & Irrlichter · Puls-Spur');
   assert.equal(effectText(skinEffect('solarflare')), 'Korona & Sonnenausbrüche · Flammen-Spur · Funken');
-  // the player carries it for the renderer; an unknown signature is dropped
+  assert.equal(effectText(skinEffect('starter')), 'Spiegelglanz & Lichtblitze');
+  assert.equal(effectText(skinEffect('holo')), 'Scanlinien & Farbversatz');
+  // the player carries it for the renderer – every signature the meta layer knows (2.0.4: the
+  // simulation keeps a list of its own and dropped the new ones); an unknown signature is dropped
+  for (const sig of SKIN_SIGNATURES) {
+    assert.equal(sim.createWorld({ seed: 'x', skin: { color: '#a9b2bf', trail: '#ffb36b', effect: { signature: sig } } }).player.fxSignature, sig, sig);
+  }
   assert.equal(sim.createWorld({ seed: 'x', skin: skinFor({ ...defaultProfile(NOW), cosmetics: { owned: ['default', 'neonghost'], selected: 'neonghost' } }) }).player.fxSignature, 'ghost');
+  assert.equal(sim.createWorld({ seed: 'x', skin: skinFor({ ...defaultProfile(NOW), cosmetics: { owned: ['default', 'starter'], selected: 'starter' } }) }).player.fxSignature, 'chrome');
   assert.equal(sim.createWorld({ seed: 'x', skin: { color: '#ffec7a', trail: '#ff5a1f', effect: { trail: 'flame', signature: 'nova' } } }).player.fxSignature, '');
   assert.equal(sim.createWorld({ seed: 'x' }).player.fxSignature, '');
-  // the shop and the menu mark them as exclusive
+  // the shop and the menu mark only the bought ones as exclusive
   const p = defaultProfile(NOW);
-  p.cosmetics.owned.push('solarflare');
+  p.cosmetics.owned.push('solarflare', 'starter', 'holo');
   const view = skinsView(p, NOW);
   assert.ok(view.find((s) => s.id === 'neonghost').effect.signature === 'ghost');
-  const chip = menuModel(p, NOW).skins.find((k) => k.id === 'solarflare');
-  assert.deepEqual([chip.sig, chip.exclusive], ['corona', true]);
+  const chips = menuModel(p, NOW).skins;
+  const chip = (id) => chips.find((k) => k.id === id);
+  assert.deepEqual([chip('solarflare').sig, chip('solarflare').exclusive], ['corona', true]);
+  assert.deepEqual([chip('starter').sig, chip('starter').exclusive], ['chrome', false]);
+  assert.deepEqual([chip('holo').sig, chip('holo').exclusive], ['holo', false]);
 });
+
+test('2.0.4: Starter-Chrom no longer looks like Kryo – steel silver with a copper trail, far from every look', () => {
+  const S = CONFIG.cosmetics.skins;
+  const dE = (a, b) => {
+    const x = oklab(a);
+    const y = oklab(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  };
+  // the user's complaint (04.12.2026): Starter-Chrom #dfe8ff / #8fb8ff was ΔE 0.04 from Kryo's ship
+  assert.ok(dE(S.starter.color, S.ice.color) >= 0.12, `Starter-Chrom vs Kryo ΔE ${dE(S.starter.color, S.ice.color).toFixed(3)}`);
+  assert.ok(oklab(S.starter.color)[0] >= 0.5, 'bright enough on the dark zone backgrounds');
+  assert.ok(dE(S.starter.color, S.starter.trail) >= 0.1, 'ship and trail differ');
+  const looks = Object.entries(S)
+    .filter(([id, s]) => s.color && id !== 'starter')
+    .map(([id, s]) => ({ id, color: s.color, trail: s.trail || s.color }))
+    .concat(Object.entries(CONFIG.characters).map(([id, c]) => ({ id: 'runner ' + id, color: c.color, trail: c.color })));
+  for (const o of looks) {
+    const ship = dE(S.starter.color, o.color);
+    assert.ok(ship >= 0.08, `Starter-Chrom vs ${o.id}: ship colours ΔE ${ship.toFixed(3)} < 0.08`);
+    assert.ok(ship + dE(S.starter.trail, o.trail) >= 0.2, `Starter-Chrom vs ${o.id}: ship + trail`);
+  }
+});
+
+test('2.0.4: shop swatch and starter-pack offer preview the new signature effects (a skin with no trail or aura, too)', () => {
+  const p = defaultProfile(NOW);
+  const view = skinsView(p, NOW);
+  const row = (id) => skinRow(normSkin(view.find((s) => s.id === id)), '#ffffff');
+  // the shop gave the swatch its effect classes only for a trail or an aura – Hologramm showed nothing
+  assert.match(row('holo'), /class="vr-swatch has-fx[^"]* sig-holo"/);
+  assert.match(row('holo'), /Scanlinien &amp; Farbversatz|Scanlinien & Farbversatz/);
+  assert.match(row('neonghost'), /class="vr-swatch has-fx fx-pulse has-aura sig-ghost"/, 'the exclusive skins as before');
+  assert.match(row('sunset'), /class="vr-swatch"/, 'a plain skin: a plain swatch');
+  // the starter pack's offer shows Starter-Chrom's glint (skinInfo carries the signature)
+  setConfig(CONFIG);
+  try {
+    assert.equal(skinInfo('starter').sig, 'chrome');
+    assert.equal(skinInfo('sunset').sig, '');
+    assert.equal(skinInfo('nope').sig, '');
+  } finally {
+    setConfig(null);
+  }
+  assert.match(readFileSync(new URL('../src/ui/screens/offer.js', import.meta.url), 'utf8'), /class="vr-swatch\$\{sig\}"/);
+});
+
+test('2.0.4 review – battery idle (§15.6): every endless skin effect on a chip, a shop swatch or a skin row rests under #app.vr-idle', () => {
+  // the new Starter-Chrom / Hologramm swatches (starter-pack offer, SKINS) kept animating at the display
+  // rate while the idle menu drew 10 frames a second – and so did the effect chips and swatches of 2.0.1
+  const rules = parseCss(readFileSync(new URL('../css/ui.css', import.meta.url), 'utf8'), 'css/ui.css');
+  const paused = new Set();
+  for (const r of rules) {
+    if (r.decls.some((d) => d.prop === 'animation-play-state' && /\bpaused\b/.test(d.value))) for (const s of r.selectors) paused.add(s);
+  }
+  const endless = [];
+  for (const r of rules) {
+    if (!r.decls.some((d) => (d.prop === 'animation' || d.prop === 'animation-iteration-count') && /\binfinite\b/.test(d.value))) continue;
+    for (const s of r.selectors) if (/\.vr-(skin-chip|swatch|srow)\b/.test(s)) endless.push(s);
+  }
+  for (const s of ['.vr-swatch.sig-chrome::after', '.vr-swatch.sig-holo::after', '.vr-swatch.sig-holo > .vr-icon', '.vr-skin-chip.sig-chrome::after']) {
+    assert.ok(endless.includes(s), s + ' found');
+  }
+  assert.deepEqual(endless.filter((s) => !paused.has('#app.vr-idle ' + s)), [], 'paused when idle');
+});
+
+test('2.0.4 review: Starter-Chrom’s lit flank fades out where it changes sides – no flicker when steering along the light axis', () => {
+  // it jumped to the other half of the hull at 30 % strength whenever the heading crossed CHROME_LIGHT
+  const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const at = src.indexOf('\nfunction chromeFlankAlpha(');
+  assert.ok(at >= 0, 'chromeFlankAlpha in renderer.js');
+  const fade = Number((/const CHROME_FLANK_FADE = ([\d.]+);/.exec(src) || [])[1]);
+  assert.ok(fade > 0 && fade < 1, 'CHROME_FLANK_FADE');
+  const alpha = new Function('CHROME_FLANK_FADE', src.slice(at, src.indexOf('\n}\n', at) + 2) + '\nreturn chromeFlankAlpha;')(fade);
+  assert.equal(alpha(0), 0, 'on the light axis neither flank is lit');
+  for (const lit of [1e-3, -1e-3, 1e-2, -1e-2]) assert.ok(alpha(lit) < 0.05, `lit ${lit}: hardly visible`);
+  for (const lit of [fade, 0.59, 1, -0.5, -1]) assert.ok(Math.abs(alpha(lit) - (0.3 + 0.5 * Math.abs(lit))) < 1e-9, `lit ${lit}: the look as before`);
+  let prev = alpha(-1);
+  for (let i = -100; i <= 100; i++) {
+    const a = alpha(i / 100);
+    assert.ok(Math.abs(a - prev) < 0.05, `continuous at ${i / 100}`);
+    prev = a;
+  }
+  assert.match(src, /ctx\.globalAlpha = chromeFlankAlpha\(lit\);/, 'drawChrome uses it');
+});
+
+/** OKLab of '#rrggbb' (the colour rules of tests/rewards.test.mjs). */
+function oklab(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const r = lin(((n >> 16) & 255) / 255);
+  const g = lin(((n >> 8) & 255) / 255);
+  const b = lin((n & 255) / 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}

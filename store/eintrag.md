@@ -53,6 +53,15 @@ Skins und Credits – in der Daily zählen sie nie.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Hoch- oder Querformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.0.4 (Entwurf, max. 500 Zeichen)
+
+Neu in 2.0.4:
+• Größere Credit-Pakete: 25.000, 75.000 und 200.000 Credits
+• Das Starterpaket bringt jetzt 50.000 Credits
+• Starter-Chrom und Hologramm mit eigenem, neuem Look
+• Kernboost bleibt freigeschaltet, auch wenn neue Upgrades kommen
+Dein Spielstand bleibt erhalten.
+
 ## Neuigkeiten in Version 2.0 (max. 500 Zeichen)
 
 VOID RUNNERS 2.0 ist da!
@@ -75,17 +84,20 @@ führt Google ab). Für andere Länder rechnet Google die Preise selbst um.
 | Produkt-ID | Name | Preis (DE, inkl. MwSt.) | Art |
 |---|---|---|---|
 | `noads` | Werbefrei | 3,99 € | einmalig |
-| `starter` | Starterpaket (10.000 Credits + Skin „Starter-Chrom“) | 2,99 € | einmalig |
+| `starter` | Starterpaket | 2,99 € | einmalig (im Spiel ab 2.0.4: 50.000 Credits + Skin „Starter-Chrom“; in Play ohne Zahl, siehe unten) |
 | `bundle` | Werbefrei + Starterpaket | 5,99 € | einmalig (nur solange man keins von beiden hat) |
 | `pass` | Premium-Pass | 4,99 € | je Saison (bleibt bis Saisonende bestätigt und lässt sich so wiederherstellen, danach verbraucht die App ihn) |
-| `credits5k` | 5.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft) |
-| `credits15k` | 15.000 Credits | 4,99 € | Verbrauchsprodukt |
-| `credits35k` | 35.000 Credits | 9,99 € | Verbrauchsprodukt |
+| `credits25k` | 25.000 Credits | 1,99 € | Verbrauchsprodukt (beliebig oft), neu in 2.0.4 |
+| `credits75k` | 75.000 Credits | 4,99 € | Verbrauchsprodukt, neu in 2.0.4 |
+| `credits200k` | 200.000 Credits | 9,99 € | Verbrauchsprodukt, neu in 2.0.4 |
 | `booster7` | Credit-Booster · 7 Tage (+100 % Credits aus jedem Run) | 4,99 € | Verbrauchsprodukt (verlängert sich um 7 Tage, höchstens 56 Tage im Voraus – darüber verkauft ihn das Spiel nicht) |
-| `skinghost` | Skin „Neon-Geist“ | 0,99 € | einmalig |
-| `skinsolar` | Skin „Sonnensturm“ | 1,99 € | einmalig |
+| `skinghost` | Skin „Neon-Geist“ | 9,99 € (bis 2.0.3: 0,99 €) | einmalig, nur in der App |
+| `skinsolar` | Skin „Sonnensturm“ | 19,99 € (bis 2.0.3: 1,99 €) | einmalig, nur in der App |
+| `credits5k` · `credits15k` · `credits35k` | 5.000 · 15.000 · 35.000 Credits | 1,99 € · 4,99 € · 9,99 € | zurückgezogen mit 2.0.4: erst nach dem Livegang deaktivieren, nie löschen (2.0.4 schreibt offene Käufe weiter gut) |
 
-Die Beschreibung des Starterpakets in der Play Console muss von 2.000 auf 10.000 Credits geändert werden.
+Starterpaket und Bündel (2.0.4): Solange noch Geräte mit 2.0.3 unterwegs sind (dort 10.000 Credits), nennen Name und
+Beschreibung in der Play Console keine Zahl, auf Deutsch wie auf Englisch (`eintrag-en.md`). Vorschlag: „Credits und der Skin „Starter-Chrom“. Einmalig.“ bzw. „Keine
+Werbung, Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.“ Die genaue Menge nennt das Spiel selbst.
 Die Beschreibung des Credit-Boosters nennt die Grenze wie im Spiel: „+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer
 Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.“
 

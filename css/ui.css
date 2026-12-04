@@ -5035,6 +5035,296 @@
   animation-play-state: paused;
 }
 
+/* 2.0.4 (user request 04.12.2026): Starter-Chrom and Hologramm show their signature effects too.
+   Chip, shop swatch, offer swatch: Starter-Chrom – a mirror glint sweeps over the tile every 2.4 s;
+   Hologramm – scanlines run over the tile, the ship splits into pink and cyan and glitches now and
+   then. Runner card: the glint runs over the hull itself (masked to its outline) and a star of light
+   flashes at the nose; Hologramm stands in a projection frame with scanlines and a refresh bar. */
+.vr-swatch.sig-chrome::after,
+.vr-skin-chip.sig-chrome::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0.6) 46%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.45) 53%, rgba(255, 255, 255, 0) 59%) 0 100% / 100% 300% no-repeat;
+  animation: vrChromeSweep 2.4s ease-in-out infinite;
+}
+
+.vr-swatch.sig-chrome > .vr-icon,
+.vr-skin-chip.sig-chrome .vr-skin-ship {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.35));
+}
+
+.vr-swatch.sig-holo > .vr-icon,
+.vr-skin-chip.sig-holo .vr-skin-ship {
+  filter: drop-shadow(-2px 0 0 rgba(255, 106, 213, 0.8)) drop-shadow(2px 0 0 rgba(62, 246, 255, 0.8));
+  animation: vrHoloGlitch 2.2s steps(1, end) infinite;
+}
+
+.vr-swatch.sig-holo::after,
+.vr-skin-chip.sig-holo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(rgba(181, 255, 250, 0.16) 0 1px, rgba(181, 255, 250, 0) 1px 3px);
+  animation: vrHoloScan 1.2s linear infinite;
+}
+
+/* the sweep: the glint stripe sits in the middle of a gradient three tiles high – from above the
+   tile (100 %) to below it (0 %) in the first quarter of the period, then a rest */
+@keyframes vrChromeSweep {
+  0% {
+    background-position: 0 100%, 0 0;
+  }
+  24%,
+  100% {
+    background-position: 0 0, 0 0;
+  }
+}
+
+@keyframes vrHoloScan {
+  to {
+    background-position: 0 6px;
+  }
+}
+
+@keyframes vrHoloGlitch {
+  0%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+  88% {
+    transform: translateX(-2px) skewX(-12deg);
+    opacity: 0.55;
+  }
+  92% {
+    transform: translateX(2px);
+    opacity: 0.9;
+  }
+  96% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.vr-char-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  /* on top the moving glint; below it the fixed bands of polished metal (light – dark – light) */
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0) 40%, rgba(255, 255, 255, 0.95) 46%, rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.8) 53%, rgba(255, 255, 255, 0) 59%) 0 100% / 100% 300% no-repeat,
+    linear-gradient(115deg, rgba(255, 255, 255, 0.5) 0 30%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.3) 58%, rgba(255, 255, 255, 0.06) 78%) 0 0 / 100% 100% no-repeat;
+  /* the hull of icons.js 'ship' (viewBox 24), filled and with its stroke */
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.6 18.7 20.4 12 16.9 5.3 20.4z' fill='%23000' stroke='%23000' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.6 18.7 20.4 12 16.9 5.3 20.4z' fill='%23000' stroke='%23000' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  animation: vrChromeSweep 2.4s ease-in-out infinite;
+}
+
+/* the star of light at the nose (icons.js 'ship': the tip at 12 / 3.6 of 24) – two crossed rays */
+.vr-char-star {
+  position: absolute;
+  left: 50%;
+  top: 15%;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  pointer-events: none;
+  opacity: 0;
+  animation: vrChromeStar 2.4s ease-out infinite;
+}
+
+.vr-char-star::before,
+.vr-char-star::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 4px;
+  margin-top: -2px;
+  background: radial-gradient(closest-side, #ffffff, rgba(255, 255, 255, 0.5) 40%, rgba(255, 255, 255, 0));
+}
+
+.vr-char-star::after {
+  transform: rotate(90deg);
+}
+
+@keyframes vrChromeStar {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(0deg);
+  }
+  7% {
+    opacity: 1;
+    transform: scale(1) rotate(22deg);
+  }
+  16%,
+  100% {
+    opacity: 0;
+    transform: scale(0.4) rotate(45deg);
+  }
+}
+
+.vr-char-ship.sig-chrome .vr-char-ico {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 7px rgba(255, 255, 255, 0.35));
+}
+
+.vr-char-ship.sig-holo .vr-char-ico {
+  filter: drop-shadow(-3px 0 0 rgba(255, 106, 213, 0.75)) drop-shadow(3px 0 0 rgba(62, 246, 255, 0.75));
+  animation:
+    vrHover 3.2s ease-in-out infinite,
+    vrHoloFlicker 2.2s steps(1, end) infinite;
+}
+
+/* the glitch: the picture dims and the colour split jumps wide, then flips (opacity and filter
+   only – the transform belongs to vrHover) */
+@keyframes vrHoloFlicker {
+  0%,
+  100% {
+    opacity: 0.94;
+  }
+  88% {
+    opacity: 0.5;
+    filter: drop-shadow(-9px 0 0 rgba(255, 106, 213, 0.85)) drop-shadow(9px 0 0 rgba(62, 246, 255, 0.85));
+  }
+  92% {
+    opacity: 1;
+    filter: drop-shadow(5px 0 0 rgba(255, 106, 213, 0.85)) drop-shadow(-5px 0 0 rgba(62, 246, 255, 0.85));
+  }
+  96% {
+    opacity: 0.94;
+  }
+}
+
+/* as high as the ship's box (92 px, 72 px in the tightest menu), so it never reaches the card's edge */
+.vr-char-holo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 100%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    linear-gradient(#7dfcff, #7dfcff) left top / 18px 2px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) left top / 2px 18px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) right top / 18px 2px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) right top / 2px 18px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) left bottom / 18px 2px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) left bottom / 2px 18px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) right bottom / 18px 2px no-repeat,
+    linear-gradient(#7dfcff, #7dfcff) right bottom / 2px 18px no-repeat;
+  filter: drop-shadow(0 0 4px #3ef6ff);
+  opacity: 0.85;
+  animation: vrHoloFrame 2.2s steps(1, end) infinite;
+}
+
+.vr-char-holo::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  background: repeating-linear-gradient(rgba(125, 252, 255, 0.12) 0 1px, rgba(125, 252, 255, 0) 1px 3px);
+  animation: vrHoloScan 1.2s linear infinite;
+}
+
+.vr-char-holo::after {
+  content: '';
+  position: absolute;
+  inset: 0 6px;
+  background: linear-gradient(rgba(125, 252, 255, 0), rgba(125, 252, 255, 0.3), rgba(125, 252, 255, 0)) 0 -16px / 100% 16px no-repeat;
+  animation: vrHoloBar 1.4s linear infinite;
+}
+
+@keyframes vrHoloFrame {
+  0%,
+  100% {
+    transform: translate(-50%, -50%);
+    opacity: 0.85;
+  }
+  88% {
+    transform: translate(calc(-50% + 6px), -50%);
+    opacity: 0.4;
+  }
+  92% {
+    transform: translate(calc(-50% - 3px), -50%);
+    opacity: 1;
+  }
+  96% {
+    transform: translate(-50%, -50%);
+    opacity: 0.85;
+  }
+}
+
+/* the refresh bar: from above the frame to below it */
+@keyframes vrHoloBar {
+  to {
+    background-position: 0 calc(100% + 16px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-swatch.sig-chrome::after,
+  .vr-skin-chip.sig-chrome::after,
+  .vr-swatch.sig-holo > .vr-icon,
+  .vr-skin-chip.sig-holo .vr-skin-ship,
+  .vr-swatch.sig-holo::after,
+  .vr-skin-chip.sig-holo::after,
+  .vr-char-sheen,
+  .vr-char-star,
+  .vr-char-holo,
+  .vr-char-holo::before,
+  .vr-char-holo::after {
+    animation: none;
+  }
+
+  .vr-char-ship.sig-holo .vr-char-ico {
+    animation: none;
+  }
+}
+
+/* the frame's scanlines and refresh bar are pseudo-elements – `*` above does not reach them */
+.vr-menu.is-covered .vr-char-holo::before,
+.vr-menu.is-covered .vr-char-holo::after,
+#app.vr-idle .vr-char-holo::before,
+#app.vr-idle .vr-char-holo::after,
+#app.vr-idle .vr-skin-chip.sig-chrome::after,
+#app.vr-idle .vr-skin-chip.sig-holo::after,
+#app.vr-idle .vr-skin-chip.sig-holo .vr-skin-ship {
+  animation-play-state: paused;
+}
+
+/* 2.0.4 review (§15.6): the effect loops of skin chips, shop swatches and exclusive skin rows rest when
+   idle as well – the starter-pack offer, the skin bar and SKINS kept them running at the display rate
+   (tests/skins.test.mjs checks every endless animation of these three) */
+#app.vr-idle .vr-skin-chip.fx-pulse > i,
+#app.vr-idle .vr-swatch.fx-pulse > i,
+#app.vr-idle .vr-skin-chip.fx-flame > i,
+#app.vr-idle .vr-swatch.fx-flame > i,
+#app.vr-idle .vr-skin-chip.fx-glitch > i,
+#app.vr-idle .vr-swatch.fx-glitch > i,
+#app.vr-idle .vr-swatch.has-aura::after,
+#app.vr-idle .vr-skin-chip.has-aura::after,
+#app.vr-idle .vr-srow.k-skin.is-exclusive,
+#app.vr-idle .vr-swatch.sig-ghost > .vr-icon,
+#app.vr-idle .vr-skin-chip.sig-ghost .vr-skin-ship,
+#app.vr-idle .vr-swatch.sig-ghost::after,
+#app.vr-idle .vr-skin-chip.sig-ghost::after,
+#app.vr-idle .vr-swatch.sig-corona::after,
+#app.vr-idle .vr-skin-chip.sig-corona::after,
+#app.vr-idle .vr-swatch.sig-chrome::after,
+#app.vr-idle .vr-swatch.sig-holo > .vr-icon,
+#app.vr-idle .vr-swatch.sig-holo::after {
+  animation-play-state: paused;
+}
+
 /* second fit level (menu.js fitHub): still too tall with the skin bar on a phone */
 .vr-menu.is-tight.is-tighter .vr-char-ship {
   height: 72px;
@@ -12007,6 +12297,15 @@ a.vr-row-link:focus {
   transform: scaleX(var(--v, 0));
   background: linear-gradient(90deg, #ff5ec4, #ff9f1c 70%, #ffd23f);
   box-shadow: 0 0 6px rgba(var(--c-rgb), 0.6);
+}
+
+/* 2.0.4: the locked card's rule for later updates – once unlocked, always unlocked */
+.vr-oc-keep {
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--vr-dim);
 }
 
 .vr-oc-lv {

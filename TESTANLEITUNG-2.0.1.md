@@ -96,6 +96,29 @@ nichts an die Rangliste und zeigt nur Test-Werbung.
 2. **Runner kaufen:** Im Karussell einen neuen Runner kurz ansehen und dann kaufen. Der Werkslack-Chip
    wechselt sofort in dessen Farbe, ohne dass du das Menü neu öffnen musst.
 
+## Kurztest 2.0.4 (versionCode 20004)
+
+2.0.4 bringt die neue Preisleiter, zwei neu gestaltete Skins und die Kernboost-Regel für spätere Updates.
+Vorher in der Play Console: `credits25k`, `credits75k` und `credits200k` angelegt und die Preise von `skinghost`
+(9,99 €) und `skinsolar` (19,99 €) geändert (siehe `QA-BERICHT-2.0.md`). Die App zeigt immer den Preis von Google Play.
+
+1. **PREMIUM:** Die Pakete heißen 25.000, 75.000 und 200.000 Credits und zeigen den Preis von Google Play.
+   Die alten Pakete mit 5.000, 15.000 und 35.000 tauchen nicht mehr auf. Das Starterpaket nennt 50.000
+   Credits, Neon-Geist kostet 9,99 €, Sonnensturm 19,99 €. Steht bei einem Paket „Gerade nicht
+   verfügbar“, fehlt es noch in der Play Console. Zeigen die Skins noch 0,99 € und 1,99 €, sind dort ihre
+   Preise noch nicht geändert.
+2. **Käufe (nur mit Lizenztester):** Ein 25.000er-Paket kaufen: Kommen genau 25.000 Credits an? Danach
+   „Käufe wiederherstellen“: Es kommt nichts doppelt.
+3. **Skins:** Starter-Chrom glänzt silbern mit Kupferspur, ein Lichtreflex läuft über den Rumpf.
+   Hologramm flackert mit Scanlinien und kurzen Bildstörungen. Beide sehen im Shop, in der Skin-Leiste
+   und im Run gleich aus. Fliegt man mit Starter-Chrom schräg nach links oben, wandert der Glanz ruhig mit
+   und springt nicht hin und her.
+4. **Kernboost:** Solange nicht alle Upgrades auf Max stehen, sagt die Kernboost-Karte „Einmal
+   freigeschaltet, immer freigeschaltet – auch wenn neue Upgrades kommen.“ Wer Kernboost schon hat,
+   sieht die Karte wie bisher mit „Stufe n/25“.
+5. **Web-Demo** (Browser, nicht die App; lokal mit `npm run serve`, denn die Demo auf GitHub Pages bleibt
+   bis zum Push 2.0.3): Neon-Geist und Sonnensturm zeigen „Nur in der Android-App“ statt eines Kaufknopfs.
+
 ## Rückmeldung
 
 Schreib mir, was dir auffällt, am besten mit Screenshot, Gerät und dem Schritt, bei dem es passiert ist.

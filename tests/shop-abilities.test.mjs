@@ -270,6 +270,16 @@ test('Kernboost: ability levels never count as shop upgrades – the unlock rule
   s.credits = 1e6;
   assert.equal(buyUpgrade(s, 'hp').ok, true);
   assert.deepEqual(s.abilities, BASE);
+  // 2.0.4 (guard for later updates, the user's question about new weapons): arsenal weapons and runners
+  // never count either – a new weapon can never lock or unlock Kernboost
+  const w = fresh();
+  w.weapons = Object.keys(CONFIG.weapons).filter((id) => CONFIG.weapons[id].unlock > 0);
+  w.characters = Object.keys(CONFIG.characters);
+  w.credits = 1e6;
+  assert.ok(w.weapons.length > 0);
+  assert.deepEqual(upgradesMaxed(w), { done: 0, total });
+  assert.equal(overclockUnlocked(w), false);
+  assert.equal(buy(w, 'overclock').reason, 'locked');
 });
 
 test('shop badge: countAffordable keeps its meaning, the menu dot adds the affordable ability levels', () => {

@@ -2,8 +2,9 @@
 // collection category and the permanent upgrades for the 2.0 content (ION-STURM with FUNKE / WEBER and
 // TEMPEST, the mini-boss PHALANX, the special abilities NOVA / DASH / STORM). Config shape (append-only
 // ids), the gates (a mission only comes when the player has its content), the profile values the
-// achievements read, the three new sim stats (Spezialkern, Blitzableiter, Bossbrecher) and the
-// Kernboost re-lock for a profile that bought Kernboost before these upgrades existed.
+// achievements read, the three new sim stats (Spezialkern, Blitzableiter, Bossbrecher) and Kernboost,
+// which never locks again (2.0.4: bought levels and the purchase that completes the shop keep it open –
+// tests/kernboost.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
@@ -372,37 +373,39 @@ test('Kernboost: a 1.1.2 player who had it keeps it open (user decision 02.12.20
   // it stays open through every later load
   const again = normalizeProfile(JSON.parse(JSON.stringify(had)), { now: NOW });
   assert.equal(again.overclockOpen, true);
-  assert.equal(normalizeProfile({ ...JSON.parse(JSON.stringify(had)), overclockOpen: 'yes' }, { now: NOW }).overclockOpen, false, 'only true counts');
+  // 2.0.4: `had` holds bought levels, which keep it open by themselves – the base here never had it
+  assert.equal(normalizeProfile({ ...JSON.parse(JSON.stringify(old(0, OLD.slice(1)))), overclockOpen: 'yes' }, { now: NOW }).overclockOpen, false, 'only true counts');
 });
 
-test('Kernboost: a profile that never had it waits for every upgrade at max, then stays open for good – bought levels keep working', () => {
+test('Kernboost: a profile that never had it waits for every upgrade at max – the last purchase opens it for good at once', () => {
   const OLD = Object.keys(CONFIG.shop.upgrades).filter((id) => !(id in NEW_UPGRADES));
-  // a 2.0 profile (never unlocked): the 16 older upgrades maxed, the three new ones at 0
+  // a 2.0 profile (never unlocked, so no Kernboost level): the 16 older upgrades maxed, the three new ones at 0
   const raw = defaultProfile(NOW);
   for (const id of OLD) raw.upgrades[id] = CONFIG.shop.upgrades[id].maxLevel;
   for (const id in NEW_UPGRADES) delete raw.upgrades[id];
-  raw.overclock = 5;
+  raw.overclock = 0;
   raw.credits = 1e6;
   const p = normalizeProfile(JSON.parse(JSON.stringify(raw)), { now: NOW });
   assert.equal(p.overclockOpen, false);
   for (const id in NEW_UPGRADES) assert.equal(p.upgrades[id], 0, id + ' starts at 0');
-  assert.equal(p.overclock, 5, 'bought levels are kept');
   assert.deepEqual(upgradesMaxed(p), { done: OLD.length, total: OLD.length + 3 });
   assert.equal(overclockUnlocked(p), false);
   assert.equal(canBuyOverclock(p).reason, 'locked');
   assert.equal(buy(p, 'overclock').ok, false);
-  assert.equal(p.overclock, 5);
-  assert.ok(near(computeMetaBonuses(p).pct.damage, CONFIG.shop.upgrades.damage.mods.pct.damage * 5 + CONFIG.shop.overclock.mods.pct.damage * 5), 'Kernboost 5 still adds its damage');
+  assert.equal(p.overclock, 0);
   assert.equal(shopModel(p, null, NOW).overclock.needText, 'Alle Upgrades auf Max: ' + OLD.length + '/' + (OLD.length + 3));
-  // level by level: locked until the last level of the last new upgrade
+  // level by level: locked until the last level of the last new upgrade – that purchase writes the unlock
+  // into the profile right away (2.0.4: before, only the next load did)
   const order = [];
   for (const id in NEW_UPGRADES) for (let l = 0; l < CONFIG.shop.upgrades[id].maxLevel; l++) order.push(id);
   for (const id of order) {
     assert.equal(overclockUnlocked(p), false);
+    assert.equal(p.overclockOpen, false);
     assert.equal(buy(p, 'upgrade', id).ok, true, id);
   }
   assert.equal(overclockUnlocked(p), true);
-  assert.deepEqual(buyOverclock(p), { ok: true, reason: null, cost: overclockCost(5), level: 6 });
+  assert.equal(p.overclockOpen, true, 'written by the purchase, no load needed');
+  assert.deepEqual(buyOverclock(p), { ok: true, reason: null, cost: overclockCost(0), level: 1 });
   assert.equal(normalizeProfile(JSON.parse(JSON.stringify(p)), { now: NOW }).overclockOpen, true, 'every upgrade at max: open for good');
 });
 

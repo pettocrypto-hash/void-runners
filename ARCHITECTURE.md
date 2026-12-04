@@ -999,7 +999,8 @@ getroffenen Entscheidungen zusammen. Inhalte/Zahlen stehen in `src/config.js` (`
   Titanhülle/Nano-Reparatur/Neu mischen/Tresor ≈ ×6; Phönix-Protokoll 30.000); alle Stufen zusammen 362.440
   Credits. Karrieren (echte Sim + Meta, 0,2-s-Bot in der höchsten freien Zone, 55 % Portal 3 / 25 % volle
   Runs / 20 % Tode, billigster Kauf zuerst, mit Tagesbonus, Missionen, Daily, Mining, Pass): 4 Runs + Daily
-  pro Tag → Shop nach 18–20 Tagen komplett (6,6–8,1 h Spielzeit, danach ≈ 24–31k Credits/Tag), schwache
+  pro Tag → Shop nach 18–20 Tagen komplett (6,6–8,1 h Spielzeit, danach ≈ 24–31k Credits/Tag; Stand 1.x, mit
+  ION-STURM und den Spezialattacken ging es 2.0 deutlich schneller, §30), schwache
   Builds 33 Tage, 1 Run am Tag ≈ 66 Tage; danach halten die Sammler-Skins (50.000 / 100.000 / 200.000) die
   Credits bis ≈ Tag 30–32 wertvoll; Tor-K = Zone 3 (≈ 6.800). Glück erhöht Heil-/Magnet-Chancen und die
   Elite-Beute, nie die normale Credit-Drop-Chance.
@@ -1448,6 +1449,7 @@ collectionPct(profile), collectionCount(profile, category?), starsFor(kills)
 // achievements.js
 checkAchievements(profile, now) → [{ id, name, desc, reward, rewardText, icon }]   // neu, Belohnung bezahlt
 achievementsView(profile) → [{ id, name, desc, icon, unlocked, unlockedAt, progress, target, pct, progressText, reward, rewardText }]
+//   reward/rewardText: was der Erfolg zahlt; erhalten nur noch der Skin, den er gab (2.0.4: kein Betrag, §30)
 achievementCounts(profile) → { unlocked, total, ready };  achievementValue(profile, stat);  isAchievementUnlocked(profile, id)
 // battlepass.js
 seasonInfo(now) → { season, startsAt, endsAt, endsInMs };  seasonBounds(season);  tierForXp(xp)
@@ -2319,7 +2321,7 @@ Blau und Weiß, eigener Hintergrund, eigene Zonen-Mechanik, zwei neue Gegner und
 **Konfiguration:** `palette.theme 'storm'` (Renderer und Menü-Hintergrund), `mix` (die alten Typen seltener, FUNKE
 und WEBER dazu), `mixAs { funke: 'glitch', weber: 'dasher' }` – ein neuer Typ folgt dem Zeitplan-Gewicht eines alten
 (× eigener Mix-Wert), `eventTypes { glitch: 'funke', shooter: 'weber' }` – die geskripteten Director-Ereignisse
-bringen hier die Zonen-Typen. Leben ×2,6, Schaden ×1,25, XP ×2,3, Boss-Leben ×1,55, **`miniHpMul` 1,2** (neu:
+bringen hier die Zonen-Typen. Leben ×2,6, Schaden ×1,25, XP ×2,3, Boss-Leben ×1,55 (seit 2.0.4 ×2,09, in der Daily weiter ×1,55, §30), **`miniHpMul` 1,2** (neu:
 JÄGER-Leben je Zone, Standard = `bossHpMul`; `world.mods.miniHp`), Credits ×3,0, Musik `zone4` (bis Phase 7 der
 Synth-Song `SONGS.zone4` in `services/audio.js`). Neue Typen stehen am Ende von `CONFIG.enemies`: der gewichtete
 Wurf überspringt Gewicht 0, die alten Zonen behalten ihre Spawn-Ströme (Test).
@@ -2363,7 +2365,7 @@ gedimmt während der Vorwarnung). Formen `spark` und `weaver` in `sprites.js`; S
 
 **Meta:** freigeschaltet nach VOID-HERZ (wie jede Zone; `normalizeProfile` leitet es aus `zoneBest[2].cleared` ab,
 wer Zone 3 in 1.x schon geschafft hat, hat Zone 4 sofort). Erfolg `boss4` „Sturmbrecher“ (`zoneClear3`, 2.500
-Credits + Skin „Sturmreiter“ `stormrider`). `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` um `boss4`
+Credits, seit 2.0.4 1.500, + Skin „Sturmreiter“ `stormrider`). `BOSS_IDS` in `meta/profile.js` und `meta/collection.js` um `boss4`
 ergänzt (nur anhängen). Menü: `.vr-zones.is-4` 2 × 2 Kacheln. **Daily:** `daily.zoneRotations` – je Eintrag ab
 einem UTC-Tag eine neue Rotation (der neueste begonnene gilt), die Rotation mit ION-STURM ab **2026-12-15** (an dem
 Tag VOID-KERN, die erste ION-STURM-Daily am 16.12.; Entscheidung vom
@@ -2470,7 +2472,9 @@ Sperre, Minenfeld, Boss-Liste und Spielstand.
 
 **Konfiguration** `CONFIG.abilities` (`order` nova/dash/storm = Eingabe-IDs 1/2/3, `maxLevel` 5): Abklingzeit, Schaden und
 Wirkung je Attacke. Stufe L wirkt mit `× (1 + …PerLevel × (L − 1))`. Schaden = Basis × Stufe × `director.hpMul` ×
-`mods.hp` × `stats.damage`: Er wächst mit dem Run, auch Bosse nehmen ihn. Der PHALANX-Schild blockt NOVA und STORM von vorn.
+`mods.hp` × `stats.damage`: Er wächst mit dem Run. Bosse nehmen ihn seit 2.0.4 mit festem Maß (`bossScale`, §30):
+`director.hpMul` zählt höchstens `bossDirector` (4), Zone und Heat wie die eigene Boss-HP; in der Daily gilt die Regel
+von 2.0.3. Der PHALANX-Schild blockt NOVA und STORM von vorn.
 
 **Simulation** (`src/game/abilities.js`, Export `ABILITY_IDS`, `abilityReady`, `useAbility`):
 - `stepWorld` liest `input.ab` einmal je Schritt (0 keiner). `updateAbilities` läuft direkt nach `updatePlayer`.
@@ -2507,10 +2511,11 @@ Wirkung je Attacke. Stufe L wirkt mit `× (1 + …PerLevel × (L − 1))`. Schad
 - **Klänge:** `abNova`, `abDash`, `abStorm`, `voidTick`, `abReady`.
 - **Vibration** beim Auslösen.
 
-**Balance** (Bot, mittleres Meta): Überleben mit Attacken in Zone 1 ×1,06, in Zone 4 ×1,19. Zone 1 reagiert kaum, weil späte
-Läufe dort am Gegner-Limit stehen. Der Test verlangt je Zone ×0,97…×1,6.
+**Balance** (Bot, mittleres Meta, 24 Seeds, Stand 2.0.4): Überleben mit Attacken in Zone 1 ×0,96, in Zone 4 ×1,15. Zone 1
+reagiert kaum, weil späte Läufe dort am Gegner-Limit stehen. Der Test verlangt je Zone ×0,9…×1,6.
 
-**Tests:** `tests/abilities.test.mjs` (15, darunter „Spezial automatisch“ mit gesperrten Fähigkeiten), `tests/shop-abilities.test.mjs` (13), eine Szenario-Lage in `tests/snapshot.test.mjs`
+**Tests:** `tests/abilities.test.mjs` (18, darunter „Spezial automatisch“ mit gesperrten Fähigkeiten und seit 2.0.4 drei
+Tests zur Boss-Regel), `tests/shop-abilities.test.mjs` (13), eine Szenario-Lage in `tests/snapshot.test.mjs`
 (Sturm aktiv, DASH im Flug, Bot nutzt alle drei).
 
 **Hinweis:** Run-Sicherungen von vor dieser Phase passen nicht mehr. Sie werden wie vorgesehen als Tod gebucht. Für Spieler gibt
@@ -2692,7 +2697,7 @@ Lösch-Seite `konto-loeschen.html`. Alles geht erst beim Livegang ins Hauptverze
 - **Server:** live unter https://void-runners-lb.void-runners.workers.dev (`CONFIG.online.endpoint`), D1 in Westeuropa.
 - **Entwicklungs-Hosts:** `main.js onlineEndpoint` gibt dort nur `?lb=<Adresse>` zurück, niemals den Live-Server von selbst. QA-Läufe und der Bot berühren ihn also nie.
 - **Listen-Cache:** Die Listen liegen 30 s im Cloudflare-Cache (`max-age=30`).
-- **Mindestversion:** `MIN_VERSION` steht seit dem 02.12.2026 auf 2.0.0. Das Spiel meldet seine Version selbst; sie hält nur ehrliche alte Builds fern.
+- **Mindestversion:** `MIN_VERSION` steht seit dem 03.12.2026 auf 2.0.1 (vorher 2.0.0, `backend/README.md`). Das Spiel meldet seine Version selbst; sie hält nur ehrliche alte Builds fern.
 - **Prüfwerkzeuge:** `tools/lb-live-check.mjs` und `tools/lb-live-scenarios.mjs` arbeiten mit Wegwerf-Spielern, die am Ende samt Ergebnissen gelöscht werden.
 
 **Offen:** Nachspielen auf dem Server für Top-100-Kandidaten (Plan §4.5; die Simulation ist deterministisch, Eingaben
@@ -2751,6 +2756,9 @@ Ausnahmespieler; das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nu
 - **Spezialattacken:** Überleben ×1,05 in Zone 1 und ×1,20 in Zone 4.
 - **Wirtschaft:** Shop gesamt 235 späte Runs.
 - Alles liegt in den Zielbereichen der Tests; es gab keine Zahlenänderung.
+- **2.0.4** (§30): Die Zonen-Bosse 2–4 halten 35 % mehr aus. Im Zonen-Test (Bot ohne Attacken, 36 Seeds) fallen sie
+  in 25/34, 18/35 und 13/30 Runs (2.0.3: 28/34, 23/35, 20/30); die Mini-Bosse sind unverändert. Der Test verlangt in
+  ION-STURM seitdem 15 statt 35 % Siege.
 
 **Kampf-Mix** (Audio-Labor, Szene 4:00 mit starkem Build und PHALANX war 3,9 LU über dem Scharmützel):
 - **Ursache:** Die Ursache ist kein einzelner Klang, wie Einzel-Stummschaltungen zeigten. Es ist die Dichte vieler Waffen.
@@ -2958,7 +2966,8 @@ Skins kosten mehr. Die Reihenfolge in `CONFIG.products` ist die Reihenfolge im R
   - **Warum:** Die Leiter beruhte auf der Annahme „Ein Run bringt schon über 4.000 Credits“. Früh schafft das nur
     der erste Run, und fast alles davon ist einmalig. Nachgerechnet mit dem echten Spielcode (Bot mit 0,2 s
     Reaktionszeit, neues Profil, Zone 1, Heat 0, 8 Seeds): Ein erster Run mit Sieg über OVERSEER endet bei
-    ≈ 5.300 Credits. Davon kommen 3.750 aus zehn Erfolgen (u. a. „Overseer offline“ 500, ×500-Combo 800), 790 aus
+    ≈ 5.300 Credits. Davon kommen 3.750 aus zehn Erfolgen (u. a. „Overseer offline“ 500, ×500-Combo 800; Werte von 2.0.3, seit
+    2.0.4 zusammen 1.650, §30), 790 aus
     den Tagesmissionen und 100 aus dem Login-Bonus; der Run selbst behält 650–800, weitere frühe Runs in Zone 1
     60–800. Spät ist es anders (verkettete Runs, gemessen am 04.12.2026): Ein Run im ION-STURM behält ab Heat 3
     über 4.000 Credits (Heat 10: ≈ 13.900), ein geübter Spieler verdient ab dem fünften Tag 50.000–63.000 am Tag.
@@ -3024,3 +3033,104 @@ Skins kosten mehr. Die Reihenfolge in `CONFIG.products` ist die Reihenfolge im R
   - **E) Spielstände zusammenführen** (falls es je eine Cloud-Sicherung gibt): `overclockOpen` mit ODER verbinden.
 - **Tests:** `tests/kernboost.test.mjs` (6 Tests, davon 2 Wächter), dazu angepasste Fälle in `progression2`, `meta`
   und `shop-abilities` (Waffen und Runner zählen nie).
+
+## 30. 2.0.4 – Schwierigkeit und Credits
+
+**Anlass** (Rückmeldung vom 04.12.2026): „Man bekommt zu schnell zu viele Credits, und die Bosse sind nach einem Versuch
+besiegt.“ Gemessen wurde mit dem echten Spiel- und Meta-Code: verkettete Karrieren über bis zu zehn Spieltage mit Bots
+verschiedener Stärke (`PLAN-SCHWIERIGKEIT.md`, Skripte in `tools/balance/`).
+
+- **Credits:** Ein geübter Spieler (0,2-s-Bot, beste Karten) hat nach dem ersten Run ≈ 5.000 Credits, 3.750 davon aus
+  zehn einmaligen Erfolgen. Tag 1 mit 4 Runs bringt ihm 14.000–22.000. Danach kommt das meiste aus ION-STURM bei hoher
+  Heat (bis ≈ 13.900 je Run), und der ganze Shop ist nach 39–43 Runs bezahlt.
+- **Bosse:** SANDWURM, VOID-HERZ und TEMPEST fielen im ersten Versuch 47 von 48 Mal (Bot und 0,2-s-Bot). Dafür gibt es
+  zwei Gründe:
+  - Der Einmal-Schub aus Run 1 kauft ≈ 20 Upgrade-Stufen.
+  - Die Spezialattacken wuchsen mit der HP der Horde (`director.hpMul` × `mods.hp`), die Bosse nur mit Zone und Heat.
+    Ein VOID STORM nahm TEMPEST 12–23 % seiner HP. Mit vollem Shop bei Heat 10 fiel er in ≈ 27 s.
+- **OVERSEER** (Zone 1) ist für mittlere Spieler schon eine Hürde (≈ 19 % im ersten Versuch). Seine HP bleibt.
+
+**Änderungen:** Keine Id, keine Liste, keine Maximalstufe und kein Preis ändert sich. Erhaltene Belohnungen bleiben.
+- **Attacken treffen Bosse mit festem Maß** (`abilities.js` `bossScale`, `CONFIG.abilities.bossDirector: 4`):
+  - Gegen Bosse zählt `director.hpMul` höchstens 4; er steht bei 5:00 bei ≈ 8 und bei 6:00 bei ≈ 15.
+  - Zone und Heat zählen wie die eigene HP des Bosses (`mods.bossHp`, Mini-Bosse `mods.miniHp`, statt `mods.hp`).
+  - Ein Treffer nimmt so in jeder Zone und bei jeder Heat denselben Anteil eines Bosses (bei gleicher Grund-HP):
+    ≈ 0,85 % je NOVA, ≈ 3,7 % je STORM (Stufe 1, ohne Schadensboni).
+  - Die Regel gilt für alle vier Treffer-Wege: NOVA, DASH, STORM und die Meisterstufen (`masterWave`).
+  - Gegen die Horde bleibt alles wie vorher.
+  - Auch gekaufte Stufen treffen Bosse schwächer. Im Bot-Test braucht TEMPEST mit allen Attacken auf Stufe 5 ≈ 32
+    statt ≈ 10 s.
+  - `bossDirector: 0` schaltet die Regel ab. In der Daily gilt sie nicht (siehe unten).
+- **Zonen-Bosse 2–4 halten 35 % mehr aus** (`zones[].bossHpMul` 1,2 → 1,62, 1,45 → 1,96, 1,55 → 2,09):
+  - JÄGER und PHALANX behalten ihre HP. SYNTH-WÜSTE und VOID-KERN bekommen dafür `miniHpMul` 1,2 / 1,45 (den alten
+    `bossHpMul`); ION-STURM hatte ihn schon (1,2).
+  - Erhöht wurde `bossHpMul` und nicht `bosses.*.hp`: Die Attacken wachsen gegen Bosse mit `bossHpMul` mit, nur die
+    Waffen brauchen länger. So wurde es gemessen.
+  - In der Daily bleibt die HP von 2.0.3 (`zones[].dailyBossHpMul`, siehe unten).
+- **Einmalige Erfolge etwa halbiert** (`achievements[].reward.credits`):
+  - Die zehn Erfolge eines ersten Runs zahlen 1.650 statt 3.750 Credits, die acht der ersten Tage 6.250 statt 11.900.
+  - Alle 40 zusammen zahlen 41.400 statt 49.150.
+  - Ids, Ziele und Skins bleiben.
+  - Unverändert bleiben auch die Credits aus den Runs selbst, Missionen, Login, Mining, Daily und Pakete.
+- **ERFOLGE zeigt bei erhaltenen Erfolgen keinen Betrag mehr** (`achievementsView`), nur den Skin, den der Erfolg gab.
+  Wer ihn in 2.0.3 bekam, bekam den alten Betrag; die Liste zeigte sonst den halbierten. Offene Erfolge zeigen, was sie
+  zahlen werden. Der Ergebnis-Bildschirm nach dem Run zeigt neu erhaltene Erfolge weiter mit Betrag.
+
+**Gemessen** (Sim-Tests, alter gegen neuer Stand):
+- **TEMPEST** (voller Shop, Heat 10, Attacken Stufe 1, der Bot feuert, die 10 Seeds des Tests): Median 26,8 s → 65,4 s,
+  weiter 10/10 Siege. Über 40 Seeds: 35/40 Siege in 61 s (2.0.3: 40/40 in 26,5 s). Nach dem Sieg stirbt gut jeder
+  Zweite vor dem goldenen Portal (57 %, 2.0.3: 15 %), denn die Horde wächst während des längeren Kampfs. Mit allen
+  Attacken auf Stufe 5: ≈ 10 → ≈ 32 s.
+- **Zonen-Bosse ohne Attacken** (Bot, mittleres Profil, Heat 0, die 36 Seeds des Zonen-Tests): 28/34, 23/35 und 20/30 →
+  25/34, 18/35 und 13/30 Siege. Über 504 Seeds gewinnt der Bot gegen TEMPEST 39 % der Begegnungen (2.0.3: 58 %), mit
+  allen drei Attacken ≈ 85 %.
+- **Zone 1:** unverändert.
+- **Erster Run** (frisches Profil, Zone 1, 32 Seeds): mit OVERSEER-Sieg 5.343 → 3.243 Credits, ohne 2.447 → 1.397.
+- **Karrieren** (16–48 Profile, je 4 Runs am Tag; „Profi“: 0,2-s-Bot mit den besten Karten, „Mittel“: die Hälfte der
+  Karten zufällig):
+  - Tag 1: Profi 13.953 → 7.746 Credits (48 Profile; mit OVERSEER-Sieg in Run 1 8.929), Mittel 9.425 → 4.526.
+  - Ersten Versuch gegen die Bosse 2–4 gewonnen: Profi 92 → 79 % (40 Profile), Mittel 78 → 26 %.
+  - Alle vier Bosse besiegt: Profi weiter im Median in Run 5, Mittel in Run 11 statt 6. Für OVERSEER braucht der
+    Mittel jetzt 4 statt 2 Runs, weil Run 1 weniger Credits für Upgrades bringt.
+  - Späte Tage (12 Profile × 10 Tage, ION-STURM): Profi 54.100 → 39.100 Credits am Tag, Mittel 44.000 → 20.600. Den
+    ganzen Shop haben bis Tag 10 65 statt 94 % (Profi) bzw. 32 statt 73 % (Mittel) bezahlt.
+- Mehr Boss-HP (×1,5 statt ×1,35) senkt die Erstversuchs-Quote des Profis im Bot-Test nur wenig (79 → 72,5 %); vor
+  allem dauert der Kampf länger, denn Bots weichen perfekt aus. Ob ein Mensch dann öfter verliert, zeigt nur der
+  Handy-Test.
+- Einzelheiten und Befehle: `PLAN-SCHWIERIGKEIT.md`.
+
+**Server und Daily:**
+- Kein server-gekoppelter Schlüssel ist geändert (`daily.*`, `bosses.zoneAt/miniFirstAt/miniEvery`, `portal.*`,
+  `heat.max/spawnRate`). Die Rangliste prüft nur Zeiten, Raten und Punkte pro Zeit; L4 bleibt grün. Kein Deploy.
+- **Die Daily bleibt wie in 2.0.3.** 2.0.1–2.0.3 tragen weiter auf dieselben Daily-Bretter ein (`MIN_VERSION` 2.0.1 in
+  `backend/wrangler.toml`), und die Daily verspricht allen dieselbe Welt. Darum gibt `bossScale` in der Daily 1 zurück,
+  und `heatMods` nimmt dort `zones[].dailyBossHpMul` (1,2 / 1,45 / 1,55, die Werte von 2.0.3). Geprüft: 15 Daily-Runs
+  (5 Tage × 3 Bot-Stärken, mit Attacken) liefern Feld für Feld dieselbe Run-Zusammenfassung wie mit `54cb763`.
+- `dailyBossHpMul` ist versionsgekoppelt wie die `daily.*`-Schlüssel. Soll die Daily härter werden: beide Regeln
+  ändern und `MIN_VERSION` auf die neue Version setzen; Reihenfolge laut `backend/README.md`, nur mit OK des Nutzers.
+- App und Web-Demo müssen darum nicht am selben Tag erscheinen.
+
+**Reserve** (erst nach dem Handy-Test, je einzeln; Werte in `PLAN-SCHWIERIGKEIT.md`):
+- R1: Heat beißt mehr
+- R2: Heat zahlt weniger
+- R3: `bossDirector` 2,5
+- R4: OVERSEER-HP ×1,6
+- R5: Boss-Angriffe
+
+**Tests:** Jeder neue Test scheitert am Stand von 2.0.3.
+- `tests/balance-2.0.4.test.mjs`: Erfolge, die Boss-HP je Zone, die Daily mit den Regeln von 2.0.3 und die
+  ERFOLGE-Anzeige.
+- `tests/abilities.test.mjs`: „2.0.4: abilities hit bosses on a fixed scale …“, „2.0.4: every ability path hits
+  bosses on the fixed scale …“ (Stufe 5 mit Nachbeben, Phantomschlag und Kollaps) und „2.0.4: bossDirector 0 turns the
+  boss rule off …“. Per Mutation geprüft: Fehlt `bossScale` an einer der vier Treffer-Stellen oder die Bedingung für den
+  Ausschalter, scheitert ein Test. Der Ausschalter-Test läuft auch am alten Stand grün, denn dort gab es die Regel nicht.
+- `tests/sim.test.mjs`: das Gate „balance 2.0.4: TEMPEST …“ (Bot mit Attacken, Median 45–120 s; ohne die Regel
+  ≈ 36 s). `runJob` reicht dafür `input.ab` weiter. Das Zonen-Gate (Bot ohne Attacken) verlangt in ION-STURM 15 statt
+  35 % Siege: Mit 35 % fiel jeder dritte neu gewürfelte Satz von 36 Seeds durch, mit 15 % sind es ≈ 0,3 %. „stage 3
+  daily …“ erwartet in der Daily jetzt die Boss-HP von 2.0.3 (`dailyBossHpMul`), sonst die Werte eines normalen Runs bei
+  Heat 0.
+- `tests/rewards.test.mjs`: `extract1` zahlt 100.
+
+**Messen:** `tools/balance/` (`career.mjs`, `boss-rate.mjs`, `first-run.mjs`, `lib.mjs`; die Nutzung steht in den
+Kopfzeilen). `VR_REPO` wählt einen anderen Stand, zum Beispiel aus `git archive <commit> src`. Die 2.0.4-Hebel sind im
+Spiel: Gemessen wird mit `base`.

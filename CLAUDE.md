@@ -5,12 +5,14 @@ Web-Demo/PWA und als Android-App (Capacitor 8). Stand: **2.0.3 (versionCode 2000
 04.12.2026 im Play Store veröffentlicht** (Produktion, voller Roll-out, 178 Länder/Regionen; Werkslack-Chip
 in der Farbe des Runners). Davor lief 2.0.2 (20002, ab 03.12.2026); 2.0.0 und 2.0.1 gingen nie in die
 Produktion. Die Web-Demo (GitHub Pages aus `main`) ist ebenfalls 2.0.3.
-In Arbeit: **2.0.4 (versionCode 20004)**, nicht veröffentlicht: exklusive Skins für 4,99 € / 9,99 € nur in der App,
-zwei neue Skin-Looks und die Kernboost-Regel für spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete bleiben
-wie in 2.0; eine größere Preisleiter wurde vor dem Build zurückgenommen. Der Play-Console-Schritt steht im QA-Bericht.
-Die Rücknahme ist lokal committet, nicht gepusht.
-**Als Nächstes** (Entscheidung vom 04.12.2026): Das Spiel ist zu leicht – Credits kommen zu schnell, Bosse fallen
-beim ersten Versuch. Schwierigkeit und Credits kommen in dasselbe Release wie die 2.0.4-Änderungen.
+In Arbeit: **2.0.4 (versionCode 20004)**, nicht veröffentlicht und nicht gepusht (lokale Commits auf `feature/v2.0`).
+Es bringt exklusive Skins für 4,99 € / 9,99 € nur in der App, zwei neue Skin-Looks und die Kernboost-Regel für
+spätere Updates (`ARCHITECTURE.md` §29). Die Credit-Pakete bleiben wie in 2.0; eine größere Preisleiter wurde vor dem
+Build zurückgenommen. Dazu kommt **mehr Schwierigkeit** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im
+ersten Versuch besiegt): Attacken treffen Bosse mit festem Maß, die Zonen-Bosse 2–4 halten 35 % mehr aus, und 18
+einmalige Erfolge zahlen etwa die Hälfte (§30); die Daily behält die Regeln von 2.0.3. **Als Nächstes:**
+`PLAN-SCHWIERIGKEIT.md`; dort stehen Stand, Messwerte, die offenen Entscheidungen, der Handy-Test und die
+Release-Schritte. Der Play-Console-Schritt steht im QA-Bericht.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 
@@ -77,6 +79,9 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
   gutgeschrieben noch abgeschlossen, und Play erstattet ihn. Zurückziehen heißt: Eintrag behalten, nicht mehr
   verkaufen, und das nur bei Verbrauchsprodukten (ein Einmalprodukt verschwände bei Besitzern aus PREMIUM).
   Der aktuelle Code kennt `retired` nicht mehr; die geprüfte Umsetzung steht in Commit `5f8d6f7` (`ARCHITECTURE.md` §29).
+- Die Daily spielt seit 2.0.4 mit den Boss-Regeln von 2.0.3 (`zones[].dailyBossHpMul`; `bossScale` gibt dort 1
+  zurück), denn ältere Versionen tragen auf dieselben Daily-Bretter ein. Wer daran oder an `daily.*` dreht, hebt
+  `MIN_VERSION` im Worker mit an, nur mit OK des Nutzers (`backend/README.md`).
 - Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost
   offen bleibt. Die Checkliste steht in `ARCHITECTURE.md` §29, `tests/kernboost.test.mjs` erzwingt sie.
 

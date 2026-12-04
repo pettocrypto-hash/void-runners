@@ -338,6 +338,128 @@ async function mainTests() {
     assert.equal(fresh.dashHit, 0);
   });
 
+  test('2.0.4: abilities hit bosses on a fixed scale – the same share of a boss in every zone and at every heat; the horde as before', () => {
+    // 2.0.4 balance (user feedback 04.12.2026: the bosses fell at the first try): ability damage follows the
+    // horde's HP (director × zone × heat), a boss's HP only zone and heat – late in a run and in ION-STURM one VOID
+    // STORM took 12–23 % of TEMPEST. Against bosses the director now counts up to CONFIG.abilities.bossDirector, and
+    // zone and heat count like the boss's own HP (mods.bossHp, mini-bosses mods.miniHp).
+    const cap = A.bossDirector > 0 ? A.bossDirector : 4;
+    const nova = (zoneIndex, heat, hpMul, type, kind) => {
+      const w = bare({ zoneIndex, heat });
+      w.director.hpMul = hpMul;
+      const p = w.player;
+      const boss = spawnBossAt(w, type, kind, p.x + 90, p.y);
+      const horde = dummy(w, -90, 0);
+      const bh = boss.hp;
+      const hh = horde.hp;
+      assert.equal(sim.useAbility(w, 'nova'), true);
+      hpLost(hh - horde.hp, expectDmg(w, 'nova', 1), `the horde as before (zone ${zoneIndex + 1}, heat ${heat}, director ${hpMul})`);
+      return { w, lost: bh - boss.hp, max: boss.maxHp };
+    };
+    // TEMPEST at max heat, late in the run (director 8): × min(8, cap) × his own multiplier
+    const z4 = nova(3, CONFIG.heat.max, 8, 'boss4', 2);
+    hpLost(z4.lost, A.nova.damage * Math.min(8, cap) * z4.w.mods.bossHp * z4.w.stats.damage, 'TEMPEST at heat 10, director 8');
+    // … the same share of his HP as OVERSEER (same base HP) takes in zone 1 at heat 0
+    assert.equal(CONFIG.bosses.boss1.hp, CONFIG.bosses.boss4.hp, 'OVERSEER and TEMPEST share their base HP');
+    const z1 = nova(0, 0, 8, 'boss1', 2);
+    assert.ok(Math.abs(z4.lost / z4.max - z1.lost / z1.max) < 1e-9, `share: TEMPEST ${z4.lost / z4.max}, OVERSEER ${z1.lost / z1.max}`);
+    // later in the run (director 16) a boss takes no more than at director 8 …
+    hpLost(nova(0, 0, 16, 'boss1', 2).lost, z1.lost, 'director 16 vs 8');
+    // … and below the cap (early in a run) zone 1 at heat 0 is unchanged
+    const early = nova(0, 0, 2, 'boss1', 2);
+    hpLost(early.lost, expectDmg(early.w, 'nova', 1), 'OVERSEER at director 2');
+    // mini-bosses follow their own multiplier
+    const mini = nova(3, CONFIG.heat.max, 8, 'hunter', 1);
+    hpLost(mini.lost, A.nova.damage * Math.min(8, cap) * mini.w.mods.miniHp * mini.w.stats.damage, 'JÄGER in ION-STURM at heat 10');
+    assert.ok(A.bossDirector > 0, 'CONFIG.abilities.bossDirector is set');
+  });
+
+  test('2.0.4: every ability path hits bosses on the fixed scale – level 5 with Nachbeben, Phantomschlag and Kollaps', () => {
+    // 2.0.4 review: the test above drives one of the four damageEnemy calls (NOVA). DASH, the STORM tick and the master
+    // wave (Nachbeben, Phantomschlag, Kollaps) have their own – a refactor that drops bossScale on one of them would
+    // hand TEMPEST up to 2,5 × the damage again, and the TEMPEST gate (level 1) never sees the master effects.
+    // ION-STURM, max heat, director 8, all three at level 5: a zone boss and a JÄGER lose base × level ×
+    // min(8, bossDirector) × their own multiplier × stats.bossDamage, the horde base × level × 8 × mods.hp
+    // (each × stats.damage).
+    const D = 8;
+    const L = A.maxLevel;
+    const cap = A.bossDirector > 0 ? A.bossDirector : Infinity;
+    const world = () => {
+      const w = bare({ zoneIndex: 3, heat: CONFIG.heat.max, meta: { abilities: { nova: L, dash: L, storm: L } } });
+      w.director.hpMul = D;
+      w.player.facing = 0;
+      return w;
+    };
+    const target = (w, kind, dx) => {
+      if (kind === 0) return dummy(w, dx, 0);
+      const e = spawnBossAt(w, kind === 2 ? 'boss4' : 'hunter', kind, w.player.x + dx, w.player.y);
+      e.hp = 1e7; // survives every hit; without stepWorld the boss never moves
+      e.maxHp = 1e7;
+      return e;
+    };
+    const want = (w, kind, key, mul) => {
+      const m = w.mods;
+      const scale = kind === 0 ? D * m.hp : Math.min(D, cap) * (kind === 2 ? m.bossHp : m.miniHp) * w.stats.bossDamage;
+      return A[key].damage * (1 + A[key].damagePerLevel * (L - 1)) * scale * w.stats.damage * mul;
+    };
+    const ticks = Math.ceil(A.storm.duration / A.storm.tickEvery - 1e-9);
+    for (const kind of [2, 1, 0]) {
+      const who = kind === 2 ? 'TEMPEST' : kind === 1 ? 'JÄGER' : 'the horde';
+      // NOVA, then its Nachbeben (master level) A.nova.master.delay s later
+      let w = world();
+      let e = target(w, kind, 90);
+      let h = e.hp;
+      assert.equal(sim.useAbility(w, 'nova'), true);
+      hpLost(h - e.hp, want(w, kind, 'nova', 1), `${who}: NOVA level ${L}`);
+      h = e.hp;
+      for (let i = 0; i < 40; i++) updateAbilities(w, DT, null);
+      hpLost(h - e.hp, want(w, kind, 'nova', A.nova.master.damage), `${who}: Nachbeben`);
+      // DASH through it, then Phantomschlag at the end point
+      w = world();
+      e = target(w, kind, 60);
+      h = e.hp;
+      assert.equal(sim.useAbility(w, 'dash'), true);
+      for (let n = 0; w.abilities.dashT > 0; n++) {
+        assert.ok(n < 120, 'the dash ends');
+        updateAbilities(w, DT, null);
+      }
+      hpLost(h - e.hp, want(w, kind, 'dash', 1 + A.dash.master.damage), `${who}: DASH level ${L} + Phantomschlag`);
+      // STORM: every tick, then Kollaps
+      w = world();
+      e = target(w, kind, 100);
+      h = e.hp;
+      assert.equal(sim.useAbility(w, 'storm'), true);
+      for (let n = 0; w.abilities.stormT > 0; n++) {
+        assert.ok(n < 1000, 'the storm ends');
+        updateAbilities(w, DT, null);
+      }
+      hpLost(h - e.hp, want(w, kind, 'storm', ticks + A.storm.master.damage), `${who}: STORM level ${L} (${ticks} ticks) + Kollaps`);
+    }
+  });
+
+  test('2.0.4: bossDirector 0 turns the boss rule off – bosses take the horde’s hit again', () => {
+    // 2.0.4 review: CONFIG.abilities names 0 as the off switch (a comparison, a roll-back). Without the guard in
+    // bossScale, min(0, director) / director would make every boss immune to the abilities instead.
+    const keep = A.bossDirector;
+    try {
+      A.bossDirector = 0;
+      for (const [type, kind] of [['boss4', 2], ['hunter', 1]]) {
+        const w = bare({ zoneIndex: 3, heat: CONFIG.heat.max });
+        w.director.hpMul = 8;
+        const p = w.player;
+        const boss = spawnBossAt(w, type, kind, p.x + 90, p.y);
+        const horde = dummy(w, -90, 0);
+        const bh = boss.hp;
+        const hh = horde.hp;
+        assert.equal(sim.useAbility(w, 'nova'), true);
+        hpLost(hh - horde.hp, expectDmg(w, 'nova', 1), `${type}: the horde`);
+        hpLost(bh - boss.hp, expectDmg(w, 'nova', 1) * w.stats.bossDamage, `${type} takes the horde’s hit`);
+      }
+    } finally {
+      A.bossDirector = keep;
+    }
+  });
+
   test('VOID STORM: ticks every tickEvery s for its duration where it was cast, pulls normal enemies, never bosses', () => {
     const w = bare();
     const p = w.player;

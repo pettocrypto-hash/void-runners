@@ -54,6 +54,8 @@ Plus: its own soundtrack, vibration, offline play, portrait or landscape, in Eng
 ## What's new in version 2.0.4 (draft, max. 500 characters)
 
 New in 2.0.4:
+• More challenge: zone bosses from the SYNTH DESERT on take more hits. Special attacks hit bosses and mini-bosses less hard (bought levels too), the horde as before. High Heat gets harder, the daily stays the same.
+• 18 achievements give fewer credits; rewards you already have stay.
 • Starter Chrome and Hologram with a new look of their own
 • Core Boost stays unlocked, even when new upgrades arrive
 • Small improvements and fixes

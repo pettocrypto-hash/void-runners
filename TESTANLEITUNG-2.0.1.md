@@ -98,8 +98,10 @@ nichts an die Rangliste und zeigt nur Test-Werbung.
 
 ## Kurztest 2.0.4 (versionCode 20004)
 
-2.0.4 bringt höhere Preise für die exklusiven Skins, zwei neu gestaltete Skins und die Kernboost-Regel für
-spätere Updates. Vorher in der Play Console: die Preise von `skinghost` (4,99 €) und `skinsolar` (9,99 €) geändert
+2.0.4 bringt höhere Preise für die exklusiven Skins, zwei neu gestaltete Skins, die Kernboost-Regel für
+spätere Updates und mehr Schwierigkeit: stärkere Zonen-Bosse 2–4 und Attacken gegen Bosse mit festem Maß (beides
+nicht in der Daily), dazu weniger Credits aus einmaligen Erfolgen. Der ausführliche Handy-Test steht in
+`PLAN-SCHWIERIGKEIT.md`. Vorher in der Play Console: die Preise von `skinghost` (4,99 €) und `skinsolar` (9,99 €) geändert
 (siehe `QA-BERICHT-2.0.md`). Die App zeigt immer den Preis von Google Play.
 
 1. **PREMIUM:** Die Pakete heißen wie bisher 5.000, 15.000 und 35.000 Credits, das Starterpaket nennt 10.000
@@ -116,6 +118,12 @@ spätere Updates. Vorher in der Play Console: die Preise von `skinghost` (4,99 �
    sieht die Karte wie bisher mit „Stufe n/25“.
 5. **Web-Demo** (Browser, nicht die App; lokal mit `npm run serve`, denn die Demo auf GitHub Pages bleibt
    bis zum Push 2.0.3): Neon-Geist und Sonnensturm zeigen „Nur in der Android-App“ statt eines Kaufknopfs.
+6. **Erfolge:** Unter ERFOLGE zeigen offene Erfolge die neuen Beträge, zum Beispiel „Raus hier!“ 100 Credits
+   (vorher 200), „Overseer offline“ 300 (vorher 500) und „Sturmbrecher“ 1.500 Credits und den Skin. Schon
+   erhaltene zeigen ihren Haken und keinen Betrag mehr, nur den Skin, falls es einen gab; der Kontostand bleibt.
+7. **Bosse:** Der SANDWURM (SYNTH-WÜSTE) hält spürbar länger durch als in 2.0.3. Ein VOID STORM nimmt TEMPEST nur
+   ein kleines Stück vom Balken. Gegen die normale Horde wirken die Attacken wie bisher, und JÄGER und PHALANX
+   halten so viel aus wie in 2.0.3.
 
 ## Rückmeldung
 

@@ -16,11 +16,12 @@ import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
 
-function heatMods(zone, heat) {
+function heatMods(zone, heat, daily) {
   const h = CONFIG.heat;
   return {
     hp: (zone.hpMul ?? 1) * (1 + heat * h.hp),
-    bossHp: (zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
+    // 2.0.4 review: the daily keeps the 2.0.3 zone boss (zone.dailyBossHpMul, see CONFIG.zones)
+    bossHp: ((daily ? zone.dailyBossHpMul : undefined) ?? zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
     // 2.0: mini-bosses (zone.miniHpMul, default the zone boss multiplier)
     miniHp: (zone.miniHpMul ?? zone.bossHpMul ?? zone.hpMul ?? 1) * (1 + heat * h.hp),
     damage: (zone.damageMul ?? 1) * (1 + heat * h.damage),
@@ -133,7 +134,7 @@ export function createWorld(opts = {}) {
     characterId,
     character: CONFIG.characters[characterId],
     meta,
-    mods: heatMods(zone, heat),
+    mods: heatMods(zone, heat, daily),
     player: createPlayer(characterId, opts.skin),
     enemies: pools.enemies,
     bullets: createBulletPool(),

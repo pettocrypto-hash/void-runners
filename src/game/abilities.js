@@ -13,7 +13,9 @@
 //     used: { nova, dash, storm } }
 // Level L (opts.meta.abilities, 1 … maxLevel, daily always 1): cooldown × (1 + cooldownPerLevel × (L − 1)),
 // damage × (1 + damagePerLevel × (L − 1)); the damage also scales with the run like the ION-STURM strikes
-// (× director.hpMul × mods.hp) and with the build (× stats.damage). Every hit goes through damageEnemy
+// (× director.hpMul × mods.hp) and with the build (× stats.damage); bosses take it on a fixed scale (2.0.4,
+// bossScale: director up to CONFIG.abilities.bossDirector, zone and heat like their own HP; the daily keeps the
+// 2.0.3 rule). Every hit goes through damageEnemy
 // (crits, PHALANX shield: the knockback direction points away from the source).
 // Events: 'ability' (player, v radius | distance, a id 1…3, b level), 'abilityReady' (player, a id,
 // b level), 'voidTick' (centre, v radius, a enemies hit), 'dashHit' (enemy, v damage dealt, ref colour),
@@ -32,6 +34,21 @@ import { segDist2 } from './hazards.js';
 const AC = CONFIG.abilities;
 export const ABILITY_IDS = AC.order;
 const EPS = 1e-9;
+
+// 2.0.4 balance (user feedback 04.12.2026: the bosses fell at the first try): ability damage follows the horde's
+// HP (× director.hpMul × mods.hp), a boss's HP only zone and heat (mods.bossHp / miniHp) – late in a run and in
+// the higher zones an ability took far more of a boss than early in zone 1 (one VOID STORM 12–23 % of TEMPEST).
+// Against bosses the director counts up to AC.bossDirector, and zone and heat count like the boss's own HP, so a
+// hit takes the same share of a boss everywhere (same base HP). The horde is unchanged; bossDirector 0: off.
+function bossScale(world, e) {
+  // 2.0.4 review: the daily keeps the 2.0.3 rule – 2.0.1–2.0.3 still post to the same daily boards (worker
+  // MIN_VERSION 2.0.1), and the daily promises the same world for all (zones[].dailyBossHpMul likewise)
+  if (world.daily) return 1;
+  const d = world.director.hpMul;
+  const m = world.mods;
+  if (!(e.boss > 0) || !(AC.bossDirector > 0) || !(d > 0) || !(m.hp > 0)) return 1;
+  return (Math.min(AC.bossDirector, d) / d) * ((e.boss === 2 ? m.bossHp : m.miniHp) / m.hp);
+}
 
 /** Level of ability `key` from MetaBonuses (meta.abilities[key]), clamped to 1 … maxLevel (default 1). */
 export function abilityLevel(meta, key) {
@@ -105,7 +122,7 @@ function masterWave(world, id, x, y, R, dmg, knockback) {
     const rr = R + e.r;
     if (dx * dx + dy * dy >= rr * rr) continue;
     if (dx === 0 && dy === 0) dx = 1;
-    damageEnemy(world, e, dmg, dx, dy, knockback, null);
+    damageEnemy(world, e, dmg * bossScale(world, e), dx, dy, knockback, null);
     hits++;
   }
   world.events.emit('abilityMaster', x, y, R, id, hits, null);
@@ -178,7 +195,7 @@ function nova(world, level) {
     const rr = R + e.r;
     if (dx * dx + dy * dy >= rr * rr) continue;
     if (dx === 0 && dy === 0) dx = 1;
-    damageEnemy(world, e, dmg, dx, dy, c.knockback, null);
+    damageEnemy(world, e, dmg * bossScale(world, e), dx, dy, c.knockback, null);
   }
   if (c.clearBullets) clearEnemyBullets(world, p.x, p.y, R);
 }
@@ -225,7 +242,7 @@ function dashStep(world, ab, dt) {
     const ex = e.x;
     const ey = e.y;
     const color = e.color;
-    const dealt = damageEnemy(world, e, dmg, kx, ky, 0, null);
+    const dealt = damageEnemy(world, e, dmg * bossScale(world, e), kx, ky, 0, null);
     world.events.emit('dashHit', ex, ey, dealt, 0, 0, color);
   }
   if (ended && master('dash', ab.dash)) {
@@ -253,7 +270,7 @@ function stormStep(world, ab, dt) {
       const dy = e.y - cy;
       const rr = R + e.r;
       if (dx * dx + dy * dy >= rr * rr) continue;
-      damageEnemy(world, e, dmg, dx, dy, 0, null); // (0, 0): dead centre counts as unshielded
+      damageEnemy(world, e, dmg * bossScale(world, e), dx, dy, 0, null); // (0, 0): dead centre counts as unshielded
       hits++;
     }
     world.events.emit('voidTick', cx, cy, R, hits, 0, null);

@@ -4,8 +4,9 @@
 // Taken back the same day, before any build or Play Console step (commit 5f8d6f7): a ladder of 25.000 /
 // 75.000 / 200.000 credits under new Play ids (credits25k / credits75k / credits200k), the starter pack at
 // 50.000, the skins at 9,99 € / 19,99 € and `retired` for the 2.0 packs. It rested on "a run already keeps
-// over 4.000 credits" – a first run through OVERSEER does, but ≈ 3.750 of that are one-time achievement
-// rewards; an early run in zone 1 keeps a few hundred (ARCHITECTURE.md §29). The withdrawn ids never reached Play.
+// over 4.000 credits" – a first run through OVERSEER did in 2.0.3, but ≈ 3.750 of that were one-time achievement
+// rewards (1.650 since the 2.0.4 balance, ARCHITECTURE.md §30); an early run in zone 1 keeps a few hundred
+// (ARCHITECTURE.md §29). The withdrawn ids never reached Play.
 // The web demo's app-only skins have a 2.0.4 test in services.test.mjs as well.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

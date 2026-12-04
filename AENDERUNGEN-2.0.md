@@ -6,11 +6,18 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
 
 ## 2.0.4 (vorbereitet am 04.12.2026, versionCode 20004)
 
+- **Mehr Herausforderung** (Rückmeldung vom 04.12.2026: zu schnell zu viele Credits, Bosse im ersten Versuch besiegt):
+  - Die Zonen-Bosse von SYNTH-WÜSTE, VOID-KERN und ION-STURM halten 35 % mehr aus. JÄGER und PHALANX bleiben, wie sie waren.
+  - Spezialattacken treffen Bosse mit festem Maß. Gegen Bosse werden sie nicht mehr stärker, je länger der Run dauert und je höher Zone und Heat sind. Das gilt auch für gekaufte Stufen. Gegen die Horde bleibt alles gleich.
+  - 18 einmalige Erfolge zahlen etwa die Hälfte, die zehn eines ersten Runs 1.650 statt 3.750 Credits. Schon erhaltene Belohnungen bleiben.
+  - Unter ERFOLGE zeigen schon erhaltene Erfolge keinen Betrag mehr, nur den Skin, falls es einen gab.
+  - Die Daily bleibt, wie sie war: Dort gelten die Boss-Regeln von 2.0.3, denn ältere Versionen tragen auf dieselben Daily-Bretter ein.
+  - Details: `ARCHITECTURE.md` §30, `PLAN-SCHWIERIGKEIT.md`.
 - **Exklusive Skins:** Neon-Geist 4,99 €, Sonnensturm 9,99 € (vorher 0,99 € und 1,99 €), nur noch in der App (die Web-Demo zeigt „Nur in der Android-App“).
 - **Neuer Look:** Starter-Chrom mit Chrom-Reflex, Lichtstern und Kupferspur; Hologramm mit Projektionsrahmen, Scanlinien und kurzer Bildstörung.
 - **Kernboost bleibt freigeschaltet**, auch wenn spätere Updates neue Upgrades bringen. Die gesperrte Karte sagt das, und die Freischaltung wird sofort gespeichert.
 - **Kleinigkeiten:** Das Starterpaket meldet nach dem Kauf seine Credits, nicht nur den Skin. Die Skin-Effekte in Skin-Leiste, Shop und Angebot ruhen im Akku-Leerlauf, und Starter-Chroms Glanz flackert nicht mehr, wenn man genau entlang der Lichtachse fliegt.
-- Details: `ARCHITECTURE.md` §19 und §29, offene Schritte in der Play Console: `QA-BERICHT-2.0.md`.
+- Details: `ARCHITECTURE.md` §19, §29 und §30, offene Schritte in der Play Console: `QA-BERICHT-2.0.md`.
 
 ## Neu im Spiel
 

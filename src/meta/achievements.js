@@ -9,7 +9,8 @@
 //   achievementsView(profile) → [{ id, name, desc, icon, unlocked, unlockedAt, progress, target, pct,
 //                                  progressText, reward, rewardText }]   config order
 //        progress = min(value, target) (= target once unlocked), pct whole % (100 only when reached),
-//        progressText '7 / 10', '5:12 / 8:00' (times), '48 / 50 %' (collection)
+//        progressText '7 / 10', '5:12 / 8:00' (times), '48 / 50 %' (collection); reward / rewardText what it
+//        pays – once unlocked only the skin it gave (2.0.4: no credit amount, see achievementsView)
 //   achievementCounts(profile) → { unlocked, total, ready }   ready = reached but not yet checked
 //   isAchievementUnlocked(profile, id) → boolean
 //
@@ -236,7 +237,11 @@ export function achievementsView(profile) {
     const value = achievementValue(profile, a.stat);
     const progress = unlocked ? goal : Math.min(value, goal);
     const pct = unlocked || value >= goal ? 100 : Math.min(99, Math.floor((value * 100) / goal));
+    // 2.0.4 review (18 rewards about halved, CONFIG.achievements): the profile keeps only the unlock time, not what
+    // was paid – a 2.0.3 player got the old amount, and the new one next to ERHALTEN would read as a cut after the
+    // fact. Once unlocked, the view shows only the skin it gave; an open achievement shows what it will pay.
     const reward = copyReward(a.reward);
+    const shown = unlocked ? (reward.skin ? { skin: reward.skin } : {}) : reward;
     return {
       id: a.id,
       name: a.name,
@@ -248,8 +253,8 @@ export function achievementsView(profile) {
       target: goal,
       pct,
       progressText: fmtValue(a.stat, progress) + ' / ' + fmtValue(a.stat, goal) + (a.stat === 'collectionPct' ? NUM.pct : ''),
-      reward,
-      rewardText: rewardText(reward),
+      reward: shown,
+      rewardText: rewardText(shown),
     };
   });
 }

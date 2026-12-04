@@ -818,8 +818,9 @@ export const CONFIG = {
   // Bosses (stage 2, src/game/bosses.js). They live in the enemy pool with `boss` = 1 (mini-boss) /
   // 2 (zone boss), `type` = the key below, and their own AI. name/title/color/accent/shape/radius are
   // read by render and UI. hp = value at heat 0 in zone 1 at the scheduled time; the simulation
-  // scales it with zone.bossHpMul and heat (world.mods.bossHp), repeat mini-bosses with hpRepeat per
-  // repeat; damage with zone.damageMul and heat (world.mods.damage).
+  // scales it with zone.bossHpMul and heat (world.mods.bossHp; mini-bosses with zone.miniHpMul, default
+  // bossHpMul: world.mods.miniHp), repeat mini-bosses with hpRepeat per repeat; damage with zone.damageMul and
+  // heat (world.mods.damage). The special abilities hit them on a fixed scale (abilities.bossDirector, 2.0.4).
   // Measured targets (bot, typical build, see tests/sim.test.mjs): JÄGER 12–25 s at 2:00 and 4:00,
   // zone boss 40–75 s at 5:00.
   //
@@ -1141,7 +1142,7 @@ export const CONFIG = {
   // Progression length: levels 1–3 grow ≈ ×2.75 per level (×3.2 for armor / regen / reroll, ×3 for
   // the vault), the top levels jump (5-level upgrades: level 4 ≈ ×4.4, level 5 ≈ ×4.1; the last level
   // of armor / regen / reroll / vault ≈ ×6; Phönix-Protokoll 30,000), because a late run keeps
-  // 10–30× an early one: heat (credits up to ×3.5), zone (creditMul up to 2.2), Schmuggler-Chip.
+  // 10–30× an early one: heat (credits up to ×3.5), zone (creditMul up to 3.0, ION-STURM), Schmuggler-Chip.
   // All levels together: 362,440 credits (2.0 Phase 6: + Spezialkern, Blitzableiter, Bossbrecher =
   // 470,460, every level below Phönix; the careers below were measured before them). Careers (stage 3: real src/game +
   // src/meta, 0.2-s-reaction bot in the highest unlocked zone, 55 % portal-3 extractions / 25 % full runs / 20 % deaths,
@@ -1149,6 +1150,9 @@ export const CONFIG = {
   // complete the shop after ≈ 18–20 days (≈ 6.5–8 h of play, then ≈ 25–30k credits a day), weak
   // builds (random cards) ≈ 33 days, one run a day ≈ 66 days; the first upgrade comes after run 1.
   // Before (zone-1 gate, 182,440 credits, Phönix 15,000) a regular player completed it after ≈ 11 days.
+  // 2.0.4 (chained careers with ION-STURM, 04.12.2026): far faster than that target – a 0.2-s bot paid for all
+  // upgrades after 39–43 runs (≈ day 10 at 4 runs a day, late days 50–63k). 2.0.4 made the one-time rewards and
+  // the zone bosses 2–4 harder (ARCHITECTURE §30); the late economy of skilled players is still above target.
   // Gate (tests/sim.test.mjs): all levels together ≥ 45 × and the priciest level ≥ 3 × the credits
   // a fully upgraded 3-minute run at max heat keeps in the top zone, where a maxed player farms
   // (≈ 6,800; the same run in zone 1 keeps ≈ 2,900).
@@ -1222,7 +1226,8 @@ export const CONFIG = {
   // Income on top of runs (≈ per day for a regular player, measured stage 3): login ≈ 310, missions
   // ≈ 500 (3 runs/day; a new player ≈ 230), daily 150, free pass ≈ 125, plus the mining bot. Early
   // that is about two thirds of what 5 zone-1 runs keep (≈ 1,600); late it fades: a maxed player's
-  // runs keep ≈ 5–7k each in zone 3, ≈ 25–30k a day at 4 runs. Careers (see shop; measured without
+  // runs keep ≈ 5–7k each in zone 3, ≈ 25–30k a day at 4 runs (stage 3; in ION-STURM at high heat 2.0.4 measured
+  // 50–63k a day for a skilled player, ARCHITECTURE §30). Careers (see shop; measured without
   // CREDITS VERDOPPELN, which doubles a run's kept credits): the upgrades last
   // ≈ 2.5–3 weeks at 4 runs a day, ≈ 5 weeks with weak builds, ≈ 9–10 weeks at one run a day; the
   // collector skins (cosmetics) and Kernboost keep credits worth earning after that. Mining is ≈ 9 % of a
@@ -1401,7 +1406,8 @@ export const CONFIG = {
       matrix: { name: t('Matrix'), desc: t('Grüner Code, der nie schläft.'), color: '#00ff9c', trail: '#00c46a', source: 'shop', cost: 12000 },
       aurora: { name: t('Polarlicht'), desc: t('Türkis mit wandernder Lila-Spur.'), color: '#7fffd4', trail: '#c77dff', source: 'shop', cost: 25000 },
       // Collector skins: the credit sink once the upgrade shop is complete (a regular player after
-      // ≈ 18–20 days, then earning ≈ 25–30k a day owns them on ≈ day 30; months at one run a day).
+      // ≈ 18–20 days, then earning ≈ 25–30k a day owns them on ≈ day 30; months at one run a day – stage-3
+      // numbers, ION-STURM pays more: ARCHITECTURE §30).
       cobalt: { name: t('Kobalt'), desc: t('Tiefes Neonblau mit eisiger Spur.'), color: '#4d7cff', trail: '#9fe8ff', source: 'shop', cost: 50000 },
       volt: { name: t('Hochspannung'), desc: t('Funkengelb mit Lichtbogen-Spur.'), color: '#f4ff3a', trail: '#3ef6ff', source: 'shop', cost: 100000 },
       // 2.0.4 (user request 04.12.2026): the dearest credit skin gets a look of its own – a projection
@@ -1470,44 +1476,50 @@ export const CONFIG = {
   // ARCHITECTURE.md 14.4: extractions, kills, miniBossKills, zoneClear<i>, bestHeat, bestCombo,
   // bestLevel, bestTime, evolutions, collectEvolutions, charactersOwned, collectionPct, dailyDays,
   // loginClaims, creditsEarned; stage 4: overclock = profile.overclock, the Kernboost level).
+  // 2.0.4 balance (user feedback 04.12.2026: credits came too fast): the ten achievements a first run through
+  // OVERSEER unlocks paid 3.750 (≈ 75 % of a skilled player's first run; all one-time achievements together were
+  // ≈ 64 % of that player's first day), the boss chain of the first days 11.900 more – now 1.650 and 6.250 (the ids:
+  // FIRST_RUN and FIRST_DAYS in tests/balance-2.0.4.test.mjs). Ids, goals and skins stay; rewards already paid stay
+  // paid, and ERFOLGE shows no amount for an unlocked one (achievementsView). The run's own credits are untouched
+  // (ARCHITECTURE §30).
   achievements: [
-    { id: 'extract1', name: t('Raus hier!'), desc: t('Extrahiere zum ersten Mal.'), stat: 'extractions', n: 1, reward: { credits: 200 } },
+    { id: 'extract1', name: t('Raus hier!'), desc: t('Extrahiere zum ersten Mal.'), stat: 'extractions', n: 1, reward: { credits: 100 } },
     { id: 'extract10', name: t('Fluchthelfer'), desc: t('Extrahiere 10-mal.'), stat: 'extractions', n: 10, reward: { credits: 500 } },
     { id: 'extract50', name: t('Phantom'), desc: t('Extrahiere 50-mal.'), stat: 'extractions', n: 50, reward: { credits: 1500, skin: 'veteran' } },
-    { id: 'kills1k', name: t('Aufräumer'), desc: t('Besiege 1.000 Gegner.'), stat: 'kills', n: 1000, reward: { credits: 200 } },
-    { id: 'kills10k', name: t('Schwarmbrecher'), desc: t('Besiege 10.000 Gegner.'), stat: 'kills', n: 10000, reward: { credits: 800 } },
+    { id: 'kills1k', name: t('Aufräumer'), desc: t('Besiege 1.000 Gegner.'), stat: 'kills', n: 1000, reward: { credits: 100 } },
+    { id: 'kills10k', name: t('Schwarmbrecher'), desc: t('Besiege 10.000 Gegner.'), stat: 'kills', n: 10000, reward: { credits: 400 } },
     { id: 'kills100k', name: t('Legende der Straße'), desc: t('Besiege 100.000 Gegner.'), stat: 'kills', n: 100000, reward: { credits: 3000 } },
-    { id: 'mini1', name: t('Jäger gejagt'), desc: t('Besiege einen Mini-Boss.'), stat: 'miniBossKills', n: 1, reward: { credits: 250 } },
-    { id: 'mini10', name: t('Trophäensammler'), desc: t('Besiege 10 Mini-Bosse.'), stat: 'miniBossKills', n: 10, reward: { credits: 800 } },
-    { id: 'boss1', name: t('Overseer offline'), desc: t('Besiege den OVERSEER.'), stat: 'zoneClear0', n: 1, reward: { credits: 500 } },
-    { id: 'boss2', name: t('Wurmfänger'), desc: t('Besiege den SANDWURM.'), stat: 'zoneClear1', n: 1, reward: { credits: 800 } },
-    { id: 'boss3', name: t('Herzstillstand'), desc: t('Besiege das VOID-HERZ.'), stat: 'zoneClear2', n: 1, reward: { credits: 1500 } },
+    { id: 'mini1', name: t('Jäger gejagt'), desc: t('Besiege einen Mini-Boss.'), stat: 'miniBossKills', n: 1, reward: { credits: 100 } },
+    { id: 'mini10', name: t('Trophäensammler'), desc: t('Besiege 10 Mini-Bosse.'), stat: 'miniBossKills', n: 10, reward: { credits: 400 } },
+    { id: 'boss1', name: t('Overseer offline'), desc: t('Besiege den OVERSEER.'), stat: 'zoneClear0', n: 1, reward: { credits: 300 } },
+    { id: 'boss2', name: t('Wurmfänger'), desc: t('Besiege den SANDWURM.'), stat: 'zoneClear1', n: 1, reward: { credits: 400 } },
+    { id: 'boss3', name: t('Herzstillstand'), desc: t('Besiege das VOID-HERZ.'), stat: 'zoneClear2', n: 1, reward: { credits: 800 } },
     // 2.0 (appended in the list's order of bosses; ids never change)
-    { id: 'boss4', name: t('Sturmbrecher'), desc: t('Besiege TEMPEST im Ion-Sturm.'), stat: 'zoneClear3', n: 1, reward: { credits: 2500, skin: 'stormrider' } },
+    { id: 'boss4', name: t('Sturmbrecher'), desc: t('Besiege TEMPEST im Ion-Sturm.'), stat: 'zoneClear3', n: 1, reward: { credits: 1500, skin: 'stormrider' } },
     // 2.0 Phase 3: the achievement skins (stats: kills_<type> = collection kills of one enemy type,
     // zoneTime<i> = best time in zone i, zonesCleared = zones whose boss was beaten)
-    { id: 'funke500', name: t('Kurzschluss'), desc: t('Besiege 500 Funken.'), stat: 'kills_funke', n: 500, reward: { credits: 1500, skin: 'glitch' } },
+    { id: 'funke500', name: t('Kurzschluss'), desc: t('Besiege 500 Funken.'), stat: 'kills_funke', n: 500, reward: { credits: 750, skin: 'glitch' } },
     // 2.0 Phase 4
-    { id: 'phalanx1', name: t('Schildbrecher'), desc: t('Besiege die PHALANX.'), stat: 'kills_phalanx', n: 1, reward: { credits: 400 } },
+    { id: 'phalanx1', name: t('Schildbrecher'), desc: t('Besiege die PHALANX.'), stat: 'kills_phalanx', n: 1, reward: { credits: 150 } },
     { id: 'storm8', name: t('Auge des Sturms'), desc: t('Überlebe 8 Minuten im Ion-Sturm.'), stat: 'zoneTime3', n: 480, reward: { credits: 2000, skin: 'stormrunner' } },
-    { id: 'allBosses', name: t('Weltenbrecher'), desc: t('Besiege alle vier Zonen-Bosse.'), stat: 'zonesCleared', n: 4, reward: { credits: 3000, skin: 'worldbreaker' } },
+    { id: 'allBosses', name: t('Weltenbrecher'), desc: t('Besiege alle vier Zonen-Bosse.'), stat: 'zonesCleared', n: 4, reward: { credits: 1500, skin: 'worldbreaker' } },
     { id: 'heat3', name: t('Es wird warm'), desc: t('Erreiche Heat 3.'), stat: 'bestHeat', n: 3, reward: { credits: 300 } },
     { id: 'heat6', name: t('Glühend'), desc: t('Erreiche Heat 6.'), stat: 'bestHeat', n: 6, reward: { credits: 800 } },
     { id: 'heat10', name: t('Kernschmelze'), desc: t('Erreiche Heat 10.'), stat: 'bestHeat', n: 10, reward: { credits: 2500 } },
-    { id: 'combo100', name: t('Im Fluss'), desc: t('Erreiche eine ×100-Combo.'), stat: 'bestCombo', n: 100, reward: { credits: 300 } },
+    { id: 'combo100', name: t('Im Fluss'), desc: t('Erreiche eine ×100-Combo.'), stat: 'bestCombo', n: 100, reward: { credits: 100 } },
     // ×100 falls in an ordinary first run (a nice early reward); ×300 did too, so the second combo
     // goal matches the top daily-mission tier (a good day of a regular player, stage-3 measurements)
-    { id: 'combo500', name: t('Unaufhaltsam'), desc: t('Erreiche eine ×500-Combo.'), stat: 'bestCombo', n: 500, reward: { credits: 800 } },
-    { id: 'level30', name: t('Hochgerüstet'), desc: t('Erreiche Level 30 in einem Run.'), stat: 'bestLevel', n: 30, reward: { credits: 400 } },
+    { id: 'combo500', name: t('Unaufhaltsam'), desc: t('Erreiche eine ×500-Combo.'), stat: 'bestCombo', n: 500, reward: { credits: 300 } },
+    { id: 'level30', name: t('Hochgerüstet'), desc: t('Erreiche Level 30 in einem Run.'), stat: 'bestLevel', n: 30, reward: { credits: 150 } },
     { id: 'survive8', name: t('Überstunden'), desc: t('Überlebe 8 Minuten in einem Run.'), stat: 'bestTime', n: 480, reward: { credits: 600 } },
-    { id: 'evolve1', name: t('Mutation'), desc: t('Entwickle deine erste Waffe.'), stat: 'evolutions', n: 1, reward: { credits: 200 } },
+    { id: 'evolve1', name: t('Mutation'), desc: t('Entwickle deine erste Waffe.'), stat: 'evolutions', n: 1, reward: { credits: 100 } },
     { id: 'evolveAll', name: t('Vollendet'), desc: t('Entdecke alle Evolutionen.'), stat: 'collectEvolutions', n: 6, reward: { credits: 1500 } },
     { id: 'runners', name: t('Crew komplett'), desc: t('Schalte alle Runner frei.'), stat: 'charactersOwned', n: 3, reward: { credits: 1000 } },
-    { id: 'book50', name: t('Archivar'), desc: t('Fülle das Sammelbuch zur Hälfte.'), stat: 'collectionPct', n: 50, reward: { credits: 500 } },
+    { id: 'book50', name: t('Archivar'), desc: t('Fülle das Sammelbuch zur Hälfte.'), stat: 'collectionPct', n: 50, reward: { credits: 250 } },
     { id: 'book100', name: t('Chronist'), desc: t('Fülle das Sammelbuch komplett.'), stat: 'collectionPct', n: 100, reward: { credits: 2000 } },
     { id: 'daily7', name: t('Stammgast'), desc: t('Spiele die Daily Challenge an 7 Tagen.'), stat: 'dailyDays', n: 7, reward: { credits: 700 } },
     { id: 'login7', name: t('Treue'), desc: t('Hole 7 Tagesboni ab.'), stat: 'loginClaims', n: 7, reward: { credits: 500 } },
-    { id: 'earn10k', name: t('Schmugglerkönig'), desc: t('Verdiene insgesamt 10.000 Credits.'), stat: 'creditsEarned', n: 10000, reward: { credits: 1000 } },
+    { id: 'earn10k', name: t('Schmugglerkönig'), desc: t('Verdiene insgesamt 10.000 Credits.'), stat: 'creditsEarned', n: 10000, reward: { credits: 500 } },
     // stage 4: a late-game goal of the shop (≈ 406k credits spent on Kernboost; was
     // "Übertaktet" with the old name – read as the passive Übertakter)
     { id: 'overclock10', name: t('Volle Kraft'), desc: t('Bring Kernboost auf Stufe 10.'), stat: 'overclock', n: 10, reward: { credits: 5000 } },
@@ -1531,9 +1543,9 @@ export const CONFIG = {
   // ladder of 25.000 / 75.000 / 200.000 credits (new ids credits25k / credits75k / credits200k, the starter
   // pack at 50.000, the 2.0 packs `retired`) was taken back the same day, before any build or Play Console
   // step (commit 5f8d6f7): it rested on "a run already keeps over 4.000 credits". A first run through
-  // OVERSEER does – but ≈ 3.750 of that are one-time achievement rewards, plus the day's missions and the
-  // login bonus; an early run in zone 1 keeps a few hundred (late ION-STURM runs at heat 3+ keep over 4.000;
-  // ARCHITECTURE §29). An id created in the Play Console is
+  // OVERSEER did in 2.0.3 – but ≈ 3.750 of that were one-time achievement rewards (1.650 since the 2.0.4 balance,
+  // ARCHITECTURE §30), plus the day's missions and the login bonus; an early run in zone 1 keeps a few hundred
+  // (late ION-STURM runs at heat 3+ keep over 4.000; ARCHITECTURE §29). An id created in the Play Console is
   // never removed or renamed: an open purchase of it would be neither credited nor settled.
   //   appOnly: true – the web demo never sells it (its free test purchase would give the skin away); the
   //     app does. Owned stays owned: a demo test purchase from before is still restored.
@@ -1624,7 +1636,14 @@ export const CONFIG = {
       hpMul: 1.4,
       damageMul: 1.1,
       xpMul: 1.3,
-      bossHpMul: 1.2, // stage 2: boss hp × this instead of hpMul (bosses would turn into sponges)
+      // stage 2: boss hp × this instead of hpMul (bosses would turn into sponges). 2.0.4 balance (user feedback
+      // 04.12.2026: the bosses fell at the first try): the zone bosses of zones 2–4 × 1,35 (here 1,2 → 1,62);
+      // the mini-bosses keep their 2.0.3 HP through miniHpMul (default: bossHpMul). dailyBossHpMul (2.0.4 review):
+      // the daily keeps the 2.0.3 zone boss – 2.0.1–2.0.3 still post to the same daily boards (worker MIN_VERSION
+      // 2.0.1). Version-coupled like the daily keys: change it only together with MIN_VERSION.
+      bossHpMul: 1.62,
+      dailyBossHpMul: 1.2,
+      miniHpMul: 1.2,
       creditMul: 1.5,
       boss: 'boss2',
       music: 'zone2',
@@ -1637,7 +1656,9 @@ export const CONFIG = {
       hpMul: 2.0,
       damageMul: 1.2,
       xpMul: 1.7,
-      bossHpMul: 1.45,
+      bossHpMul: 1.96, // 2.0.4: × 1,35 (was 1,45), see SYNTH-WÜSTE
+      dailyBossHpMul: 1.45,
+      miniHpMul: 1.45,
       creditMul: 2.2,
       boss: 'boss3',
       music: 'zone3',
@@ -1656,7 +1677,8 @@ export const CONFIG = {
       hpMul: 2.6,
       damageMul: 1.25,
       xpMul: 2.3,
-      bossHpMul: 1.55,
+      bossHpMul: 2.09, // 2.0.4: × 1,35 (was 1,55), see SYNTH-WÜSTE
+      dailyBossHpMul: 1.55,
       // 2.0: the mini-boss (JÄGER) uses this instead of bossHpMul – the storm already keeps the player
       // busy, so its fight stays near the other zones' (default: bossHpMul)
       miniHpMul: 1.2,
@@ -1686,7 +1708,13 @@ export const CONFIG = {
   // tab sells levels 2…maxLevel: costs[level - 1] buys `level`, costs[0] = 0). Values at level L:
   // cooldown × (1 + cooldownPerLevel × (L − 1)), damage × (1 + damagePerLevel × (L − 1)). Damage scales
   // with the director's enemy HP (× world.director.hpMul × world.mods.hp) like the storm's strikes, so an
-  // ability stays worth its cooldown all run; bosses take it too. The daily plays at level 1.
+  // ability stays worth its cooldown all run. The daily plays at level 1.
+  // bossDirector (2.0.4 balance, user feedback 04.12.2026: the bosses fell at the first try): bosses take the
+  // abilities on a fixed scale – the director counts up to this (it is 8 at 5:00, 15 at 6:00), zone and heat count
+  // like the boss's own HP (mods.bossHp / miniHp). Before, one VOID STORM took 12–23 % of TEMPEST, and TEMPEST
+  // fell in ≈ 26 s with a full shop at heat 10; a hit now takes the same share of a boss in every zone and at
+  // every heat (same base HP). The horde takes the abilities as before; the daily keeps the 2.0.3 rule (2.0.1–2.0.3
+  // post to the same boards, zones[].dailyBossHpMul). 0 turns the rule off.
   // unlockZone (2.0, user decision 02.12.2026): the ability unlocks once that zone's boss is beaten
   // (profile.zoneBest[unlockZone].cleared) – NOVA after NEON-DISTRIKT, DASH after SYNTH-WÜSTE, STORM after
   // VOID-KERN. Until then it has no button in the run and the SPEZIAL tab says how to get it.
@@ -1695,6 +1723,7 @@ export const CONFIG = {
   abilities: {
     order: ['nova', 'dash', 'storm'], // positional: HUD buttons top → bottom, input ids 1 / 2 / 3
     maxLevel: 5,
+    bossDirector: 4,
     nova: {
       name: t('NEON NOVA'),
       short: t('NOVA'),

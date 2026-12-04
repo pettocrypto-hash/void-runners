@@ -148,6 +148,13 @@ Wünsche vom 04.12.2026, Details in `ARCHITECTURE.md` §19 (Skins) und §29:
 - **Skins:** Starter-Chrom (Chrom-Reflex, Kupferspur) und Hologramm (Projektionsrahmen, Scanlinien, Bildstörung) haben einen eigenen Look.
 - **Kernboost:** Einmal freigeschaltet, immer freigeschaltet, auch wenn spätere Updates neue Upgrades bringen. Die Freischaltung wird sofort gespeichert, gekaufte Stufen zählen als Beweis, und eine Checkliste mit Wächter-Test regelt spätere Updates.
 - **Prüfung vor dem Commit** (04.12.2026, vier unabhängige Prüfer, jeder Befund gegengeprüft): Kaufwege, Kernboost und Spielstand ohne Fehler. Behoben: Die Skin-Effekte auf Chips, Swatches und Skin-Zeilen liefen im Akku-Leerlauf weiter (seit 2.0.1, mit 2.0.4 auch im Starter-Angebot). Starter-Chroms Glanz flackerte, wenn man genau entlang der Lichtachse flog. Die Kaufmeldung des Starterpakets nannte nur den Skin, nicht die Credits (seit 2.0). Dazu vier Ungenauigkeiten in Doku und Store-Texten. Jede Korrektur hat einen Test, der am alten Stand scheitert.
+- **Schwierigkeit** (Rückmeldung vom 04.12.2026, umgesetzt in deinem Auftrag über Nacht, `ARCHITECTURE.md` §30):
+  - Die Zonen-Bosse 2–4 halten 35 % mehr aus.
+  - Spezialattacken treffen Bosse mit festem Maß.
+  - 18 Erfolge zahlen etwa die Hälfte.
+  - Gemessen mit dem echten Spielcode; Stand, Messwerte, Handy-Test und deine Entscheidungen in `PLAN-SCHWIERIGKEIT.md`.
+  - Kein Server-Deploy nötig: Die Rangliste prüft nur Zeiten, Raten und Punkte pro Zeit; L4 ist grün.
+  - Die Daily behält die Boss-Regeln von 2.0.3 und ist darum in allen Versionen gleich.
 - **Danach** (deine Wahl vom 04.12.2026): Wochen-Herausforderung, freiwillige Erinnerungen und Meisterschaft.
 
 ## Offen – deine Entscheidung
@@ -170,3 +177,16 @@ Wünsche vom 04.12.2026, Details in `ARCHITECTURE.md` §19 (Skins) und §29:
 9. **Play Console für 2.0.4** (nur mit deinem OK): die Preise von `skinghost` auf 4,99 € und `skinsolar` auf 9,99 € ändern. Die App zeigt immer den Preis von Google Play, also zeigt auch 2.0.3 dann schon die neuen Preise. Sonst nichts: keine neuen Pakete; die Credit-Pakete, Starterpaket und Bündel bleiben samt ihren Texten, wie sie sind.
 10. ~~**Frühere Käufer des Starterpakets**~~ – **entfällt (04.12.2026):** Das Starterpaket bleibt bei 10.000 Credits, es gibt nichts nachzureichen.
 11. **Kernboost für neue Spieler** (offen, kein Handlungsbedarf): Heute gilt die Entscheidung vom 02.12.2026: Wer Kernboost noch nie hatte, braucht alle Upgrades auf Max, auch spätere neue. Die Alternative wäre, die Bedingung auf die heutigen 19 Upgrades einzufrieren.
+12. **Schwierigkeit 2.0.4** (offen, vor dem Release): Umgesetzt sind die empfohlenen Pakete A–C. Nach der Prüfung kamen
+    dazu: Die Daily behält die Regeln von 2.0.3, und ERFOLGE zeigt bei erhaltenen Erfolgen keinen Betrag mehr. Zu
+    entscheiden, Einzelheiten in `PLAN-SCHWIERIGKEIT.md`, Abschnitt „Deine Entscheidungen“:
+    - ob es für geübte Spieler reicht: Im Bot-Test gewinnen sie den ersten Versuch bei den Bossen 2–4 weiter in
+      ≈ 4 von 5 Fällen (79 %, vorher 92 %)
+    - gekaufte Spezial-Stufen gegen Bosse
+    - OVERSEER
+    - Stärke der Erfolgs-Kürzung
+    - Reserve-Hebel nach dem Handy-Test
+    - die Daily
+    - Release-Text
+
+    Vor dem Release: der Handy-Test aus dem Plan.

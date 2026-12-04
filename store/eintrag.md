@@ -56,6 +56,8 @@ Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Hoch- oder Querforma
 ## Neuigkeiten in Version 2.0.4 (Entwurf, max. 500 Zeichen)
 
 Neu in 2.0.4:
+• Mehr Herausforderung: Zonen-Bosse ab der SYNTH-WÜSTE halten mehr aus. Spezialattacken treffen Bosse und Mini-Bosse schwächer (auch gekaufte Stufen), die Horde wie bisher. Hohe Heat wird härter, die Daily bleibt gleich.
+• 18 Erfolge geben weniger Credits; schon erhaltene bleiben.
 • Starter-Chrom und Hologramm mit eigenem, neuem Look
 • Kernboost bleibt freigeschaltet, auch wenn neue Upgrades kommen
 • Kleine Verbesserungen und Fehlerbehebungen

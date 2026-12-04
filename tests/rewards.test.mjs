@@ -367,14 +367,14 @@ test('achievements: skin rewards and rewards that unlock the next achievement', 
   assert.deepEqual(got.map((a) => a.id), ['extract1', 'extract10', 'extract50']);
   assert.equal(got[2].rewardText, '1.500 Credits + Skin „Veteran“');
   assert.ok(ownsSkin(p, 'veteran'));
-  assert.equal(p.credits, 200 + 500 + 1500);
+  assert.equal(p.credits, 100 + 500 + 1500); // 2.0.4: extract1 pays 100 (was 200)
 
   // a skin that is already owned pays the duplicate credits instead
   const q = fresh();
   grantSkin(q, 'veteran', NOW);
   q.stats.extractions = 50;
   checkAchievements(q, NOW);
-  assert.equal(q.credits, 200 + 500 + 1500 + CONFIG.cosmetics.duplicateCredits);
+  assert.equal(q.credits, 100 + 500 + 1500 + CONFIG.cosmetics.duplicateCredits);
 
   // collection % is read live: filling the book half unlocks 'Archivar' in the same check
   const r = fresh();

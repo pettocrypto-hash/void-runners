@@ -260,6 +260,7 @@ export async function runJob(job, G = null) {
         }
         input.mx = held.mx;
         input.my = held.my;
+        input.ab = held.ab | 0; // 2.0.4: botInput sets 0 unless the policy says abilities: true
       }
       if (times !== null) {
         const t0 = performance.now();
@@ -573,13 +574,17 @@ async function mainTests() {
   ocMeta.pct.damage = Math.round((ocMeta.pct.damage + OC_LEVEL * CONFIG.shop.overclock.mods.pct.damage) * 1e9) / 1e9;
   const ocJobs = [];
   for (let i = 0; i < 6; i++) ocJobs.push(balJob(`heat-${i}`, 'bot', { zoneIndex: CONFIG.zones.length - 1, heat: CONFIG.heat.max, meta: ocMeta }));
-  const groups = [botJobs, lagJobs, randJobs, sideJobs, fullJobs, metaJobs, idleJobs, detJobs, zoneJobs, lateJobs, dailyJobs, arsenalJobs, ocJobs];
+  // 2.0.4: TEMPEST against the special abilities – the bot fires them (policy.abilities; runJob forwards input.ab),
+  // full shop, max heat, abilities at level 1, never through a portal before the boss. See 'balance 2.0.4: TEMPEST …'.
+  const tempestJobs = [];
+  for (let i = 0; i < 10; i++) tempestJobs.push(balJob(`t4-${i}`, 'bot', { zoneIndex: CONFIG.zones.length - 1, heat: CONFIG.heat.max, meta: MAX_META, policy: { extractAt: 0, extractFinal: true, abilities: true } }));
+  const groups = [botJobs, lagJobs, randJobs, sideJobs, fullJobs, metaJobs, idleJobs, detJobs, zoneJobs, lateJobs, dailyJobs, arsenalJobs, ocJobs, tempestJobs];
   const all = await runInWorkers(groups.flat());
   const take = (() => {
     let at = 0;
     return (n) => all.slice(at, (at += n));
   })();
-  const [botRes, lagRes, randRes, sideRes, fullRes, metaRes, idleRes, detRes, zoneResAll, lateRes, dailyRes, arsenalRes, ocRes] = groups.map((g) => take(g.length));
+  const [botRes, lagRes, randRes, sideRes, fullRes, metaRes, idleRes, detRes, zoneResAll, lateRes, dailyRes, arsenalRes, ocRes, tempestRes] = groups.map((g) => take(g.length));
   dailyRes.forEach((r, i) => Object.assign(r, { grp: dailyJobs[i].grp, view: dailyJobs[i].view }));
   zoneResAll.forEach((r, i) => Object.assign(r, { zoneIndex: zoneJobs[i].zoneIndex, pol: zoneJobs[i].pol }));
   const novaRes = sideRes.filter((r) => r.characterId === 'nova');
@@ -588,7 +593,7 @@ async function mainTests() {
 
   // ----- 1) long runs -------------------------------------------------------------------------
   test('long runs: VEX up to 15 min (bot, lag, lag + random cards), NOVA/KRAIT, full runs, max meta: no exceptions / NaN / pool overflow', () => {
-    for (const r of [...balRes, ...sideRes, ...fullRes, ...metaRes, ...zoneResAll, ...lateRes, ...ocRes]) {
+    for (const r of [...balRes, ...sideRes, ...fullRes, ...metaRes, ...zoneResAll, ...lateRes, ...ocRes, ...tempestRes]) {
       assert.equal(r.error, null, `${r.mode} ${r.seed}: ${r.error}`);
       assert.ok(r.peakEnemies <= CONFIG.limits.enemies);
       assert.ok(r.peakBullets <= CONFIG.limits.bullets);
@@ -813,15 +818,21 @@ async function mainTests() {
     for (const row of rows) {
       if (row.z === 0) continue;
       const name = CONFIG.zones[row.z].name;
-      // target 12–25 s like zone 1; the JÄGER has bossHpMul × the HP here. 2.0.1, measured with 240 seeds
+      // target 12–25 s like zone 1; the JÄGER has miniHpMul × the HP here (2.0.4: his 2.0.3 HP). 2.0.1, measured with 240 seeds
       // per zone: the fights fall in two groups, 5–15 s and 20–70 s, the slow one spread flat over 20–70 s – even
       // 48 seeds put the VOID-KERN median anywhere in 21–41 s (p1–p99 of re-rolled seed sets; 12 seeds:
       // 11–54 s), so no median bound was both stable and tight. The mean of 36 seeds is steadier: VOID-KERN
       // 35 s (p1–p99 26–46 s), SYNTH-WÜSTE and ION-STURM 25 s. ≤ 48 s passes 99.7 % of re-rolls and stops
       // a VOID-KERN JÄGER that fights 50 % longer three times in four (the 12-seed median ≤ 45 s passed 93 %
-      // and stopped it six times in ten). Zone boss beaten 83 / 67 / 58 %: ≥ 35 % holds 99.5 % of the re-rolls.
+      // and stopped it six times in ten). Zone boss beaten 83 / 67 / 58 % (2.0.1): ≥ 35 % held 99.5 % of the re-rolls.
+      // 2.0.4 (zone bosses 2–4 × 1,35, ARCHITECTURE §30): without abilities – the only zone-boss check without them,
+      // the player who never presses SPEZIAL – beaten ≈ 73 / 61 / 39 % (252 / 252 / 504 seeds; ION-STURM 13/30 here).
+      // ≥ 35 % still holds ≈ 100 % of the re-rolls in SYNTH-WÜSTE and VOID-KERN; in ION-STURM it failed 3 of 13
+      // re-rolled 36-seed sets and ≥ 20 % would fail ≈ 1–2 %, so its floor is 15 % (≈ 0.3 %). A TEMPEST beaten in only
+      // 10 % of the fights still fails ≈ 80 % of the sets; with all three abilities he falls in ≈ 85 %.
+      const zbMin = CONFIG.zones[row.z].id === 'storm' ? 0.15 : 0.35;
       assert.ok(row.j1Mean <= 48, `${name}: JÄGER at 2:00 takes ${fmt(row.j1Mean)} s on average (mid meta, target ≤ 25 s, VOID-KERN ≈ 35 s)`);
-      assert.ok(row.zbWon >= row.zbN * 0.35 && row.zbN >= ZONE_GATE_SEEDS / 2, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times`);
+      assert.ok(row.zbWon >= row.zbN * zbMin && row.zbN >= ZONE_GATE_SEEDS / 2, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times (floor ${zbMin * 100} %)`);
       // creditMul must pay off: the zone's better policy earns at least zone 1's better policy
       assert.ok(row.best >= best[0], `${name}: ${fmt(row.best)} kept credits/min vs zone 1 ${fmt(best[0])}`);
     }
@@ -847,7 +858,8 @@ async function mainTests() {
     for (const u of ups) for (let l = 1; l < u.cost.length; l++) assert.ok(u.cost[l] > u.cost[l - 1], `${u.name}: prices rise per level`);
     // measured with careers (real meta, highest unlocked zone, 55 % portal-3 extractions / 25 % full runs /
     // 20 % deaths, cheapest purchase first, all stage-3 income): ≥ 45 K ≈ 6.5–8 h of play – 18–20 days
-    // at 4 runs a day – until the shop is maxed (see CONFIG.shop)
+    // at 4 runs a day – until the shop is maxed (see CONFIG.shop). 2.0.4 careers that farm ION-STURM at high heat
+    // were faster (≈ day 10 for a 0.2-s bot, ARCHITECTURE §30): this K is a portal-3 run, not a heat-10 full run
     assert.ok(sum >= 45 * K, `all shop levels cost ${sum} = ${fmt(sum / K)} × a late run (${fmt(K, 0)}), target ≥ 45 ×`);
     assert.ok(top >= 3 * K, `priciest level ${top} = ${fmt(top / K, 2)} × a late run, target ≥ 3 ×`);
     assert.ok(cheapest <= 150, `cheapest first level ${cheapest}: the first upgrade must come after 1–2 runs`);
@@ -875,6 +887,27 @@ async function mainTests() {
     assert.ok(early >= 20, `only ${fmt(early)} HP lost per minute in minutes 2–4: the horde must still hurt`);
     assert.ok(ocRes.filter((r) => r.summary.revivesUsed > 0).length >= (ocRes.length * 2) / 3, 'most runs need the Phönix revive');
     assert.ok(zb.length < zbN || median(zb) >= 30, `the zone boss falls in ${fmt(median(zb))} s every time: no challenge left`);
+  });
+
+  test('balance 2.0.4: TEMPEST stays a real fight against the special abilities (full shop, max heat)', () => {
+    const won = fights(tempestRes, 2, 300);
+    const n = encounters(tempestRes, 2, 300);
+    console.log(
+      `\n[tempest] VEX, max meta, abilities level 1 (the bot fires them), zone ${CONFIG.zones.length}, heat ${CONFIG.heat.max}, golden portal after the boss: ` +
+        `TEMPEST beaten ${won.length}/${n} (median ${fmt(median(won))} s: ${won.map((d) => fmt(d, 0)).join(' / ')}) · ` +
+        `extracted ${tempestRes.filter((r) => r.state === 'extracted').length}/${tempestRes.length}`,
+    );
+    for (const r of tempestRes) assert.equal(r.error, null, `${r.seed}: ${r.error}`);
+    // 2.0.4 (user feedback 04.12.2026: the bosses fell at the first try): the abilities scaled with the horde's HP
+    // (director × zone × heat), the bosses only with zone and heat – one VOID STORM took 12–23 % of TEMPEST, and
+    // here he fell in ≈ 26 s. Now the abilities hit bosses on a fixed scale (CONFIG.abilities.bossDirector) and the
+    // zone bosses 2–4 have 35 % more HP: ≈ 65 s (bot, 10 seeds). The other gates never fire abilities.
+    // 2.0.4 review: 45 s, not 40. Over 20.000 random 10-seed sets from 50 seeds the median of this setup was
+    // ≥ 48.9 s in 99 % and never below 45 s; without the fixed scale (bossDirector 0, the 35 % HP kept) it is
+    // ≈ 36 s and passes 45 s in 3 % of the sets (40 s: 21 %). abilities.test.mjs guards every single hit path.
+    assert.ok(n >= 8, `only ${n}/${tempestRes.length} runs reached TEMPEST`);
+    assert.ok(won.length >= 3, `TEMPEST beaten only ${won.length}/${n} times: the abilities must still count`);
+    assert.ok(median(won) >= 45 && median(won) <= 120, `TEMPEST falls in ${fmt(median(won))} s (median of the won fights, target 45–120 s)`);
   });
 
   test('director: steady ramp without a wall, overtime keeps enemies speeding up', () => {
@@ -1798,13 +1831,16 @@ async function mainTests() {
     assert.equal(d.heat, 0);
     assert.equal(d.meta, null);
     assert.deepEqual(d.stats, plain.stats, 'meta: null ⇒ no shop bonuses');
-    assert.deepEqual(d.mods, plain.mods);
+    // 2.0.4 review: the daily keeps the 2.0.3 zone boss (zones[].dailyBossHpMul) – 2.0.1–2.0.3 still post to the same
+    // daily boards; everything else is the plain heat-0 world
+    const dailyMods = { ...plain.mods, bossHp: CONFIG.zones[base.zoneIndex].dailyBossHpMul ?? plain.mods.bossHp };
+    assert.deepEqual(d.mods, dailyMods);
     // the fair daily ignores shop bonuses, arsenal weapons and heat even if a caller passes them
     const forced = G.createWorld({ ...base, daily: true, heat: 7, meta: MAX_META });
     assert.equal(forced.heat, 0);
     assert.equal(forced.meta, null);
     assert.deepEqual(forced.stats, plain.stats);
-    assert.deepEqual(forced.mods, plain.mods);
+    assert.deepEqual(forced.mods, dailyMods);
     assert.equal(forced.rerolls, CONFIG.run.freeRerolls);
     assert.equal(forced.autoRevives, 0);
     assert.equal(forced.retention, CONFIG.run.deathRetention);

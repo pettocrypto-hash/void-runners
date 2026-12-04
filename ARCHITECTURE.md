@@ -2886,8 +2886,8 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
     - **Pause und Einstellungen:** zweispaltig.
     - **Tagesbonus, Angebot und Wiederbelebung:** kompakt, die Knöpfe nebeneinander. 2.0.1: das Kleingedruckte der Wiederbelebung steht in einer eigenen Zeile darunter (vorher dritte Spalte, WIEDERBELEBEN lief über NEIN, DANKE); Labels enden notfalls in „…“, die Tafel scrollt notfalls.
   - **Tests:** `tests/landscape.test.mjs`: Rahmen, Spawn-Punkte außerhalb des Bildes, `fitDirection` (gleiche Seite und Hälfte, gleichmäßig verteilt), Portale (Zeitplan über 300 Seeds, jede Richtung, End-Portal, oben gegen die aus den Stylesheets gemessene HUD-Unterkante mit Boss-Leiste bei 640 × 360, 780 × 360 und 844 × 390 – dieselbe Rechnung trifft im Hochformat die gemessenen 118/156 px; Hochformat wie in 1.x), VOID-HERZ-Teleport in beiden Ausrichtungen, ein Bot-Run im Querformat, Run-Sicherung, Einstellung, CSS-Abgrenzung, Einstellung nur im Menü. `tests/ui-screens.test.mjs` (2.0.1): die echten Bildschirme in einem kleinen Test-DOM (`tests/fake-dom.mjs`) und die Stylesheets als Daten (`tests/css-cascade.mjs`) – jeder Selektor von `landscape.css` trifft ein Element, und die Korrekturen gewinnen die Kaskade; HUD-Zeile und Menü-Fuß werden ausgelegt (Roboto als obere Schranke für Androids Schriften, die Spurgrößen von CSS Grid), die Hub-Labels mit ganzzahligen Messwerten wie in Chrome.
-- **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000). 2.0.4: 50.000 (§29).
-- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften. 2.0.4: neue Preisleiter mit 25.000 / 75.000 / 200.000, die drei Pakete hier sind zurückgezogen (§29).
+- **Starterpaket:** 10.000 statt 2.000 Credits (Entscheidung vom 02.12.2026; kurz waren es 20.000, und am 04.12.2026 vor dem Build von 2.0.4 kurz 50.000, §29).
+- **Credit-Pakete** (Wunsch vom 02.12.2026): `credits5k` 1,99 € · `credits15k` 4,99 € · `credits35k` 9,99 € (Endpreise inkl. MwSt.; das Spiel zeigt den Preistext des Stores – in der App nur diesen, ohne ihn ist das Produkt nicht kaufbar; die Web-Demo zeigt den aus `CONFIG.products`). Die Pakete mit 80.000 und 200.000 Credits sind wieder entfallen, weil sie den Großteil des Fortschritts auf einmal verkauften. Eine Preisleiter mit 25.000 / 75.000 / 200.000 wurde am 04.12.2026 vor dem Build von 2.0.4 zurückgenommen (§29); es bleibt bei diesen drei Paketen.
   - **Art `consumable`:** beliebig oft kaufbar, nie „gekauft“, nie wiederherstellbar.
   - **Genau eine Gutschrift pro Kauf:** `meta/rewards.applyPurchase` schreibt nur mit Kauf-Token (`opts.tx`) gut und merkt sich die letzten 100 Tokens in `profile.purchases.tx` (je bis 4096 Zeichen, `PURCHASE_TX_LEN` – 2.0-Review: Googles Tokens haben keine feste Länge, bei 200 wäre ein längerer abgelehnt worden). So zählt weder die Sicherheits-Wiederholung in `purchaseProduct` (ohne Token) noch die Wiederaufnahme nach einem Absturz (gleicher Token) doppelt.
   - **Google Play:** `purchases-play.js` kauft die Pakete als Verbrauchsprodukt (`isConsumable`), meldet den `purchaseToken` als `tx` und verbraucht erst nach der Gutschrift. `recover()` und `restore()` schreiben ein nicht verbrauchtes Paket einmal je Token gut und verbrauchen es dann, auch ein schon bestätigtes (2.0-Audit, §16); `restore()` nennt es nur, wenn es gerade erst gutgeschrieben wurde.
@@ -2903,7 +2903,7 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - wirkt wie beide Käufe einzeln, jeder höchstens einmal,
   - erscheint nur, solange man keins von beiden besitzt,
   - Wiederherstellen und der Abgleich beim Start (`storeOwnsMore`) kennen es.
-- **Echtgeld-Skins** `skinghost` „Neon-Geist“ (0,99 €) und `skinsolar` „Sonnensturm“ (1,99 €; 2.0.4: 9,99 € und 19,99 €, nur in der App, §29):
+- **Echtgeld-Skins** `skinghost` „Neon-Geist“ (0,99 €) und `skinsolar` „Sonnensturm“ (1,99 €; 2.0.4: 4,99 € und 9,99 €, nur in der App, §29):
   - rein optisch: Skins mit `source: 'product'`, `product: <id>`, je mit eigener Spur, Aura und Funken,
   - kaufbar im Reiter PREMIUM und direkt im Reiter SKINS (Preis aus dem Store),
   - nach dem Kauf sofort angelegt; Wiederherstellen gibt den Skin zurück.
@@ -2941,56 +2941,51 @@ Den Bericht mit allen Ergebnissen enthält `QA-BERICHT-2.0.md`. Hier steht, was 
   - Die Feature-Grafik (`store/feature.html`) verbindet Icon, Logo und 2.0-Hinweis mit einer eigenen ION-STURM-Szene (`store/feature-scene.jpg`, `storeScenes.feature`): anderer Seed und Skin als Bild 1, ohne HUD, ohne Schadenszahlen und ohne VOID STORM des Bots. Die Zahlen unterdrückt nur diese Aufnahme, indem sie die `hit`-Events verwirft; das Spiel bleibt unverändert.
   - `--only 4,5,feature` nimmt nur einzelne Bilder neu auf.
 
-## 29. 2.0.4 – Preisleiter, exklusive Skins und Kernboost für spätere Updates
+## 29. 2.0.4 – Skin-Preise und Kernboost für spätere Updates
 
-**Preisleiter** (Wunsch vom 04.12.2026): Ein Run bringt schon über 4.000 Credits; das 5.000er-Paket war kaum mehr
-wert als ein Run. Die Reihenfolge in `CONFIG.products` ist die Reihenfolge im Reiter PREMIUM.
+**Preise** (Entscheidung vom 04.12.2026): Die Credit-Pakete bleiben wie in 2.0 (`credits5k` 1,99 € · `credits15k`
+4,99 € · `credits35k` 9,99 €, §28), Starterpaket und Bündel bringen weiter 10.000 Credits. Nur die exklusiven
+Skins kosten mehr. Die Reihenfolge in `CONFIG.products` ist die Reihenfolge im Reiter PREMIUM.
 
-| Preis | Produkt (Play-ID) | Inhalt |
+| Produkt (Play-ID) | Preis | vorher |
 |---|---|---|
-| 1,99 € | `credits25k` (neu) | 25.000 Credits |
-| 2,99 € | `starter` | 50.000 Credits und Starter-Chrom (vorher 10.000) |
-| 3,99 € | `noads` | unverändert |
-| 4,99 € | `credits75k` (neu) | 75.000 Credits |
-| 4,99 € | `booster7`, `pass` | unverändert |
-| 5,99 € | `bundle` | Werbefrei + Starterpaket, also jetzt mit 50.000 Credits |
-| 9,99 € | `credits200k` (neu) | 200.000 Credits |
-| 9,99 € | `skinghost` | Neon-Geist (vorher 0,99 €) |
-| 19,99 € | `skinsolar` | Sonnensturm (vorher 1,99 €) |
+| `skinghost` Neon-Geist | 4,99 € | 0,99 € |
+| `skinsolar` Sonnensturm | 9,99 € | 1,99 € |
 
-- **Neue IDs statt neuer Mengen:** Die 2.0-Pakete `credits5k`, `credits15k` und `credits35k` bleiben in
-  `CONFIG.products`, mit ihren alten Mengen und `retired: true`. Hält Google Play noch einen Kauf davon (gekauft in
-  2.0.3, Verbrauch fehlgeschlagen, eine ausstehende Zahlung, die erst später durchgeht), schreibt das Spiel ihn wie
-  bisher gut und verbraucht ihn. Ohne den Eintrag bliebe er offen, und Play erstattet ihn nach drei Tagen. Eine solche
-  ID wird nie entfernt und nie neu vergeben.
-- **`retired`** wirkt so:
-  - `meta/views.js`: PREMIUM listet das Produkt nicht. `productBlock` meldet `{ reason: 'retired', text: 'Nicht mehr
-    erhältlich' }`, und zwar vor jeder anderen Prüfung. `main.js purchaseProduct` lehnt also schon vor dem Play-Blatt
-    ab, auch wenn Play noch einen Preis liefert.
-  - `native/purchases-play.js`: `sellable` ist die Liste für die Preisabfrage, die Rückgabe von `getProducts` und die
-    Kaufprüfung (`unknown`). `ids` bleibt die Liste für Abgleich, Gutschrift und Verbrauch.
-  - `services/purchases.js` (Web-Demo): weder gelistet noch verkauft (`unknown`).
-  - Nur für Verbrauchsprodukte. Ein zurückgezogenes Einmalprodukt verschwände sonst aus PREMIUM, obwohl man es
-    besitzt. Der Test prüft das.
+- **Am selben Tag zurückgenommen**, vor jedem Build und jedem Schritt in der Play Console (Commit `5f8d6f7`): eine
+  Preisleiter mit 25.000 / 75.000 / 200.000 Credits unter neuen Play-IDs (`credits25k`, `credits75k`,
+  `credits200k`), das Starterpaket mit 50.000, die Skins für 9,99 € / 19,99 € und `retired` für die 2.0-Pakete.
+  - **Warum:** Die Leiter beruhte auf der Annahme „Ein Run bringt schon über 4.000 Credits“. Früh schafft das nur
+    der erste Run, und fast alles davon ist einmalig. Nachgerechnet mit dem echten Spielcode (Bot mit 0,2 s
+    Reaktionszeit, neues Profil, Zone 1, Heat 0, 8 Seeds): Ein erster Run mit Sieg über OVERSEER endet bei
+    ≈ 5.300 Credits. Davon kommen 3.750 aus zehn Erfolgen (u. a. „Overseer offline“ 500, ×500-Combo 800), 790 aus
+    den Tagesmissionen und 100 aus dem Login-Bonus; der Run selbst behält 650–800, weitere frühe Runs in Zone 1
+    60–800. Spät ist es anders (verkettete Runs, gemessen am 04.12.2026): Ein Run im ION-STURM behält ab Heat 3
+    über 4.000 Credits (Heat 10: ≈ 13.900), ein geübter Spieler verdient ab dem fünften Tag 50.000–63.000 am Tag.
+    Für 9,99 € hätte es 200.000 Credits gegeben, 43 % aller Upgrades (470.460) – das 200.000er-Paket, das am
+    02.12. schon gestrichen war (§28).
+  - **Was davon bleibt:** nichts im Spiel. Die drei IDs waren nie in der Play Console und nie in einem Build, also
+    durften sie wieder aus `CONFIG.products` heraus. Mit ihnen ging `retired` (ein Verbrauchsprodukt zurückziehen:
+    Eintrag behalten, nie mehr verkaufen, offene Käufe weiter gutschreiben und verbrauchen; nur für
+    Verbrauchsprodukte, ein Einmalprodukt verschwände bei Besitzern aus PREMIUM); die geprüfte Umsetzung samt
+    Tests steht in `5f8d6f7`, der aktuelle Code kennt `retired` nicht. `native/purchases-play.js` ist wieder die Datei von 2.0.3, und
+    `meta/views.js` (PREMIUM, `productBlock`) verkauft wieder alles aus `CONFIG.products`.
 - **Exklusive Skins nur in der App** (`appOnly: true`): Die kostenlose Kauf-Simulation der Web-Demo würde sie
   verschenken. `services/purchases.js` antwortet `app-only`. `main.js openShop` gibt sie mit den Paketen als
   `opts.appOnly` an den Shop. Dort zeigen SKINS (`skinRow`, 5. Parameter) und PREMIUM „Nur in der Android-App“ ohne
   Kaufknopf. Wer einen Skin in der Demo früher gekauft hat, behält ihn: Er ist weiter anlegbar und wiederherstellbar.
   Die Meldung bei einem abgelehnten Kauf heißt jetzt für Skins „Exklusive Skins gibt es nur in der Android-App.“
   (`purchaseNote`).
-- **Play Console** (jeder Schritt nur mit deinem OK, siehe `QA-BERICHT-2.0.md`):
-  1. Vor dem Livegang von 2.0.4: `credits25k`, `credits75k` und `credits200k` anlegen. Fehlt eins, zeigt die App
-     „Gerade nicht verfügbar“.
-  2. Die Preise der Skins ändern.
-  3. Name und Beschreibung von Starterpaket und Bündel prüfen, auf Deutsch und Englisch. Dort steht noch „10.000“.
-     Solange 2.0.3 installiert ist, würde „50.000“ dessen Käufer täuschen; Texte ohne Zahl passen zu beiden
-     Versionen (Vorschlag in `store/eintrag.md`).
-  4. Die alten Pakete erst nach dem Livegang deaktivieren, nie löschen. Geräte mit 2.0.3 kennen die neuen Pakete
-     nicht und können danach bis zu ihrem Update kein Credit-Paket mehr kaufen. Also erst, wenn die meisten Geräte
-     2.0.4 haben, oder das bewusst in Kauf nehmen.
-- **Tests:** `tests/price-ladder.test.mjs` (Konfiguration, PREMIUM, `productBlock`, alte Pakete, Shop im Test-DOM,
-  `main.js`), dazu je ein 2.0.4-Test in `services.test.mjs` und `purchases-play.test.mjs`. Die älteren Kauf-Tests
-  kaufen jetzt die neuen Pakete, alte kommen nur noch als offene Käufe vor.
+- **Play Console** (nur mit deinem OK, siehe `QA-BERICHT-2.0.md`): nur die Preise von `skinghost` (4,99 €) und
+  `skinsolar` (9,99 €) ändern. Die App zeigt immer den Preis von Google Play, also zeigt auch 2.0.3 die neuen
+  Preise, sobald sie dort stehen. Pakete, Starterpaket und Bündel bleiben samt ihren Texten, wie sie sind.
+- **Tests:** `tests/price-ladder.test.mjs` (die 2.0-Pakete in der Reihenfolge von 2.0.3, keine zurückgenommene ID,
+  kein `retired`, Starterpaket und Bündel mit 10.000, Skin-Preise, PREMIUM, `appOnly` im Shop und in `main.js`,
+  Kaufmeldung des Starterpakets) und ein 2.0.4-Test in `services.test.mjs` (exklusive Skins in der Web-Demo). Die
+  Kauf-Tests kaufen wieder die 2.0-Pakete wie in 2.0.3. Aus der Prüfung der Rücknahme: `purchases-play.test.mjs`
+  prüft, dass die App Google Play nach jedem Produkt fragt und jedes mit dem Preis von Play zeigt;
+  `kernboost.test.mjs`, dass auch der Debug-Befehl „alle Upgrades auf Max“ die Freischaltung schreibt; der
+  englische Eintrag „0,99 €“ (Preis von Neon-Geist bis 2.0.3) ist gestrichen.
 - **Aus der Prüfung vor dem Commit:** Die Kaufmeldung des Starterpakets nennt seine Credits, nicht nur den Skin
   (`main.js purchaseFeedback`, Test in `price-ladder.test.mjs`). Die Skin-Effekte auf Chips, Shop-Swatches und
   Skin-Zeilen ruhen im Akku-Leerlauf (§15.6; `skins.test.mjs` prüft jede Endlos-Animation davon). Starter-Chroms

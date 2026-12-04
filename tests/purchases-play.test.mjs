@@ -242,12 +242,19 @@ async function device(play, { phone = 'a', profile = null, getSeason = null, cal
 test('Play: one call at a time – the start-up recovery and the price list both arrive', async () => {
   const play = fakePlay();
   play.add('credits15k'); // a pack the app died with: PURCHASED, not consumed, its grant never ran
+  const asked = [];
+  const ask = play.getProducts;
+  play.getProducts = (a) => (asked.push(a.productIdentifiers.slice()), ask(a));
   const { svc, profile } = await device(play, { phone: 'q1' });
   const c0 = profile.credits;
   // main.js asks for the prices right after creating the service (initServices → refreshProducts)
   const prices = await within(svc.getProducts({ season: 2 }));
   assert.equal(prices.done, true, 'the price list arrives');
   assert.equal(prices.value.find((p) => p.id === 'noads').price, 'P:noads', 'with the store price');
+  // 2.0.4 review: every product on sale is asked for and listed with Play's price – one left out would show
+  // „Gerade nicht verfügbar“ and could not be bought
+  assert.deepEqual(asked.at(-1), Object.keys(CONFIG.products), 'Play is asked for every product');
+  assert.deepEqual(prices.value.map((x) => [x.id, x.price]), Object.keys(CONFIG.products).map((id) => [id, 'P:' + id]), 'each one with its store price');
   await quiet(play);
   assert.equal(profile.credits, c0 + 15000, 'the start-up recovery credited the pack');
   assert.deepEqual(play.consumed, ['tok-1'], '… and consumed it');
@@ -262,14 +269,14 @@ test('Play: a purchase while the return-to-app recovery runs, a price refresh wh
   await quiet(play);
   const c0 = profile.credits;
   doc.back(); // the recovery of the return to the app starts …
-  const r = await within(svc.purchase('credits25k')); // … and KAUFEN comes right after it
+  const r = await within(svc.purchase('credits5k')); // … and KAUFEN comes right after it
   assert.equal(r.done, true, 'the purchase settles');
   assert.equal(r.value.ok, true);
   await quiet(play);
   assert.deepEqual(play.lost, [], 'the recovery was not lost either');
   // the Play sheet stays open while something else asks Play (a price refresh after a grant)
   play.answer = null;
-  const buying = svc.purchase('credits25k');
+  const buying = svc.purchase('credits5k');
   await until(() => play.sheet, 'the Play sheet opens');
   const prices = svc.getProducts();
   play.sheet.respond('buy');
@@ -278,16 +285,16 @@ test('Play: a purchase while the return-to-app recovery runs, a price refresh wh
   assert.equal(r2.value.ok, true);
   assert.equal((await within(prices)).done, true, 'the price refresh follows it');
   await quiet(play);
-  assert.equal(profile.credits, c0 + 50000, 'two packs, each credited once');
+  assert.equal(profile.credits, c0 + 10000, 'two packs, each credited once');
   assert.equal(play.consumed.length, 2);
   assert.deepEqual(play.lost, []);
   assert.equal(play.maxActive, 1);
   // a later return still recovers (the recovery is not stuck)
   play.answer = 'buy';
-  play.add('credits5k'); // a 2.0 pack (retired in 2.0.4) still open on Play
+  play.add('credits5k');
   doc.back();
   await quiet(play);
-  assert.equal(profile.credits, c0 + 55000, 'the next return recovers again');
+  assert.equal(profile.credits, c0 + 15000, 'the next return recovers again');
   svc.destroy();
 });
 
@@ -298,10 +305,10 @@ test('Play: a call whose answer never comes does not stall the queue – it fail
   const c0 = profile.credits;
   play.hang.add('getProducts'); // the price query's callback is lost
   const prices = svc.getProducts();
-  const r = await within(svc.purchase('credits25k'), 2000);
+  const r = await within(svc.purchase('credits5k'), 2000);
   assert.equal(r.done, true, 'the purchase is not stuck behind the lost call');
   assert.equal(r.value.ok, true);
-  assert.equal(profile.credits, c0 + 25000);
+  assert.equal(profile.credits, c0 + 5000);
   const pr = await within(prices, 500);
   assert.equal(pr.done, true, 'the price list settles – without store prices');
   assert.equal(pr.value.find((p) => p.id === 'noads').price, '');
@@ -310,9 +317,9 @@ test('Play: a call whose answer never comes does not stall the queue – it fail
   play.hang.add('getPurchases');
   assert.ok((await within(svc.restore(), 2000)).error, 'restore rejects');
   play.hang.clear();
-  const r2 = await within(svc.purchase('credits25k'), 2000);
+  const r2 = await within(svc.purchase('credits5k'), 2000);
   assert.equal(r2.done && r2.value.ok, true);
-  assert.equal(profile.credits, c0 + 50000);
+  assert.equal(profile.credits, c0 + 10000);
   svc.destroy();
 });
 
@@ -355,22 +362,22 @@ test('Play: restore names a pack it credited only now; a stuck pack credited bef
   assert.equal(profile.credits, c0 + 5000, 'credits15k is not credited twice');
   assert.deepEqual(play.consumed.slice().sort(), ['tok-1', 'tok-2'], 'both consumed');
   // KAUFEN while an older purchase of the same pack is stuck (acknowledged by an older build)
-  const t3 = play.add('credits200k', '1', { isAcknowledged: true });
-  applyPurchase(profile, 'credits200k', play.now, { tx: t3.purchaseToken });
+  const t3 = play.add('credits35k', '1', { isAcknowledged: true });
+  applyPurchase(profile, 'credits35k', play.now, { tx: t3.purchaseToken });
   const c1 = profile.credits;
-  const r = await svc.purchase('credits200k');
+  const r = await svc.purchase('credits35k');
   assert.deepEqual([r.ok, r.error, r.retry], [false, 'owned', true], 'already owned – finished now, buy again (main.js: „bitte noch einmal versuchen“)');
   assert.equal(profile.credits, c1, 'nothing granted twice');
-  assert.equal(play.holds('credits200k'), false, 'consumed: Play sells it again');
-  const again = await svc.purchase('credits200k');
+  assert.equal(play.holds('credits35k'), false, 'consumed: Play sells it again');
+  const again = await svc.purchase('credits35k');
   assert.equal(again.ok, true);
-  assert.equal(profile.credits, c1 + 200000);
+  assert.equal(profile.credits, c1 + 35000);
   svc.destroy();
 });
 
 test('Play: no auto-acknowledge on restore – a stuck pack is credited once by its token, consumed whatever isAcknowledged says, and sells again', async () => {
   const play = fakePlay(); // autoFinishTransactions on, as the plugin defaults
-  play.add('credits200k'); // a purchase still open on Play (a pending payment that went through, a failed consume)
+  play.add('credits35k'); // a purchase still open on Play (a pending payment that went through, a failed consume)
   const { svc, profile, grants } = await device(play, { phone: 'q3' });
   const c0 = profile.credits;
   // „Käufe wiederherstellen“ right away (before any return to the app)
@@ -378,10 +385,10 @@ test('Play: no auto-acknowledge on restore – a stuck pack is credited once by 
   assert.equal(r.done, true, 'restore settles');
   await quiet(play);
   assert.ok(!play.calls.includes('restorePurchases'), 'restorePurchases (auto-acknowledge) is never called');
-  assert.equal(profile.credits, c0 + 200000, 'the pack is credited');
-  assert.equal(grants.filter(([id]) => id === 'credits200k').length >= 1, true);
+  assert.equal(profile.credits, c0 + 35000, 'the pack is credited');
+  assert.equal(grants.filter(([id]) => id === 'credits35k').length >= 1, true);
   assert.deepEqual(play.consumed, ['tok-1'], 'and consumed');
-  const again = await within(svc.purchase('credits200k'));
+  const again = await within(svc.purchase('credits35k'));
   assert.equal(again.done && again.value.ok, true, 'the same pack can be bought again');
   // an older build's restorePurchases acknowledged a pack without consuming it: credited once, consumed
   play.add('booster7', '1', { isAcknowledged: true });
@@ -564,11 +571,11 @@ test('Play: the open sheet answered with another product’s purchase (any purch
   const { svc, profile, doc } = await device(play, { phone: 'u1' });
   await quiet(play);
   const c0 = profile.credits;
-  // the 25.000-credits sheet is open when a pending Werbefrei payment goes through: the plugin hands the
+  // the 5.000-credits sheet is open when a pending Werbefrei payment goes through: the plugin hands the
   // open call that purchase
   play.answer = { other: 'noads' };
-  const r = await svc.purchase('credits25k');
-  assert.deepEqual(r, { ok: false, id: 'credits25k', error: 'pending' }, 'nothing of the pack yet (main.js: „Zahlung ausstehend“)');
+  const r = await svc.purchase('credits5k');
+  assert.deepEqual(r, { ok: false, id: 'credits5k', error: 'pending' }, 'nothing of the pack yet (main.js: „Zahlung ausstehend“)');
   await quiet(play);
   assert.equal(profile.credits, c0, 'no credits for the Werbefrei purchase');
   assert.equal(profile.purchases.noads, true, 'Werbefrei granted as itself');
@@ -577,10 +584,10 @@ test('Play: the open sheet answered with another product’s purchase (any purch
   assert.equal(svc.owns('noads'), true);
   // the player paid on the sheet: that purchase is on Play, the next return to the app credits it
   play.answer = 'buy';
-  play.add('credits25k');
+  play.add('credits5k');
   doc.back();
   await quiet(play);
-  assert.equal(profile.credits, c0 + 25000);
+  assert.equal(profile.credits, c0 + 5000);
   assert.deepEqual(play.consumed, ['tok-2']);
   svc.destroy();
 });
@@ -751,10 +758,10 @@ test('Play: a payment still pending on Play says so – never „bitte noch einm
   const c0 = profile.credits;
   const sheets = () => play.calls.filter((x) => x === 'purchaseProduct').length;
   play.answer = 'pending';
-  assert.equal((await svc.purchase('credits25k')).error, 'pending', 'paid in cash at a shop later, say');
+  assert.equal((await svc.purchase('credits5k')).error, 'pending', 'paid in cash at a shop later, say');
   play.answer = 'buy';
   // Play refuses a second purchase of it meanwhile (ITEM_ALREADY_OWNED): still pending
-  assert.deepEqual(await svc.purchase('credits25k'), { ok: false, id: 'credits25k', error: 'pending' });
+  assert.deepEqual(await svc.purchase('credits5k'), { ok: false, id: 'credits5k', error: 'pending' });
   // the pass and Werbefrei: Play's list before the sheet shows them already – no sheet
   play.answer = 'pending';
   assert.equal((await svc.purchase('pass', { season: 2 })).error, 'pending');
@@ -768,7 +775,7 @@ test('Play: a payment still pending on Play says so – never „bitte noch einm
   for (const t of play.purchases) play.complete(t.purchaseToken);
   doc.back();
   await quiet(play);
-  assert.equal(profile.credits, c0 + 25000);
+  assert.equal(profile.credits, c0 + 5000);
   assert.equal(profile.pass.premium, true);
   assert.equal(profile.purchases.noads, true);
   svc.destroy();
@@ -817,41 +824,4 @@ test('Play: price refreshes asked for while purchases come back share one query 
   await d.svc.getProducts();
   assert.equal(play.calls.filter((x) => x === 'getProducts').length, 2);
   d.svc.destroy();
-});
-
-// --- 2.0.4 price ladder --------------------------------------------------------------------------------------
-
-test('Play 2.0.4: a retired pack is never asked for, listed or sold – an open purchase of it (bought in 2.0.3) is still credited with its old amount and consumed', async () => {
-  const play = fakePlay();
-  play.add('credits35k'); // bought in 2.0.3 – the update came before its consume
-  const asked = [];
-  const ask = play.getProducts;
-  play.getProducts = (a) => (asked.push(a.productIdentifiers.slice()), ask(a));
-  const p = defaultProfile(play.now);
-  const c0 = p.credits;
-  const { svc, profile } = await device(play, { phone: 'r204', profile: p });
-  await quiet(play);
-  assert.equal(profile.credits, c0 + 35000, 'the start-up recovery credits it with its old amount');
-  assert.deepEqual(play.consumed, ['tok-1'], '… and consumes it: Play never refunds it');
-  const retired = Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].retired === true);
-  assert.deepEqual(retired, ['credits5k', 'credits15k', 'credits35k']);
-  const list = await svc.getProducts();
-  assert.deepEqual(asked[asked.length - 1], Object.keys(CONFIG.products).filter((id) => !retired.includes(id)), 'Play is asked for the products on sale only');
-  assert.ok(!list.some((x) => retired.includes(x.id)), 'and lists only those');
-  assert.equal(list.find((x) => x.id === 'credits200k').price, 'P:credits200k');
-  // never sold again, even while Play still sells it (until it is deactivated in the Play Console)
-  const sheets = () => play.calls.filter((x) => x === 'purchaseProduct').length;
-  for (const id of retired) assert.deepEqual(await svc.purchase(id), { ok: false, id, error: 'unknown' }, id);
-  assert.equal(sheets(), 0, 'no Play sheet');
-  const r = await svc.purchase('credits200k');
-  assert.equal(r.ok, true);
-  await quiet(play);
-  assert.equal(profile.credits, c0 + 35000 + 200000);
-  // „Käufe wiederherstellen“ names an old pack it credited only now
-  play.add('credits5k');
-  assert.deepEqual(await svc.restore(), ['credits5k']);
-  await quiet(play);
-  assert.equal(profile.credits, c0 + 240000);
-  assert.equal(play.holds('credits5k') || play.holds('credits35k') || play.holds('credits200k'), false, 'all consumed');
-  svc.destroy();
 });

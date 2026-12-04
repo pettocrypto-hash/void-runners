@@ -19,14 +19,14 @@ function fnText(src, name) {
   return src.slice(at, end + 2);
 }
 
-const pack = { id: 'credits25k', name: '25.000 Credits', desc: 'Für Upgrades.', price: '1,99 €', owned: false, ownedText: '', validText: '', lateText: '' };
+const pack = { id: 'credits5k', name: '5.000 Credits', desc: 'Für Upgrades.', price: '1,99 €', owned: false, ownedText: '', validText: '', lateText: '' };
 
 test('shop: in the web demo a credit pack / the booster is „Nur in der Android-App“ – no buy button; elsewhere the price button', () => {
   const app = productRow(pack, false, true, true);
   assert.doesNotMatch(app, /data-product=/, 'nothing to tap');
   assert.match(app, /Nur in der Android-App/);
   const normal = productRow(pack, false, true, false);
-  assert.match(normal, /class="vr-money" data-product="credits25k"/);
+  assert.match(normal, /class="vr-money" data-product="credits5k"/);
   assert.doesNotMatch(normal, /Nur in der Android-App/);
   assert.match(productRow(pack, true, true, false), /class="vr-money is-busy"/, 'busy while the store dialog is open');
   assert.match(productRow({ ...pack, owned: true, ownedText: 'GEKAUFT' }, false, true, true), /GEKAUFT/, 'owned stays owned');
@@ -85,7 +85,7 @@ test('texts: the restore hint says what really comes back; English money wording
   assert.ok(!shop.includes("t('Werbefrei, Starterpaket und Pass holst du"), 'the old hint is gone');
   assert.match(EN[key], /current season/);
   // English players are mostly outside the euro zone, and outside the EU Play prices exclude the tax
-  for (const k of ['Preise inkl. MwSt. · bezahlt wird über Google Play.', 'Preis inkl. MwSt. · bezahlt wird über Google Play.', CONFIG.products.credits75k.desc, CONFIG.products.credits200k.desc]) {
+  for (const k of ['Preise inkl. MwSt. · bezahlt wird über Google Play.', 'Preis inkl. MwSt. · bezahlt wird über Google Play.', CONFIG.products.credits15k.desc, CONFIG.products.credits35k.desc]) {
     assert.ok(EN[k], k);
     assert.doesNotMatch(EN[k], /\beuros?\b|€|VAT/i, k + ' → ' + EN[k]);
   }

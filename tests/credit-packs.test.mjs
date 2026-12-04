@@ -1,10 +1,9 @@
-// 2.0 in-app purchases (user decisions 02.12.2026): credit packs (consumable: each purchase credited
-// exactly once by its token – in the profile, the mock store and the Play adapter), the credit booster
-// (+100 % for 7 days), the "Werbefrei + Starterpaket" bundle, two real-money skins and Kernboost capped
-// at 25 (levels above refunded). 2.0.4 price ladder (04.12.2026): packs 1,99 € 25.000 · 4,99 € 75.000 ·
-// 9,99 € 200.000, the starter pack at 50.000, the skins at 9,99 € / 19,99 € – the 2.0 packs (5.000 /
-// 15.000 / 35.000) are retired: still credited when Play holds a purchase of them, never sold again
-// (tests/price-ladder.test.mjs).
+// 2.0 in-app purchases (user decisions 02.12.2026): credit packs 1,99 € 5.000 · 4,99 € 15.000 ·
+// 9,99 € 35.000 (consumable: each purchase credited exactly once by its token – in the profile, the mock
+// store and the Play adapter), the credit booster (+100 % for 7 days) instead of the 80.000 / 200.000
+// packs, the "Werbefrei + Starterpaket" bundle, two real-money skins, the starter pack at 10.000 and
+// Kernboost capped at 25 (levels above refunded). 2.0.4: the skins at 4,99 € / 9,99 €, sold in the Android
+// app only; a bigger ladder planned the same day was taken back before any build (tests/price-ladder.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
@@ -15,9 +14,9 @@ import { applyPurchase, boostFullUntil } from '../src/meta/rewards.js';
 import { menuModel, productBlock, productPrice, shopModel } from '../src/meta/views.js';
 
 const PACKS = [
-  ['credits25k', '1,99 €', 25000],
-  ['credits75k', '4,99 €', 75000],
-  ['credits200k', '9,99 €', 200000],
+  ['credits5k', '1,99 €', 5000],
+  ['credits15k', '4,99 €', 15000],
+  ['credits35k', '9,99 €', 35000],
 ];
 const DAY = 86400000;
 
@@ -33,12 +32,12 @@ test('config: the packs, booster, bundle and skins with the prices the user set 
   // more credits per euro the bigger the pack
   const perEuro = PACKS.map(([, price, credits]) => credits / Number(price.replace(/[^\d,]/g, '').replace(',', '.')));
   for (let i = 1; i < perEuro.length; i++) assert.ok(perEuro[i] > perEuro[i - 1], 'pack ' + i);
-  assert.deepEqual(CONFIG.products.starter.grants, { credits: 50000, skin: 'starter' }, 'starter pack: 50.000 credits (2.0.4)');
-  assert.equal(CONFIG.products.credits80k, undefined, 'never a product id');
-  for (const id of ['credits5k', 'credits15k', 'credits35k']) assert.equal(CONFIG.products[id].retired, true, id + ': the 2.0 pack is retired (2.0.4)');
+  assert.deepEqual(CONFIG.products.starter.grants, { credits: 10000, skin: 'starter' }, 'starter pack: 10.000 credits');
+  assert.equal(CONFIG.products.credits80k, undefined, 'the big packs are gone');
+  assert.equal(CONFIG.products.credits200k, undefined);
   assert.deepEqual([CONFIG.products.booster7.type, CONFIG.products.booster7.price, CONFIG.products.booster7.grants], ['consumable', '4,99 €', { boostDays: 7 }]);
   assert.deepEqual([CONFIG.products.bundle.type, CONFIG.products.bundle.price], ['nonconsumable', '5,99 €']);
-  for (const [pid, skin, price] of [['skinghost', 'neonghost', '9,99 €'], ['skinsolar', 'solarflare', '19,99 €']]) {
+  for (const [pid, skin, price] of [['skinghost', 'neonghost', '4,99 €'], ['skinsolar', 'solarflare', '9,99 €']]) {
     assert.deepEqual([CONFIG.products[pid].type, CONFIG.products[pid].price, CONFIG.products[pid].grants], ['nonconsumable', price, { skin }]);
     assert.equal(CONFIG.cosmetics.skins[skin].source, 'product');
     assert.equal(CONFIG.cosmetics.skins[skin].product, pid);
@@ -90,8 +89,8 @@ test('shop: PREMIUM lists the packs with their price and amount, never as owned'
     assert.equal(e.restorable, false);
   }
   // the store's own price string wins (Play, other currencies)
-  const s2 = shopModel(p, [{ id: 'credits25k', price: 'US$1.99' }], 0);
-  assert.equal(s2.premium.find((x) => x.id === 'credits25k').price, 'US$1.99');
+  const s2 = shopModel(p, [{ id: 'credits5k', price: 'US$1.99' }], 0);
+  assert.equal(s2.premium.find((x) => x.id === 'credits5k').price, 'US$1.99');
 });
 
 // --- the Play adapter against a fake Google Play --------------------------------------------------------
@@ -156,18 +155,18 @@ async function playSetup() {
 test('Play: a pack is bought as consumable, credited with its token, then consumed – and can be bought again', async () => {
   const { play, svc, grants, profile } = await playSetup();
   const c0 = profile.credits;
-  const r = await svc.purchase('credits75k');
+  const r = await svc.purchase('credits15k');
   assert.equal(r.ok, true);
   assert.equal(r.tx, 'tok-1');
   assert.equal(play.calls[0][1].isConsumable, true, 'Play is told it is a consumable');
   assert.equal(play.calls[0][1].autoAcknowledgePurchases, false, 'consumed only after the grant');
-  assert.deepEqual(grants, [['credits75k', { restored: false, tx: 'tok-1' }]]);
+  assert.deepEqual(grants, [['credits15k', { restored: false, tx: 'tok-1' }]]);
   assert.deepEqual(play.consumed, ['tok-1']);
-  assert.equal(profile.credits, c0 + 75000);
-  assert.equal(svc.owns('credits75k'), false);
-  const r2 = await svc.purchase('credits75k');
+  assert.equal(profile.credits, c0 + 15000);
+  assert.equal(svc.owns('credits15k'), false);
+  const r2 = await svc.purchase('credits15k');
   assert.equal(r2.ok, true, 'bought again');
-  assert.equal(profile.credits, c0 + 150000);
+  assert.equal(profile.credits, c0 + 30000);
   // Werbefrei stays a one-time purchase: acknowledged, owned, never consumed
   await svc.purchase('noads');
   assert.equal(svc.owns('noads'), true);
@@ -176,7 +175,7 @@ test('Play: a pack is bought as consumable, credited with its token, then consum
   // restoring never brings a pack back (they are consumed)
   const restored = await svc.restore();
   assert.deepEqual(restored, ['noads']);
-  assert.equal(profile.credits, c0 + 150000);
+  assert.equal(profile.credits, c0 + 30000);
   svc.destroy && svc.destroy();
 });
 
@@ -298,7 +297,7 @@ test('prices: with the store’s list only its own prices – nothing is sold wi
   const s = shopModel(p, list, 0);
   const e = (id) => s.premium.find((x) => x.id === id);
   assert.deepEqual([e('starter').price, e('starter').blocked, e('pass').price], ['US$2.99', false, 'US$4.99']);
-  for (const id of ['noads', 'credits25k', 'booster7', 'skinghost']) {
+  for (const id of ['noads', 'credits5k', 'booster7', 'skinghost']) {
     assert.deepEqual([e(id).price, e(id).blocked, e(id).blockedText], ['', true, 'Gerade nicht verfügbar'], id);
   }
   assert.deepEqual(productBlock(p, 'noads', 0, list), { reason: 'store', until: 0, text: 'Gerade nicht verfügbar', short: 'Gerade nicht verfügbar' });
@@ -339,10 +338,10 @@ test('bundle: Werbefrei and the starter pack at once – each once, offered only
   const r = applyPurchase(p, 'bundle', 0, { restored: false });
   assert.deepEqual([r.ok, r.changed], [true, true]);
   assert.deepEqual([p.purchases.noads, p.purchases.starter], [true, true]);
-  assert.equal(p.credits, c0 + 50000);
+  assert.equal(p.credits, c0 + 10000);
   assert.ok(p.cosmetics.owned.includes('starter'));
   assert.equal(applyPurchase(p, 'bundle', 0, { restored: true }).changed, false, 'a restore grants nothing twice');
-  assert.equal(p.credits, c0 + 50000);
+  assert.equal(p.credits, c0 + 10000);
   assert.equal(shopModel(p, null, 0).premium.some((x) => x.id === 'bundle'), false, 'not offered any more');
   const q = defaultProfile(0);
   applyPurchase(q, 'noads', 0);

@@ -1525,44 +1525,39 @@ export const CONFIG = {
     { id: 'skins10', name: t('Garderobe'), desc: t('Besitze 10 Skins.'), stat: 'skinsOwned', n: 10, reward: { credits: 1500 } },
   ],
 
-  // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README).
-  // 2.0.4 price ladder (user decision 04.12.2026): a single run already keeps over 4.000 credits, so the
-  // 2.0 packs (5.000 for 1,99 €) bought barely more than one run – now 25.000 / 75.000 / 200.000, the
-  // starter pack and the bundle with 50.000, and the exclusive skins at 9,99 € / 19,99 € (something
-  // special). The order here is the PREMIUM order.
-  //   retired: true – no longer sold: never listed in PREMIUM, never asked from the store, a purchase is
-  //     refused before the store sheet opens (meta/views productBlock 'retired'). The entry stays: a
-  //     purchase Play still holds (bought in an older version, its consume failed, a pending payment that
-  //     completes later) is credited and consumed – Play refunds what stays unsettled for 3 days. Never
-  //     remove or reuse such an id. Consumables only: a retired one-time product would vanish from
-  //     PREMIUM while owned (tests/price-ladder.test.mjs).
+  // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README). The
+  // order here is the PREMIUM order.
+  // 2.0.4 (user decision 04.12.2026): the packs stay those of 2.0; only the exclusive skins cost more. A
+  // ladder of 25.000 / 75.000 / 200.000 credits (new ids credits25k / credits75k / credits200k, the starter
+  // pack at 50.000, the 2.0 packs `retired`) was taken back the same day, before any build or Play Console
+  // step (commit 5f8d6f7): it rested on "a run already keeps over 4.000 credits". A first run through
+  // OVERSEER does – but ≈ 3.750 of that are one-time achievement rewards, plus the day's missions and the
+  // login bonus; an early run in zone 1 keeps a few hundred (late ION-STURM runs at heat 3+ keep over 4.000;
+  // ARCHITECTURE §29). An id created in the Play Console is
+  // never removed or renamed: an open purchase of it would be neither credited nor settled.
   //   appOnly: true – the web demo never sells it (its free test purchase would give the skin away); the
   //     app does. Owned stays owned: a demo test purchase from before is still restored.
   products: {
     noads: { name: t('Werbefrei'), desc: t('Keine Werbeunterbrechungen mehr – Belohnungen gibt es sofort, ohne Video.'), price: t('3,99 €'), type: 'nonconsumable' },
-    starter: { name: t('Starterpaket'), desc: t('50.000 Credits und der Skin „Starter-Chrom“. Einmalig.'), price: t('2,99 €'), type: 'nonconsumable', grants: { credits: 50000, skin: 'starter' }, offerAfterRuns: 3 },
+    starter: { name: t('Starterpaket'), desc: t('10.000 Credits und der Skin „Starter-Chrom“. Einmalig.'), price: t('2,99 €'), type: 'nonconsumable', grants: { credits: 10000, skin: 'starter' }, offerAfterRuns: 3 },
     // 2.0: Werbefrei and the starter pack together, cheaper – offered only while neither is owned
-    bundle: { name: t('Werbefrei + Starterpaket'), desc: t('Keine Werbung, 50.000 Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.'), price: t('5,99 €'), type: 'nonconsumable', grants: { noads: true, starter: true } },
+    bundle: { name: t('Werbefrei + Starterpaket'), desc: t('Keine Werbung, 10.000 Credits und der Skin „Starter-Chrom“ – zusammen günstiger. Einmalig.'), price: t('5,99 €'), type: 'nonconsumable', grants: { noads: true, starter: true } },
     pass: { name: t('Premium-Pass'), desc: t('Schaltet die Premium-Spur der aktuellen Saison frei.'), price: t('4,99 €'), type: 'season' },
-    // credit packs (2.0, user decision 02.12.2026): 'consumable' – bought any number of times, consumed
+    // 2.0 credit packs (user decision 02.12.2026): 'consumable' – bought any number of times, consumed
     // on Play after the grant; each purchase counts once by its token (profile.purchases.tx). The
     // prices are end prices incl. VAT, as Google Play shows them in the EU (the Play Console price
     // includes the tax there) – the game shows the store's own price string when it has one.
-    credits25k: { name: t('25.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 25000 } },
-    credits75k: { name: t('75.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 75000 } },
-    credits200k: { name: t('200.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 200000 } },
-    // 2.0: the booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost);
-    // the text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
+    credits5k: { name: t('5.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 5000 } },
+    credits15k: { name: t('15.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 15000 } },
+    credits35k: { name: t('35.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 35000 } },
+    // 2.0: instead of the 80.000 / 200.000 packs (they bought most of the progression at once): the
+    // booster speeds progress up while you play – +100 % of every run's kept credits (CONFIG.boost); the
+    // text names the cap (boost.maxDays): while a purchase would add fewer days the shop does not sell it
     booster7: { name: t('Credit-Booster · 7 Tage'), desc: t('+100 % Credits aus jedem Run, 7 Tage lang. Ein weiterer Kauf verlängert um 7 Tage – bis höchstens 56 Tage im Voraus.'), price: t('4,99 €'), type: 'consumable', grants: { boostDays: 7 } },
-    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once; 2.0.4: 9,99 € / 19,99 €
-    // (were 0,99 € / 1,99 €), sold in the Android app only
-    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' }, appOnly: true },
-    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('19,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' }, appOnly: true },
-    // the 2.0 packs (02.12.2026 – 2.0.3), retired by the 2.0.4 ladder: still credited and consumed when Play
-    // holds a purchase of them, never sold again (see retired above)
-    credits5k: { name: t('5.000 Credits'), desc: t('Für Upgrades, Runner, Waffen und Skins.'), price: t('1,99 €'), type: 'consumable', grants: { credits: 5000 }, retired: true },
-    credits15k: { name: t('15.000 Credits'), desc: t('Mehr Credits pro Euro.'), price: t('4,99 €'), type: 'consumable', grants: { credits: 15000 }, retired: true },
-    credits35k: { name: t('35.000 Credits'), desc: t('Beliebt – deutlich mehr Credits pro Euro.'), price: t('9,99 €'), type: 'consumable', grants: { credits: 35000 }, retired: true },
+    // 2.0: exclusive skins for money – purely cosmetic (no advantage), bought once; 2.0.4: 4,99 € / 9,99 €
+    // (were 0,99 € / 1,99 €; user decision 04.12.2026), sold in the Android app only
+    skinghost: { name: t('Skin „Neon-Geist“'), desc: t('Exklusiv: durchscheinendes Cyan mit pulsierender Spur und Aura. Rein optisch.'), price: t('4,99 €'), type: 'nonconsumable', grants: { skin: 'neonghost' }, appOnly: true },
+    skinsolar: { name: t('Skin „Sonnensturm“'), desc: t('Exklusiv: hellgoldener Kern, lodernde Spur und Sonnenfunken. Rein optisch.'), price: t('9,99 €'), type: 'nonconsumable', grants: { skin: 'solarflare' }, appOnly: true },
   },
 
   // 2.0 credit booster (products.booster7): the run's kept credits × multiplier while it runs; a further

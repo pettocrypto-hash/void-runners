@@ -1226,9 +1226,8 @@ test('6. credit booster: never sold while a purchase would add fewer than its 7 
 });
 
 test('6. credit packs: each purchase credits exactly its amount once per token – never twice, never without a token', () => {
-  // 2.0.4: the ladder on sale and the retired 2.0 packs (still credited when Play holds a purchase of them)
   const packs = Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].type === 'consumable' && CONFIG.products[id].grants.credits > 0);
-  assert.deepEqual(packs, ['credits25k', 'credits75k', 'credits200k', 'credits5k', 'credits15k', 'credits35k']);
+  assert.deepEqual(packs, ['credits5k', 'credits15k', 'credits35k']);
   for (const id of packs) {
     const amount = CONFIG.products[id].grants.credits;
     assert.equal(numbers(CONFIG.products[id].name)[0], amount, `${id}: the name says ${amount}`);

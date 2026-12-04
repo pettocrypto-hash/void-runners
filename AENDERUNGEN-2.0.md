@@ -6,8 +6,7 @@ bleibt bis zum Release 1.1.2; Phase 12 setzt 2.0.0 (versionCode 20000). Details 
 
 ## 2.0.4 (vorbereitet am 04.12.2026, versionCode 20004)
 
-- **Preisleiter:** Credit-Pakete mit 25.000, 75.000 und 200.000 Credits für 1,99 €, 4,99 € und 9,99 €; das Starterpaket und das Bündel bringen 50.000 statt 10.000 Credits. Die 2.0-Pakete (5.000 / 15.000 / 35.000) werden nicht mehr verkauft; ein offener Kauf davon kommt weiter an.
-- **Exklusive Skins:** Neon-Geist 9,99 €, Sonnensturm 19,99 €, nur noch in der App (die Web-Demo zeigt „Nur in der Android-App“).
+- **Exklusive Skins:** Neon-Geist 4,99 €, Sonnensturm 9,99 € (vorher 0,99 € und 1,99 €), nur noch in der App (die Web-Demo zeigt „Nur in der Android-App“).
 - **Neuer Look:** Starter-Chrom mit Chrom-Reflex, Lichtstern und Kupferspur; Hologramm mit Projektionsrahmen, Scanlinien und kurzer Bildstörung.
 - **Kernboost bleibt freigeschaltet**, auch wenn spätere Updates neue Upgrades bringen. Die gesperrte Karte sagt das, und die Freischaltung wird sofort gespeichert.
 - **Kleinigkeiten:** Das Starterpaket meldet nach dem Kauf seine Credits, nicht nur den Skin. Die Skin-Effekte in Skin-Leiste, Shop und Angebot ruhen im Akku-Leerlauf, und Starter-Chroms Glanz flackert nicht mehr, wenn man genau entlang der Lichtachse fliegt.

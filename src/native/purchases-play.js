@@ -25,10 +25,7 @@
 //   capacitor.config.json sets it off) it acknowledges every open purchase, consumables included, and an
 //   acknowledged pack can then only be consumed by an adapter that knows to – getPurchases() is all a
 //   restore needs on Android.
-// - 2.0.4: a retired product (CONFIG.products retired – the 2.0 credit packs) is never asked from Play,
-//   listed or sold again ('unknown'), but a purchase of it Play still holds is granted and consumed like
-//   any other (sync / recover / restore) – Play would refund it after 3 days unsettled.
-// - getProducts → CONFIG.products on sale with the store's localized prices (priceString) and ownership; a
+// - getProducts → CONFIG.products with the store's localized prices (priceString) and ownership; a
 //   product the store does not know yet (not created in the Play Console, offline) has no price: the app
 //   shows „Gerade nicht verfügbar“ instead of a buy button and main.js refuses its purchase before the
 //   Play sheet opens (meta/views productBlock; main.js asks again: refreshMissingPrices) – never a
@@ -137,9 +134,6 @@ export function createPurchaseService(opts) {
   const callMs = Number.isFinite(o.callMs) && o.callMs > 0 ? o.callMs : CALL_MS; // tests: a shorter limit
   const defs = isObj(CONFIG.products) ? CONFIG.products : {};
   const ids = Object.keys(defs);
-  // 2.0.4: what is sold – a retired product (the 2.0 credit packs) is never asked from Play, listed or
-  // bought again; `ids` stays the list of everything Play may still hold (sync grants and settles those)
-  const sellable = ids.filter((id) => isObj(defs[id]) && defs[id].retired !== true);
   const record = readRecord();
   let busy = false;
   let destroyed = false;
@@ -344,7 +338,7 @@ export function createPurchaseService(opts) {
     getProducts(arg) {
       const s = season(isObj(arg) ? arg.season : undefined);
       if (!pricing) {
-        const job = exclusive(() => P().then((p) => call(p, 'getProducts', { productIdentifiers: sellable, productType: type(p) }))).then(
+        const job = exclusive(() => P().then((p) => call(p, 'getProducts', { productIdentifiers: ids, productType: type(p) }))).then(
           (r) => {
             store = {};
             for (const prod of isObj(r) && Array.isArray(r.products) ? r.products : []) {
@@ -360,7 +354,7 @@ export function createPurchaseService(opts) {
       }
       // ownership as of the answer: a grant while the query ran counts
       return pricing.then(() =>
-        sellable.map((id) => {
+        ids.map((id) => {
           const def = defs[id];
           const prod = store[id];
           return {
@@ -377,7 +371,7 @@ export function createPurchaseService(opts) {
     },
 
     purchase(id, arg) {
-      if (!sellable.includes(id)) return Promise.resolve({ ok: false, id, error: 'unknown' }); // 2.0.4: retired too
+      if (!ids.includes(id)) return Promise.resolve({ ok: false, id, error: 'unknown' });
       if (busy) return Promise.resolve({ ok: false, id, error: 'busy' });
       const pass = isPass(id);
       const s = pass ? season(isObj(arg) ? arg.season : undefined) : 0;

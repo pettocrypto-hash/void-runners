@@ -62,8 +62,7 @@ const ALL_TABS = [
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
 const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship', product: 'premium' };
-// (2.0.4: credits25k … credits200k; the retired 2.0 packs keep theirs for a purchase Play still delivers)
-const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits25k: 'credits', credits75k: 'credits', credits200k: 'credits', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
+const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
 
 let lastTab = 'upgrades'; // remembered for the session (module scope survives hide/show)
 

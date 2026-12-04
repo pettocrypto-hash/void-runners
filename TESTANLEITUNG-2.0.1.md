@@ -98,16 +98,14 @@ nichts an die Rangliste und zeigt nur Test-Werbung.
 
 ## Kurztest 2.0.4 (versionCode 20004)
 
-2.0.4 bringt die neue Preisleiter, zwei neu gestaltete Skins und die Kernboost-Regel für spätere Updates.
-Vorher in der Play Console: `credits25k`, `credits75k` und `credits200k` angelegt und die Preise von `skinghost`
-(9,99 €) und `skinsolar` (19,99 €) geändert (siehe `QA-BERICHT-2.0.md`). Die App zeigt immer den Preis von Google Play.
+2.0.4 bringt höhere Preise für die exklusiven Skins, zwei neu gestaltete Skins und die Kernboost-Regel für
+spätere Updates. Vorher in der Play Console: die Preise von `skinghost` (4,99 €) und `skinsolar` (9,99 €) geändert
+(siehe `QA-BERICHT-2.0.md`). Die App zeigt immer den Preis von Google Play.
 
-1. **PREMIUM:** Die Pakete heißen 25.000, 75.000 und 200.000 Credits und zeigen den Preis von Google Play.
-   Die alten Pakete mit 5.000, 15.000 und 35.000 tauchen nicht mehr auf. Das Starterpaket nennt 50.000
-   Credits, Neon-Geist kostet 9,99 €, Sonnensturm 19,99 €. Steht bei einem Paket „Gerade nicht
-   verfügbar“, fehlt es noch in der Play Console. Zeigen die Skins noch 0,99 € und 1,99 €, sind dort ihre
-   Preise noch nicht geändert.
-2. **Käufe (nur mit Lizenztester):** Ein 25.000er-Paket kaufen: Kommen genau 25.000 Credits an? Danach
+1. **PREMIUM:** Die Pakete heißen wie bisher 5.000, 15.000 und 35.000 Credits, das Starterpaket nennt 10.000
+   Credits. Neon-Geist kostet 4,99 €, Sonnensturm 9,99 €. Zeigen die Skins noch 0,99 € und 1,99 €, sind ihre
+   Preise in der Play Console noch nicht geändert.
+2. **Käufe (nur mit Lizenztester):** Ein 5.000er-Paket kaufen: Kommen genau 5.000 Credits an? Danach
    „Käufe wiederherstellen“: Es kommt nichts doppelt.
 3. **Skins:** Starter-Chrom glänzt silbern mit Kupferspur, ein Lichtreflex läuft über den Rumpf.
    Hologramm flackert mit Scanlinien und kurzen Bildstörungen. Beide sehen im Shop, in der Skin-Leiste

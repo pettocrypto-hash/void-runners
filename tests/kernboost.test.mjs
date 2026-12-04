@@ -240,3 +240,12 @@ test('Kernboost 2.0.4: the locked card says it stays unlocked once unlocked – 
     dom.restore();
   }
 });
+
+test('Kernboost 2.0.4: the dev command that maxes the shop writes the unlock too (main.js debugMaxUpgrades)', () => {
+  // 2.0.4 review: the fix in main.js had no test; main.js is not loaded by any Node test, so read its source
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const at = src.indexOf('\nfunction debugMaxUpgrades(');
+  assert.ok(at >= 0, 'debugMaxUpgrades found');
+  const fn = src.slice(at, src.indexOf('\n}\n', at) + 2);
+  assert.match(fn, /metaCall\('shop', 'markOverclockOpen', profile\)/);
+});

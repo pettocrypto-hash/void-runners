@@ -2531,7 +2531,7 @@ test('views: shopModel effects, prices, skins and premium', () => {
   const later = new Set(CONFIG.pass.themes.slice(1).flatMap((t) => t.skins));
   assert.deepEqual(s.skins.map((k) => k.id), Object.keys(CONFIG.cosmetics.skins).filter((id) => !later.has(id)));
   assert.ok(s.skins[0].owned && s.skins[0].selected);
-  assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products).filter((id) => CONFIG.products[id].retired !== true), '2.0.4: never a retired pack');
+  assert.deepEqual(s.premium.map((e) => e.id), Object.keys(CONFIG.products));
   assert.deepEqual(Object.keys(s.premium[0]), ['id', 'name', 'desc', 'price', 'type', 'owned', 'ownedText', 'restorable', 'blocked', 'blockedText', 'credits', 'season', 'endsAt', 'endsInMs', 'validText', 'lateText']);
   assert.ok(s.premium.every((e) => !e.owned && e.ownedText === null && e.price === CONFIG.products[e.id].price));
   assert.ok(s.premium.every((e) => e.blocked === false && e.blockedText === null), 'without a store list everything is for sale at the CONFIG price');

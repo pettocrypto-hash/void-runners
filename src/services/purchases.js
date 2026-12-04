@@ -26,8 +26,7 @@
 //   threw; the purchase stays recorded, restore() grants it again). KAUFEN is armed 400 ms after
 //   opening (the tap that opened the dialog never buys).
 // - 2.0.4: a product marked appOnly (the exclusive skins) → 'app-only' as well – a free test purchase
-//   would give them away; one bought in the demo before stays owned and restorable. A retired product
-//   (the 2.0 credit packs) → 'unknown', and getProducts never lists it.
+//   would give them away; one bought in the demo before stays owned and restorable.
 // - 2.0 audit (decision 03.12.2026): a consumable (credit pack, booster) → 'app-only' without a
 //   dialog – sold in the Android app only, a free test purchase could be repeated without limit. The
 //   other test purchases that bring gameplay value (starter pack, bundle, pass) say in their dialog
@@ -418,7 +417,7 @@ export function createPurchaseService(opts) {
       const store = readStore();
       const season = seasonArg(info);
       const list = Object.keys(products)
-        .filter((id) => product(id) && product(id).retired !== true) // 2.0.4: a retired product is never listed
+        .filter((id) => product(id))
         .map((id) => {
           const p = products[id];
           return {
@@ -438,8 +437,6 @@ export function createPurchaseService(opts) {
       const p = product(id);
       if (!p) return Promise.resolve({ ok: false, id, error: 'unknown' });
       if (destroyed) return Promise.resolve({ ok: false, id, error: 'unavailable' });
-      // 2.0.4: a retired product (the 2.0 credit packs) is sold nowhere any more
-      if (p.retired === true) return Promise.resolve({ ok: false, id, error: 'unknown' });
       const type = typeOf(id);
       // 2.0 audit: credit packs and the booster are sold in the Android app only (header note); 2.0.4: the
       // exclusive skins too (appOnly – a free test purchase would give them away)

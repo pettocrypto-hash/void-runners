@@ -53,7 +53,7 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
-## What's new in version 2.1.2 (max. 500 characters)
+## What's new in version 2.1.2 (max. 500 characters, in the Play Console since 05.12.2026)
 
 New in 2.1.2:
 • Harder boss fights from zone 2 on: every zone boss holds more, attacks faster and hits harder than the one before

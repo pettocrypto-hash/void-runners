@@ -3409,7 +3409,8 @@ der bereits gespielten Zeit, damit nichts nachgezahlt wird.
 **Anlass (Nutzer, 05.12.2026, nach 2.1.1):** Die Bosskämpfe sollen schwerer werden: Zone 1 bleibt, jede spätere Zone
 schwerer als die davor. Ein stärkerer Boss soll etwas mehr Credits bringen, aber nicht viel, damit niemand nur die
 leichte Zone farmt. Die Daily zahlte am meisten; er ließ offen, ob ein Versuch am Tag oder Bezahlung wie im Run.
-Der Nutzer hat die DEV-APK am 05.12.2026 am Handy abgenommen („Passt, release“); Version 2.1.2, versionCode 20102.
+Der Nutzer hat die DEV-APK am 05.12.2026 am Handy abgenommen („Passt, release“); Version 2.1.2, versionCode 20102,
+seit dem 05.12.2026, 14:48 Uhr im Play Store veröffentlicht (Produktion, voller Roll-out); `main` = `feature/v2.0` = `a4c1b58`.
 
 **Zonen-Boss (`CONFIG.zoneStep`, `heatMods` in `src/game/world.js`), nur außerhalb der Daily, i = Zonen-Index:**
 

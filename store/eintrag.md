@@ -57,7 +57,7 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
-## Neuigkeiten in Version 2.1.2 (max. 500 Zeichen)
+## Neuigkeiten in Version 2.1.2 (max. 500 Zeichen, so am 05.12.2026 in der Play Console)
 
 Neu in 2.1.2:
 • Härtere Bosskämpfe ab Zone 2: Jeder Zonen-Boss hält mehr aus, greift schneller an und trifft härter als der davor

@@ -27,6 +27,13 @@ ein Spielstand von vor 2.1 wechselt einmal ins Querformat (`settings.landscapeDe
 Weitere Hebel:
 `PLAN-SCHWIERIGKEIT.md` §8.
 2.1 brachte auch NOVA und KRAIT mit getauschten Farben (jeder Runner trägt die Farbe seiner Startwaffe).
+**2.1.1 (versionCode 20101), vom Nutzer am 05.12.2026 am Handy abgenommen („genau so wie ich es wollte“), Release
+läuft:** Nach dem Release von 2.1.0 meldete der Nutzer, dass Level-ups
+viel zu schnell kommen, Gegner kaum etwas aushalten und ein Run zu viel zahlt (Ziel: höchstens etwa 200–500 Credits je
+Run, erster Run in Zone 1 etwa 100–200). Darum: ab Level 17 teurere Level (`CONFIG.xp.knee` / `late`), Credits der
+Gegner nach Spielzeit statt nach Kills (`pickups.creditFlow`), kleinere Zonen- und Heat-Faktoren, Caches × 0,4
+(`ARCHITECTURE.md` §32). Die Shop- und Skin-Preise bleiben nach seiner Entscheidung, wie sie sind: langsamer
+Fortschritt und Sparen ist gewollt.
 **Als Nächstes** (nächstes Update, vom Nutzer am 04.12.2026 aus 2.1 herausgenommen): Wochen-Herausforderung,
 freiwillige Erinnerungen und der zweite Teil der Meisterschaft; Plan in `PLAN-2.1.md` (Abschnitte 1 und 2,
 Entscheidung 17).
@@ -106,6 +113,8 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
 - Der Heat-Deckel je Zone (`zones[].heatMax`, 2.1) steht zweimal im Code: `zoneHeatMax` in `src/game/world.js` und in
   `src/meta/shop.js`. Wer eine Stelle ändert, ändert beide; `tests/heat-cap.test.mjs` vergleicht sie. Die Daily kennt
   weder Deckel noch Zonen-Schritt (`tests/balance-2.1.test.mjs` spielt dafür 2.0.4-Runs nach).
+- Die Daily behält XP-Kurve (`CONFIG.xpDaily`) und Credit-Drops von 2.1.0; der Credit-Fluss und `mods.cache` gelten nur
+  außerhalb der Daily (`tests/pace-2.1.1.test.mjs`).
 - Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost
   offen bleibt. Die Checkliste steht in `ARCHITECTURE.md` §29, `tests/kernboost.test.mjs` erzwingt sie.
 

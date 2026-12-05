@@ -53,6 +53,16 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.1.1 (max. 500 characters)
+
+New in 2.1.1:
+• Level-ups slow down later in a run: the higher the level, the more XP you need
+• Enemies last longer because of that, their damage stays the same
+• Credits in a run now come with play time, no longer with the number of kills; a run pays clearly less
+• Later zones and Heat give only a little more credits (Heat +3% per level)
+• The Daily stays as it is
+Your progress is kept.
+
 ## What's new in version 2.1 (max. 500 characters, as entered in the Play Console on 04.12.2026)
 
 New in 2.1:

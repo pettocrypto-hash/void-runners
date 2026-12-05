@@ -253,7 +253,7 @@ test('heat cap: menu and portal show the heat of the next run, the cap and what 
   assert.equal(m.runHeat, 3, 'the next run in zone 1');
   assert.equal(m.heatCap, 3);
   assert.equal(m.heatCapText, 'Diese Zone läuft mit höchstens Heat 3 – dein Heat 8 bleibt');
-  near(m.heatInfo.creditsMul, 1.3, 'the chip promises what the run pays');
+  near(m.heatInfo.creditsMul, 1.09, 'the chip promises what the run pays'); // 2.1.1: +3 % per level, was +10 %
   assert.equal(m.heatInfo.enemiesPct, 45);
   assert.deepEqual(m.zones.map((z) => z.heatMax), CAPS, 'every tile names its cap');
   selectZone(p, 3);

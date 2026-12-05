@@ -914,6 +914,9 @@ test('5. creditGain: every Schmuggler-Chip level brings 8 % more credits from th
   for (let L = 0; L <= UP.credits.maxLevel; L++) {
     if (L > 0) buyNext(p, 'credits');
     const w = run(p, { seed: 'credits' });
+    // 2.1.1: the kills' credits come by time (pickups.creditFlow) – 2.000 credits of flow are ready for this test,
+    // so every brute below drops its share and the chip is all that differs between the levels
+    w.creditFlowPaid = -2000;
     // 3.000 brutes die at the player's feet at the run's start (every one drops credits there); a drop's value is
     // rounded at random (pickups.js), but with the same rolls at every level – a level never gives less
     for (let b = 0; b < 30; b++) {
@@ -949,6 +952,7 @@ test('5. luck: every Glücksmodul level drops more heal kits / magnets over many
     if (L > 0) buyNext(p, 'luck');
     const w = run(p);
     w.time = 180; // minute 3 (credit pace 1)
+    w.creditFlowPaid = 1e9; // 2.1.1: no flow credits here – what counts below is an elite's own bonus credit
     let drops = 0;
     let elite = 0;
     const count = (kinds) => {

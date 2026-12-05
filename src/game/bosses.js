@@ -786,7 +786,7 @@ export function bossKilled(world, e) {
   } else {
     world.miniBossKills++;
   }
-  const gain = world.stats.creditGain * world.mods.credits;
+  const gain = world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1);
   // side by side, perpendicular to the player direction
   let qx = p.y - ly;
   let qy = lx - p.x;

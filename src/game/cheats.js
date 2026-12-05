@@ -108,6 +108,6 @@ export function spawnBoss(world, kind = 'mini') {
 /** Drops a boss chest on the player (collected next step: bonus credits + chest offer). Returns the pickup. */
 export function giveChest(world) {
   const p = world.player;
-  const value = Math.max(1, Math.round(CONFIG.bosses.hunter.chestCredits * world.stats.creditGain * world.mods.credits));
+  const value = Math.max(1, Math.round(CONFIG.bosses.hunter.chestCredits * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1)));
   return spawnBossLoot(world, 'chest', p.x, p.y, value);
 }

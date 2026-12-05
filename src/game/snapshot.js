@@ -43,6 +43,7 @@ import { SpatialGrid } from '../core/grid.js';
 import { EventQueue } from '../core/events.js';
 import { createWorld } from './world.js';
 import { getPortalSeq, ensurePortalSeq } from './extraction.js';
+import { creditFlow } from './pickups.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -562,6 +563,9 @@ export function restoreWorld(data) {
     // 2.0 QA: a snapshot of an earlier 2.0.0 build has no world.damageOutput yet (the web version already
     // keeps them) – it continues with the capped total as the start value instead of being booked as a death
     if (!('damageOutput' in world) && typeof world.damageDealt === 'number') world.damageOutput = world.damageDealt;
+    // 2.1.1: a run saved by 2.1.0 has no credit flow yet – it continues with nothing owed for the time already
+    // played (its kills paid by chance until then) instead of being booked as a death
+    if (!('creditFlowPaid' in world) && typeof world.time === 'number') world.creditFlowPaid = creditFlow(world.time) ?? 0;
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
     if (!STATES.includes(world.state) || !(world.rng instanceof RNG) || !(world.grid instanceof SpatialGrid) || !(world.events instanceof EventQueue)) return null;
     ensureNextPoolId(c.poolId);

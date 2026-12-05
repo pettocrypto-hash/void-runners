@@ -57,6 +57,16 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.1.1 (max. 500 Zeichen)
+
+Neu in 2.1.1:
+• Level-ups kommen später im Run langsamer: Je höher das Level, desto mehr XP brauchst du
+• Gegner halten dadurch länger durch, ihr Schaden bleibt gleich
+• Credits im Run kommen jetzt über die Spielzeit, nicht mehr über die Zahl der Kills; ein Run bringt deutlich weniger
+• Spätere Zonen und Heat geben nur noch etwas mehr Credits (Heat +3 % je Stufe)
+• Die Daily bleibt, wie sie ist
+Dein Spielstand bleibt erhalten.
+
 ## Neuigkeiten in Version 2.1 (max. 500 Zeichen, so am 04.12.2026 in der Play Console)
 
 Neu in 2.1:

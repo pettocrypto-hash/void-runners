@@ -109,7 +109,7 @@ function healCard() {
 }
 
 function creditsCard(world, mul = 1) {
-  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits);
+  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1));
   return {
     kind: 'credits',
     id: 'credits',

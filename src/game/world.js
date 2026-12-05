@@ -51,6 +51,9 @@ function heatMods(zone, zoneIndex, heat, daily) {
     xp: zone.xpMul ?? 1,
     // every credit source (drops, caches, chests, credit cards) × heat bonus × zone.creditMul
     credits: ((daily ? zone.dailyCreditMul : undefined) ?? zone.creditMul ?? 1) * (1 + heat * h.credits),
+    // 2.1.1: boss caches, chest credits and credit cards × run.cacheScale – no such key in the daily, whose
+    // mods stay exactly what 2.0.4 had (tests/balance-2.1.test.mjs)
+    ...(daily ? null : { cache: CONFIG.run.cacheScale ?? 1 }),
   };
 }
 
@@ -173,7 +176,7 @@ export function createWorld(opts = {}) {
     stats: createStats(),
     level: 1,
     xp: 0,
-    xpToNext: xpForLevel(1),
+    xpToNext: xpForLevel(1, daily),
     pendingLevelUps: 0,
     levelChoices: [],
     choiceSource: 'level', // 'level' | 'chest' (offer of the current 'levelup' state)
@@ -209,6 +212,7 @@ export function createWorld(opts = {}) {
     nextMiniBossAt: CONFIG.bosses.miniFirstAt,
     zoneBossDone: false,
     miniBossKills: 0,
+    creditFlowPaid: 0, // 2.1.1: credits (before multipliers) the kills have dropped so far – pickups.creditFlow
     bossKilled: false,
     pendingChests: 0,
     chestsOpened: 0,

@@ -766,15 +766,19 @@ async function mainTests() {
     // Boss fight durations (targets JÄGER 12–25 s, zone boss 40–75 s; tolerance for 24 seeds).
     assert.ok(median(j1) >= 10 && median(j1) <= 28, `JÄGER at 2:00 median ${fmt(median(j1))} s`);
     // 2.0: the 4:00 mini-boss is PHALANX – its shield makes a tactical fight a little longer (target 15–30 s)
-    assert.ok(median(j2) >= 10 && median(j2) <= 33, `PHALANX at 4:00 median ${fmt(median(j2))} s`);
-    assert.ok(median(zb) >= 38 && median(zb) <= 85, `OVERSEER median ${fmt(median(zb))} s`);
+    // 2.1.1 (slower levels from level 17 on, CONFIG.xp.late; user 04.12.2026: the enemies held out too little): the
+    // build at 4:00 / 5:00 is weaker – PHALANX ≈ 30 s (was ≈ 24), OVERSEER ≈ 79 s (was ≈ 60), beaten 17/22
+    assert.ok(median(j2) >= 10 && median(j2) <= 40, `PHALANX at 4:00 median ${fmt(median(j2))} s`);
+    assert.ok(median(zb) >= 45 && median(zb) <= 100, `OVERSEER median ${fmt(median(zb))} s`);
     assert.ok(zb.length >= zbN * 0.5, `OVERSEER beaten only ${zb.length}/${zbN} times`);
-    // Credit curve (targets 40 / 120 / 250 at 1/2/3 min, ≈ 650 for a full run with the zone boss).
-    assert.ok(cr(60) >= 28 && cr(60) <= 56, `credits at 1:00 ${cr(60)}`);
-    assert.ok(cr(120) >= 90 && cr(120) <= 165, `credits at 2:00 ${cr(120)}`);
-    assert.ok(cr(180) >= 190 && cr(180) <= 320, `credits at 3:00 ${cr(180)}`);
-    assert.ok(ext.length >= 5, `only ${ext.length}/${fullRes.length} full runs extracted through the final portal`);
-    assert.ok(fullCredits >= 520 && fullCredits <= 820, `full run credits ${fullCredits}`);
+    // Credit curve. 2.1.1 (user 04.12.2026: a run should pay about 200–500 at most, a first run in zone 1 100–200):
+    // 14 / 40 / 90 at 1/2/3 min and ≈ 240 for a full run with the zone boss (2.1.0: 40 / 120 / 250 and ≈ 650).
+    // The upper bounds are the ones that count: with the kill chances of 2.1.0 this run pays 2.7 × as much.
+    assert.ok(cr(60) >= 8 && cr(60) <= 22, `credits at 1:00 ${cr(60)}`);
+    assert.ok(cr(120) >= 28 && cr(120) <= 55, `credits at 2:00 ${cr(120)}`);
+    assert.ok(cr(180) >= 65 && cr(180) <= 115, `credits at 3:00 ${cr(180)}`);
+    assert.ok(ext.length >= 4, `only ${ext.length}/${fullRes.length} full runs extracted through the final portal`);
+    assert.ok(fullCredits >= 170 && fullCredits <= 320, `full run credits ${fullCredits}`);
     // Characters: NOVA / KRAIT median survival within ±20 % of VEX (same seeds).
     const mv = median(botRes.slice(0, 16).map((r) => r.time));
     for (const [name, rs] of [
@@ -839,17 +843,25 @@ async function mainTests() {
       // old picture (zone-pay, 0.2-s bot, mid meta: beaten 6/8, 7/8, 3/8; strong meta 8/8, 8/8, 7/8). So the floors
       // of SYNTH-WÜSTE stay, VOID-KERN's fall to 20 % (≈ 3 % of re-rolled seed sets would fail) and ION-STURM only
       // asks that TEMPEST is reached in a third of the runs and falls at least once.
+      // 2.1.1 (slower levels from level 17 on; user 04.12.2026: the enemies held out too little, even in zone 4):
+      // this profile – a mid shop and never an ability – now beats the zone boss in 11/12, 12/33, 1/31 and 0/22
+      // fights. With the abilities and the shop a player owns in each zone it is the old picture (tools/balance,
+      // 0.2-s bot, 8 seeds: zone 2 half a shop heat 3 8/8, zone 3 heat 5 6/8, ION-STURM full shop 8/8). So SYNTH-WÜSTE
+      // asks for 20 %, and VOID-KERN and ION-STURM only that their boss is reached.
       const id = CONFIG.zones[row.z].id;
-      const zbMin = id === 'storm' ? 0 : id === 'core' ? 0.2 : 0.35;
+      const zbMin = id === 'storm' || id === 'core' ? 0 : 0.2;
       const zbReach = id === 'storm' ? ZONE_GATE_SEEDS / 3 : ZONE_GATE_SEEDS / 2;
       assert.ok(row.j1Mean <= 60, `${name}: JÄGER at 2:00 takes ${fmt(row.j1Mean)} s on average (mid meta; 2.1: VOID-KERN ≈ 51 s, was ≈ 35 s)`);
-      assert.ok(row.zbWon >= Math.max(1, row.zbN * zbMin) && row.zbN >= zbReach, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times (floor ${zbMin * 100} %, reached in ≥ ${fmt(zbReach, 0)} runs)`);
+      assert.ok(row.zbWon >= (zbMin > 0 ? Math.max(1, row.zbN * zbMin) : 0) && row.zbN >= zbReach, `${name}: zone boss beaten only ${row.zbWon}/${row.zbN} times (floor ${zbMin * 100} %, reached in ≥ ${fmt(zbReach, 0)} runs)`);
       // creditMul must pay off: the zone's better policy earns at least zone 1's better policy. 2.1: that holds for
       // SYNTH-WÜSTE; from VOID-KERN on this under-geared profile may earn less than in zone 1 (81 / 71 vs 90 here,
       // 112 / 92 vs 102 with 48 seeds) but never far less. With abilities every zone pays more per minute than the
       // one before from mid meta on, for the 0.2-s bot and for random cards alike (zone-pay), and
       // tests/balance-2.1.test.mjs pins the factors and the heat caps that keep zone 1 from being the best farm.
-      const payMin = row.z === 1 ? 1 : 0.7;
+      // 2.1.1: the zones multiply the credits far less (× 1.15 / 1.3 / 1.5, were × 1.5 / 2.2 / 3) and a death keeps
+      // 30 %, so this under-geared profile earns 25 / 24 / 25 a minute against 33 in zone 1 – floor × 0.7 for
+      // every zone. A profile that survives earns what the factors say (tests/balance-2.1.test.mjs).
+      const payMin = 0.7;
       assert.ok(row.best >= best[0] * payMin, `${name}: ${fmt(row.best)} kept credits/min vs zone 1 ${fmt(best[0])} (floor × ${payMin})`);
     }
   });
@@ -1235,8 +1247,9 @@ async function mainTests() {
     const pk = w.pickups.items.slice(0, w.pickups.count).filter((p) => p.alive);
     const chest = pk.find((p) => p.kind === 'chest');
     const cache = pk.find((p) => p.kind === 'credit' && p.tier === 1);
-    assert.ok(chest && chest.value === Math.round(CONFIG.bosses.boss1.chestCredits * w.stats.creditGain * w.mods.credits), 'chest dropped');
-    assert.ok(cache && cache.value === Math.round(CONFIG.bosses.boss1.credits * w.stats.creditGain * w.mods.credits), 'credit cache dropped');
+    // 2.1.1: × mods.cache (run.cacheScale) outside the daily
+    assert.ok(chest && chest.value === Math.round(CONFIG.bosses.boss1.chestCredits * w.stats.creditGain * w.mods.credits * w.mods.cache), 'chest dropped');
+    assert.ok(cache && cache.value === Math.round(CONFIG.bosses.boss1.credits * w.stats.creditGain * w.mods.credits * w.mods.cache), 'credit cache dropped');
     assert.ok(Math.hypot(chest.x - w.portal.x, chest.y - w.portal.y) > w.portal.r, 'loot lies outside the final portal');
     // walk over the loot: credits + chest offer before anything else
     chest.x = cache.x = w.player.x;

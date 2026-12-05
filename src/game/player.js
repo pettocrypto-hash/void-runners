@@ -123,10 +123,13 @@ export function healPlayer(world, amount) {
 }
 
 /** XP needed to go from `level` to `level + 1`. */
-export function xpForLevel(level) {
-  const c = CONFIG.xp;
+export function xpForLevel(level, daily = false) {
+  // 2.1.1: the daily keeps its own (older) curve – see CONFIG.xpDaily
+  const c = (daily && CONFIG.xpDaily) || CONFIG.xp;
   const n = level - 1;
-  return Math.round(c.base + c.linear * n + c.quad * n * n);
+  // 2.1.1: from level knee + 1 on every level costs late·(n − knee)² more (the first levels keep their pace)
+  const over = c.late > 0 ? Math.max(0, n - (c.knee || 0)) : 0;
+  return Math.round(c.base + c.linear * n + c.quad * n * n + (c.late || 0) * over * over);
 }
 
 /** Adds raw XP (xpGain already applied by the caller); levels immediately, queues card picks. */
@@ -136,7 +139,7 @@ export function gainXp(world, amount) {
     world.xp -= world.xpToNext;
     world.level++;
     world.pendingLevelUps++;
-    world.xpToNext = xpForLevel(world.level);
+    world.xpToNext = xpForLevel(world.level, world.daily);
     world.events.emit('levelup', world.player.x, world.player.y, world.level, 0, 0, null);
   }
 }

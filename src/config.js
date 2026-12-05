@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.1.0',
+  version: '2.1.1',
 
   sim: {
     dt: 1 / 60,
@@ -139,6 +139,11 @@ export const CONFIG = {
     choices: 3,
     healCard: 0.3, // filler card: heals 30 % max HP
     creditsCard: 30, // filler card: +30 credits (× creditGain)
+    // 2.1.1 (user feedback 04.12.2026: "mit einem run sollten ungefähr maximal 200-500 verdient werden können",
+    // and a first run in zone 1 "100-200"): 2.1.0 paid 700 (new player, zone 1) to 4,700 (full shop, zone 3) for a
+    // full run. Boss caches, chest credits and credit cards × this, never in the daily; the drops of normal
+    // enemies follow pickups.creditFlow instead.
+    cacheScale: 0.4,
   },
 
   combo: {
@@ -161,7 +166,28 @@ export const CONFIG = {
   },
 
   // XP needed for level L → L+1: base + linear·(L−1) + quad·(L−1)²
+  // 2.1.1 (user feedback 04.12.2026: "die lvl ups kommen viel zu schnell … mega störend wenn die ganze Zeit ein
+  // upgrade kommt", "man muss mehr einsammeln umso höher das lvl"; the enemies held out too little even in zone 4,
+  // their damage was fine): a run had 40–80 card offers, one every 5–9 s, and ION-STURM reached level 55–80.
+  // From level knee + 1 on every level costs late·(level − 1 − knee)² more: the first sixteen levels keep their
+  // pace, then it slows down – a full run ends at level 33–53 instead of 40–80 (bot: no shop zone 1 33 / 40, full
+  // shop ION-STURM heat 0 44 / 54, heat 10 53 / 79). Builds end up weaker, so the enemies hold out longer.
+  // Measured (tools/balance, 8 seeds each, zone boss beaten by the 0.2-s bot – 2.1.0 → this curve): no shop zone 1
+  // 8/8 → 2/8, mid shop zone 1 7/8 → 6/8, mid shop zone 2 4/8 → 2/8, half a shop zone 2 heat 3 8/8 → 8/8 and zone 3
+  // heat 5 5/8 → 6/8, full shop ION-STURM heat 0 8/8 → 8/8 and heat 10 2/8 → 2/8.
+  // Tried and dropped: late 2 (a mid shop without abilities beat the zone-2 boss in 3 of 33 runs, was 63 %, and a
+  // full shop died before 3:00 in half the heat-10 runs – "too hard" again, like the first 2.1 build); a curve
+  // steeper from the start (quad 1.2: level 9 after 2:00, the first JÄGER took 64 s instead of ≈ 20); knee 12 /
+  // late 3 (no zone boss fell without a full shop).
   xp: {
+    base: 5,
+    linear: 5.0,
+    quad: 0.12,
+    knee: 16,
+    late: 1,
+  },
+  // The daily keeps the 2.1.0 curve: older versions post to the same daily boards (like zones[].dailyBossHpMul).
+  xpDaily: {
     base: 5,
     linear: 5.0,
     quad: 0.12,
@@ -191,6 +217,17 @@ export const CONFIG = {
     // Credit drop chance × factor over the run time ([s, factor], linear in between). Kills per minute
     // grow much faster than the credit curve should (economy targets: see shop).
     creditPace: [[0, 5.0], [60, 3.0], [120, 1.8], [180, 1.0], [240, 0.55], [300, 0.5], [420, 0.4]],
+    // 2.1.1: outside the daily the credits of killed enemies come by TIME, not by kills – [s, credits dropped so
+    // far] before zone, heat and Schmuggler-Chip, linear in between, nothing after the last point. A kill drops
+    // what the flow has ready (creditFlowDrop at most, an elite creditFlowElite), so a strong build that kills
+    // three times as much earns the same as a weak one that survives as long: a first run in zone 1 can earn
+    // 100–200 (3rd portal ≈ 80 + a JÄGER cache, full run with the zone boss ≈ 230) and the best run about 500–600
+    // (ION-STURM × 1.5, heat 10 × 1.3, Schmuggler-Chip × 1.4). The daily keeps creditPace and the kill chances.
+    creditFlow: [[0, 0], [60, 15], [120, 45], [180, 80], [240, 100], [300, 115], [420, 130], [900, 160]],
+    creditFlowDrop: 2,
+    creditFlowElite: 5,
+    // an elite's own credit on top of the flow (chance × luck: the Glücksmodul's "Elite-Beute")
+    creditFlowEliteBonus: 0.5,
   },
 
   // Boss chests (stage 2): the card offer 'TRUHE' (world.choiceSource 'chest'). A possible evolution
@@ -218,7 +255,8 @@ export const CONFIG = {
     // pays × 2 instead of × 3,5. The first 2.1 cut was 0.15; the user's decision 11 (04.12.2026, „A und B“,
     // PLAN-2.1.md §4) took it to 0.10 after the run income was measured against the daily rewards (late runs
     // ≈ 7 × the rewards). The daily plays at heat 0, so nothing changes there.
-    credits: 0.1,
+    // 2.1.1: 0.03 (was 0.10) – heat 10 pays × 1.3; part of the run income cut (pickups.creditFlow).
+    credits: 0.03,
   },
 
   // ---------------------------------------------------------------------------
@@ -1747,7 +1785,9 @@ export const CONFIG = {
       bossHpMul: 1.62,
       dailyBossHpMul: 1.2,
       miniHpMul: 1.2,
-      creditMul: 1.5,
+      // 2.1.1: 1.15 / 1.3 / 1.5 (were 1.5 / 2.2 / 3.0) – a run should pay about 200–500 at most
+      // (pickups.creditFlow); a later zone still pays more, and the rewards grow with the zone (shop.zoneReward).
+      creditMul: 1.15,
       dailyCreditMul: 1.5,
       heatMax: 5, // 2.1, see NEON-DISTRIKT
       rewardMul: 1.5, // 2.1, see NEON-DISTRIKT
@@ -1765,7 +1805,7 @@ export const CONFIG = {
       bossHpMul: 1.9575, // 2.0.4: × 1,35 (was 1,45), see SYNTH-WÜSTE; 2.1: exact (was rounded to 1,96)
       dailyBossHpMul: 1.45,
       miniHpMul: 1.45,
-      creditMul: 2.2, // see SYNTH-WÜSTE
+      creditMul: 1.3, // see SYNTH-WÜSTE
       dailyCreditMul: 2.2,
       heatMax: 7, // 2.1, see NEON-DISTRIKT
       rewardMul: 2.2, // 2.1, see NEON-DISTRIKT
@@ -1791,7 +1831,7 @@ export const CONFIG = {
       // 2.0: the mini-boss (JÄGER) uses this instead of bossHpMul – the storm already keeps the player
       // busy, so its fight stays near the other zones' (default: bossHpMul)
       miniHpMul: 1.2,
-      creditMul: 3.0, // see SYNTH-WÜSTE
+      creditMul: 1.5, // see SYNTH-WÜSTE
       dailyCreditMul: 3.0,
       heatMax: 10, // 2.1, see NEON-DISTRIKT
       rewardMul: 3.0, // 2.1, see NEON-DISTRIKT

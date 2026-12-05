@@ -3356,3 +3356,50 @@ Anlass: Späte Runs brachten etwa siebenmal so viel wie alle täglichen Belohnun
     Heat. Ein unterbrochener Run eines älteren Stands wird nur bei gleicher `CONFIG.version` fortgesetzt; mit 2.1.0
     verfallen die Schnappschüsse von 2.0.4, wie vorgesehen. Ein späteres viertes Wochen-Tier braucht wieder einen
     Profil-Schritt, weil `normWeekly` auf `CONFIG.weekly.tiers` begrenzt.
+
+## 32. 2.1.1 – langsamere Level und Credits nach Spielzeit
+
+Anlass ist die Rückmeldung des Nutzers nach dem Release von 2.1.0 (04.12.2026, spät abends): Level-ups und damit
+Karten kommen viel zu schnell, die Gegner halten selbst in Zone 4 kaum etwas aus (ihr Schaden passt), und ein Run zahlt
+viel zu viel. Seine Vorgaben: Ein Run soll ungefähr höchstens 200–500 Credits bringen, der erste Run eines neuen
+Spielers in Zone 1 etwa 100–200, und je höher das Level, desto mehr muss man einsammeln.
+
+**XP-Kurve** (`CONFIG.xp`, `xpForLevel(level, daily)` in `src/game/player.js`): Zur alten Formel kommt
+`late · max(0, level − 1 − knee)²` mit `knee: 16`, `late: 1`. Die ersten 16 Level kosten so viel wie bisher, danach
+wird jedes Level stetig teurer: Level 30 braucht insgesamt 1,2-mal, Level 40 1,6-mal und Level 50 2,1-mal so viel XP
+wie in 2.1.0. Ein voller Run endet mit vollem Shop in ION-STURM bei Level 44 statt 54, bei Heat 10 bei 53 statt 79.
+Die Gegnerwerte selbst bleiben; sie halten länger, weil der Build schwächer ist. Verworfen wurden `late: 2` (mittlerer
+Shop ohne Attacken besiegte den Boss von Zone 2 nur noch in 3 von 33 Runs), eine von Anfang an steilere Kurve (der
+erste JÄGER dauerte 64 s statt etwa 20) und `knee: 12, late: 3`. Die Daily spielt mit `CONFIG.xpDaily`, der Kurve von
+2.1.0, weil ältere Versionen auf dieselben Daily-Bretter eintragen.
+
+**Credits nach Spielzeit** (`CONFIG.pickups.creditFlow`, `creditFlow(t)` und `takeFlow` in `src/game/pickups.js`):
+Außerhalb der Daily würfelt ein Kill nicht mehr um Credits. Die Tabelle sagt, wie viele Credits die Gegner bis zur
+Sekunde t insgesamt fallen gelassen haben dürfen (60 s: 15, 120 s: 45, 180 s: 80, 300 s: 115, 900 s: 160, danach
+nichts mehr). Ein Kill lässt fallen, was bereitsteht, höchstens `creditFlowDrop` (2), ein Elite `creditFlowElite` (5);
+`world.creditFlowPaid` zählt mit. Wer dreimal so viel tötet, verdient also nicht mehr als jemand, der gleich lang
+überlebt. Dazu kommt bei Elites ein eigener Credit mit der Chance `creditFlowEliteBonus × Glück` (das „Elite-Beute“
+des Glücksmoduls). Zone, Heat und Schmuggler-Chip multiplizieren wie bisher.
+
+**Kleinere Faktoren:** `run.cacheScale: 0.4` für Boss-Caches, Truhen-Credits und Credit-Karten
+(`world.mods.cache`, in der Daily gibt es den Schlüssel nicht), `zones[].creditMul` 1 / 1,15 / 1,3 / 1,5 (waren
+1 / 1,5 / 2,2 / 3; `dailyCreditMul` bleibt), `heat.credits: 0.03` (war 0,10). Die beste Zone zahlt bei höchstem Heat
+damit 1,95-mal so viel wie Zone 1 bei Heat 0 (vorher 6-mal).
+
+**Gemessen** (`tests/sim.test.mjs`, Bot): Zone 1 ohne Shop 14 / 40 / 90 Credits nach 1 / 2 / 3 Minuten und etwa 240
+für einen vollen Run mit Boss (2.1.0: 40 / 120 / 250 und etwa 650); der OVERSEER fällt in 17 von 22 Kämpfen. Mit
+vollem Shop bringen volle Runs etwa 350–570. Zonen-Boss besiegt (0,2-s-Bot, je 8 Runs, 2.1.0 → neu): Zone 1 ohne Shop
+8 → 2, Zone 1 mittlerer Shop 7 → 6, Zone 2 mittlerer Shop 4 → 2, Zone 2 halber Shop Heat 3 8 → 8, Zone 3 Heat 5 5 → 6,
+ION-STURM voller Shop Heat 0 8 → 8, Heat 10 2 → 2.
+
+**Entscheidung des Nutzers (05.12.2026):** Die Shop- und Skin-Preise bleiben, langsamer Fortschritt und Sparen ist
+gewollt. Er hat die Fassung am Handy abgenommen. Alle Stufen kosten zusammen 470.460 Credits,
+die Skins 5.000–35.000; bei 200–500 Credits je Run wären das Tausende Runs. Tagesbonus, Daily, Missionen, Erfolge und
+Bergbau zahlen unverändert und wären damit die Hauptquelle.
+
+**Schnappschuss:** Ein unter 2.1.0 unterbrochener Run hat kein `creditFlowPaid`; `restoreWorld` setzt es auf den Stand
+der bereits gespielten Zeit, damit nichts nachgezahlt wird.
+
+**Tests:** `tests/pace-2.1.1.test.mjs` (Kurve, Daily-Kurve, Fluss, Daily-Drops, Schnappschuss),
+`tests/balance-2.1.test.mjs` (Faktoren, `cache` nicht in der Daily), `tests/heat-cap.test.mjs`,
+`tests/upgrade-value.test.mjs` (Schmuggler-Chip, Glücksmodul), Schranken in `tests/sim.test.mjs`.

@@ -166,6 +166,33 @@ export function creditPace(t) {
 }
 
 /**
+ * 2.1.1: credits (before multipliers) the kills of a run may have dropped by the time t – CONFIG.pickups.creditFlow
+ * = [[t, total], …], linear in between, flat after the last point. Null = no flow configured.
+ */
+export function creditFlow(t) {
+  const flow = CONFIG.pickups.creditFlow;
+  if (!flow || flow.length === 0) return null;
+  if (t <= flow[0][0]) return flow[0][1];
+  for (let i = 1; i < flow.length; i++) {
+    const b = flow[i];
+    if (t < b[0]) {
+      const a = flow[i - 1];
+      return a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]);
+    }
+  }
+  return flow[flow.length - 1][1];
+}
+
+/** 2.1.1: one kill's share of the credit flow – what is ready, at most `max`; 0 = nothing ready yet. */
+function takeFlow(world, max) {
+  const ready = Math.floor(creditFlow(world.time) - (world.creditFlowPaid || 0));
+  if (ready < 1) return 0;
+  const n = Math.min(ready, max);
+  world.creditFlowPaid = (world.creditFlowPaid || 0) + n;
+  return n;
+}
+
+/**
  * Loot for a killed enemy (XP, credits, rare heal / magnet; elites drop more). Luck (Glücksmodul)
  * raises heal / magnet chances and the elite loot, never the normal credit drop chance: that would
  * be one more hidden multiplier on the late-game economy (CONFIG.shop).
@@ -175,6 +202,29 @@ export function dropLoot(world, e) {
   const rng = world.rngLoot;
   const luck = world.stats.luck;
   dropXp(world, e.x, e.y, e.xp);
+  // 2.1.1: outside the daily the credits come by time (creditFlow) – a kill drops what is ready, no chance roll
+  if (!world.daily && creditFlow(0) !== null) {
+    const n = e.elite || e.credit > 0 ? takeFlow(world, e.elite ? pc.creditFlowElite || 5 : pc.creditFlowDrop || 2) : 0;
+    if (n > 0) {
+      const v = creditValue(world, n);
+      if (v > 0) spawnPickup(world, 'credit', e.x, e.y, v);
+    }
+    if (e.elite) {
+      const ec = CONFIG.elite;
+      // the roll comes first and always, so a higher luck only ever adds a drop (same rolls at every level)
+      if (rng.next() < (pc.creditFlowEliteBonus || 0) * luck) {
+        const b = creditValue(world, 1);
+        if (b > 0) spawnPickup(world, 'credit', e.x, e.y, b);
+      }
+      if (rng.next() < ec.healChance * luck) spawnPickup(world, 'heal', e.x, e.y, 0);
+      if (rng.next() < ec.magnetChance * luck) spawnPickup(world, 'magnet', e.x, e.y, 0);
+      return;
+    }
+    const r = rng.next();
+    if (r < pc.healChance * luck) spawnPickup(world, 'heal', e.x, e.y, 0);
+    else if (r < (pc.healChance + pc.magnetChance) * luck) spawnPickup(world, 'magnet', e.x, e.y, 0);
+    return;
+  }
   const pace = creditPace(world.time);
   if (e.elite) {
     const ec = CONFIG.elite;

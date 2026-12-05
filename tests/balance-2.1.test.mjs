@@ -75,24 +75,31 @@ test('2.1: half the step for what a zone deals (+5 / 10 / 15 %); the XP per zone
   for (let z = 1; z < 4; z++) assert.ok(world(z).mods.damage >= world(z - 1).mods.damage * 1.08, `${zoneName(z)}: hits harder than the zone before`);
 });
 
-test('2.1: the zones pay as in 2.0.4, heat pays less and only up to the zone cap – zone 1 is the worst farm', () => {
-  [1, 1.5, 2.2, 3.0].forEach((v, z) => near(world(z).mods.credits, v, `${zoneName(z)}: credits at heat 0`));
-  // the user's decision 11 (04.12.2026, „A und B“): +10 % per heat level; the 2.1 builds before had +15 %
-  assert.equal(CONFIG.heat.credits, 0.1);
+test('2.1.1: later zones and heat pay a little more, never much – zone 1 is the worst farm', () => {
+  // 2.1.1 (user, 04.12.2026: a run should pay about 200–500 at most): × 1 / 1.15 / 1.3 / 1.5, were × 1 / 1.5 / 2.2 / 3
+  [1, 1.15, 1.3, 1.5].forEach((v, z) => near(world(z).mods.credits, v, `${zoneName(z)}: credits at heat 0`));
+  // +3 % per heat level (2.1.0: +10 %, the user's decision 11; the 2.1 builds before had +15 %)
+  assert.equal(CONFIG.heat.credits, 0.03);
   // the most a zone pays, whatever heat the profile carries: zone factor × the heat of its cap
   // (2.0.4: × 3,5 / 5,25 / 7,7 / 10,5; the first 2.1 build: × 2,5 / 3,25 / 4,0 / 5,0; with +15 %: × 1,45 / 2,625 /
   // 4,51 / 7,5)
   const top = [0, 1, 2, 3].map((z) => world(z, { heat: 10 }).mods.credits);
-  [1.3, 2.25, 3.74, 6].forEach((v, z) => near(top[z], v, `${zoneName(z)}: the most it pays`));
-  for (let z = 1; z < 4; z++) assert.ok(top[z] >= top[z - 1] * 1.6, `${zoneName(z)} pays clearly more at its cap than the zone before at its cap`);
-  // at the same heat a later zone always pays more than the one before – by at least as much as in 2.0.4
+  // 2.1.1: × 1,09 / 1,3225 / 1,573 / 1,95 (2.1.0: × 1,3 / 2,25 / 3,74 / 6)
+  [1.09, 1.3225, 1.573, 1.95].forEach((v, z) => near(top[z], v, `${zoneName(z)}: the most it pays`));
+  for (let z = 1; z < 4; z++) assert.ok(top[z] >= top[z - 1] * 1.15, `${zoneName(z)} pays more at its cap than the zone before at its cap`);
+  assert.ok(top[3] <= 2, 'the best zone at the highest heat pays at most twice zone 1 at heat 0');
+  // at the same heat a later zone always pays more than the one before
   for (let z = 1; z < 4; z++) {
     for (let heat = 0; heat <= capOf(z - 1); heat++) {
       const a = world(z - 1, { heat }).mods.credits;
       const b = world(z, { heat }).mods.credits;
-      near(b / a, V204.credits[z] / V204.credits[z - 1], `${zoneName(z)}, heat ${heat}: pay over the zone before`);
+      assert.ok(b / a >= 1.1, `${zoneName(z)}, heat ${heat}: pays ${b / a} × the zone before`);
     }
   }
+  // boss caches, chest credits and credit cards pay 40 % outside the daily; the daily has no such factor
+  assert.equal(world(0).mods.cache, CONFIG.run.cacheScale);
+  assert.equal(CONFIG.run.cacheScale, 0.4);
+  assert.equal('cache' in world(0, { daily: true }).mods, false);
 });
 
 test('2.1: a step of 0 turns the rule off (the zones as CONFIG.zones holds them)', () => {

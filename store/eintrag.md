@@ -21,7 +21,7 @@ Neon-Roguelite: kämpfen, extrahieren oder alles riskieren!
 Noch eine Minute – oder lieber raus?
 
 VOID RUNNERS ist ein schnelles Survivor-Roguelite im Neon-Look. Du steuerst mit dem Daumen, deine Waffen
-feuern von selbst. Ein Run dauert drei bis fünf Minuten – perfekt für zwischendurch.
+feuern von selbst.
 
 EXTRAKTION MIT RISIKO
 Jede Minute öffnet sich ein Portal. Steig aus und nimm alle gesammelten Credits mit – oder kämpf weiter für

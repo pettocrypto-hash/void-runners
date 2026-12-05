@@ -12,7 +12,7 @@ bzw. „Zum Home-Bildschirm“ wählen: Vollbild, Hochformat, offline spielbar.
 
 ## Inhalt
 
-- **Runs von 3–5 Minuten:** 6 Waffen mit je 5 Stufen und einer Evolution, 8 Passive, 5 Gegnertypen,
+- **Runs:** 6 Waffen mit je 5 Stufen und einer Evolution, 8 Passive, 5 Gegnertypen,
   Mini-Boss JÄGER alle 2 Minuten, ein Zonen-Boss pro Zone (OVERSEER, SANDWURM, VOID-HERZ), Truhen.
 - **Extraktion mit Risiko:** Portal jede Minute, Heat steigt mit jeder Extraktion (mehr und zähere
   Gegner, mehr Credits), 30 %-Regel beim Tod.

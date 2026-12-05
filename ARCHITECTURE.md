@@ -3491,6 +3491,8 @@ Höchste je Zone am Heat-Deckel: × 1,15 / 1,4375 / 1,755 / 2,25 (`tests/balance
 
 ## 35. Meisterschaft Teil 2 (2.1.4)
 
+2.1.4 (versionCode 20104) ist seit dem 05.12.2026, 18:50 Uhr im Play Store veröffentlicht (Produktion, voller Roll-out).
+
 **Waffen-Zeichen außerhalb des Fensters** (`PLAN-2.1.md` §3). Eine Waffe mit Meisterschafts-Stufe ≥ 1 trägt ihre
 Stufe als römische Zahl (I–X) an der Ecke ihres Symbols: auf den Level-up- und Truhen-Karten (neue Waffe,
 Waffen-Stufe, Evolution – dort die Stufe der Basis-Waffe; nie auf Passiven), in der Waffenliste des Ergebnisses, im

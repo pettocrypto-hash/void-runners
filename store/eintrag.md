@@ -57,7 +57,7 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
-## Neuigkeiten in Version 2.1.3 (max. 500 Zeichen, noch nicht in der Play Console)
+## Neuigkeiten in Version 2.1.3 (max. 500 Zeichen, so am 05.12.2026 in der Play Console)
 
 Neu in 2.1.3:
 • Heat steigt nur noch, wenn du nach dem Sieg über den Zonen-Boss extrahierst – frühe Portale bringen Credits, aber keine Heat

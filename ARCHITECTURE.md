@@ -3461,7 +3461,9 @@ betroffen, die Wertung kennt keine Credits.
 **Tests:** `tests/boss-2.1.2.test.mjs` (HP, Tempo, Schaden, Abklingen, Belohnung, Daily ohne Boss-Regeln, Daily-Pay),
 angepasst: `tests/balance-2.1.test.mjs`, `tests/balance-2.0.4.test.mjs`, `tests/sim.test.mjs`, `tests/abilities.test.mjs`.
 
-## 34. Nach 2.1.2 (noch nicht veröffentlicht): Werbung lädt nicht im Kampf, Heat nur nach dem Zonen-Boss
+## 34. Version 2.1.3: Werbung lädt nicht im Kampf, Heat nur nach dem Zonen-Boss
+
+2.1.3 (versionCode 20103) ist seit dem 05.12.2026, 17:11 Uhr im Play Store veröffentlicht (Produktion, voller Roll-out).
 
 **Werbung und Ruckeln.** Rückmeldung vom 05.12.2026: Nach der Wiederbelebung per Werbung ruckelte der Kampf
 dauerhaft. Zwei Dinge liefen genau dann an, wenn die Werbung schließt und der Run weitergeht:

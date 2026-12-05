@@ -27,8 +27,9 @@ ein Spielstand von vor 2.1 wechselt einmal ins Querformat (`settings.landscapeDe
 Weitere Hebel:
 `PLAN-SCHWIERIGKEIT.md` §8.
 2.1 brachte auch NOVA und KRAIT mit getauschten Farben (jeder Runner trägt die Farbe seiner Startwaffe).
-**2.1.1 (versionCode 20101), vom Nutzer am 05.12.2026 am Handy abgenommen („genau so wie ich es wollte“), Release
-läuft:** Nach dem Release von 2.1.0 meldete der Nutzer, dass Level-ups
+**2.1.1 (versionCode 20101) ist seit dem 05.12.2026, 01:57 Uhr im Play Store veröffentlicht** (Produktion, voller
+Roll-out; vom Nutzer am Handy abgenommen: „genau so wie ich es wollte“). Die Web-Demo ist ebenfalls 2.1.1. Die
+Store-Beschreibung verspricht keine Run-Dauer mehr. Nach dem Release von 2.1.0 meldete der Nutzer, dass Level-ups
 viel zu schnell kommen, Gegner kaum etwas aushalten und ein Run zu viel zahlt (Ziel: höchstens etwa 200–500 Credits je
 Run, erster Run in Zone 1 etwa 100–200). Darum: ab Level 17 teurere Level (`CONFIG.xp.knee` / `late`), Credits der
 Gegner nach Spielzeit statt nach Kills (`pickups.creditFlow`), kleinere Zonen- und Heat-Faktoren, Caches × 0,4

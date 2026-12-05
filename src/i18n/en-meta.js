@@ -153,6 +153,7 @@ export default {
   'Diese Zone läuft mit höchstens Heat {0} – dein Heat {1} bleibt': 'This zone runs at heat {0} at most – your heat {1} stays',
   'Heat {0} ist hier das Maximum – mehr Heat gibt es in {1}': 'Heat {0} is the maximum here – more heat awaits in {1}',
   'Heat {0} ist hier das Maximum': 'Heat {0} is the maximum here',
+  'Heat steigt erst, wenn du nach dem Zonen-Boss extrahierst': 'Heat only rises when you extract after the zone boss',
   // meta/mastery.js + meta/views.js – 2.1 mastery: level label, titles, ladder, overall goals, card lines
   'MEISTER {0}': 'MASTER {0}',
   '{0}-{1}': '{0} {1}',

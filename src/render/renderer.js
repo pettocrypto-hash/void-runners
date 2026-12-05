@@ -353,7 +353,9 @@ export function createRenderer(canvas, opts = {}) {
     dpr = deviceRatio > 0 ? deviceRatio : 1;
     W = Math.max(1, Math.round(cw * dpr));
     H = Math.max(1, Math.round(ch * dpr));
-    if (canvas.width !== W) canvas.width = W;
+    // 2.1.3: a forced rebuild also takes a fresh backing store (setting the width does that even when it is
+    // unchanged) – see main.js endOverlay: after a native ad the old one could stay slow for the rest of the run
+    if (canvas.width !== W || rebuild === true) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;
     // 2.0 landscape: CONFIG.view.width units on the SHORT side – portrait as before (the width),
     // landscape shows the same view turned (e.g. 844 × 390 CSS px → 866 × 400 units)

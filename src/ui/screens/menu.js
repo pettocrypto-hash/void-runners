@@ -245,7 +245,7 @@ export function createMenu(layer, ctx) {
     const label = heat > 0 ? heatLabel(model.heatInfo) : t('Extrahieren erhöht Heat');
     const best = num(model.bestHeat);
     const info = model.heatInfo && typeof model.heatInfo === 'object' ? model.heatInfo : null;
-    const base = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');
+    const base = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion nach dem Zonen-Boss +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');
     const capText = typeof model.heatCapText === 'string' ? model.heatCapText : '';
     const detail = capText ? `${base} · ${capText}` : base;
     // beside the number: the profile's heat when the zone holds the run below it, „Limit" at the zone's cap,

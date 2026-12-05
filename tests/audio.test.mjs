@@ -726,6 +726,23 @@ test('audio: suspend frees the boss song decoded ahead (main.js prepares it agai
   assert.ok(a.state().decoded.includes('boss'), 'a second prepare decodes it again');
 });
 
+test('audio (2.1.3): a native ad keeps the song decoded – nothing is decoded again when the run goes on; the app left meanwhile still frees it', async (t) => {
+  const { a, ctx } = await setup(t);
+  await playSong(a, ctx, 'zone1');
+  assert.ok(a.state().decoded.includes('zone1'));
+  a.suspend({ keep: true }); // the ad shows
+  assert.equal(ctx.state, 'suspended', 'silent during the ad');
+  assert.ok(a.state().decoded.includes('zone1'), 'the song stays decoded');
+  a.resume(); // the ad closed
+  await flush();
+  assert.ok(a.state().decoded.includes('zone1'));
+  assert.equal(a.state().suspended, false);
+  a.suspend({ keep: true });
+  a.suspend(); // the app is left while the ad plays: the memory is freed as in the background
+  assert.deepEqual(a.state().decoded, []);
+  a.resume();
+});
+
 // ---------------------------------------------------------------------------------------------
 // the Android app's sound at boot, end to end: src/main.js and services/audio.js in the native app
 // on the fake browser, its WebView AudioContext running without a gesture (tests/audio-app-child.mjs)

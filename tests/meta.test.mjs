@@ -1338,7 +1338,7 @@ test('overclock: shop model, effect texts, shop badge and the near-miss note', (
 
 test('progression: extraction and death move credits and heat within bounds', () => {
   const p = quiet(defaultProfile(NOW));
-  const r1 = applyRunResult(p, summary({ runId: 'a', outcome: 'extracted', creditsKept: 400, retention: 1 }), { now: NOW + 1 });
+  const r1 = applyRunResult(p, summary({ runId: 'a', outcome: 'extracted', creditsKept: 400, retention: 1, zoneCleared: true }), { now: NOW + 1 });
   assert.deepEqual(
     { credits: r1.credits, balance: r1.balance, heatBefore: r1.heatBefore, heatAfter: r1.heatAfter, firstExtraction: r1.firstExtraction, duplicate: r1.duplicate },
     { credits: 400, balance: 400, heatBefore: 0, heatAfter: CONFIG.heat.extract, firstExtraction: true, duplicate: false },
@@ -1347,7 +1347,7 @@ test('progression: extraction and death move credits and heat within bounds', ()
   assert.equal(p.bestHeat, 1);
   assert.equal(p.updatedAt, NOW + 1);
   assert.equal(p.lastRunId, 'a');
-  const r2 = applyRunResult(p, summary({ runId: 'b', outcome: 'extracted', creditsKept: 10 }), { now: NOW + 2 });
+  const r2 = applyRunResult(p, summary({ runId: 'b', outcome: 'extracted', creditsKept: 10, zoneCleared: true }), { now: NOW + 2 });
   assert.equal(r2.firstExtraction, false);
   assert.equal(p.heat, 2);
   assert.equal(r2.firstDeath, false);
@@ -2654,7 +2654,7 @@ test('views: dailyModel, missionsModel and loginModel', () => {
 test('views: portalModel stakes, heat preview and next threat', () => {
   const p = defaultProfile(NOW);
   p.heat = 2;
-  const world = { credits: 1000.8, retention: 0.35, heat: 2, time: 65, daily: false, zoneIndex: 0, portal: { index: 1, final: false }, nextMiniBossAt: 120, zoneBossDone: false };
+  const world = { credits: 1000.8, retention: 0.35, heat: 2, time: 65, daily: false, zoneIndex: 0, portal: { index: 1, final: false }, nextMiniBossAt: 120, zoneBossDone: false, bossKilled: true };
   const m = portalModel(world, p);
   assert.deepEqual(m, {
     credits: 1000, creditsText: '1.000', keepExtract: 1000, keepExtractText: '1.000', keepDeath: 350, keepDeathText: '350',
@@ -2678,11 +2678,11 @@ test('views: portalModel stakes, heat preview and next threat', () => {
   assert.equal(portalModel(world, p).heatStep, null, 'max heat: no step');
   assert.equal(portalModel({ ...world, portal: { index: 6, final: true } }, p).final, true);
   // threats: zone boss at 5:00, nothing beyond 60 s, none when the schedule says so
-  assert.deepEqual(nextThreat({ ...world, time: 250, nextMiniBossAt: 360 }), { kind: 'zone', id: 'boss1', name: CONFIG.bosses.boss1.name, inSeconds: 50 });
-  assert.deepEqual(nextThreat({ ...world, time: 250, zoneIndex: 2, zone: CONFIG.zones[2], nextMiniBossAt: 360 }).name, CONFIG.bosses.boss3.name);
-  assert.equal(nextThreat({ ...world, time: 250, zoneBossDone: true, nextMiniBossAt: 360 }), null);
-  assert.equal(nextThreat({ ...world, time: 130, nextMiniBossAt: 240 }), null);
-  assert.equal(nextThreat({ ...world, time: 65, nextMiniBossAt: null }), null);
+  assert.deepEqual(nextThreat({ ...world, bossKilled: false, time: 250, nextMiniBossAt: 360 }), { kind: 'zone', id: 'boss1', name: CONFIG.bosses.boss1.name, inSeconds: 50 });
+  assert.deepEqual(nextThreat({ ...world, bossKilled: false, time: 250, zoneIndex: 2, zone: CONFIG.zones[2], nextMiniBossAt: 360 }).name, CONFIG.bosses.boss3.name);
+  assert.equal(nextThreat({ ...world, bossKilled: false, time: 250, zoneBossDone: true, nextMiniBossAt: 360 }), null);
+  assert.equal(nextThreat({ ...world, bossKilled: false, time: 130, nextMiniBossAt: 240 }), null);
+  assert.equal(nextThreat({ ...world, bossKilled: false, time: 65, nextMiniBossAt: null }), null);
   // 2.0: JÄGER and PHALANX take turns – the second mini-boss (4:00) is PHALANX
   assert.deepEqual(nextThreat({ time: 200 }), { kind: 'mini', id: 'phalanx', name: CONFIG.bosses.phalanx.name, inSeconds: 40 }, 'stage-1 world: config schedule');
   // a stage-1 world without retention/meta: base retention plus the profile's vault upgrade
@@ -2706,7 +2706,7 @@ test('flow: first start → instant run → result → saved → menu', () => {
   refreshMeta(profile, NOW);
   const meta = computeMetaBonuses(profile);
   assert.deepEqual(meta.weapons, []);
-  const reward = applyRunResult(profile, summary({ runId: 'first', outcome: 'extracted', creditsKept: 160 }), { now: NOW + 60000, hints: true });
+  const reward = applyRunResult(profile, summary({ runId: 'first', outcome: 'extracted', creditsKept: 160, zoneCleared: true }), { now: NOW + 60000, hints: true });
   assert.equal(storage.save(profile), true);
   assert.equal(reward.credits, 160);
   assert.equal(reward.balance, profile.credits);

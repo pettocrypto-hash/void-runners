@@ -2194,11 +2194,20 @@ export function createAudio(options = {}) {
     }
   }
 
-  function suspend() {
-    if (suspended) return;
+  /**
+   * keep (2.1.3, a native ad): the decoded song stays and waits with the context – the game goes on right
+   * after the ad, and decoding ~70 MB again then cost frames. A plain suspend() (the app in the
+   * background) frees it as before, also when it follows a keeping one.
+   */
+  function suspend(opts) {
+    const keep = !!opts && opts.keep === true;
+    if (suspended) {
+      if (!keep) freeSongs();
+      return;
+    }
     suspended = true;
     stopTimer(); // the synth song waits without its timer
-    freeSongs();
+    if (!keep) freeSongs();
     endSamples(0); // 2.0.1: a stinger frozen now would play its rest after the return
     if (ctx && !external && typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
   }

@@ -85,15 +85,17 @@ test('2.1.1: later zones and heat pay a little more, never much – zone 1 is th
   // 2.1.1 (user, 04.12.2026: a run should pay about 200–500 at most): × 1 / 1.15 / 1.3 / 1.5, were × 1 / 1.5 / 2.2 / 3
   [1, 1.15, 1.3, 1.5].forEach((v, z) => near(world(z).mods.credits, v, `${zoneName(z)}: credits at heat 0`));
   // +3 % per heat level (2.1.0: +10 %, the user's decision 11; the 2.1 builds before had +15 %)
-  assert.equal(CONFIG.heat.credits, 0.03);
+  // 2.1.3: +5 % (the user's decision, 05.12.2026 – heat has to be earned behind the zone boss now)
+  assert.equal(CONFIG.heat.credits, 0.05);
   // the most a zone pays, whatever heat the profile carries: zone factor × the heat of its cap
   // (2.0.4: × 3,5 / 5,25 / 7,7 / 10,5; the first 2.1 build: × 2,5 / 3,25 / 4,0 / 5,0; with +15 %: × 1,45 / 2,625 /
   // 4,51 / 7,5)
   const top = [0, 1, 2, 3].map((z) => world(z, { heat: 10 }).mods.credits);
   // 2.1.1: × 1,09 / 1,3225 / 1,573 / 1,95 (2.1.0: × 1,3 / 2,25 / 3,74 / 6)
-  [1.09, 1.3225, 1.573, 1.95].forEach((v, z) => near(top[z], v, `${zoneName(z)}: the most it pays`));
+  // 2.1.3: × 1,15 / 1,4375 / 1,755 / 2,25
+  [1.15, 1.4375, 1.755, 2.25].forEach((v, z) => near(top[z], v, `${zoneName(z)}: the most it pays`));
   for (let z = 1; z < 4; z++) assert.ok(top[z] >= top[z - 1] * 1.15, `${zoneName(z)} pays more at its cap than the zone before at its cap`);
-  assert.ok(top[3] <= 2, 'the best zone at the highest heat pays at most twice zone 1 at heat 0');
+  assert.ok(top[3] <= 2.25, 'the best zone at the highest heat pays at most 2.25 × zone 1 at heat 0');
   // at the same heat a later zone always pays more than the one before
   for (let z = 1; z < 4; z++) {
     for (let heat = 0; heat <= capOf(z - 1); heat++) {

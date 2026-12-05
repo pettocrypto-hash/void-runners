@@ -10,14 +10,15 @@ import { CONFIG } from '../src/config.js';
 import * as G from '../src/game/index.js';
 import { draftMissions } from '../src/meta/missions.js';
 import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
-import { applyRunResult, heatCapText, nextHeat, runHeat } from '../src/meta/progression.js';
+import { applyRunResult, heatBossText, heatCapText, nextHeat, runHeat } from '../src/meta/progression.js';
 import { selectZone, zoneHeatMax } from '../src/meta/shop.js';
 import { menuModel, portalModel } from '../src/meta/views.js';
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const CAPS = [3, 5, 7, 10];
 const near = (a, b, msg, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${msg}: ${a}, want ${b}`);
-const world = (z, heat, o = {}) => G.createWorld({ seed: 'cap', zoneIndex: z, heat, ...o });
+// 2.1.3: the zone boss has fallen in these runs (an extraction before it leaves heat as it is – its own test below)
+const world = (z, heat, o = {}) => Object.assign(G.createWorld({ seed: 'cap', zoneIndex: z, heat, ...o }), { bossKilled: true });
 
 /** A fresh profile with `zones` zones unlocked and that heat. */
 function profileAt(heat, zones = 1) {
@@ -53,8 +54,8 @@ function summaryOf(p, z, outcome, over = {}) {
     evolutions: [],
     enemyKills: { glitch: 200 },
     miniBossKills: 0,
-    bossKilled: false,
-    zoneCleared: false,
+    bossKilled: true,
+    zoneCleared: true,
     chestsOpened: 0,
     revivesUsed: 0,
     abandoned: false,
@@ -253,7 +254,7 @@ test('heat cap: menu and portal show the heat of the next run, the cap and what 
   assert.equal(m.runHeat, 3, 'the next run in zone 1');
   assert.equal(m.heatCap, 3);
   assert.equal(m.heatCapText, 'Diese Zone läuft mit höchstens Heat 3 – dein Heat 8 bleibt');
-  near(m.heatInfo.creditsMul, 1.09, 'the chip promises what the run pays'); // 2.1.1: +3 % per level, was +10 %
+  near(m.heatInfo.creditsMul, 1.15, 'the chip promises what the run pays'); // 2.1.3: +5 % per level (2.1.1: +3 %, 2.1.0: +10 %)
   assert.equal(m.heatInfo.enemiesPct, 45);
   assert.deepEqual(m.zones.map((z) => z.heatMax), CAPS, 'every tile names its cap');
   selectZone(p, 3);
@@ -288,4 +289,48 @@ test('heat cap: menu and portal show the heat of the next run, the cap and what 
   assert.equal(pm.capText, null);
   // … whatever heat a daily world carries
   assert.equal(portalModel({ daily: true, heat: 3, zoneIndex: 0, credits: 10, time: 61 }, profileAt(3, 1)).capText, null);
+});
+
+test('heat (2.1.3): only an extraction after the zone boss raises heat – the first portal no longer fills it up', () => {
+  assert.equal(CONFIG.heat.needBoss, true);
+  // the rule itself
+  assert.equal(nextHeat(1, 'extracted', false, 3, false), 1, 'before the boss: heat stays');
+  assert.equal(nextHeat(1, 'extracted', false, 3, true), 2, 'after the boss: +1');
+  assert.equal(nextHeat(2, 'dead', false, 3, false), 1, 'a death costs heat as ever');
+  assert.equal(nextHeat(2, 'dead', false, 3, true), 1);
+  assert.equal(nextHeat(4, 'extracted', true, 3, true), 4, 'the daily keeps heat');
+  // booked runs: five early extractions in zone 4 move nothing and say why
+  const p = profileAt(0, 4);
+  for (let i = 0; i < 5; i++) {
+    const r = book(p, 3, 'extracted', { bossKilled: false, zoneCleared: false });
+    assert.equal(r.heatAfter, 0, 'run ' + (i + 1));
+    assert.deepEqual(capNotes(r), ['Heat steigt erst, wenn du nach dem Zonen-Boss extrahierst']);
+  }
+  assert.equal(p.heat, 0);
+  assert.equal(p.bestHeat, 0);
+  const win = book(p, 3, 'extracted');
+  assert.equal(win.heatAfter, 1);
+  assert.deepEqual(capNotes(win), []);
+  // a death before the boss still lowers it, without a note about the boss
+  const d = book(p, 3, 'dead', { bossKilled: false, zoneCleared: false });
+  assert.equal(d.heatAfter, 0);
+  assert.deepEqual(capNotes(d), []);
+  // at the zone's cap the cap explains itself (the boss would not help there)
+  const c = profileAt(3, 2);
+  assert.match(capNotes(book(c, 0, 'extracted', { bossKilled: false, zoneCleared: false }))[0], /ist hier das Maximum/);
+  // the portal says before the decision what it will do
+  const q = profileAt(2, 4);
+  const early = G.createWorld({ seed: 'cap', zoneIndex: 3, heat: 2 });
+  let pm = portalModel(early, q);
+  assert.equal(pm.heatAfterExtract, 2);
+  assert.equal(pm.heatStep, null);
+  assert.equal(pm.capText, heatBossText(false));
+  assert.equal(pm.heatAfterDeath, 1);
+  early.bossKilled = true;
+  pm = portalModel(early, q);
+  assert.equal(pm.heatAfterExtract, 3);
+  assert.equal(pm.capText, null);
+  assert.equal(heatBossText(true), null);
+  // the simulation reports the boss in the run's summary
+  assert.equal(G.getRunSummary(G.createWorld({ seed: 'cap', zoneIndex: 0, heat: 0 })).zoneCleared, false);
 });

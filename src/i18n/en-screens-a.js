@@ -34,7 +34,7 @@ export default {
   'TOP': 'TOP',
   'Hauptmenü': 'Main menu',
   'Extrahieren erhöht Heat': 'Extracting raises Heat',
-  'Heat: Extraktion +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.': 'Heat: extraction +1, death −1. More Heat = more enemies, more Credits.',
+  'Heat: Extraktion nach dem Zonen-Boss +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.': 'Heat: extraction after the zone boss +1, death −1. More Heat = more enemies, more Credits.',
   'Heat {0} – {1}': 'Heat {0} – {1}',
   'max {0}': 'max {0}',
   'Startwaffe': 'Start weapon',

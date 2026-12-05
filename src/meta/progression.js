@@ -149,9 +149,12 @@ export function runHeat(heat, zoneIndex, daily) {
   return daily ? 0 : Math.min(clampHeat(heat), zoneHeatMax(zoneIndex));
 }
 
-export function nextHeat(heat, outcome, daily, zoneIndex) {
+export function nextHeat(heat, outcome, daily, zoneIndex, bossDone) {
   const h = clampHeat(heat);
   if (daily) return h;
+  // 2.1.3: an extraction before the zone boss fell leaves heat as it is (CONFIG.heat.needBoss; callers that
+  // know the run pass bossDone as a boolean, without it the older rule holds)
+  if (outcome === 'extracted' && bossDone === false && CONFIG.heat.needBoss === true) return h;
   // 2.1: a run plays at most at its zone's heat cap (shop.zoneHeatMax). A profile above the cap did not play at
   // its own heat, so that run moves nothing; at or below the cap an extraction raises heat up to the cap and no
   // further, a death lowers it as ever. Without a zone (older callers) only heat.max counts.
@@ -165,6 +168,11 @@ export function nextHeat(heat, outcome, daily, zoneIndex) {
  * 2.1: why an extraction in zone `zoneIndex` leaves the profile's `heat` as it is – the zone's heat cap. null
  * when the extraction raises heat, at heat.max (nothing to explain) and for an unknown zone.
  */
+/** 2.1.3: why an early extraction leaves heat as it is (CONFIG.heat.needBoss) – null when the boss fell or the rule is off. */
+export function heatBossText(bossDone) {
+  return bossDone === false && CONFIG.heat.needBoss === true ? t('Heat steigt erst, wenn du nach dem Zonen-Boss extrahierst') : null;
+}
+
 export function heatCapText(heat, zoneIndex) {
   if (!Number.isInteger(zoneIndex) || zoneIndex < 0 || zoneIndex >= CONFIG.zones.length) return null;
   const h = clampHeat(heat);
@@ -331,7 +339,8 @@ export function applyRunResult(profile, summary, opts) {
   }
 
   // heat
-  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily, zoneIndex);
+  const bossDone = summary.zoneCleared === true || summary.bossKilled === true; // 2.1.3: heat needs the zone boss
+  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily, zoneIndex, bossDone);
   reward.heatCap = daily || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
   profile.heat = reward.heatAfter;
   profile.bestHeat = Math.max(clampHeat(profile.bestHeat), reward.heatAfter);
@@ -436,7 +445,8 @@ export function applyRunResult(profile, summary, opts) {
   // 2.1 review: so does a death above the cap – the results show the run's heat and „Heat bleibt 8“, and
   // without the reason that read like a bug (heatCapText is null wherever a death costs heat as ever)
   if (!daily && reward.heatAfter === heatBefore) {
-    const capText = heatCapText(heatBefore, zoneIndex);
+    // 2.1.3: the cap's reason first (beating the boss would not help there), else the missing boss
+    const capText = heatCapText(heatBefore, zoneIndex) || (extracted ? heatBossText(bossDone) : null);
     if (capText) reward.notes.push({ text: capText, kind: 'info', icon: 'heat' });
   }
 

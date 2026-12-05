@@ -108,7 +108,7 @@ function fakeDocument() {
   return doc;
 }
 
-async function setup({ consent, noAds = false, initFails = 0 } = {}) {
+async function setup({ consent, noAds = false, initFails = 0, busy } = {}) {
   globalThis.window = { Capacitor: { isNativePlatform: () => true } };
   const doc = fakeDocument();
   globalThis.document = doc;
@@ -118,7 +118,7 @@ async function setup({ consent, noAds = false, initFails = 0 } = {}) {
   const { createAdService } = await import('../src/native/ads-admob.js');
   const closed = [];
   const shown = [];
-  const ads = createAdService({ isNoAds: () => noAds, onShow: (kind, pl) => shown.push([kind, pl]), onClose: (kind, result) => closed.push([kind, result]) });
+  const ads = createAdService({ isNoAds: () => noAds, onShow: (kind, pl) => shown.push([kind, pl]), onClose: (kind, result) => closed.push([kind, result]), busy });
   await ads.start();
   return { ads, f, doc, closed, shown };
 }
@@ -253,6 +253,58 @@ function fnText(src, name) {
   return src.slice(at, src.indexOf('\n}\n', at) + 2);
 }
 
+test('AdMob (2.1.3): no ad loads while the run is in play – the next one waits for a calm screen', async () => {
+  let inPlay = false;
+  const { ads, f } = await setup({ busy: () => inPlay });
+  await until(() => ads.rewardedAvailable('revive'), 'loaded');
+  const loads = () => f.calls.filter((c) => c === 'prepareRewardVideoAd').length;
+  assert.equal(loads(), 1);
+  const p = ads.showRewarded('revive');
+  f.activity('pause');
+  f.reward();
+  inPlay = true; // main.js: phase 'reviveAd' – the run goes on as soon as the video closes
+  f.emit('onRewardedVideoAdDismissed');
+  f.activity('resume');
+  assert.deepEqual(await within(p, 1500), { done: true, value: true });
+  await sleep(50);
+  assert.equal(loads(), 1, 'nothing loads in the middle of the fight');
+  assert.equal(ads.waiting, true);
+  assert.equal(ads.rewardedAvailable('reroll'), false);
+  ads.refill(); // still in play: stays put off
+  await sleep(20);
+  assert.equal(loads(), 1);
+  inPlay = false; // the cards, the pause, the results
+  ads.refill();
+  await until(() => ads.rewardedAvailable('reroll'), 'loaded on the calm screen');
+  assert.equal(loads(), 2);
+  assert.equal(ads.waiting, false);
+  ads.destroy();
+  // main.js: wired, a pending revive video counts as play, and every frame looks for a calm screen
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main, /busy: runInPlay,/);
+  assert.match(fnText(main, 'runInPlay'), /phase === 'reviveAd'/);
+  assert.ok(fnText(main, 'frame').includes('refillAds();'));
+});
+
+test('main.js (2.1.3): canvas and sprite cache are built anew when a native ad or purchase window closes', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const run = (native, depth) => {
+    const calls = [];
+    const end = new Function(
+      'NATIVE_APP', 'layout', 'syncNativeOverlay', 'input', 'loop', 'flushAutoPause',
+      'let overlayDepth = ' + depth + '; let scene = "run"; let paused = false; let coveredT = 5; let pauseWanted = false; let phase = "play"; ' + fnText(main, 'endOverlay') + ' return endOverlay;',
+    )(native, (force) => calls.push(force), () => {}, { reset() {} }, { paused: true }, () => {});
+    end();
+    return calls;
+  };
+  assert.deepEqual(run(true, 1), [true], 'the app: a forced rebuild once the window is gone');
+  assert.deepEqual(run(true, 2), [], 'not while another overlay is still open');
+  assert.deepEqual(run(false, 1), [], 'the web demo’s ad is part of the page: nothing to rebuild');
+  // a forced rebuild takes a fresh backing store for the canvas too
+  const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  assert.ok(renderer.includes('if (canvas.width !== W || rebuild === true) canvas.width = W;'));
+});
+
 test('main.js: the game is silent while a native ad shows (its own sound plays) and comes back after it', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const calls = [];
@@ -267,6 +319,7 @@ test('main.js: the game is silent while a native ad shows (its own sound plays) 
   doc.hidden = true;
   silence(false);
   assert.deepEqual(calls, ['suspend', 'resume', 'suspend'], 'closed in the background: the return to the app resumes');
+  assert.ok(fnText(main, 'silenceForAd').includes("audioCall('suspend', { keep: true })"), '2.1.3: the song stays decoded during an ad');
   // wired to the ad service (the in-page demo ad has no sound: hidesPage false, it only ducks)
   assert.match(main, /onShow: \(\) => silenceForAd\(adHidesPage\(\)\),/);
   assert.match(main, /adClosed = \{ kind, result \};\s*silenceForAd\(false\);/);

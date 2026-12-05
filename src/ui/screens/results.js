@@ -647,7 +647,8 @@ export function createResults(layer, ctx) {
       const beatList = beat.map((r) => RECORD_LABEL[r.key]).join(' · ');
       if (beat.length) extra.push({ text: beat.length > 1 ? t('Neue Rekorde: {0}', beatList) : t('Neuer Rekord: {0}', beatList), kind: 'record', icon: 'trophy' });
       if (reward.firstBossKill) extra.push({ text: t('Zonen-Boss besiegt!'), kind: 'record', icon: 'boss' });
-      if (reward.firstExtraction) extra.push({ text: t('Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits'), kind: 'good', icon: 'portal' });
+      // 2.1.3: only when heat really rose (an extraction before the zone boss leaves it)
+      if (reward.firstExtraction && num(reward.heatAfter) > num(reward.heatBefore)) extra.push({ text: t('Erste Extraktion – Heat steigt: mehr und zähere Gegner, mehr Credits'), kind: 'good', icon: 'portal' });
       if (reward.duplicate) extra.push({ text: t('Bereits gutgeschrieben'), kind: 'info', icon: 'check' });
     }
     ownNotes = extra;

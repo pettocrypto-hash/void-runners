@@ -25,8 +25,8 @@ feuern von selbst.
 
 EXTRAKTION MIT RISIKO
 Jede Minute öffnet sich ein Portal. Steig aus und nimm alle gesammelten Credits mit – oder kämpf weiter für
-mehr Beute. Stirbst du, behältst du nur 30 %. Jede Extraktion erhöht die Heat: mehr Gegner, mehr Belohnung,
-mehr Nervenkitzel.
+mehr Beute. Stirbst du, behältst du nur 30 %. Extrahierst du nach dem Zonen-Boss, steigt die Heat: mehr Gegner,
+mehr Belohnung, mehr Nervenkitzel.
 
 BAU DEINEN RUNNER
 • 6 Waffen mit je 5 Stufen – und jede kann sich zu einer mächtigen Evolution entwickeln
@@ -56,6 +56,14 @@ Skins und Credits. Einige Skins geben getragen einen Bonus im Run (+10 % Schaden
 Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
+
+## Neuigkeiten in Version 2.1.3 (max. 500 Zeichen, noch nicht in der Play Console)
+
+Neu in 2.1.3:
+• Heat steigt nur noch, wenn du nach dem Sieg über den Zonen-Boss extrahierst – frühe Portale bringen Credits, aber keine Heat
+• Heat lohnt sich mehr: +5 % Credits je Stufe (vorher +3 %)
+• Behoben: Ruckeln nach einer Werbung, etwa nach der Wiederbelebung
+Dein Spielstand bleibt erhalten.
 
 ## Neuigkeiten in Version 2.1.2 (max. 500 Zeichen, so am 05.12.2026 in der Play Console)
 

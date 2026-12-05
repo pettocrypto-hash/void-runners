@@ -3460,3 +3460,29 @@ betroffen, die Wertung kennt keine Credits.
 
 **Tests:** `tests/boss-2.1.2.test.mjs` (HP, Tempo, Schaden, Abklingen, Belohnung, Daily ohne Boss-Regeln, Daily-Pay),
 angepasst: `tests/balance-2.1.test.mjs`, `tests/balance-2.0.4.test.mjs`, `tests/sim.test.mjs`, `tests/abilities.test.mjs`.
+
+## 34. Nach 2.1.2 (noch nicht veröffentlicht): Werbung lädt nicht im Kampf, Heat nur nach dem Zonen-Boss
+
+**Werbung und Ruckeln.** Rückmeldung vom 05.12.2026: Nach der Wiederbelebung per Werbung ruckelte der Kampf
+dauerhaft. Zwei Dinge liefen genau dann an, wenn die Werbung schließt und der Run weitergeht:
+- Die nächste Werbung wurde sofort nachgeladen. Jetzt lädt nichts, solange der Run im Spiel ist
+  (`createAdService({ busy })`, `main.js runInPlay`, zählt auch die Phase `reviveAd`). Das Laden wartet
+  (`ads.waiting`) und startet auf einem ruhigen Bildschirm (`refillAds` in `frame`: Karten, Pause, Ergebnis, Menü).
+- Die Musik wurde für die Werbung freigegeben und danach neu entpackt (≈ 70 MB). Jetzt bleibt sie während der
+  Werbung entpackt (`audio.suspend({ keep: true })` in `silenceForAd`); ein Verlassen der App gibt sie weiter frei.
+
+Der Nutzer meldete danach, dass das Ruckeln beim Wechsel der Grafik von „Gering“ auf „Auto“ aufhörte. Dieser
+Wechsel baut Zeichenfläche und Sprite-Cache neu auf. Vermutung (am Handy nicht bewiesen): Googles Werbefenster
+belegt die GPU, und der WebView gibt die Canvas danach ohne Beschleunigung zurück. Darum baut `endOverlay` in der
+App beides neu auf (`layout(true)`), und `renderer.resize` setzt bei einem erzwungenen Neuaufbau auch die Breite
+der Canvas neu (frischer Speicher).
+
+**Heat.** Entscheidung des Nutzers („A“, 05.12.2026): Heat steigt nur noch, wenn man nach dem Sieg über den
+Zonen-Boss extrahiert (`CONFIG.heat.needBoss`). Die Portale kommen jede Minute, und wer durchs erste ging, füllte
+die Heat ohne einen Bosskampf. `progression.nextHeat(heat, outcome, daily, zoneIndex, bossDone)` lässt die Heat bei
+`bossDone === false`; `applyRunResult` liest `summary.zoneCleared`. Portal und Ergebnis nennen den Grund
+(`heatBossText`); der Deckel der Zone geht als Grund vor. Tod, Deckel und Daily sind unverändert.
+Tests: `tests/heat-cap.test.mjs`, `tests/ads-admob.test.mjs`, `tests/audio.test.mjs`.
+
+Dazu (Entscheidung des Nutzers, 05.12.2026): `CONFIG.heat.credits` 0,05 statt 0,03 – Heat 10 zahlt × 1,5. Das
+Höchste je Zone am Heat-Deckel: × 1,15 / 1,4375 / 1,755 / 2,25 (`tests/balance-2.1.test.mjs`).

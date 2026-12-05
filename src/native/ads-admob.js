@@ -2,7 +2,7 @@
 // form (GDPR). Same interface and rules as the mock in src/services/ads.js (ARCHITECTURE §14.1, §15.5);
 // main.js loads this module instead of the mock inside the native app (src/native/native.js).
 //
-//   createAdService({ isNoAds() → boolean, onShow?(kind, placement), onClose?(kind, result) })
+//   createAdService({ isNoAds() → boolean, onShow?(kind, placement), onClose?(kind, result), busy?() → boolean })
 //     → the mock's AdService plus start() and hidesPage: true
 //
 // - start(): the consent flow first – requestConsentInfo(), then showConsentForm() while the status is
@@ -19,6 +19,9 @@
 // - One rewarded and one interstitial ad stay preloaded (a failed load retries after 15 s … 5 min, so
 //   does a failed AdMob.initialize() – 2.0 review: nothing else would try it again in that session).
 //   rewardedAvailable() → a rewarded ad is ready (or Werbefrei); the UI hides ad buttons otherwise.
+// - 2.1.3: no ad loads while busy() is true (main.js: the run is in play). Loading one – the download, the
+//   SDK's own WebView, the video – made the game stutter right after a revive video, in the middle of the
+//   fight. The load waits (waiting → true) until main.js calls refill() on a calm screen.
 // - showRewarded → true only when the SDK reported the reward (its show call resolves, or the Rewarded
 //   event) before the ad ended; false on FailedToShow, a dismissal without reward or when nothing is
 //   loaded. Werbefrei: true at once, without a video (as the mock). Each ad ends once (onClose once).
@@ -64,6 +67,7 @@ export function createAdService(opts) {
   const isNoAds = typeof o.isNoAds === 'function' ? o.isNoAds : () => false;
   const onShow = typeof o.onShow === 'function' ? o.onShow : null;
   const onClose = typeof o.onClose === 'function' ? o.onClose : null;
+  const isBusy = typeof o.busy === 'function' ? o.busy : null;
   const cfg = isObj(CONFIG.native) && isObj(CONFIG.native.admob) ? CONFIG.native.admob : {};
   // a debug build (Capacitor sets DEBUG for debuggable APKs) never requests real ads: tapping them
   // while developing counts as invalid traffic and can get the AdMob account suspended
@@ -90,6 +94,17 @@ export function createAdService(opts) {
     interstitial: { loaded: false, loading: false, tries: 0, timer: 0 },
   };
   const handles = [];
+  let waiting = false; // a load was put off while the game was busy (refill() runs it)
+
+  /** 2.1.3: the run is in play – nothing loads now (see the header). */
+  function busy() {
+    if (!isBusy) return false;
+    try {
+      return isBusy() === true;
+    } catch {
+      return false;
+    }
+  }
 
   function noAds() {
     try {
@@ -138,6 +153,10 @@ export function createAdService(opts) {
   function load(kind) {
     const s = slots[kind];
     if (s.loaded || s.loading || !units[kind] || !canRequest() || noAds()) return;
+    if (busy()) {
+      waiting = true; // also a retry that came due during the run
+      return;
+    }
     s.loading = true;
     clearTimer(s.timer);
     const opt = { adId: units[kind], immersiveMode: true };
@@ -166,6 +185,11 @@ export function createAdService(opts) {
 
   function preload() {
     if (!canRequest() || noAds()) return;
+    if (busy()) {
+      waiting = true;
+      return;
+    }
+    waiting = false;
     initSdk().then((ok) => {
       if (!ok) return;
       load('rewarded');
@@ -330,6 +354,15 @@ export function createAdService(opts) {
   return {
     hidesPage: true,
     start,
+    /** A load is waiting for a calm screen (2.1.3). */
+    get waiting() {
+      return waiting;
+    },
+    /** The screen is calm again: loads what was put off while the run was in play. */
+    refill() {
+      if (destroyed || !waiting || !P) return;
+      preload();
+    },
     rewardedAvailable(placement) {
       if (destroyed || AD_PLACEMENTS.indexOf(placement) < 0) return false;
       if (noAds()) return true;

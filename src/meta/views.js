@@ -153,7 +153,7 @@ import {
 import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
 import { boostInfo, defaultProfile } from './profile.js';
-import { heatCapText, heatInfo, nextHeat, runHeat } from './progression.js';
+import { heatBossText, heatCapText, heatInfo, nextHeat, runHeat } from './progression.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
@@ -1172,7 +1172,8 @@ export function portalModel(world, profile) {
   const index = portal ? Number(portal.index) : 0;
   // 2.1: the zone's heat cap decides what an extraction does (progression.nextHeat)
   const zi = Number.isInteger(w.zoneIndex) ? w.zoneIndex : -1;
-  const heatAfterExtract = nextHeat(heat, 'extracted', daily, zi);
+  const bossDone = w.bossKilled === true; // 2.1.3: only an extraction after the zone boss raises heat
+  const heatAfterExtract = nextHeat(heat, 'extracted', daily, zi, bossDone);
   return {
     credits,
     creditsText: fmtInt(credits),
@@ -1190,7 +1191,7 @@ export function portalModel(world, profile) {
     daily,
     nextThreat: nextThreat(w),
     heatStep: heatStep(heat, heatAfterExtract),
-    capText: daily ? null : heatCapText(heat, zi), // 2.1: why extracting leaves heat as it is (the zone's cap), else null
+    capText: daily ? null : heatCapText(heat, zi) || heatBossText(bossDone), // 2.1.3: or the zone boss still stands; 2.1: why extracting leaves heat as it is (the zone's cap), else null
   };
 }
 

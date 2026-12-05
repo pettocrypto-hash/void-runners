@@ -23,7 +23,7 @@ their own.
 
 EXTRACTION WITH A RISK
 Every minute a portal opens. Jump out and take all the credits you collected – or keep fighting for more
-loot. Die, and you keep only 30%. Every extraction raises the Heat: more enemies, bigger rewards, more thrill.
+loot. Die, and you keep only 30%. Extract after the zone boss and the Heat rises: more enemies, bigger rewards, more thrill.
 
 BUILD YOUR RUNNER
 • 6 weapons with 5 levels each – and every one can evolve into a powerful Evolution
@@ -52,6 +52,14 @@ run a short ad may play. With “No Ads” they are gone completely. Purchases b
 HP) – none of it counts in the Daily Challenge: everyone starts the same there.
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
+
+## What's new in version 2.1.3 (max. 500 characters, not yet in the Play Console)
+
+New in 2.1.3:
+• Heat only rises when you extract after beating the zone boss – early portals bring Credits, but no Heat
+• Heat is worth more: +5% Credits per level (was +3%)
+• Fixed: stutter after an ad, for example after a revive
+Your save is kept.
 
 ## What's new in version 2.1.2 (max. 500 characters, in the Play Console since 05.12.2026)
 

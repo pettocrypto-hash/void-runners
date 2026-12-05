@@ -1715,6 +1715,7 @@ function initServices() {
           isNoAds,
           timers: robustTimers, // the demo ads' countdowns survive a stalled timer queue (core/timers.js)
           onShow: () => silenceForAd(adHidesPage()),
+          busy: runInPlay, // 2.1.3: no ad loads while the run is in play (refillAds)
           onClose: (kind, result) => {
             adClosed = { kind, result };
             silenceForAd(false);
@@ -1741,6 +1742,18 @@ function initServices() {
   refreshProducts();
 }
 
+/** 2.1.3: the run is in play – the next ad loads later (it made the fight stutter right after a revive video). */
+function runInPlay() {
+  // 'reviveAd': the video closes before the revive is applied – the run is about to go on
+  return scene === 'run' && !!world && (phase === 'reviveAd' || (world.state === 'playing' && phase === 'play' && !paused));
+}
+
+/** Every frame: an ad load put off during play starts once the screen is calm (cards, pause, results, menu). */
+function refillAds() {
+  if (!ads || ads.waiting !== true || typeof ads.refill !== 'function' || runInPlay()) return;
+  safe(() => ads.refill(), 'ads.refill');
+}
+
 /**
  * 2.0 audit: a native ad (AdMob) plays its own sound, and its activity is translucent – the page stays
  * visible under it, so nothing of the hidden-app handling suspends the game's audio (and audio.heal()
@@ -1751,7 +1764,9 @@ function initServices() {
 function silenceForAd(on) {
   if (on === adSilent) return;
   adSilent = on;
-  if (on) audioCall('suspend');
+  // 2.1.3: the song stays decoded during an ad (keep) – decoding its ~70 MB again right when the run
+  // went on cost frames; the app left meanwhile still frees it (leaveApp's plain suspend)
+  if (on) audioCall('suspend', { keep: true });
   else if (!document.hidden) audioCall('resume');
 }
 
@@ -1802,6 +1817,11 @@ function endOverlay() {
   loop.paused = scene === 'menu' || paused; // in a run the sim only steps in 'playing' anyway
   input.reset();
   coveredT = 0;
+  // 2.1.3 (user report 05.12.2026: the run stuttered for good after the revive video, and stopped stuttering
+  // the moment „Grafik“ was switched – which rebuilds canvas and sprites): Google's ad or purchase window
+  // takes the GPU meanwhile, and the WebView may hand the canvases back without acceleration. Canvas and
+  // sprite cache are built anew when such a window closes.
+  if (NATIVE_APP) layout(true);
   // revived while the app was being left (finishWatchedRevive): the run waits in the pause
   if (pauseWanted && scene === 'run' && phase === 'play' && !paused) flushAutoPause();
 }
@@ -3876,7 +3896,8 @@ function fallbackPortalModel(w) {
     keepDeath: Math.floor((credits * Math.round(retention * 100)) / 100), // = getRunSummary
     retentionPct: Math.round(retention * 100),
     heat,
-    heatAfterExtract: w.daily ? heat : Math.max(heat, Math.min(heatCap, heat + (heatCfg.extract || 1))),
+    // 2.1.3: only after the zone boss (CONFIG.heat.needBoss)
+    heatAfterExtract: w.daily || (heatCfg.needBoss === true && w.bossKilled !== true) ? heat : Math.max(heat, Math.min(heatCap, heat + (heatCfg.extract || 1))),
     heatAfterDeath: w.daily ? heat : Math.max(0, heat + (heatCfg.death || -1)),
     time: w.time || 0,
     final: !!(w.portal && w.portal.final),
@@ -5090,6 +5111,7 @@ function qualityRunEnd() {
 function frame(realDt, alpha) {
   pumpTimers(); // timers the browser failed to fire (a stalled WebView timer queue) fire here
   sampleQuality();
+  refillAds();
   life.update(); // a hold's grace runs on display frames
   input.update(); // 2.0: a thumb hop's direction hold ends
   if (scene === 'menu') {

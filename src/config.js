@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.1.2',
+  version: '2.1.3',
 
   sim: {
     dt: 1 / 60,
@@ -246,6 +246,9 @@ export const CONFIG = {
   heat: {
     max: 10,
     extract: 1, // heat change after an extraction
+    // 2.1.3 (the user's rule „A“, 05.12.2026): only an extraction after the zone boss fell raises heat. The
+    // portals come every minute – leaving through the first one filled heat up without a single boss fight.
+    needBoss: true,
     death: -1, // heat change after a death
     spawnRate: 0.15, // +15 % spawns per heat level
     hp: 0.12,
@@ -256,7 +259,9 @@ export const CONFIG = {
     // PLAN-2.1.md §4) took it to 0.10 after the run income was measured against the daily rewards (late runs
     // ≈ 7 × the rewards). The daily plays at heat 0, so nothing changes there.
     // 2.1.1: 0.03 (was 0.10) – heat 10 pays × 1.3; part of the run income cut (pickups.creditFlow).
-    credits: 0.03,
+    // 2.1.3 (the user's decision, 05.12.2026): 0.05 – heat 10 pays × 1.5. Heat now has to be earned (needBoss),
+    // so it may be worth a little more.
+    credits: 0.05,
   },
 
   // ---------------------------------------------------------------------------

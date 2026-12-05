@@ -339,7 +339,11 @@ export default {
   'MEISTERSCHAFT': 'MASTERY',
   'Meisterschaft': 'Mastery',
   'Meisterschaft {0}': 'Mastery {0}',
+  // ui/dom.js – mastery part 2: the mark I–X at a weapon's symbol (cards, results, collection book, arsenal)
+  'Meisterschaft Stufe {0}': 'Mastery level {0}',
+  'Spur-Stil': 'Trail style',
+  'Meisterschaft Stufe {0} – {1}': 'Mastery level {0} – {1}',
   'WAFFEN': 'WEAPONS',
   'GESAMT': 'OVERALL',
-  'Nur Optik: Titel und Rahmen kommen mit der Stufe.': 'Looks only: titles and frames come with the level.',
+  'Titel, Rahmen und Spur-Stile kommen mit der Stufe. Stufe 10 bringt einen Skin mit Bonus.': 'Titles, frames and trail styles come with the level. Level 10 brings a skin with a bonus.',
 };

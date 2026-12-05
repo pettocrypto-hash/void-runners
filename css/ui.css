@@ -13704,3 +13704,74 @@ button.vr-char-mastery:active {
   filter: grayscale(0.6);
   pointer-events: none;
 }
+
+/* Mastery part 2 (ARCHITECTURE §35): a weapon's mastery mark I–X at the corner of its symbol – level-up
+   cards, results list, collection book, shop arsenal (dom.masteryMarkHtml). Out of the flow: the icon box
+   keeps its size. It rests: no animation, so nothing to stop under #app.vr-idle. */
+.vr-card-ico,
+.vr-w-ico {
+  position: relative;
+}
+
+.vr-mm {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  z-index: 1;
+  box-sizing: border-box;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 5px;
+  font-family: var(--vr-font-head);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 12px;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+  color: #e4e9ff;
+  background: #0c0b22;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+
+/* level 10: the golden frame */
+.vr-mm.is-max {
+  color: var(--vr-gold);
+  border-color: var(--vr-gold);
+  box-shadow: 0 0 0 1px rgba(var(--vr-gold-rgb), 0.3), 0 0 6px rgba(var(--vr-gold-rgb), 0.45);
+}
+
+/* Mastery part 2: the runner card's trail styles – one small button per unlocked style, the worn one lit. */
+.vr-ma-trails {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.vr-ma-trails small {
+  margin-right: 2px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.vr-ma-trail {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.vr-ma-trail.is-on {
+  border-color: var(--c, #3ef6ff);
+  background: rgba(var(--c-rgb, 62, 246, 255), 0.18);
+  color: #fff;
+}

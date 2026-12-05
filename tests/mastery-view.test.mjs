@@ -140,22 +140,24 @@ test('mastery ladder: every level a step, rewards only where this build gives on
   assert.deepEqual(M.masteryLadder(null, 'x'), []);
 });
 
-test('mastery ladder: the window names only allowed rewards – no trail style, skin, aura or "coming soon"', () => {
+test('mastery ladder: the window names only allowed rewards – nothing "coming soon" (part 2: the trail styles and master skins are built)', () => {
   const allowed = new Set(['Kartenrahmen Bronze', 'Kartenrahmen Silber', 'Kartenrahmen Gold', 'Animierter Meister-Rahmen', 'Abzeichen MEISTER I']);
+  for (const name of ['Puls', 'Flamme', 'Glitch', 'Blitz', 'Prisma']) allowed.add('Spur-Stil ' + name);
+  for (const name of ['Plasmakern', 'Sternenfeuer', 'Giftzahn']) allowed.add('Meister-Skin „' + name + '“');
   const view = V.masteryModel(allAt(CONFIG.mastery.levels.at(-1)));
   for (const e of [...view.runners, ...view.weapons]) {
     for (const rank of Object.values(e.kind === 'runner' ? CONFIG.mastery.ranks : CONFIG.mastery.weaponRanks)) allowed.add(`Titel „${e.name}-${rank}“`);
     for (const s of e.ladder) {
       for (const r of s.rewards) {
         assert.ok(allowed.has(r.text), `${e.id} level ${s.level}: ${r.text}`);
-        assert.doesNotMatch(r.text, /spur|skin|aura|funken|kommt|bald|trail/i);
-        assert.ok(['badge', 'title', 'frame'].includes(r.kind));
+        assert.doesNotMatch(r.text, /aura|funken|kommt|bald/i);
+        assert.ok(['badge', 'title', 'frame', 'trail', 'skin'].includes(r.kind));
       }
     }
   }
   for (const g of view.goals) assert.ok(['Staffelführer', 'Waffenmeister', 'Großmeister'].includes(g.title), g.title);
   // the screen and the menu say nothing about rewards beyond these either
-  for (const f of ['src/ui/screens/mastery.js', 'src/meta/mastery.js']) assert.doesNotMatch(src(f), /t\('[^']*(Spur|Skin|kommt bald)/, f);
+  for (const f of ['src/ui/screens/mastery.js', 'src/meta/mastery.js']) assert.doesNotMatch(src(f), /t\('[^']*(kommt bald)/, f);
 });
 
 // --- overall goals ---------------------------------------------------------------------------------------------
@@ -336,7 +338,7 @@ test('normalisers: junk becomes safe defaults; frames, icons and colours from a 
   for (const bad of [5, 'x', [], { runners: 'x', weapons: 7, goals: {} }]) assert.deepEqual(normMastery(bad), empty);
   const n = normMastery({
     runners: [null, { id: 'vex', name: '<b>X</b>', color: 'red;background:url(x)', icon: 'ship"><script>', state: 'weird', level: -4, pct: 'a', frame: 'gold', ladder: 'x' }],
-    weapons: [{ id: 'plasma', frame: 'gold', icon: 'plasma', ladder: [null, { level: 3, roman: '<i>', rewards: [{ kind: 'skin', text: 'X' }, { text: '' }, null] }] }],
+    weapons: [{ id: 'plasma', frame: 'gold', icon: 'plasma', ladder: [null, { level: 3, roman: '<i>', rewards: [{ kind: 'weird', text: 'X' }, { text: '' }, null] }] }],
     goals: [{ id: 'g', title: 'T', have: 9, total: 3 }, { id: 'no-title' }, null],
   });
   const r = n.runners[1];
@@ -363,8 +365,8 @@ test('mastery window builders: card states, the ladder, goals; markup from a mod
   assert.match(vex, /<span class="vr-ma-bar" aria-hidden="true"><i style="--v:0\.438"><\/i><\/span><small>1\.250 \/ 1\.700 XP<\/small>/);
   assert.equal((vex.match(/<i( class="[^"]*")?>[IVX]+<\/i>/g) || []).length, 10, 'ten steps');
   assert.equal((vex.match(/<i class="is-on[^"]*">/g) || []).length, 3, 'three reached');
-  assert.match(vex, /<i class="is-on">III<\/i>/, 'level 3 is a plain step (reached, no reward mark)');
-  assert.doesNotMatch(vex, /<li[^>]*><b>III<\/b>/, 'a plain step gets no reward row');
+  // part 2: level 3 brings VEX its first trail style
+  assert.match(vex, /<li class="is-on"><b>III<\/b><span><em class="k-trail">Spur-Stil Puls<\/em>/);
   assert.match(vex, /<li class="is-on"><b>II<\/b><span><em class="k-frame fr-bronze">Kartenrahmen Bronze<\/em>/);
   const nova = masteryCardHtml(v.runners[1]);
   assert.match(nova, /fr-master is-max/);
@@ -551,7 +553,7 @@ test('main.js: openMastery, the popup close / back, the menu handler, the result
   const main = src('src/main.js');
   const fn = main.slice(main.indexOf('function openMastery('), main.indexOf('function openAchievements('));
   assert.match(fn, /metaCall\('views', 'masteryModel', profile\)/);
-  assert.match(fn, /showPopup\('mastery', \(\) => ui\.showMastery\(view, \{ onClose: \(\) => popupClosed\('mastery'\), focus \}\)\)/);
+  assert.match(fn, /showPopup\('mastery', \(\) => ui\.showMastery\(view, \{ onClose: \(\) => popupClosed\('mastery'\), focus, onTrail: pickTrail \}\)\)/);
   assert.match(fn, /if \(scene !== 'menu' \|\| !profile\) return false;/);
   assert.match(main, /const POPUP_HIDE = \{[^}]*\n {2}mastery: 'hideMastery',/);
   assert.match(main, /const STAGE3_UI = \[[^\]]*'showMastery'/);

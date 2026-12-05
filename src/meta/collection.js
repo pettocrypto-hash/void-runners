@@ -15,7 +15,8 @@
 //   collectionView(profile) → { pct, unlocked, total,
 //        categories: [{ id, name, icon, pct, unlocked, total,
 //                       entries: [{ id, name, desc, icon, color, title, shape, unlocked, hint,
-//                                   stars, maxStars, kills, killsText, nextStarAt }] }] }
+//                                   stars, maxStars, kills, killsText, nextStarAt, mastery }] }] }
+//        mastery (weapons only, unlocked): mastery.weaponMasteryMark – { level, mark: 'IV', max, title } | null
 //        pct = ⌊unlocked × 100 / total⌋ (whole %, 100 only when complete); stars / kills only
 //        for enemies (others 0, maxStars 0); hint = how to unlock a locked entry (no spoiler
 //        names: the UI shows locked entries as a silhouette „???“), null when unlocked – 2.0: a
@@ -30,6 +31,7 @@
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { abilityUnlockText } from './shop.js';
+import { weaponMasteryMark } from './mastery.js';
 
 export const COLLECTION_CATEGORIES = Object.freeze(['weapons', 'evolutions', 'passives', 'enemies', 'abilities']);
 export const STAR_KILLS = Object.freeze([1, 100, 1000]);
@@ -280,6 +282,8 @@ export function collectionView(profile) {
         kills,
         killsText: enemy ? fmtInt(kills) : null,
         nextStarAt: enemy && stars < STAR_KILLS.length ? STAR_KILLS[stars] : null,
+        // mastery part 2: the mark I–X at a weapon's symbol (null: below level 1, locked, not a weapon)
+        mastery: cat === 'weapons' && open ? weaponMasteryMark(profile, e.id) : null,
       });
     }
     unlockedAll += unlocked;

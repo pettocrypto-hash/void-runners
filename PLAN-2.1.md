@@ -224,7 +224,15 @@ mit einem Konfig-Patch für die Bots messen (`tools/balance/`).
 - **Ehrliche Leiter:** Sie nennt nur, was diese Version wirklich gibt (Abzeichen, Titel, Rahmen, Gesamt-Titel).
 - **Sichtbar ab Stufe 1:** Abzeichen und Fenster gibt es erst, wenn ein Runner Stufe 1 hat (100 XP, etwa ein bis drei
   Runs). Vorher zeigt nur das Ergebnis die Zeile MEISTERSCHAFT. Das bleibt so (Entscheidung 16 in Abschnitt 8).
-- **Noch offen:** Waffen-Abzeichen außerhalb des Fensters, Spur-Stile und Meister-Skins.
+- **Gebaut (Teil 2, Version 2.1.4):** das Waffen-Zeichen I–X am Waffensymbol auf Karten, im Ergebnis, im
+  Sammelbuch und im Arsenal, auf Stufe 10 mit goldenem Rahmen (`ARCHITECTURE.md` §35).
+- **Gebaut (Teil 2, Version 2.1.4):** Spur-Stile. VEX bekommt Puls (Stufe 3) und Blitz (7), NOVA Prisma (3)
+  und Glitch (7), KRAIT Flamme (3). Gewählt wird im Meisterschafts-Fenster, getragen über jedem Skin.
+- **Gebaut (Teil 2, Version 2.1.4):** Meister-Skins mit Aura und Funken. Stufe 10 gibt VEX „Plasmakern“,
+  NOVA „Sternenfeuer“, KRAIT „Giftzahn“; alles auf 10 gibt „Großmeister“. Nicht käuflich, zählen nicht für
+  „Garderobe“. Entscheidung des Nutzers vom 05.12.2026: Jeder gibt getragen einen eigenen Bonus (nie in der Daily),
+  zusätzlich zu allem aus dem Shop – Plasmakern −10 % Abklingzeit, Sternenfeuer +15 % Fläche, Giftzahn +10 %
+  Krit-Chance, Großmeister +15 % Schaden, +15 % HP und +10 % Tempo.
 - Auf Englisch vollständig. Technik und Tests: `ARCHITECTURE.md` §31, `tests/mastery-view.test.mjs`.
 
 ## 4. Schwierigkeit: jede Zone deutlich schwerer, weniger Credits

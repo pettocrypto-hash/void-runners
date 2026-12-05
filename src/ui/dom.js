@@ -6,6 +6,28 @@ import { NUM, t } from '../core/i18n.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
+/**
+ * Mastery part 2 (ARCHITECTURE §35): the text of a weapon's mastery mark for assistive tech and the tooltip –
+ * 'Meisterschaft Stufe 4', with the title where the level has one ('Meisterschaft Stufe 10 – Railgun-Meister').
+ * '' without a mark (models.normWeaponMark).
+ */
+export function masteryMarkLabel(mark) {
+  if (!mark || typeof mark !== 'object' || !(mark.level >= 1) || typeof mark.mark !== 'string' || !mark.mark) return '';
+  const level = Math.floor(mark.level);
+  return typeof mark.title === 'string' && mark.title ? t('Meisterschaft Stufe {0} – {1}', level, mark.title) : t('Meisterschaft Stufe {0}', level);
+}
+
+/**
+ * The one mark I–X at a weapon's symbol (level-up cards, results, collection book, shop arsenal): put it as
+ * the last child of the icon box, css .vr-mm pins it to the box's corner (golden with .is-max, the last level).
+ * '' without a mark, so a caller can always concatenate it.
+ */
+export function masteryMarkHtml(mark) {
+  const label = masteryMarkLabel(mark);
+  if (!label) return '';
+  return `<i class="vr-mm${mark.max === true ? ' is-max' : ''}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${esc(mark.mark)}</i>`;
+}
+
 /** HTML-escapes any value for safe use in innerHTML templates. */
 export function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => ESC[c]);

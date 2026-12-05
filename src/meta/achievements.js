@@ -27,7 +27,7 @@
 import { CONFIG } from '../config.js';
 import { NUM } from '../core/i18n.js';
 import { collectionCount, collectionPct } from './collection.js';
-import { ownedSkins, rewardText } from './cosmetics.js';
+import { isMasterSkin, ownedSkins, rewardText } from './cosmetics.js';
 import { grantReward } from './rewards.js';
 import { overclockLevel, ownsCharacter } from './shop.js';
 
@@ -110,7 +110,9 @@ export function achievementValue(profile, stat) {
     case 'stormUses':
       return Math.floor(num(sub(profile, 'stats')[stat]));
     case 'skinsOwned':
-      return Math.max(0, ownedSkins(profile).length - 1); // without the standard skin
+      // without the standard skin; mastery part 2: without the master skins too (they are earned by playing
+      // anyway – counted, they would pay the achievement's credits on top)
+      return Math.max(0, ownedSkins(profile).filter((id) => !isMasterSkin(id)).length - 1);
     case 'bestHeat':
       return Math.floor(num(profile.bestHeat));
     case 'bestCombo':

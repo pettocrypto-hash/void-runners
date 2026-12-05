@@ -146,6 +146,7 @@ const META_MODULES = [
   ['achievements', './meta/achievements.js'],
   ['battlepass', './meta/battlepass.js'],
   ['cosmetics', './meta/cosmetics.js'],
+  ['mastery', './meta/mastery.js'], // mastery part 2: the trail style a runner wears (skinNow, openMastery)
   ['rewards', './meta/rewards.js'],
   ['nearmiss', './meta/nearmiss.js'],
   ['adsService', NATIVE_APP ? './native/ads-admob.js' : './services/ads.js'],
@@ -1390,6 +1391,8 @@ function initProfile() {
       const res = store.load();
       profile = res && res.data && typeof res.data === 'object' ? res.data : null;
       loadIssue = !!(res && (res.error || res.source === 'backup'));
+      // mastery part 2: a save that already has the level gets its master skin (saved with the next save)
+      if (profile) metaCall('cosmetics', 'syncMasterSkins', profile);
       if (res && res.error) console.warn('[VOID RUNNERS] save loaded with problems:', res.error);
       // the main key was unreadable: the last good state (backup) was restored
       if (res && res.source === 'backup') ui.toast(t('Spielstand wiederhergestellt'), 'warn', { icon: 'check' });
@@ -1664,9 +1667,23 @@ function grantRewardNow(reward) {
 function skinNow() {
   if (!profile) return null;
   const s = metaCall('cosmetics', 'skinFor', profile);
-  if (!isObj(s) || typeof s.color !== 'string' || !s.color) return null;
+  // mastery part 2: the trail style the selected runner wears lies over the skin's own trail – or over the
+  // runner's own colours when it flies without a skin. A look only (also in the daily).
+  const runner = profile.selected && typeof profile.selected.character === 'string' ? profile.selected.character : '';
+  const style = metaCall('mastery', 'selectedTrail', profile, runner);
+  const worn = typeof style === 'string' && style ? style : '';
+  if (!isObj(s) || typeof s.color !== 'string' || !s.color) {
+    const ch = CONFIG.characters && CONFIG.characters[runner];
+    const color = ch && typeof ch.color === 'string' ? ch.color : '';
+    return worn && color ? { color, trail: color, effect: { trail: worn, aura: '', sparks: '' } } : null;
+  }
   // 2.0: the effect (trail style, aura, sparks) goes along – visual only, also in the daily
-  return { color: s.color, trail: typeof s.trail === 'string' && s.trail ? s.trail : s.color, effect: isObj(s.effect) ? s.effect : null };
+  const effect = isObj(s.effect) ? s.effect : null;
+  return {
+    color: s.color,
+    trail: typeof s.trail === 'string' && s.trail ? s.trail : s.color,
+    effect: worn ? { aura: '', sparks: '', ...(effect || {}), trail: worn } : effect,
+  };
 }
 
 /**
@@ -3109,7 +3126,17 @@ function openMastery(runnerId) {
   const view = metaCall('views', 'masteryModel', profile);
   if (!view || !ui.has('showMastery')) return false;
   const focus = typeof runnerId === 'string' ? runnerId : '';
-  return showPopup('mastery', () => ui.showMastery(view, { onClose: () => popupClosed('mastery'), focus }));
+  return showPopup('mastery', () => ui.showMastery(view, { onClose: () => popupClosed('mastery'), focus, onTrail: pickTrail }));
+}
+
+/** Mastery part 2: a trail style picked in the window ('' = none) – saved, the menu ship wears it at once. */
+function pickTrail(runnerId, style) {
+  if (scene !== 'menu' || !profile || popup !== 'mastery') return;
+  if (metaCall('mastery', 'selectTrail', profile, runnerId, style) !== true) return;
+  saveSoon();
+  syncMenuView();
+  const view = metaCall('views', 'masteryModel', profile);
+  if (view) ui.showMastery(view, { onClose: () => popupClosed('mastery'), onTrail: pickTrail });
 }
 
 function openAchievements() {
@@ -3782,6 +3809,9 @@ function levelUpOptions() {
     reportError(err, 'canReroll');
   }
   const o = { onPick, rerolls: canReroll ? world.rerolls | 0 : 0, onReroll };
+  // mastery part 2: the weapons' mastery marks I–X on the weapon cards – read from the profile, the run never sees them
+  const marks = profile ? metaCall('views', 'weaponMarksModel', profile) : null;
+  if (marks) o.weaponMarks = marks;
   if (world.choiceSource === 'chest') o.title = t('TRUHE');
   if (!canReroll && adRerollOffered()) {
     o.onAdReroll = onAdReroll;
@@ -4356,6 +4386,15 @@ function finishRun() {
   // 2.1: the row MEISTERSCHAFT – what the run added to its runner's and weapons' mastery (none: no row)
   const mastery = r.reward && !r.reward.duplicate ? metaCall('views', 'masteryRunModel', r.reward.mastery) : null;
   if (mastery) o.mastery = mastery;
+  // mastery part 2: a master skin this run earned – said once, it waits in the menu's skin bar
+  const earned = r.reward && !r.reward.duplicate && isObj(r.reward.mastery) && Array.isArray(r.reward.mastery.skins) ? r.reward.mastery.skins : [];
+  for (const id of earned) {
+    const def = isObj(CONFIG.cosmetics) && isObj(CONFIG.cosmetics.skins) ? CONFIG.cosmetics.skins[id] : null;
+    if (isObj(def) && typeof def.name === 'string') ui.toast(t('Meister-Skin „{0}“ freigeschaltet', def.name), 'good', { icon: 'medal' });
+  }
+  // mastery part 2: the marks at the weapon list's symbols (the levels after this run)
+  const marks = profile ? metaCall('views', 'weaponMarksModel', profile) : null;
+  if (marks) o.weaponMarks = marks;
   if (menuAvailable()) o.onMenu = menuFromResults;
   // stage 3: CREDITS VERDOPPELN (rewarded, once per runId; with Werbefrei without a video)
   o.noAds = isNoAds();

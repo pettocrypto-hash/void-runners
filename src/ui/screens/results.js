@@ -27,6 +27,8 @@
 // Time tiles use "m:ss" (ARCHITECTURE §14.1).
 // 2.1 mastery: opts.mastery (views.masteryRunModel(reward.mastery), main.js finishRun) → the row MEISTERSCHAFT
 // after the pass row (masteryRowHtml): runner, +XP, level label, a level reached highlighted, the weapons.
+// Mastery part 2 (ARCHITECTURE §35): opts.weaponMarks (views.weaponMarksModel(profile) after the run) puts
+// each weapon's mastery mark I–X at its symbol in the weapon list (weaponsHtml).
 // 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
@@ -60,12 +62,13 @@ import {
   hexToRgb,
   isFailure,
   isThenable,
+  masteryMarkHtml,
   nbsp,
   now,
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normMasteryRun, normRunExtras, runGoal } from '../models.js';
+import { normMasteryRun, normRunExtras, normWeaponMarks, runGoal } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { NUM, t } from '../../core/i18n.js';
 
@@ -131,8 +134,10 @@ function noteHtml(note) {
   return `<span class="vr-note k-${kind}">${icon(ic, null, { glow: false })}<span>${esc(nbsp(note.text))}</span></span>`;
 }
 
-function weaponsHtml(s) {
+/** The run's weapons; marks = views.weaponMarksModel (mastery part 2: the mark at the symbol, by the weapon's own id). */
+export function weaponsHtml(s, marks = null) {
   const ws = Array.isArray(s.weapons) ? s.weapons : [];
+  const mm = normWeaponMarks(marks);
   let out = '';
   for (let i = 0; i < ws.length; i++) {
     const w = ws[i];
@@ -143,7 +148,7 @@ function weaponsHtml(s) {
     const lvl = Math.max(1, w.level | 0);
     out +=
       `<li class="vr-w${w.evolved ? ' is-evo' : ''}" style="--c:${color};--c-rgb:${hexToRgb(color)};--i:${i}">` +
-      `<span class="vr-w-ico">${icon(itemIcon(id), color)}</span>` +
+      `<span class="vr-w-ico">${icon(itemIcon(id), color)}${masteryMarkHtml(typeof w.id === 'string' ? mm[w.id] : null)}</span>` +
       `<span class="vr-w-main"><span class="vr-w-name">${esc(itemName(id))}</span>` +
       `<span class="vr-w-lvl">${w.evolved ? `<span class="vr-evo-badge">★ ${t('EVO')}</span>` : ''}${t('Stufe {0}', lvl)}</span></span>` +
       '</li>';
@@ -678,7 +683,7 @@ export function createResults(layer, ctx) {
       (beaten.has(key) ? `<small class="vr-stat-prev">${t('bisher {0}', recordText(key, beaten.get(key)))}</small>` : '') +
       '</div>';
 
-    const weapons = weaponsHtml(s);
+    const weapons = weaponsHtml(s, opts.weaponMarks);
     const passives = passivesHtml(s);
     const menu = typeof opts.onMenu === 'function';
     const kicker = s.daily

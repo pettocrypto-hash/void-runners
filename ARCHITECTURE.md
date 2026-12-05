@@ -3488,3 +3488,75 @@ Tests: `tests/heat-cap.test.mjs`, `tests/ads-admob.test.mjs`, `tests/audio.test.
 
 Dazu (Entscheidung des Nutzers, 05.12.2026): `CONFIG.heat.credits` 0,05 statt 0,03 – Heat 10 zahlt × 1,5. Das
 Höchste je Zone am Heat-Deckel: × 1,15 / 1,4375 / 1,755 / 2,25 (`tests/balance-2.1.test.mjs`).
+
+## 35. Meisterschaft Teil 2 (2.1.4)
+
+**Waffen-Zeichen außerhalb des Fensters** (`PLAN-2.1.md` §3). Eine Waffe mit Meisterschafts-Stufe ≥ 1 trägt ihre
+Stufe als römische Zahl (I–X) an der Ecke ihres Symbols: auf den Level-up- und Truhen-Karten (neue Waffe,
+Waffen-Stufe, Evolution – dort die Stufe der Basis-Waffe; nie auf Passiven), in der Waffenliste des Ergebnisses, im
+Sammelbuch (nur freigeschaltete Waffen-Einträge) und im Shop-Arsenal. Auf der letzten Stufe ist das Zeichen golden
+gerahmt. Rein optisch: Nichts wird gespeichert, `src/game/*` und Kernboost sind unberührt, die Daily zeigt es auch.
+
+- **Woher die Stufe kommt:** `mastery.weaponMasteryMark(profile, id)` → `{ level, mark: 'IV', max, title } | null`
+  (null unter Stufe 1, bei unbekannter Waffe und bei kaputtem `profile.mastery`), jedes Mal neu aus den XP.
+  `title` ist ab Stufe 5 „{Waffe}-Profi“, auf Stufe 10 „{Waffe}-Meister“ und steht im Tooltip / aria-label.
+- **Modelle:** `views.shopModel` → `weapons[i].mastery`; `collection.collectionView` → `mastery` an den
+  Waffen-Einträgen; `views.weaponMarksModel(profile)` → `{ [waffenId]: Zeichen }` für Karten und Ergebnis, deren
+  Waffen aus dem Run kommen. `main.js` reicht es als `opts.weaponMarks` an `ui.showLevelUp` (`levelUpOptions`)
+  und `ui.showResults` (`finishRun`, Stand nach dem Run) – die Simulation sieht es nie.
+- **Normalisierer:** `models.normWeaponMark` (ganze Stufe ≥ 1 und römische Zahl, sonst null) und
+  `models.normWeaponMarks` (Objekt ohne Prototyp); `normWeapon` und `normCollection` nutzen sie.
+- **Ein Helfer für alle vier Stellen:** `dom.masteryMarkHtml(mark)` → `<i class="vr-mm[ is-max]" role="img"
+  aria-label title>IV</i>` als letztes Kind der Symbol-Box, `''` ohne Zeichen; `dom.masteryMarkLabel(mark)` liefert den
+  Text („Meisterschaft Stufe 4“), den Karte und Sammelbuch-Eintrag an ihr eigenes aria-label hängen.
+- **CSS** (`css/ui.css`, am Ende): `.vr-mm` liegt absolut auf der Ecke (`.vr-card-ico` und `.vr-w-ico` sind dafür
+  `position: relative`), ändert also keine Box-Größe; keine Animation, darum nichts für `#app.vr-idle`.
+- **Tests:** `tests/mastery-marks.test.mjs` – Stufe und Zeichen (400 XP → II, 18.000 → X und golden), die vier
+  Modelle, kaputte Profile, Normalisierer, der Helfer (Escaping), die vier Bildschirme im Fake-DOM, die Verdrahtung in
+  `main.js` und die CSS-Regeln.
+
+**Spur-Stile** (`PLAN-2.1.md` §3). Ein Runner schaltet mit seiner Meisterschafts-Stufe Spur-Stile frei
+(`CONFIG.mastery.trails`: VEX Puls ab 3 und Blitz ab 7, NOVA Prisma ab 3 und Glitch ab 7, KRAIT Flamme ab 3). Die Stile
+sind die Spur-Looks der Skins (`cosmetics.SKIN_TRAILS`), der Renderer bekam nichts Neues. Gewählt wird im
+Meisterschafts-Fenster an der Karte des Runners; ein Tipp auf den getragenen Stil legt ihn wieder ab. Rein optisch,
+auch in der Daily; `src/game/*` kennt es nicht.
+
+- **Speichern:** `profile.mastery.trails = { [runnerId]: stil }`. Der Block fehlt, solange nichts gewählt ist (ein
+  Spielstand von 2.1.x bleibt, wie er ist); `normMastery` in `profile.js` behält nur bekannte Runner und Stile
+  (`MASTERY_TRAILS`, gleiche Liste wie `SKIN_TRAILS`, der Test vergleicht sie). Kein Profil-Versionsschritt.
+- **Regeln:** `mastery.runnerTrails(id)`, `unlockedTrails(profile, id)`, `selectedTrail(profile, id)` (ein gespeicherter
+  Stil, dessen Stufe nicht erreicht ist, wird nicht getragen), `selectTrail(profile, id, stil)` (`''` legt ab, `false`
+  wenn nicht frei), `trailName(stil)`. `masteryLadder(kind, name, id)` nennt den Stil als Belohnung (`kind: 'trail'`).
+- **Anzeige:** `views.masteryModel` → `runners[i].trails = [{ id, name, on }]`; `models.normTrailChoices`;
+  `screens/mastery.js` `trailsHtml` (Knöpfe `data-act="trail"`), Klick → `opts.onTrail(runnerId, stil | '')`.
+- **Tragen:** `main.js` `pickTrail` speichert und zeigt das Fenster neu; `skinNow()` legt den Stil des gewählten
+  Runners über die Spur des Skins (Aura, Funken und Signatur des Skins bleiben) – ohne Skin mit der Farbe des Runners.
+- **Tests:** `tests/mastery-trails.test.mjs`.
+
+**Meister-Skins** (`PLAN-2.1.md` §3). Vier Skins mit `source: 'mastery'` in `CONFIG.cosmetics.skins`: Plasmakern
+(`vexmaster`, VEX Stufe 10), Sternenfeuer (`novamaster`), Giftzahn (`kraitmaster`) und Großmeister (`grandmaster`,
+Gesamt-Ziel `all10`). Jeder hat Aura und Funken, keiner einen Preis oder ein Play-Produkt. Was ein Skin
+verlangt, steht an ihm selbst: `mastery: { runner, level }` oder `mastery: { goal }`.
+
+- **Bonus (Entscheidung des Nutzers, 05.12.2026):** Jeder Meister-Skin gibt getragen einen eigenen Bonus, nie in der
+  Daily: Plasmakern −10 % Abklingzeit, Sternenfeuer +15 % Fläche, Giftzahn +10 Punkte Krit-Chance, Großmeister
+  +15 % Schaden, +15 % HP und +10 % Tempo. `cosmetics.skinBonus` kennt dafür `cooldown`, `area`, `crit` und
+  `moveSpeed` (immer positive Anteile). `shop.computeMetaBonuses` macht daraus `meta.mul` (Abklingzeit als Faktor
+  1 − Anteil) und für Krit `meta.plus` (Punkte obendrauf). `game/stats.js` rechnet beides auf den fertigen Wert, also
+  zusätzlich zu allem aus dem Shop; der Abklingzeit-Faktor kommt erst nach der Untergrenze (`CONFIG.stats.min`),
+  damit er auch bei einem ausgereizten Build wirkt (0,30 → 0,27). Tests: `tests/mastery-skin-bonus.test.mjs`.
+  Das Meisterschafts-Fenster sagt deshalb nicht mehr „Nur Optik“.
+
+- **Vergabe:** `cosmetics.syncMasterSkins(profile)` trägt jeden verdienten Skin in `cosmetics.owned` ein und gibt die
+  neuen Ids zurück. Aufgerufen in `progression.applyRunResult` gleich nach `applyRunToMastery` (neue Ids stehen dann in
+  `reward.mastery.skins`, das Feld gibt es nur mit Inhalt) und einmal beim Laden in `main.js`. Nie wird einer
+  weggenommen, ein Duplikat zahlt nichts. Kein Profil-Versionsschritt: Die Liste wächst nur.
+- **Garderobe:** `achievements` zählt bei `skinsOwned` keine Meister-Skins (`isMasterSkin`), sonst brächten sie
+  1.500 Credits (`PLAN-2.1.md` §8).
+- **Anzeige:** Shop-Zeile „Meisterschaft · VEX Stufe 10“ bzw. „Meisterschaft · Großmeister“ (`sourceText`, Symbol
+  `medal`), in der Reihenfolge nach den Erfolgs-Skins (`SOURCE_RANK.mastery`). Die Leiter nennt den Skin auf Stufe 10
+  (`kind: 'skin'`, `mastery.runnerMasterSkin`), das Gesamt-Ziel trägt `skin` („Titel „Großmeister“ · Skin „Großmeister““).
+  Nach dem Run meldet ein Toast „Meister-Skin „…“ freigeschaltet“.
+- **Tests:** `tests/mastery-skins.test.mjs`.
+
+Damit ist Teil 2 der Meisterschaft vollständig gebaut.

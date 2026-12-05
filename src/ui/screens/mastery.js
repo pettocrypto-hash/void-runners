@@ -55,6 +55,25 @@ export function ladderHtml(ladder) {
 }
 
 /** One card (a normalized entry of normMastery). */
+/**
+ * Part 2: the runner's trail styles – one button per unlocked style, the worn one pressed (a tap on it takes
+ * it off again). '' without a style: the row appears with the first one (level 3).
+ */
+export function trailsHtml(e) {
+  const list = e && Array.isArray(e.trails) ? e.trails : [];
+  if (!list.length || e.state === 'locked') return '';
+  return (
+    `<div class="vr-ma-trails" role="group" aria-label="${esc(t('Spur-Stil'))}"><small>${esc(t('Spur-Stil'))}</small>` +
+    list
+      .map(
+        (s) =>
+          `<button type="button" class="vr-ma-trail${s.on ? ' is-on' : ''}" data-act="trail" data-runner="${esc(e.id)}" data-style="${esc(s.id)}" aria-pressed="${s.on ? 'true' : 'false'}">${esc(s.name)}</button>`,
+      )
+      .join('') +
+    '</div>'
+  );
+}
+
 export function masteryCardHtml(e, i = 0, focus = '') {
   const quiet = e.state !== 'active';
   const cls =
@@ -75,6 +94,7 @@ export function masteryCardHtml(e, i = 0, focus = '') {
       ? `<p class="vr-ma-note">${icon(e.state === 'locked' ? 'lock' : 'info', null, { glow: false })}<span>${esc(e.note)}</span></p>`
       : `<div class="vr-ma-xp"><span class="vr-ma-bar" aria-hidden="true"><i style="--v:${bar(e.pct)}"></i></span><small>${esc(e.xpText)}</small></div>` +
         (e.note ? `<p class="vr-ma-note is-soft">${icon('info', null, { glow: false })}<span>${esc(e.note)}</span></p>` : '')) +
+    trailsHtml(e) +
     // a locked card stays quiet: what it would earn shows once it is bought or played
     (e.state === 'locked' ? '' : ladderHtml(e.ladder)) +
     '</article>'
@@ -89,7 +109,7 @@ export function masteryGoalsHtml(goals) {
       (g) =>
         `<li class="vr-ma-goal${g.done ? ' is-done' : ''}" data-goal="${esc(g.id)}">` +
         `${icon(g.done ? 'check' : 'crown', null, { glow: false })}` +
-        `<span class="vr-ma-goal-t"><b>${esc(t('Titel „{0}“', g.title))}</b><small>${esc(g.desc)}</small>` +
+        `<span class="vr-ma-goal-t"><b>${esc(t('Titel „{0}“', g.title))}${g.skin ? ' · ' + esc(t('Skin „{0}“', g.skin)) : ''}</b><small>${esc(g.desc)}</small>` +
         `<span class="vr-ma-bar" aria-hidden="true"><i style="--v:${bar(g.pct)}"></i></span><em>${esc(g.text)}</em></span></li>`,
     )
     .join('');
@@ -129,7 +149,7 @@ export function createMastery(layer, ctx) {
       ico: 'medal',
       title: t('MEISTERSCHAFT'),
       accent: ACCENT,
-      sub: `<span class="vr-ma-sub">${t('Nur Optik: Titel und Rahmen kommen mit der Stufe.')}</span>`,
+      sub: `<span class="vr-ma-sub">${t('Titel, Rahmen und Spur-Stile kommen mit der Stufe. Stufe 10 bringt einen Skin mit Bonus.')}</span>`,
       body: `<nav class="vr-cb-tabs vr-ma-tabs" role="tablist">${tabsHtml(data, tab)}</nav><div class="vr-cb-list vr-ma-list" role="tabpanel">${masteryListHtml(data, tab, focus)}</div>`,
       foot: backHtml(),
       bodyCls: 'is-flat',
@@ -188,6 +208,12 @@ export function createMastery(layer, ctx) {
     const b = e.target.closest('button');
     if (!b || !root.contains(b)) return;
     if (b.getAttribute('data-act') === 'close') return close();
+    // part 2: a trail style – main.js stores the choice and shows the window again with the new model
+    if (b.getAttribute('data-act') === 'trail') {
+      ctx.sfx('tap');
+      if (typeof opts.onTrail === 'function') opts.onTrail(b.getAttribute('data-runner') || '', b.getAttribute('aria-pressed') === 'true' ? '' : b.getAttribute('data-style') || '');
+      return;
+    }
     const tabId = b.getAttribute('data-tab');
     if (tabId) {
       ctx.sfx('tap');

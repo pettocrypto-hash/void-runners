@@ -18,6 +18,8 @@
 //                                 days would be cut, rewards.boostFullUntil) / 'Gerade nicht verfügbar';
 //                                 short: the shop's one-line note ('Wieder kaufbar ab 11.12.')
 //   portalModel(world, profile?) → PortalModel
+//   weaponMarksModel(profile) → { [weaponId]: { level, mark, max, title } } (mastery part 2: the marks at the
+//                                 weapon symbols of the cards and the results; ShopModel.weapons[i].mastery is the same)
 //   masteryModel(profile) → MasteryModel (2.1, shape at the function) · masteryRunModel(reward.mastery) →
 //                                 the results row's model, null when the run brought no mastery XP
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
@@ -146,6 +148,10 @@ import {
   masteryLevelLabel,
   masteryTitle,
   masteryXp,
+  selectedTrail,
+  trailName,
+  unlockedTrails,
+  weaponMasteryMark,
   romanNumeral,
   runnerRank,
   weaponRank,
@@ -989,6 +995,7 @@ export function shopModel(profile, products, now) {
       affordable,
       missing,
       missingText: fmtInt(missing),
+      mastery: weaponMasteryMark(p, id), // mastery part 2: the mark at the weapon's symbol (null below level 1)
       evolution: evo
         ? {
             id: evo.id,
@@ -1203,8 +1210,8 @@ function masteryXpText(info) {
   return info.max ? t('Maximum erreicht') : t('{0} / {1} XP', fmtInt(info.xp), fmtInt(info.next));
 }
 
-function ladderModel(kind, name, level) {
-  return masteryLadder(kind, name).map((s) => ({
+function ladderModel(kind, name, level, id) {
+  return masteryLadder(kind, name, id).map((s) => ({
     level: s.level,
     roman: romanNumeral(s.level),
     levelText: masteryLevelLabel(s.level),
@@ -1213,6 +1220,12 @@ function ladderModel(kind, name, level) {
     reached: level >= s.level,
     rewards: s.rewards.map((r) => ({ kind: r.kind, id: r.id, text: r.text })),
   }));
+}
+
+/** Part 2: [{ id: style, name, on }] – what the runner may wear as its trail style. */
+function trailChoices(p, id) {
+  const worn = selectedTrail(p, id);
+  return unlockedTrails(p, id).map((style) => ({ id: style, name: trailName(style), on: style === worn }));
 }
 
 /** One card of the window: a runner (kind 'runners') or a weapon (kind 'weapons'). */
@@ -1249,13 +1262,15 @@ function masteryEntry(p, kind, id) {
     levelText: masteryLevelLabel(info.level),
     rank,
     title: masteryTitle(name, rank),
-    // only runner cards wear a frame (the menu's card); a weapon's mark outside this window comes later
+    // only runner cards wear a frame (the menu's card); a weapon's mark outside this window: weaponMarksModel (part 2)
     frame: runner ? masteryFrame(info.level) : '',
     xp: info.xp,
     next: info.next,
     xpText: masteryXpText(info),
     pct: info.pct,
-    ladder: ladderModel(kind, name, info.level),
+    ladder: ladderModel(kind, name, info.level, id),
+    // part 2: the trail styles this runner has unlocked, the worn one marked (none unlocked: no row)
+    trails: runner ? trailChoices(p, id) : [],
   };
 }
 
@@ -1277,6 +1292,21 @@ export function masteryModel(profile) {
       .map((id) => masteryEntry(p, 'weapons', id)),
     goals: masteryGoals(p),
   };
+}
+
+/**
+ * Mastery part 2 (ARCHITECTURE §35): the marks of every weapon with a mastery level, for the screens that get
+ * their weapons from the run and not from a view model – the level-up / chest cards and the results list
+ * (main.js passes it as opts.weaponMarks). { [weaponId]: { level, mark: 'IV', max, title } }; a weapon below
+ * level 1 has no key. Cosmetic: read from profile.mastery each time, nothing is stored, the daily shows it too.
+ */
+export function weaponMarksModel(profile) {
+  const out = {};
+  for (const id of Object.keys(CONFIG.weapons)) {
+    const m = weaponMasteryMark(profile, id);
+    if (m) out[id] = m;
+  }
+  return out;
 }
 
 /** MenuModel.characters[i].mastery: the runner card's badge and frame; null for a runner not owned or without XP. */

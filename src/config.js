@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.1.3',
+  version: '2.1.4',
 
   sim: {
     dt: 1 / 60,
@@ -1365,6 +1365,10 @@ export const CONFIG = {
     ranks: { 1: t('Rekrut'), 4: t('Pilot'), 6: t('Veteran'), 9: t('Elite'), 10: t('Legende') },
     // The frame of the runner card (the highest reached one); 'master' is the animated one.
     frames: { 2: 'bronze', 5: 'silver', 8: 'gold', 10: 'master' },
+    // Part 2: the trail styles a runner unlocks (level → one of cosmetics' SKIN_TRAILS). Chosen in the mastery
+    // window (profile.mastery.trails), worn over the trail of whatever skin the runner flies – a look only, also
+    // in the daily. KRAIT has one style; its level 7 stays a title (PLAN-2.1.md §3).
+    trails: { vex: { 3: 'pulse', 7: 'bolt' }, nova: { 3: 'prism', 7: 'glitch' }, krait: { 3: 'flame' } },
     // Weapon ranks: „{Waffe}-Profi“, then „{Waffe}-Meister“ (with a golden frame around the weapon's mark).
     weaponRanks: { 5: t('Profi'), 10: t('Meister') },
     // Across everything: every runner / every weapon at `level` → a title of its own; `all` = both at once.
@@ -1595,6 +1599,17 @@ export const CONFIG = {
       neonghost: { name: t('Neon-Geist'), desc: t('Durchscheinend, mit Nachbildern und kreisenden Irrlichtern.'), color: '#7df9ff', trail: '#ff3df2', source: 'product', product: 'skinghost', effect: { trail: 'pulse', aura: '#7df9ff', signature: 'ghost' }, bonus: { damage: 0.2, maxHp: 0.2 } },
       solarflare: { name: t('Sonnensturm'), desc: t('Glühender Kern, drehende Korona und Sonnenausbrüche.'), color: '#ffec7a', trail: '#ff5a1f', source: 'product', product: 'skinsolar', effect: { trail: 'flame', sparks: '#fff1b8', aura: '#ffb02e', signature: 'corona' }, bonus: { damage: 0.2, maxHp: 0.2 } },
       worldbreaker: { name: t('Weltenbrecher'), desc: t('Gold mit violetter Aura – für alle vier Zonen-Bosse.'), color: '#f4f521', trail: '#9a5cff', source: 'achievement', effect: { aura: '#9a5cff', sparks: '#f4f521' }, bonus: { damage: 0.1 } },
+      // Mastery part 2 (PLAN-2.1.md §3): the master skins. A runner at mastery level 10 earns its skin – the
+      // runner's own colour as a bright hull, with aura and sparks; everything at 10 (CONFIG.mastery.overall
+      // 'all10') earns the grand master's. Never for sale, and they do not count for the
+      // achievement "Garderobe". Granted by cosmetics.syncMasterSkins. User decision 05.12.2026: each brings a
+      // bonus of its own while worn (never in the daily) – Plasmakern −10 % cooldown, Sternenfeuer +15 % area,
+      // Giftzahn +10 points crit chance, Großmeister +15 % damage, +15 % HP and +10 % speed. On top of everything
+      // the shop gives (cosmetics.skinBonus, shop.computeMetaBonuses, game/stats.js).
+      vexmaster: { name: t('Plasmakern'), desc: t('VEX auf Stufe 10: weißblauer Rumpf, Plasma-Aura, goldene Funken.'), color: '#e6fdff', trail: '#3ef6ff', source: 'mastery', mastery: { runner: 'vex', level: 10 }, effect: { trail: 'bolt', aura: '#3ef6ff', sparks: '#ffd23f' }, bonus: { cooldown: 0.1 } },
+      novamaster: { name: t('Sternenfeuer'), desc: t('NOVA auf Stufe 10: helles Grün, grüne Aura, weiße Funken.'), color: '#dcffd4', trail: '#7dff6a', source: 'mastery', mastery: { runner: 'nova', level: 10 }, effect: { trail: 'prism', aura: '#7dff6a', sparks: '#ffffff' }, bonus: { area: 0.15 } },
+      kraitmaster: { name: t('Giftzahn'), desc: t('KRAIT auf Stufe 10: helles Pink, pinke Aura, goldene Funken.'), color: '#ffd9f4', trail: '#ff6ad5', source: 'mastery', mastery: { runner: 'krait', level: 10 }, effect: { trail: 'flame', aura: '#ff6ad5', sparks: '#ffd23f' }, bonus: { crit: 0.1 } },
+      grandmaster: { name: t('Großmeister'), desc: t('Alles auf Stufe 10: Blassgold mit goldener Aura und weißen Funken.'), color: '#ffe27a', trail: '#fff6d0', source: 'mastery', mastery: { goal: 'all10' }, effect: { trail: 'prism', aura: '#ffd23f', sparks: '#ffffff' }, bonus: { damage: 0.15, maxHp: 0.15, moveSpeed: 0.1 } },
     },
   },
 

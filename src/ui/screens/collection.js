@@ -5,10 +5,12 @@
 //
 //   ui.showCollection(view /* collectionView */, { onClose });  ui.hideCollection();
 //
+// Mastery part 2 (ARCHITECTURE §35): an unlocked weapon with a mastery level wears its mark I–X at the symbol
+// (entry.mastery from collectionView; entryHtml is exported for tests/mastery-marks.test.mjs).
 // The last tab is remembered for the session. ←/→ switch tabs, Escape / Backspace / ZURÜCK close.
 
 import { icon, hasIcon } from '../icons.js';
-import { esc, fmtInt, hexToRgb } from '../dom.js';
+import { esc, fmtInt, hexToRgb, masteryMarkHtml, masteryMarkLabel } from '../dom.js';
 import { normCollection } from '../models.js';
 import { entryInfo } from '../data.js';
 import { accentStyle, backHtml, createShell, sheetHtml } from './shell.js';
@@ -39,6 +41,29 @@ function starsHtml(n) {
   return s + '</span>';
 }
 
+/** One grid entry (a normalized entry of normCollection); enemy: with kill stars; selected: the one in the detail line. */
+export function entryHtml(e, enemy, i, selected = false) {
+  const base = e.unlocked
+    ? enemy && e.kills != null
+      ? t('{0}, {1} besiegt', e.name, fmtInt(e.kills))
+      : e.name
+    : e.hint
+      ? t('Noch nicht entdeckt – {0}', e.hint)
+      : t('Noch nicht entdeckt');
+  const mark = e.unlocked ? e.mastery : null; // mastery part 2: weapons only (models.normCollection)
+  const label = mark ? `${base}, ${masteryMarkLabel(mark)}` : base;
+  return (
+    `<button type="button" class="vr-cb-e${e.unlocked ? '' : ' is-locked'}${selected ? ' is-sel' : ''}" data-e="${esc(e.id)}"` +
+    ` style="--c:${e.color};--c-rgb:${hexToRgb(e.color)};--i:${i}" aria-label="${esc(label)}">` +
+    `<span class="vr-cb-ico">${e.unlocked ? icon(iconFor(e), e.color) : icon(iconFor(e), '#2b3152', { glow: false })}` +
+    (e.unlocked ? masteryMarkHtml(mark) : '<i class="vr-cb-q" aria-hidden="true">?</i>') +
+    '</span>' +
+    `<span class="vr-cb-name">${e.unlocked ? esc(e.name) : '???'}</span>` +
+    (enemy ? starsHtml(e.unlocked ? e.stars : 0) : '') +
+    '</button>'
+  );
+}
+
 export function createCollection(layer, ctx) {
   const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-collection', label: t('Sammelbuch') });
   const root = shell.root;
@@ -50,26 +75,6 @@ export function createCollection(layer, ctx) {
 
   const cat = () => data.categories.find((c) => c.id === tab) || data.categories[0] || null;
   const isEnemyCat = (c) => !!c && c.id === 'enemies'; // only enemies carry kill stars
-
-  function entryHtml(e, enemy, i) {
-    const label = e.unlocked
-      ? enemy && e.kills != null
-        ? t('{0}, {1} besiegt', e.name, fmtInt(e.kills))
-        : e.name
-      : e.hint
-        ? t('Noch nicht entdeckt – {0}', e.hint)
-        : t('Noch nicht entdeckt');
-    return (
-      `<button type="button" class="vr-cb-e${e.unlocked ? '' : ' is-locked'}${sel === e.id ? ' is-sel' : ''}" data-e="${esc(e.id)}"` +
-      ` style="--c:${e.color};--c-rgb:${hexToRgb(e.color)};--i:${i}" aria-label="${esc(label)}">` +
-      `<span class="vr-cb-ico">${e.unlocked ? icon(iconFor(e), e.color) : icon(iconFor(e), '#2b3152', { glow: false })}` +
-      (e.unlocked ? '' : '<i class="vr-cb-q" aria-hidden="true">?</i>') +
-      '</span>' +
-      `<span class="vr-cb-name">${e.unlocked ? esc(e.name) : '???'}</span>` +
-      (enemy ? starsHtml(e.unlocked ? e.stars : 0) : '') +
-      '</button>'
-    );
-  }
 
   function detailHtml(c) {
     const e = c ? c.entries.find((x) => x.id === sel) : null;
@@ -101,7 +106,7 @@ export function createCollection(layer, ctx) {
     const c = cat();
     if (!c) return `<div class="vr-shop-empty">${t('Noch nichts gesammelt.')}</div>`;
     const enemy = isEnemyCat(c);
-    return `<div class="vr-cb-grid${enemy ? ' is-enemies' : ''}">${c.entries.map((e, i) => entryHtml(e, enemy, i)).join('')}</div>`;
+    return `<div class="vr-cb-grid${enemy ? ' is-enemies' : ''}">${c.entries.map((e, i) => entryHtml(e, enemy, i, sel === e.id)).join('')}</div>`;
   }
 
   function render() {

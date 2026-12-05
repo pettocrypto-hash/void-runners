@@ -573,8 +573,15 @@ export function computeMetaBonuses(profile) {
   // daily drops it with every other meta bonus (createWorld).
   const worn = wornSkinBonus(profile);
   if (worn) {
-    out.mul = {};
-    for (const k in worn) out.mul[k] = round9(1 + worn[k]);
+    // mastery part 2: a shorter cooldown is a factor below 1; crit chance is points on top (meta.plus), since
+    // a factor on a chance of 5 % would add next to nothing
+    for (const k in worn) {
+      if (k === 'crit') out.plus = { crit: round9(worn[k]) };
+      else {
+        if (!out.mul) out.mul = {};
+        out.mul[k] = round9(k === 'cooldown' ? 1 - worn[k] : 1 + worn[k]);
+      }
+    }
   }
   return out;
 }

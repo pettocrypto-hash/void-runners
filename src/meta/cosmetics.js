@@ -48,6 +48,7 @@
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { seasonInfo, seasonTheme, themeOfSkin } from './battlepass.js';
+import { masteryGoals, masteryLevel, masteryXp } from './mastery.js';
 import { grantReward } from './rewards.js';
 import { creditsOf } from './shop.js';
 
@@ -75,6 +76,7 @@ const SOURCE_TEXT = {
   pass: t('Battle Pass'),
   premium: t('Premium-Pass'),
   achievement: t('Erfolg'),
+  mastery: t('Meisterschaft'), // mastery part 2: the master skins
   shop: t('Shop'),
   product: t('Exklusiv · Shop PREMIUM'), // 2.0 real-money skins
 };
@@ -158,6 +160,53 @@ export function grantSkin(profile, id, now) {
   return { ok: true, duplicate: false, credits: 0 };
 }
 
+// --- mastery part 2: master skins ----------------------------------------------------------------------------
+
+/** What a master skin asks for: { runner, level } | { goal } – null for every other skin. */
+export function masterSkinNeed(id) {
+  const def = skinDef(id);
+  const m = def && def.source === 'mastery' && isObj(def.mastery) ? def.mastery : null;
+  if (!m) return null;
+  if (typeof m.goal === 'string' && m.goal) return { goal: m.goal };
+  const level = Number(m.level);
+  if (typeof m.runner === 'string' && isObj(CONFIG.characters) && hasOwn(CONFIG.characters, m.runner) && Number.isInteger(level) && level >= 1) return { runner: m.runner, level };
+  return null;
+}
+
+export function isMasterSkin(id) {
+  const def = skinDef(id);
+  return !!def && def.source === 'mastery';
+}
+
+/** The ids of the master skins, in config order. */
+export function masterSkins() {
+  return SKIN_IDS.filter(isMasterSkin);
+}
+
+/** Has the profile's mastery reached what master skin `id` asks for? */
+export function masterSkinReady(profile, id) {
+  const need = masterSkinNeed(id);
+  if (!need || !isObj(profile)) return false;
+  if (need.goal) return masteryGoals(profile).some((g) => g.id === need.goal && g.done === true);
+  return masteryLevel(masteryXp(profile, 'runners', need.runner)) >= need.level;
+}
+
+/**
+ * Adds every master skin the profile has earned and does not own yet (after a run's mastery XP, and once when
+ * the save is loaded). Returns the new ids. Never takes one away, never pays for a duplicate.
+ */
+export function syncMasterSkins(profile) {
+  const out = [];
+  if (!isObj(profile)) return out;
+  for (const id of masterSkins()) {
+    if (ownsSkin(profile, id) || !masterSkinReady(profile, id)) continue;
+    const c = cosmeticsOf(profile);
+    c.owned = addInOrder(c.owned, id);
+    out.push(id);
+  }
+  return out;
+}
+
 export function selectedSkinId(profile) {
   const c = isObj(profile) && isObj(profile.cosmetics) ? profile.cosmetics : null;
   const id = c ? c.selected : null;
@@ -219,7 +268,9 @@ export function skinEffect(id) {
 }
 
 // 2.1 (user decision 04.12.2026): the stats a skin's `bonus` may raise, and the most a share may be
-const BONUS_STATS = Object.freeze(['damage', 'maxHp']);
+// mastery part 2 (user decision 05.12.2026): the master skins bring cooldown, area, crit chance and speed.
+// Every value is a positive share: cooldown 0.1 = 10 % shorter, crit 0.1 = 10 points more chance.
+const BONUS_STATS = Object.freeze(['damage', 'maxHp', 'cooldown', 'area', 'crit', 'moveSpeed']);
 const BONUS_MAX = 1;
 
 /**
@@ -248,6 +299,10 @@ export function bonusText(bonus) {
   const parts = [];
   if (bonus.damage > 0) parts.push(t('+{0} Schaden', sharePct(bonus.damage)));
   if (bonus.maxHp > 0) parts.push(t('+{0} HP', sharePct(bonus.maxHp)));
+  if (bonus.cooldown > 0) parts.push(t('−{0} Abklingzeit', sharePct(bonus.cooldown)));
+  if (bonus.area > 0) parts.push(t('+{0} Fläche', sharePct(bonus.area)));
+  if (bonus.crit > 0) parts.push(t('+{0} Krit-Chance', sharePct(bonus.crit)));
+  if (bonus.moveSpeed > 0) parts.push(t('+{0} Tempo', sharePct(bonus.moveSpeed)));
   return parts.join(' · ');
 }
 
@@ -287,6 +342,16 @@ function sourceText(id, season) {
     const a = Array.isArray(CONFIG.achievements) ? CONFIG.achievements.find((x) => isObj(x) && isObj(x.reward) && x.reward.skin === id) : null;
     return a ? t('{0} „{1}“', base, a.name) : base;
   }
+  if (source === 'mastery') {
+    // 'Meister · VEX Stufe 10' / 'Meisterschaft · Großmeister'
+    const need = masterSkinNeed(id);
+    if (need && need.goal) {
+      const g = isObj(CONFIG.mastery) && Array.isArray(CONFIG.mastery.overall) ? CONFIG.mastery.overall.find((x) => isObj(x) && x.id === need.goal) : null;
+      return g && typeof g.title === 'string' ? t('{0} · {1}', base, g.title) : base;
+    }
+    // short enough for one row at 360 px (tests/rewards.test.mjs: 28 characters)
+    return need ? t('Meister · {0} Stufe {1}', CONFIG.characters[need.runner].name, need.level) : base;
+  }
   return base;
 }
 
@@ -299,7 +364,7 @@ function notYetInPass(id, season) {
 // 2.1 (user wish 04.12.2026: the skins in an ordered sequence, the best at the very end): where a skin without a
 // bonus stands, by its source. Pass and premium skins share a rank – they stay season by season, as listed in
 // CONFIG. A source this table does not know comes after all of these, still before the bonus skins.
-const SOURCE_RANK = Object.freeze({ default: 0, shop: 1, pass: 2, premium: 2, achievement: 3, starter: 4, product: 5 });
+const SOURCE_RANK = Object.freeze({ default: 0, shop: 1, pass: 2, premium: 2, achievement: 3, mastery: 3.5, starter: 4, product: 5 });
 const SOURCE_RANK_OTHER = 6;
 
 /** What a skin's bonus adds in total (its shares summed): 0 for a look only. Orders the bonus skins. */

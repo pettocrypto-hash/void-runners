@@ -40,7 +40,7 @@
 // MAX at maxLevel.
 
 import { hasIcon, icon } from '../icons.js';
-import { createCountUp, esc, fmtInt, h, hexToRgb, isFailure, isThenable, now } from '../dom.js';
+import { createCountUp, esc, fmtInt, h, hexToRgb, isFailure, isThenable, masteryMarkHtml, now } from '../dom.js';
 import { normAbility, normChar, normOverclock, normProduct, normSkin, normUpgrade, normWeapon, num } from '../models.js';
 import { createBuyControl, priceHtml } from '../buy.js';
 import { overclockInfo } from '../data.js';
@@ -61,7 +61,7 @@ const ALL_TABS = [
   { id: 'premium', label: t('PREMIUM'), icon: 'premium' },
 ];
 const KIND_OF_TAB = { upgrades: 'upgrade', characters: 'character', weapons: 'weapon', spezial: 'ability', skins: 'skin', premium: 'product' };
-const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', shop: 'credits', default: 'ship', product: 'premium' };
+const SOURCE_ICON = { pass: 'pass', premium: 'crown', starter: 'gift', achievement: 'trophy', mastery: 'medal', shop: 'credits', default: 'ship', product: 'premium' };
 const PRODUCT_ICON = { noads: 'noads', starter: 'gift', bundle: 'gift', pass: 'crown', credits5k: 'credits', credits15k: 'credits', credits35k: 'credits', booster7: 'turbo', skinghost: 'palette', skinsolar: 'palette' };
 
 let lastTab = 'upgrades'; // remembered for the session (module scope survives hide/show)
@@ -149,7 +149,8 @@ function charRow(c) {
   );
 }
 
-function weaponRow(w) {
+/** One ARSENAL row (models.normWeapon); mastery part 2: w.mastery puts the mark I–X at the symbol. */
+export function weaponRow(w) {
   const key = 'weapon:' + w.id;
   const evo = w.evolution;
   const recipe = evo
@@ -165,7 +166,7 @@ function weaponRow(w) {
     : priceHtml(key, w);
   return (
     `<div class="vr-srow k-weapon${w.owned ? ' is-owned' : ''}" data-key="${esc(key)}" style="--c:${w.color};--c-rgb:${hexToRgb(w.color)}">` +
-    `<span class="vr-srow-ico">${icon(w.icon, w.color)}</span>` +
+    `<span class="vr-srow-ico">${icon(w.icon, w.color)}${masteryMarkHtml(w.mastery)}</span>` +
     '<div class="vr-srow-main">' +
     `<div class="vr-srow-top"><b class="vr-srow-name">${esc(w.name)}</b></div>` +
     (w.desc ? `<div class="vr-srow-desc">${esc(w.desc)}</div>` : '') +

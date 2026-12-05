@@ -45,12 +45,19 @@ export function recomputeStats(world) {
   // max HP). After the pool, so „+10 %“ is 10 % whatever upgrades and passives add. A daily has no meta.
   const mul = world.meta ? world.meta.mul : null;
   // (own stats only: 'toString' in base is true as well, and a factor there would add a NaN stat)
-  if (mul) for (const k in mul) if (Object.prototype.hasOwnProperty.call(base, k) && typeof mul[k] === 'number' && Number.isFinite(mul[k]) && mul[k] > 0) s[k] *= mul[k];
+  const own = (k) => Object.prototype.hasOwnProperty.call(base, k);
+  // skin bonus 05.12.2026: the cooldown factor waits until after the clamp – a build at the floor (CONFIG.stats.min)
+  // still gets its skin (user 05.12.2026: the bonus comes on top even with everything in the shop at max)
+  if (mul) for (const k in mul) if (k !== 'cooldown' && own(k) && typeof mul[k] === 'number' && Number.isFinite(mul[k]) && mul[k] > 0) s[k] *= mul[k];
+  // … and meta.plus adds to the final stat (crit chance in points)
+  const plus = world.meta ? world.meta.plus : null;
+  if (plus) for (const k in plus) if (own(k) && typeof plus[k] === 'number' && Number.isFinite(plus[k]) && plus[k] > 0) s[k] += plus[k];
 
   const mn = CONFIG.stats.min;
   const mx = CONFIG.stats.max;
   for (const k in mn) if (s[k] < mn[k]) s[k] = mn[k];
   for (const k in mx) if (s[k] > mx[k]) s[k] = mx[k];
+  if (mul && typeof mul.cooldown === 'number' && Number.isFinite(mul.cooldown) && mul.cooldown > 0 && mul.cooldown <= 1) s.cooldown *= mul.cooldown;
   if (s.armor < 0) s.armor = 0;
   if (s.regen < 0) s.regen = 0;
   if (s.crit < 0) s.crit = 0;

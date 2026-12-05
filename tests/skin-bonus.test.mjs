@@ -60,9 +60,9 @@ function withBonus(id, bonus, fn) {
   }
 }
 
-test('config: exactly five skins bring a bonus – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP', () => {
+test('config: nine skins bring a bonus (the four master skins: tests/mastery-skin-bonus.test.mjs) – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP', () => {
   const withBonusIds = Object.keys(S).filter((id) => S[id].bonus !== undefined);
-  assert.deepEqual(withBonusIds.sort(), ['holo', 'neonghost', 'prismatic', 'solarflare', 'worldbreaker']);
+  assert.deepEqual(withBonusIds.sort(), ['grandmaster', 'holo', 'kraitmaster', 'neonghost', 'novamaster', 'prismatic', 'solarflare', 'vexmaster', 'worldbreaker']);
   assert.deepEqual(S.prismatic.bonus, { damage: 0.1 });
   assert.deepEqual(S.holo.bonus, { damage: 0.1 });
   assert.deepEqual(S.worldbreaker.bonus, { damage: 0.1 }, 'Weltenbrecher: the user\'s third message that evening');
@@ -111,10 +111,11 @@ test('skinBonus: validated – known stats with a positive share only, nothing f
   for (const id of ['default', 'stormrunner', 'glitch', 'sunset', 'starter', 'ember', 'veteran', 'nope', '', null, undefined, 7, {}, '__proto__', 'constructor']) {
     assert.equal(skinBonus(id), null, String(id));
   }
-  const bad = [null, 0, 'x', [], {}, { damage: 0 }, { damage: -0.5 }, { damage: NaN }, { damage: Infinity }, { damage: '0.2' }, { crit: 1 }, { moveSpeed: 0.5, creditGain: 2 }];
+  const bad = [null, 0, 'x', [], {}, { damage: 0 }, { damage: -0.5 }, { damage: NaN }, { damage: Infinity }, { damage: '0.2' }, { luck: 1 }, { xpGain: 0.5, creditGain: 2 }];
   for (const b of bad) withBonus('sunset', b, () => assert.equal(skinBonus('sunset'), null, JSON.stringify(b)));
-  // only damage and max HP – whatever else a config names is dropped; a share is capped at +100 %
-  withBonus('sunset', { damage: 0.3, creditGain: 1, crit: 0.5, maxHp: 0 }, () => assert.deepEqual(skinBonus('sunset'), { damage: 0.3 }));
+  // only the six known stats (damage, max HP; master skins: cooldown, area, crit, speed) – whatever else a config
+  // names is dropped, credits and XP above all; a share is capped at +100 %
+  withBonus('sunset', { damage: 0.3, creditGain: 1, xpGain: 0.5, luck: 2, maxHp: 0 }, () => assert.deepEqual(skinBonus('sunset'), { damage: 0.3 }));
   withBonus('sunset', { damage: 50, maxHp: 0.25 }, () => assert.deepEqual(skinBonus('sunset'), { damage: 1, maxHp: 0.25 }));
   // the returned object is a copy: changing it never changes the config
   const b = skinBonus('holo');
@@ -130,7 +131,7 @@ test('bonusText: what the card says – „+10 % Schaden“, „+20 % Schaden ·
   assert.equal(bonusText(skinBonus('solarflare')), '+20 % Schaden · +20 % HP');
   assert.equal(bonusText({ maxHp: 0.2 }), '+20 % HP');
   assert.equal(bonusText({ damage: 0.125 }), '+12,5 % Schaden', 'a fraction with the German comma');
-  for (const b of [null, undefined, {}, [], 'x', 3, { damage: 0 }, { crit: 1 }]) assert.equal(bonusText(b), '', JSON.stringify(b));
+  for (const b of [null, undefined, {}, [], 'x', 3, { damage: 0 }, { luck: 1 }]) assert.equal(bonusText(b), '', JSON.stringify(b));
   assert.equal(EN['+{0} Schaden'], '+{0} damage');
   assert.equal(EN['+{0} HP'], '+{0} HP');
 });

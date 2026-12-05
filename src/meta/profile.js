@@ -778,6 +778,8 @@ function isWeekKey(v) {
   return isDayKey(v) && (dayIndex(v) + 3) % 7 === 0;
 }
 
+const MASTERY_TRAILS = ['pulse', 'flame', 'glitch', 'bolt', 'prism']; // = cosmetics.SKIN_TRAILS (tests/mastery-trails.test.mjs compares)
+
 function normMastery(src, future) {
   const m = isObj(src) ? src : {};
   const part = (raw, ids) => {
@@ -797,7 +799,15 @@ function normMastery(src, future) {
     }
     return out;
   };
-  return { runners: part(m.runners, Object.keys(CONFIG.characters).filter(isCharacter)), weapons: part(m.weapons, Object.keys(CONFIG.weapons).filter((id) => isObj(CONFIG.weapons[id]))) };
+  const runnerIds = Object.keys(CONFIG.characters).filter(isCharacter);
+  // part 2: the trail style chosen per runner (meta/mastery.js selectTrail) – a known style of a known runner,
+  // nothing else; whether its level is reached is checked where it is worn (a table that changes never breaks a save)
+  const rawTrails = isObj(m.trails) ? m.trails : {};
+  const trails = {};
+  for (const id of runnerIds) if (hasOwn(rawTrails, id) && MASTERY_TRAILS.indexOf(rawTrails[id]) >= 0) trails[id] = rawTrails[id];
+  const out = { runners: part(m.runners, runnerIds), weapons: part(m.weapons, Object.keys(CONFIG.weapons).filter((id) => isObj(CONFIG.weapons[id]))) };
+  if (Object.keys(trails).length > 0) out.trails = trails; // only once a style was picked: a save without one keeps its 2.1 shape
+  return out;
 }
 
 function normWeekly(src, future) {

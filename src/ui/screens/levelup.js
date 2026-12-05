@@ -23,9 +23,13 @@
 // shop upgrades, Kernboost, passives); a weapon or passive card with chips says what the item does instead
 // of its level text. 2.0.1: on a short phone an upgrade with three or more chips keeps them all and drops
 // that text (.keep-stats) – every change of a pick stays on its card.
+// Mastery part 2 (ARCHITECTURE §35): opts.weaponMarks (views.weaponMarksModel(profile), main.js) puts the
+// weapon's mastery mark I–X at the symbol of a weapon card (new weapon, weapon level, evolution – its base
+// weapon's mark); passives and bonus cards never carry one. Cosmetic, in the daily too.
 
 import { icon } from '../icons.js';
-import { esc, h, hexToRgb, isPrimaryPress, isThenable, nbsp, now, pointInside, safeColor } from '../dom.js';
+import { esc, h, hexToRgb, isPrimaryPress, isThenable, masteryMarkHtml, masteryMarkLabel, nbsp, now, pointInside, safeColor } from '../dom.js';
+import { normWeaponMarks } from '../models.js';
 import {
   cardStats,
   evolutionBase,
@@ -185,8 +189,18 @@ function statsLabel(lines) {
   return ' ' + lines.map((l) => (l.from !== null ? t('{0} {1} auf {2}', l.label, l.from, l.to) : `${l.label} ${l.to}`)).join(', ') + '.';
 }
 
-/** Markup of card `c` (index i of n cards); world = the running world (chips, evolution hint) or null. */
-export function cardHtml(c, i, world, n) {
+/** The mastery mark of a weapon card (marks: models.normWeaponMarks); an evolution shows its base weapon's. */
+function cardMark(card, kind, marks) {
+  if (!marks || (kind !== 'weapon' && kind !== 'upgrade' && kind !== 'evolution')) return null;
+  const id = kind === 'evolution' ? (typeof card.weaponId === 'string' && card.weaponId) || evolutionBase(card.id) : card.id;
+  return (typeof id === 'string' && Object.prototype.hasOwnProperty.call(marks, id) && marks[id]) || null;
+}
+
+/**
+ * Markup of card `c` (index i of n cards); world = the running world (chips, evolution hint) or null;
+ * marks = the weapons' mastery marks (models.normWeaponMarks) or null.
+ */
+export function cardHtml(c, i, world, n, marks = null) {
   const card = c && typeof c === 'object' ? c : {};
   const kind = TYPE_LABEL[card.kind] ? card.kind : 'upgrade';
   const rarity = RARITIES.has(card.rarity) ? card.rarity : 'common';
@@ -210,14 +224,15 @@ export function cardHtml(c, i, world, n) {
   const rar = RARITY_LABEL[rarity] ? `<span class="vr-rar">${RARITY_LABEL[rarity]}</span>` : '';
   const hint = evoHint(card, kind, world);
   const hintLabel = hint ? ` ${hint.text}${/[.!?]$/.test(hint.text) ? '' : '.'}` : '';
-  const label = `${TYPE_LABEL[kind]}: ${name}. ${desc}${statsLabel(stats)}${hintLabel}`;
+  const mark = cardMark(card, kind, marks);
+  const label = `${TYPE_LABEL[kind]}: ${name}. ${desc}${statsLabel(stats)}${hintLabel}${mark ? ` ${masteryMarkLabel(mark)}.` : ''}`;
   return (
     `<span class="vr-card-slot" style="--i:${i};--d:${cardDelay(i, n)}ms" role="listitem">` +
     `<button type="button" class="vr-card k-${kind} r-${rarity}${evo ? ' is-evo' : ''}${keep ? ' keep-stats' : ''}" data-pick="${i}"` +
     ` style="--c:${accent};--c-rgb:${hexToRgb(accent)};--ic:${color}" aria-label="${esc(label)}">` +
     (evo ? '<span class="vr-evo-frame" aria-hidden="true"><span class="vr-evo-spin"></span></span>' : '') +
     `<span class="vr-card-bg" aria-hidden="true">${shine ? '<span class="vr-sheen"></span>' : ''}</span>` +
-    `<span class="vr-card-ico">${icon(card.icon || itemIcon(card.id) || card.id, color)}</span>` +
+    `<span class="vr-card-ico">${icon(card.icon || itemIcon(card.id) || card.id, color)}${masteryMarkHtml(mark)}</span>` +
     '<span class="vr-card-main">' +
     `<span class="vr-card-top"><span class="vr-tag">${TYPE_LABEL[kind]}</span>${rar}</span>` +
     `<span class="vr-card-name">${esc(name)}</span>` +
@@ -341,7 +356,8 @@ export function createLevelUp(layer, ctx) {
     const title = typeof opts.title === 'string' && opts.title.trim() ? opts.title.trim() : '';
 
     let cards = '';
-    for (let i = 0; i < choices.length; i++) cards += cardHtml(choices[i], i, world, choices.length);
+    const marks = normWeaponMarks(opts.weaponMarks); // mastery part 2
+    for (let i = 0; i < choices.length; i++) cards += cardHtml(choices[i], i, world, choices.length, marks);
     if (!choices.length) {
       cards =
         '<span class="vr-card-slot" style="--i:0;--d:0ms" role="listitem">' +

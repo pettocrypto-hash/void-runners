@@ -313,6 +313,15 @@ export default {
   'Sonnensturm': 'Solar Flare',
   'Glühender Kern, drehende Korona und Sonnenausbrüche.': 'Blazing core, a turning corona and solar flares.',
   'Weltenbrecher': 'Worldbreaker',
+  // mastery part 2: master skins
+  'Plasmakern': 'Plasma Core',
+  'VEX auf Stufe 10: weißblauer Rumpf, Plasma-Aura, goldene Funken.': 'VEX at level 10: white-blue hull, plasma aura, golden sparks.',
+  'Sternenfeuer': 'Starfire',
+  'NOVA auf Stufe 10: helles Grün, grüne Aura, weiße Funken.': 'NOVA at level 10: bright green, green aura, white sparks.',
+  'Giftzahn': 'Venom Fang',
+  'KRAIT auf Stufe 10: helles Pink, pinke Aura, goldene Funken.': 'KRAIT at level 10: bright pink, pink aura, golden sparks.',
+  'Großmeister': 'Grand Master',
+  'Alles auf Stufe 10: Blassgold mit goldener Aura und weißen Funken.': 'Everything at level 10: pale gold with a golden aura and white sparks.',
   'Gold mit violetter Aura – für alle vier Zonen-Bosse.': 'Gold with a violet aura – for all four zone bosses.',
   // achievements
   'Raus hier!': 'Outta Here!',

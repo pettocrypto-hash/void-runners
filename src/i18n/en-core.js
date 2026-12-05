@@ -47,6 +47,7 @@ export default {
   'Mit deinen Upgrades, Runnern und Waffen': 'With your upgrades, runners and weapons',
   'DAILY HEUTE': 'DAILY TODAY',
   'Fair: gleiche Welt für alle, ohne Shop-Boni': 'Fair: same world for everyone, no shop bonuses',
+  'Meister-Skin „{0}“ freigeschaltet': 'Master skin “{0}” unlocked',
   'Willkommen in der Rangliste, {0}!': 'Welcome to the leaderboard, {0}!',
   'Online-Profil gelöscht': 'Online profile deleted',
   'Kernboost': 'Core Boost',

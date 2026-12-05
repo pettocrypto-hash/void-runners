@@ -103,6 +103,7 @@ export function normWeapon(w, i = 0) {
     owned: !!src.owned,
     cost: src.cost == null ? null : num(src.cost),
     affordable: !!src.affordable,
+    mastery: normWeaponMark(src.mastery), // mastery part 2: the mark at the symbol (null: none)
     evolution: evo
       ? {
           id: str(evo.id),
@@ -428,6 +429,7 @@ export function normCollection(v, lookups) {
         stars: Math.max(0, Math.min(3, num(x.stars) | 0)),
         // the meta sends kills 0 + maxStars 0 for weapons / evolutions / passives: no kill count
         kills: x.kills == null || x.maxStars === 0 ? null : int0(x.kills),
+        mastery: x.unlocked === true ? normWeaponMark(x.mastery) : null, // mastery part 2 (weapons only)
       };
     });
     const unlocked = entries.filter((e) => e.unlocked).length;
@@ -849,6 +851,36 @@ export function normMasteryBadge(m) {
   };
 }
 
+/**
+ * Mastery part 2: a weapon's mark (mastery.weaponMasteryMark) → null | { level, mark: 'IV', max, title }.
+ * Anything without a whole level ≥ 1 and a Roman numeral is no mark.
+ */
+export function normWeaponMark(m) {
+  const src = obj(m);
+  if (!src) return null;
+  const level = level0(src.level);
+  const mark = typeof src.mark === 'string' && /^[IVXLCDM]{1,8}$/.test(src.mark) ? src.mark : '';
+  if (level < 1 || !mark) return null;
+  return { level, mark, max: src.max === true, title: str(src.title) };
+}
+
+/** views.weaponMarksModel → { [weaponId]: mark } without a prototype (a card's id is looked up in it); junk → {}. */
+export function normWeaponMarks(v) {
+  const out = Object.create(null);
+  const src = obj(v);
+  if (!src) return out;
+  let n = 0;
+  for (const id of Object.keys(src)) {
+    if (n >= 64 || !/^[A-Za-z0-9_-]{1,32}$/.test(id)) continue;
+    const m = normWeaponMark(src[id]);
+    if (m) {
+      out[id] = m;
+      n++;
+    }
+  }
+  return out;
+}
+
 function normLadder(list) {
   return arr(list)
     .slice(0, 30)
@@ -864,9 +896,27 @@ function normLadder(list) {
           .slice(0, 4)
           .map((r) => obj(r))
           .filter((r) => r && typeof r.text === 'string' && r.text)
-          .map((r) => ({ kind: r.kind === 'badge' || r.kind === 'title' || r.kind === 'frame' ? r.kind : 'title', frame: frameOf(r.id), text: nbsp(r.text) })),
+          .map((r) => ({ kind: r.kind === 'badge' || r.kind === 'title' || r.kind === 'frame' || r.kind === 'trail' || r.kind === 'skin' ? r.kind : 'title', frame: frameOf(r.id), text: nbsp(r.text) })),
       };
     });
+}
+
+const TRAIL_IDS = ['pulse', 'flame', 'glitch', 'bolt', 'prism'];
+
+/** views.masteryModel's runner.trails → [{ id, name, on }]: known styles with a name, one of them on at most. */
+export function normTrailChoices(list) {
+  let on = false;
+  const out = [];
+  for (const raw of arr(list).slice(0, 8)) {
+    const o = obj(raw);
+    if (!o || TRAIL_IDS.indexOf(o.id) < 0 || out.some((x) => x.id === o.id)) continue;
+    const name = str(o.name);
+    if (!name) continue;
+    const isOn = o.on === true && !on;
+    if (isOn) on = true;
+    out.push({ id: o.id, name, on: isOn });
+  }
+  return out;
 }
 
 function normMasteryEntry(e, i, kind) {
@@ -887,6 +937,8 @@ function normMasteryEntry(e, i, kind) {
     levelText: str(o.levelText),
     title: str(o.title),
     frame: runner ? frameOf(o.frame) : '',
+    // part 2: the unlocked trail styles ([{ id, name, on }]); at most one is on
+    trails: runner ? normTrailChoices(o.trails) : [],
     xpText: nbsp(str(o.xpText)),
     pct: clamp01(num(o.pct)),
     ladder: normLadder(o.ladder),
@@ -908,6 +960,7 @@ export function normMastery(v) {
         return {
           id: str(o.id, 'g' + i),
           title: str(o.title),
+          skin: str(o.skin), // mastery part 2: the goal's master skin ('' without one)
           text: nbsp(str(o.text)),
           desc: nbsp(str(o.desc)),
           have,

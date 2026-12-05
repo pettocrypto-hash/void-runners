@@ -53,6 +53,15 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.1.4 (max. 500 characters, not yet in the Play Console)
+
+New in 2.1.4 – Mastery, part 2:
+• Weapon marks: the level I–X now shows on the weapon icon
+• Trail styles: pick one in the Mastery window from level 3 and 7
+• Master skins: level 10 gives each runner a skin with its own bonus – cooldown, area or crit chance
+• Grand Master: everything at level 10 brings the skin with damage, HP and speed
+Your save is kept.
+
 ## What's new in version 2.1.3 (max. 500 characters, in the Play Console since 05.12.2026)
 
 New in 2.1.3:

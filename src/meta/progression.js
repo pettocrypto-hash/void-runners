@@ -99,6 +99,7 @@ import { collectionCount, updateCollection } from './collection.js';
 import { recordDaily } from './daily.js';
 import { applyRunToMissions, ensureMissions } from './missions.js';
 import { applyRunToMastery } from './mastery.js';
+import { syncMasterSkins } from './cosmetics.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
@@ -412,6 +413,9 @@ export function applyRunResult(profile, summary, opts) {
   // 2.1: mastery XP for the run's runner and the weapons held at its end – once per run (a booked run id
   // never gets here again), from the summary alone: no ad, booster or purchase adds to it
   reward.mastery = applyRunToMastery(profile, summary);
+  // mastery part 2: a master skin the run's XP earned (the field only exists when there is one)
+  const masterSkins = syncMasterSkins(profile);
+  if (masterSkins.length && reward.mastery && typeof reward.mastery === 'object') reward.mastery.skins = masterSkins;
   const runXp = runPassXp(summary);
   if (runXp > 0) addPassXp(profile, runXp, t);
   reward.achievements = checkAchievements(profile, t);

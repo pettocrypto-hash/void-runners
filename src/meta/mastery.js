@@ -30,6 +30,9 @@
 //   masteryLadder(kind, name) → [{ level, xp, rewards: [{ kind: 'badge' | 'title' | 'frame', id, text }] }]
 //        kind 'runners' | 'weapons'; one step per level of the table, rewards [] where a level brings none.
 //        Only what this build gives: the badge (runner level 1), the titles, the card frames – nothing else
+//   weaponMasteryMark(profile, id) → null | { level, mark: 'IV', max, title }   (part 2, ARCHITECTURE §35)
+//        the small mark at a weapon's symbol outside the window: null below level 1, for an unknown weapon and
+//        for a broken profile; max = the last level (the golden mark); title = 'Plasma-Bolzen-Meister' | ''
 //   masteryGoals(profile) → [{ id, kind, level, title, have, total, done, pct, text, desc }]
 //        CONFIG.mastery.overall with progress: have = runners / weapons (kind 'all': both) at `level` or above
 import { CONFIG } from '../config.js';
@@ -187,6 +190,18 @@ function reached(table, ok, level) {
   return out;
 }
 
+export function weaponMasteryMark(profile, id) {
+  const level = masteryLevel(masteryXp(profile, 'weapons', id));
+  if (level <= 0) return null;
+  const def = CONFIG.weapons[id];
+  return {
+    level,
+    mark: romanNumeral(level),
+    max: level >= masteryLevels().length,
+    title: masteryTitle(isObj(def) ? def.name : '', weaponRank(level)),
+  };
+}
+
 export function romanNumeral(n) {
   let v = typeof n === 'number' && Number.isInteger(n) && n > 0 && n < 4000 ? n : 0;
   let out = '';
@@ -228,7 +243,77 @@ const FRAME_TEXT = {
   master: () => t('Animierter Meister-Rahmen'),
 };
 
-export function masteryLadder(kind, name) {
+// --- part 2: trail styles ------------------------------------------------------------------------
+// A runner unlocks trail styles with its level (CONFIG.mastery.trails[id] = { level: style }). The player picks
+// one in the mastery window; it is worn over the trail of the skin (main.js skinNow). A look only.
+export const TRAIL_STYLES = Object.freeze(['pulse', 'flame', 'glitch', 'bolt', 'prism']);
+const isStyle = (v) => typeof v === 'string' && TRAIL_STYLES.indexOf(v) >= 0;
+const TRAIL_NAME = {
+  pulse: () => t('Puls'),
+  flame: () => t('Flamme'),
+  glitch: () => t('Glitch'),
+  bolt: () => t('Blitz'),
+  prism: () => t('Prisma'),
+};
+
+export function trailName(style) {
+  return isStyle(style) ? TRAIL_NAME[style]() : '';
+}
+
+/** The styles of runner `id` in the order of their levels: [{ level, style }]. */
+export function runnerTrails(id) {
+  const all = M().trails;
+  const table = isObj(all) && typeof id === 'string' && Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null;
+  return steps(table, isStyle).map(([level, style]) => ({ level, style }));
+}
+
+/** The styles runner `id` has reached with its level. */
+export function unlockedTrails(profile, id) {
+  const level = masteryLevel(masteryXp(profile, 'runners', id));
+  return runnerTrails(id)
+    .filter((s) => s.level <= level)
+    .map((s) => s.style);
+}
+
+/** The style runner `id` wears: the chosen one while its level is reached, else ''. */
+export function selectedTrail(profile, id) {
+  const m = isObj(profile) && isObj(profile.mastery) && isObj(profile.mastery.trails) ? profile.mastery.trails : null;
+  const style = m && typeof id === 'string' && Object.prototype.hasOwnProperty.call(m, id) ? m[id] : '';
+  return isStyle(style) && unlockedTrails(profile, id).indexOf(style) >= 0 ? style : '';
+}
+
+/** Picks `style` for runner `id` ('' = none again). False when the style is not unlocked – nothing changes then. */
+export function selectTrail(profile, id, style) {
+  if (!isObj(profile) || !isObj(profile.mastery) || typeof id !== 'string') return false;
+  if (style !== '' && unlockedTrails(profile, id).indexOf(style) < 0) return false;
+  if (!isObj(profile.mastery.trails)) profile.mastery.trails = {};
+  if (style === '') delete profile.mastery.trails[id];
+  else profile.mastery.trails[id] = style;
+  return true;
+}
+
+/** Mastery part 2: the master skin a runner earns – { id, name, level } | null (CONFIG.cosmetics.skins[…].mastery). */
+export function runnerMasterSkin(runnerId) {
+  const skins = isObj(CONFIG.cosmetics) && isObj(CONFIG.cosmetics.skins) ? CONFIG.cosmetics.skins : {};
+  for (const id of Object.keys(skins)) {
+    const d = skins[id];
+    const m = isObj(d) && d.source === 'mastery' && isObj(d.mastery) ? d.mastery : null;
+    if (m && typeof runnerId === 'string' && m.runner === runnerId && levelOf(m.level) >= 1 && isName(d.name)) return { id, name: d.name, level: levelOf(m.level) };
+  }
+  return null;
+}
+
+/** The master skin of an overall goal – { id, name } | null. */
+function goalMasterSkin(goalId) {
+  const skins = isObj(CONFIG.cosmetics) && isObj(CONFIG.cosmetics.skins) ? CONFIG.cosmetics.skins : {};
+  for (const id of Object.keys(skins)) {
+    const d = skins[id];
+    if (isObj(d) && d.source === 'mastery' && isObj(d.mastery) && d.mastery.goal === goalId && isName(d.name)) return { id, name: d.name };
+  }
+  return null;
+}
+
+export function masteryLadder(kind, name, id) {
   const levels = masteryLevels();
   const runner = kind === 'runners';
   if (!runner && kind !== 'weapons') return [];
@@ -245,6 +330,11 @@ export function masteryLadder(kind, name) {
       if (title) rewards.push({ kind: 'title', id: 'title', text: t('Titel „{0}“', title) });
     }
     if (frames.has(level)) rewards.push({ kind: 'frame', id: frames.get(level), text: FRAME_TEXT[frames.get(level)]() });
+    // part 2: the trail style of this level (runners only, and only with the runner's id)
+    if (runner) for (const s of runnerTrails(id)) if (s.level === level) rewards.push({ kind: 'trail', id: s.style, text: t('Spur-Stil {0}', trailName(s.style)) });
+    // part 2: the master skin (runners only, with the runner's id)
+    const ms = runner ? runnerMasterSkin(id) : null;
+    if (ms && ms.level === level) rewards.push({ kind: 'skin', id: ms.id, text: t('Meister-Skin „{0}“', ms.name) });
     return { level, xp, rewards };
   });
 }
@@ -293,6 +383,9 @@ export function masteryGoals(profile) {
       text: GOAL_TEXT[g.kind](have, total, level),
       desc: GOAL_DESC[g.kind](level),
     });
+    // part 2: the goal's master skin, named beside its title (the field only exists when there is one)
+    const gs = goalMasterSkin(g.id);
+    if (gs) out[out.length - 1].skin = gs.name;
   }
   return out;
 }

@@ -18,6 +18,7 @@ Mein Vorschlag für den Kern von 2.2:
 | C | **Wochen-Herausforderung** | Jede Woche ein fester Run mit Sonderregeln (Plan steht schon) | groß |
 | D | **Vierter Runner** | Ein neuer Spielstil, neue Startwaffe, neue Meisterschaft | mittel |
 | E | **Update-Hinweis beim Start** | Niemand spielt mehr auf einer alten Version | klein |
+| G | **In-App-Bewertung** | Mehr Bewertungen im Play Store, also bessere Sichtbarkeit (von dir am 05.12.2026 aufgenommen) | klein |
 | F | **Kleines für die Bindung** | Sammelbuch-Belohnungen, Willkommen-zurück, Erinnerungen | klein bis mittel |
 
 A, B und C greifen ineinander: Die Sonderregeln der Woche und die Relikte sind dieselbe Technik, und der Abgrund ist
@@ -127,6 +128,22 @@ Mining-Bot und eine Gratis-Wiederbelebung für den nächsten Run). Bewusst klein
 Plan in `PLAN-2.1.md`, Abschnitt 2 (freiwillig, höchstens eine am Tag, ehrliche Texte). Passt gut zur
 Wochen-Herausforderung („Die neue Woche ist da“). **Aufwand:** mittel, mit Eintrag in Datenschutz und Store.
 
+### In-App-Bewertung (G)
+
+Von dir am 05.12.2026 für 2.2 aufgenommen. Die App fragt über Googles eigenes Fenster nach Sternen, ohne dass der
+Spieler sie verlässt. Vorschlag für den Zeitpunkt: einmal, nach einer Extraktion mit besiegtem Zonen-Boss, frühestens
+nach dem fünften Run, nie nach einem Tod und nie in der Daily. Google begrenzt selbst, wie oft das Fenster erscheint.
+Zusammen mit Baustein E bauen (beides sind kleine Android-Plugins, beides nur am Handy prüfbar).
+
+**Aufwand:** klein.
+
+### Sichtbarkeit im Play Store (außerhalb des Codes)
+
+Beim nächsten Mal in der Play Console nachsehen, was für dein Konto freigeschaltet ist: Store-Eintrag-Tests,
+Werbeinhalte (Events im Store), Android Vitals. Dazu möglich: Store-Eintrag in mehr Sprachen, Play Games-Dienste
+(passt zum Duell in 2.3), ein Video auf deinem YouTube-Kanal. Bezahlte Werbung nur, wenn du Betrag und Dauer
+selbst festlegst und einrichtest.
+
 ### Offene Kleinigkeiten aus 2.1.x
 
 - Menü-Kopfzeile sagt noch „Extrahieren erhöht Heat“; richtig ist „nach dem Zonen-Boss“.
@@ -136,7 +153,7 @@ Wochen-Herausforderung („Die neue Woche ist da“). **Aufwand:** mittel, mit E
 ## 6. Deine Entscheidungen
 
 **Entschieden am 05.12.2026:** Du hast alle sieben Empfehlungen angenommen („ich nehme alle deine vorschläge an“).
-Die rechte Spalte gilt damit als Entscheidung. Die nächste Sitzung beginnt mit Baustein E, dann B, C und A.
+Die rechte Spalte gilt damit als Entscheidung. Die nächste Sitzung beginnt mit den Bausteinen E und G, dann B, C und A.
 
 | Nr. | Frage | Entscheidung (meine Empfehlung, von dir angenommen) |
 |---|---|---|

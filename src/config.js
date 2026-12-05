@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.1.1',
+  version: '2.1.2',
 
   sim: {
     dt: 1 / 60,
@@ -1295,6 +1295,22 @@ export const CONFIG = {
     // ION-STURM daily Wednesday 16.12. (the release moved; was 07.12.)
     zoneRotations: [{ from: '2026-12-15', zones: [0, 1, 2, 3] }],
     reward: 150, // credits for the first finished daily run of a UTC day
+    // 2.1.2 (user, 05.12.2026: the daily paid the most – it may, but only once a day): the daily keeps its world
+    // and so its credit drops of 2.1.0 (older versions post to the same boards), which made every further attempt
+    // pay 2.7–6 × a normal run. One attempt a day was the other way out, but 2.0.x players can retry as often as
+    // they like, and the best attempt counts – so a daily run BANKS what a normal run in
+    // that zone banks: every credit picked up or taken as a card counts × runPay × creditMul / dailyCreditMul
+    // (world.mods.pay). The drops themselves, and with them every random draw of the run, are untouched. Measured:
+    // a normal run pays 0.35–0.37 × the old drops at 1:00, 3:00 and through the zone boss. What makes the daily the
+    // best pay of a day is its reward above, once a day (× shop.zoneReward).
+    runPay: 0.37,
+    // 2.1.2 (user, 05.12.2026: in the daily a beginner has all three abilities and may play a later zone – an
+    // easier farm than their own runs): attempts per UTC day, counted when a daily run STARTS (a restart or an
+    // abandoned run is an attempt). 0 = unlimited. The date is checked against the server before every start
+    // (main.js dailyClock; clockSlackMs = how far the device clock may be off around midnight UTC), and the
+    // profile never counts a day before the latest one it played (a clock turned back, meta/daily.dailyTries).
+    attempts: 3,
+    clockSlackMs: 5 * 60000,
     passXp: 80,
     // score = kills·kill + seconds·second + level·level + miniBossKills·miniBoss + zone boss + extract
     // Measured (stage 3, bot / 0.2-s-reaction bot / random-card bot, every runner × zone, 4 daily seeds,
@@ -1733,7 +1749,21 @@ export const CONFIG = {
   // Zone 1 stays as it is, and so does xpMul: faster levelling would undo the tougher horde. 0 turns a step off.
   // The daily plays without the step (and with dailyBossHpMul / dailyCreditMul): 2.0.1–2.0.4 post to the same
   // daily boards, the worker's MIN_VERSION stays 2.0.1 (tests/balance-2.1.test.mjs pins the daily's world).
-  zoneStep: { hp: 0.1, damage: 0.05 },
+  // 2.1.2 (user, 05.12.2026: the boss fights must get harder, zone 1 stays, each later zone harder than the one
+  // before – and a tougher boss pays a little more, never much). For the ZONE BOSS alone, on top of the above:
+  //   bossHp      its HP × (1 + bossHp × i): SANDWURM 62.600, VOID-HERZ 85.000, TEMPEST 106.400
+  //   bossRate    its patterns run × (1 + bossRate × i) as fast: +15 / 30 / 45 %
+  //   bossDamage  its attacks hit × (1 + bossDamage × i): +15 / 30 / 45 % (on top of `damage`)
+  //   bossPay     its cache and chest pay × (its HP ÷ the zone-1 boss's HP, heat 0) ^ bossPay instead of the zone's
+  //               creditMul: 80 / 124 / 144 / 161 credits (were 80 / 92 / 104 / 120). The square root: a boss that
+  //               holds 4 × as much pays 2 ×, so the tougher fight is worth it and no zone becomes the farm.
+  //   bossHeatFade  heat hardens the boss already, so bossHp / bossRate / bossDamage fade with it: at the zone's
+  //               heat cap (1 - bossHeatFade) of them is left. With the full step TEMPEST at heat 10 fell 0 of 8
+  //               times (full shop), with the fade 4 of 10 (2.1.1: 3–4) in 95 s instead of 85 s.
+  // Measured (full shop, heat 0, 8 runs each): fights 36 → 59 / 72 / 72 s (were 52 / 59 / 56 s), a whole run pays
+  // 69 (zone 1, heat 3) / 76 / 77 / 90 credits per minute. More HP alone only made the fights longer, hence rate
+  // and damage. Mini-bosses, the horde and the daily are untouched.
+  zoneStep: { hp: 0.1, damage: 0.05, bossHp: 0.2, bossRate: 0.15, bossDamage: 0.15, bossHeatFade: 0.67, bossPay: 0.5 },
 
   // ---------------------------------------------------------------------------
   // Zones: mix multiplies the director weights per enemy type. hpMul, miniHpMul, bossHpMul and damageMul are the

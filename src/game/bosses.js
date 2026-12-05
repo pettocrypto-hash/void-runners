@@ -127,7 +127,8 @@ export function spawnBossAt(world, type, kind, x, y) {
   const rep = kind === 1 ? st.miniCount : 0;
   const m = world.mods;
   const hp = cfg.hp * (kind === 1 ? m.miniHp : m.bossHp) * (1 + (cfg.hpRepeat || 0) * rep);
-  const dmgMul = m.damage * (1 + (cfg.dmgRepeat || 0) * rep);
+  // 2.1.2: × mods.bossDamage for the zone boss (later zones: its attacks hit harder)
+  const dmgMul = m.damage * (1 + (cfg.dmgRepeat || 0) * rep) * (kind === 2 ? (m.bossDamage ?? 1) : 1);
   const e = spawnBossEntity(world, type, cfg, kind, x, y, hp, cfg.damage * dmgMul, cfg.speed * m.speed);
   if (e === null) return null;
   if (kind === 1) st.miniCount++;
@@ -609,7 +610,8 @@ function updateBoss(world, s, dt) {
     world.events.emit('bossPhase', e.x, e.y, s.phase, s.kind, 0, null);
   }
   if (!e.enraged && s.alive >= B.enrageAfter) e.enraged = true;
-  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? B.enrageMul : 1);
+  // 2.1.2: × mods.bossRate for the zone boss (later zones: faster patterns)
+  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? B.enrageMul : 1) * (s.kind === 2 ? (world.mods.bossRate ?? 1) : 1);
 
   const dx = p.x - e.x;
   const dy = p.y - e.y;
@@ -786,7 +788,8 @@ export function bossKilled(world, e) {
   } else {
     world.miniBossKills++;
   }
-  const gain = world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1);
+  // 2.1.2: the zone boss's cache and chest × mods.bossPay (by its toughness)
+  const gain = world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (e.boss === 2 ? (world.mods.bossPay ?? 1) : 1) * (world.mods.pay ?? 1); // pay: the daily (whole credits, at least 1)
   // side by side, perpendicular to the player direction
   let qx = p.y - ly;
   let qy = lx - p.x;

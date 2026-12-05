@@ -59,7 +59,8 @@
 //   hints: { move, portal, boss, chest, death } (+ further learned flags the engine sets),
 //   // stage 3 (§14.4)
 //   name: null | string (≤ NAME_MAX), lastSeenAt (ms, the largest time ever seen),
-//   daily: { lastRewardDay: utcDay | null, days, boards: { [utcDay]: [entry] }, best: { [utcDay]: score } },
+//   daily: { lastRewardDay: utcDay | null, days, boards: { [utcDay]: [entry] }, best: { [utcDay]: score },
+//            tries?: { day: utcDay, n } (2.1.2: daily runs started on the latest day played, meta/daily.dailyTries) },
 //   login: { lastDay: localDay | null, claims },
 //   missions: { day: localDay | null, list: [{ id, tier, progress, done, paid? }], swaps },
 //             (paid, 2.1: the credits a done mission paid – only shown; missing on missions from before 2.1)
@@ -563,6 +564,8 @@ export function compareEntries(a, b) {
 function normDaily(src) {
   const d = isObj(src) ? src : {};
   const out = { lastRewardDay: dayOrNull(d.lastRewardDay), days: clampInt(d.days, 0, MAX_COUNT, 0), boards: {}, best: {} };
+  // 2.1.2: the attempts of the latest day played (absent in older profiles: no attempt used)
+  if (isObj(d.tries) && dayOrNull(d.tries.day) !== null) out.tries = { day: d.tries.day, n: clampInt(d.tries.n, 0, 99, 0) };
   const boards = isObj(d.boards) ? d.boards : {};
   const best = isObj(d.best) ? d.best : {};
   // the most recent historyDays days that hold a board or a best score

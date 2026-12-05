@@ -1863,7 +1863,7 @@ async function mainTests() {
     // 2.0.4 review: the daily keeps the 2.0.3 zone boss (zones[].dailyBossHpMul) – 2.0.1–2.0.3 still post to the same
     // daily boards. 2.1: it keeps the whole 2.0.4 world (no zone step, the old credits; tests/balance-2.1.test.mjs
     // pins every zone) – here VOID-KERN, spelled out
-    const dailyMods = { hp: 2.0, bossHp: 1.45, miniHp: 1.45, damage: 1.2, speed: 1, spawn: 1, spawnMax: 1, xp: 1.7, credits: 2.2 };
+    const dailyMods = { hp: 2.0, bossHp: 1.45, miniHp: 1.45, damage: 1.2, speed: 1, spawn: 1, spawnMax: 1, xp: 1.7, credits: 2.2, pay: (0.37 * 1.3) / 2.2 }; // 2.1.2: pay
     assert.deepEqual(d.mods, dailyMods);
     assert.notDeepEqual(plain.mods, dailyMods, 'a normal run plays the 2.1 zone step');
     // the fair daily ignores shop bonuses, arsenal weapons and heat even if a caller passes them

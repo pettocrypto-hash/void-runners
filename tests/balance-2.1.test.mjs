@@ -51,7 +51,13 @@ test('2.1: one step per zone – horde and mini-bosses of zones 2 / 3 / 4 hold 1
   for (let z = 1; z < 4; z++) assert.ok(hp[z] > hp[z - 1] * 1.3 && hp[z] < hp[z - 1] * 1.6, `${zoneName(z)}: ${hp[z] / hp[z - 1]} × the zone before`);
 });
 
-test('2.1: the zone bosses hold 45 / 55 / 65 % more than in 2.0.3, and each one more than the one before', () => {
+test('2.1: the zone bosses hold 45 / 55 / 65 % more than in 2.0.3, and each one more than the one before', (t) => {
+  // 2.1.2 puts a step for the zone boss alone on top (tests/boss-2.1.2.test.mjs); this is the base it counts on
+  const bossHp = CONFIG.zoneStep.bossHp;
+  CONFIG.zoneStep.bossHp = 0;
+  t.after(() => {
+    CONFIG.zoneStep.bossHp = bossHp;
+  });
   const hpOf = (z, o) => world(z, o).mods.bossHp * CONFIG.bosses[CONFIG.zones[z].boss].hp;
   const want = [26000, 52200, 60682.5, 66495]; // 2.0.4: 26.000 / 48.600 / 52.852,5 / 54.405; the first 2.1 build: 55.800 / 68.512,5 / 78.585
   for (let z = 0; z < 4; z++) {
@@ -107,6 +113,7 @@ test('2.1: a step of 0 turns the rule off (the zones as CONFIG.zones holds them)
   try {
     CONFIG.zoneStep.hp = 0;
     CONFIG.zoneStep.damage = 0;
+    CONFIG.zoneStep.bossHp = 0;
     for (let z = 0; z < 4; z++) {
       const m = world(z).mods;
       near(m.hp, V204.hp[z], `${zoneName(z)}: horde`);
@@ -127,7 +134,7 @@ test('2.1: the daily keeps the 2.0.4 world in every zone – no step, the 2.0.3 
       const w = world(z, { daily: true, ...o });
       assert.deepEqual(
         w.mods,
-        { hp: V204.hp[z], bossHp: V204.boss203[z], miniHp: V204.mini[z], damage: V204.damage[z], speed: 1, spawn: 1, spawnMax: 1, xp: V204.xp[z], credits: V204.credits[z] },
+        { hp: V204.hp[z], bossHp: V204.boss203[z], miniHp: V204.mini[z], damage: V204.damage[z], speed: 1, spawn: 1, spawnMax: 1, xp: V204.xp[z], credits: V204.credits[z], pay: CONFIG.daily.runPay * (CONFIG.zones[z].creditMul / V204.credits[z]) }, // 2.1.2: pay
         `daily in ${zoneName(z)}`,
       );
     }
@@ -185,7 +192,24 @@ test('2.1: the daily plays exactly as in 2.0.4 – same seed and inputs, same su
     const name = `daily ${run.opts.seed} in ${zoneName(run.opts.zoneIndex)}`;
     assert.equal(r.frames, run.frames, `${name}: frames played`);
     assert.equal(r.choices, run.choices.length, `${name}: level-ups`);
-    assert.deepEqual(JSON.parse(JSON.stringify(r.summary)), run.summary, `${name}: the run summary differs from 2.0.4`);
+    // 2.1.2: a daily run banks what a normal run banks (CONFIG.daily.runPay, world.mods.pay) – the only fields that
+    // may differ are the credits; everything else, and with it every random draw, is as recorded
+    const got = JSON.parse(JSON.stringify(r.summary));
+    const pay = CONFIG.daily.runPay * (CONFIG.zones[run.opts.zoneIndex].creditMul / V204.credits[run.opts.zoneIndex]);
+    for (const k of ['credits', 'creditsKept']) {
+      assert.ok(Math.abs(got[k] - run.summary[k] * pay) <= Math.max(3, run.summary[k] * pay * 0.03), `${name}: ${k} ${got[k]}, 2.0.4 had ${run.summary[k]} × ${pay}`);
+      got[k] = run.summary[k];
+    }
+    assert.deepEqual(got, run.summary, `${name}: the run summary differs from 2.0.4`);
+  }
+  // … and with a pay of 1 the credits are the recorded ones too
+  const keep = CONFIG.daily.runPay;
+  try {
+    CONFIG.daily.runPay = V204.credits[0] / CONFIG.zones[0].creditMul;
+    const run = GOLDEN.runs[0];
+    assert.deepEqual(JSON.parse(JSON.stringify(replay(run).summary)), run.summary, 'pay 1: the run summary of 2.0.4, credits included');
+  } finally {
+    CONFIG.daily.runPay = keep;
   }
   // the recorded runs really meet what 2.1 changes outside the daily: mini-bosses and the zone boss
   assert.ok(GOLDEN.runs.every((r) => r.summary.miniBossKills >= 1), 'every recorded run fights a mini-boss');

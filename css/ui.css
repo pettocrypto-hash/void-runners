@@ -13697,3 +13697,10 @@ button.vr-char-mastery:active {
     transform: none;
   }
 }
+
+/* 2.1.2: the daily's SPIELEN when today's attempts are used */
+.vr-btn-play[disabled] {
+  opacity: 0.5;
+  filter: grayscale(0.6);
+  pointer-events: none;
+}

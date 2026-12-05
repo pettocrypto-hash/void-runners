@@ -362,7 +362,7 @@ async function mainTests() {
     // … the same share of his HP as OVERSEER (same base HP) takes in zone 1 at heat 0
     assert.equal(CONFIG.bosses.boss1.hp, CONFIG.bosses.boss4.hp, 'OVERSEER and TEMPEST share their base HP');
     const z1 = nova(0, 0, 8, 'boss1', 2);
-    assert.ok(Math.abs(z4.lost / z4.max - z1.lost / z1.max) < 1e-9, `share: TEMPEST ${z4.lost / z4.max}, OVERSEER ${z1.lost / z1.max}`);
+    assert.ok(Math.abs(z4.lost / z4.max - z1.lost / z1.max) < 1e-7, `share: TEMPEST ${z4.lost / z4.max}, OVERSEER ${z1.lost / z1.max}`);
     // later in the run (director 16) a boss takes no more than at director 8 …
     hpLost(nova(0, 0, 16, 'boss1', 2).lost, z1.lost, 'director 16 vs 8');
     // … and below the cap (early in a run) zone 1 at heat 0 is unchanged

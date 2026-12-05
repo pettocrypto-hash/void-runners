@@ -57,6 +57,15 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.1.2 (max. 500 Zeichen)
+
+Neu in 2.1.2:
+• Härtere Bosskämpfe ab Zone 2: Jeder Zonen-Boss hält mehr aus, greift schneller an und trifft härter als der davor
+• Zone 1 bleibt, wie sie ist
+• Ein stärkerer Boss lässt mehr Credits fallen
+• Daily: drei Versuche am Tag (mit Internet); ein Run bringt so viele Credits wie ein normaler Run, die Tagesbelohnung bleibt
+Dein Spielstand bleibt erhalten.
+
 ## Neuigkeiten in Version 2.1.1 (max. 500 Zeichen)
 
 Neu in 2.1.1:

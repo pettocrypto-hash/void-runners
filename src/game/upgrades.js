@@ -109,7 +109,8 @@ function healCard() {
 }
 
 function creditsCard(world, mul = 1) {
-  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1));
+  // 2.1.2: × mods.pay – the card shows what it banks (the daily banks less than it drops)
+  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (world.mods.pay ?? 1));
   return {
     kind: 'credits',
     id: 'credits',

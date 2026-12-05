@@ -135,7 +135,7 @@ import { achievementCounts } from './achievements.js';
 import { passView } from './battlepass.js';
 import { collectionCount, collectionPct } from './collection.js';
 import { skinsView } from './cosmetics.js';
-import { dailyBest, dailyBoard, dailyInfo, dailyRewardDue, dailyScore } from './daily.js';
+import { dailyBest, dailyBoard, dailyInfo, dailyRewardDue, dailyScore, dailyTries } from './daily.js';
 import { loginStatus } from './login.js';
 import {
   masteryFrame,
@@ -658,6 +658,13 @@ function dailyReward(p) {
   return { credits, passXp, text: rewardText(credits, passXp) };
 }
 
+/** 2.1.2: today's daily attempts – { max, used, left, text } or null (no limit). */
+function dailyTriesView(p, ms) {
+  const s = dailyTries(p, ms);
+  if (!(s.max > 0)) return null;
+  return { max: s.max, used: s.used, left: s.left, text: t('Versuche heute: {0} von {1}', s.left, s.max) };
+}
+
 function dailyMenu(p, ms) {
   const info = dailyInfo(ms);
   const c = CONFIG.characters[info.characterId] || {};
@@ -681,6 +688,7 @@ function dailyMenu(p, ms) {
     attempts,
     rewardAvailable: dailyRewardDue(p, info.day),
     rewardText: dailyReward(p).text,
+    tries: dailyTriesView(p, ms),
   };
 }
 
@@ -1063,6 +1071,7 @@ export function dailyModel(profile, now) {
     attempts: board.length,
     rewardAvailable: dailyRewardDue(p, info.day),
     reward: dailyReward(p),
+    tries: dailyTriesView(p, ms),
     rules,
     rulesText: [t('Heat 0'), t('ohne Shop-Boni')].concat(lent).join(' · '),
   };

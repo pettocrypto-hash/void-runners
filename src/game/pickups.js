@@ -193,6 +193,24 @@ function takeFlow(world, max) {
 }
 
 /**
+ * 2.1.2: a credit drop of the daily. The daily rolls its drops as in 2.1.0 but pays what a normal run pays
+ * (world.mods.pay < 1). Every coin on the field is worth whole credits: the worth of the drops adds up in
+ * world.payCarry, a coin carries the whole credits that are due, and a drop that brings none yet is a coin of
+ * value 0: the renderer does not draw it and collecting it does nothing (user, 05.12.2026: a coin picked up showed
+ * „+0"). It stays in the pool, so the run itself – pool, loot rolls, everything the score comes from – is as before.
+ */
+function dropCredit(world, x, y, value) {
+  const pk = spawnPickup(world, 'credit', x, y, value);
+  const pay = world.mods.pay ?? 1;
+  if (pk === null || pay === 1) return pk;
+  const due = (world.payCarry || 0) + value * pay;
+  const whole = Math.floor(due + 1e-9);
+  world.payCarry = due - whole;
+  pk.value = whole; // 0: an unseen coin
+  return pk;
+}
+
+/**
  * Loot for a killed enemy (XP, credits, rare heal / magnet; elites drop more). Luck (Glücksmodul)
  * raises heal / magnet chances and the elite loot, never the normal credit drop chance: that would
  * be one more hidden multiplier on the late-game economy (CONFIG.shop).
@@ -233,7 +251,7 @@ export function dropLoot(world, e) {
     const n = Math.max(1, fl + (rng.next() < raw - fl ? 1 : 0));
     for (let i = 0; i < n; i++) {
       const v = creditValue(world, rng.int(pc.creditValue[0], pc.creditValue[1]));
-      if (v > 0) spawnPickup(world, 'credit', e.x, e.y, v);
+      if (v > 0) dropCredit(world, e.x, e.y, v);
     }
     if (rng.next() < ec.healChance * luck) spawnPickup(world, 'heal', e.x, e.y, 0);
     if (rng.next() < ec.magnetChance * luck) spawnPickup(world, 'magnet', e.x, e.y, 0);
@@ -241,7 +259,7 @@ export function dropLoot(world, e) {
   }
   if (e.credit > 0 && rng.next() < e.credit * pace) {
     const v = creditValue(world, rng.int(pc.creditValue[0], pc.creditValue[1]));
-    if (v > 0) spawnPickup(world, 'credit', e.x, e.y, v);
+    if (v > 0) dropCredit(world, e.x, e.y, v);
   }
   const roll = rng.next();
   if (roll < pc.healChance * luck) spawnPickup(world, 'heal', e.x, e.y, 0);
@@ -267,6 +285,7 @@ function collect(world, pk) {
       break;
     }
     case 'credit':
+      if (!(pk.value > 0)) break; // 2.1.2: an unseen coin of the daily (dropCredit)
       world.credits += pk.value;
       world.events.emit('credit', pk.x, pk.y, pk.value, pk.tier, 0, null);
       break;

@@ -58,6 +58,8 @@ export default {
   'Heute für alle': 'Today for everyone',
   'Neu in': 'New in',
   'Bestenliste heute': 'Today\'s leaderboard',
+  'Belohnung heute schon erhalten.': 'Today\'s reward claimed.',
+  'MORGEN WIEDER': 'BACK TOMORROW',
   'Versuch': 'attempt',
   'Versuche': 'attempts',
 

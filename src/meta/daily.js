@@ -1,7 +1,7 @@
 // Daily seed challenge (ARCHITECTURE §14.1, §14.5): one run for every player on a UTC day – seed
 // 'daily-YYYY-MM-DD', a lent runner and zone rotating by the UTC day index, heat 0, no shop bonuses
-// (main.js: createWorld({ seed, daily: true, characterId, zoneIndex, heat: 0, meta: null })). Any
-// number of attempts; a local board per day (the daily.boardSize best own attempts) and a history of
+// (main.js: createWorld({ seed, daily: true, characterId, zoneIndex, heat: 0, meta: null })).
+// daily.attempts runs a day (2.1.2, dailyTries); a local board per day (the daily.boardSize best own attempts) and a history of
 // daily.historyDays days; the first finished daily run of a UTC day pays daily.reward credits +
 // daily.passXp. Pure: mutates only the profile passed in, no DOM, no clock (`now` in ms).
 //
@@ -22,6 +22,13 @@
 //        reward = { credits, passXp } (granted via rewards.grantReward) only for the first finished
 //        daily of a UTC day after the last rewarded one (lastRewardDay) – a clock turned back never
 //        pays a day twice; then daily.days + 1. board = copies of the day's entries.
+//   dailyTries(profile, now) → { day, max, used, left, ahead } (2.1.2) – daily.attempts runs may START per UTC
+//        day (max 0: unlimited, left = max). The profile keeps { day, n } of the latest day it played
+//        (daily.tries); a clock behind that day (turned back, or a day played with the clock ahead) has no
+//        attempt left until the day comes: ahead = true.
+//   useDailyTry(profile, now) → boolean – counts one start; false (and nothing changes) when none is left
+//   dailyClockOk(deviceMs, serverMs) → boolean – the device's UTC day is the server's, or the two clocks are
+//        within daily.clockSlackMs (midnight); main.js asks the server before every daily start
 //   dailyBoard(profile, day) → [entry] (copies, sorted) · dailyBest(profile, day) → score
 //   dailyRewardDue(profile, day) → boolean
 //   entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
@@ -204,6 +211,39 @@ export function dailyBest(profile, day) {
   const stored = d && isObj(d.best) && isDayKey(day) && hasOwn(d.best, day) ? count(d.best[day]) : 0;
   const board = dailyBoard(profile, day);
   return Math.max(stored, board.length ? board[0].score : 0);
+}
+
+function maxTries() {
+  return cfgInt(D().attempts, 0, 99);
+}
+
+export function dailyTries(profile, now) {
+  const day = dayKey(now, { utc: true });
+  const max = maxTries();
+  if (max <= 0) return { day, max: 0, used: 0, left: 0, ahead: false };
+  const tr = isObj(profile) && isObj(profile.daily) && isObj(profile.daily.tries) ? profile.daily.tries : null;
+  const last = tr && isDayKey(tr.day) ? tr.day : null;
+  const ahead = last !== null && dayIndex(last) > dayIndex(day);
+  const used = ahead ? max : last === day ? Math.min(max, count(tr.n, 99)) : 0;
+  return { day, max, used, left: max - used, ahead };
+}
+
+export function useDailyTry(profile, now) {
+  if (!isObj(profile)) return false;
+  const s = dailyTries(profile, now);
+  if (s.max <= 0) return true;
+  if (s.left <= 0) return false;
+  dailyOf(profile).tries = { day: s.day, n: s.used + 1 };
+  return true;
+}
+
+export function dailyClockOk(deviceMs, serverMs) {
+  const a = Number(deviceMs);
+  const b = Number(serverMs);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false;
+  if (dayKey(a, { utc: true }) === dayKey(b, { utc: true })) return true;
+  const slack = Number(D().clockSlackMs);
+  return Math.abs(a - b) <= (Number.isFinite(slack) && slack >= 0 ? slack : 0);
 }
 
 export function dailyRewardDue(profile, day) {

@@ -53,6 +53,15 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.1.2 (max. 500 characters)
+
+New in 2.1.2:
+• Harder boss fights from zone 2 on: every zone boss holds more, attacks faster and hits harder than the one before
+• Zone 1 stays as it is
+• A tougher boss drops more Credits
+• Daily: three attempts a day (needs internet); a run pays as many Credits as a normal run, the daily reward stays
+Your save is kept.
+
 ## What's new in version 2.1.1 (max. 500 characters)
 
 New in 2.1.1:

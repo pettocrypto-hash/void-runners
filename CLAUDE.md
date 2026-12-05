@@ -114,6 +114,8 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
 - Der Heat-Deckel je Zone (`zones[].heatMax`, 2.1) steht zweimal im Code: `zoneHeatMax` in `src/game/world.js` und in
   `src/meta/shop.js`. Wer eine Stelle ändert, ändert beide; `tests/heat-cap.test.mjs` vergleicht sie. Die Daily kennt
   weder Deckel noch Zonen-Schritt (`tests/balance-2.1.test.mjs` spielt dafür 2.0.4-Runs nach).
+- Die Daily lässt Credits fallen wie in 2.1.0, bankt sie aber × `world.mods.pay` (`daily.runPay`, 2.1.2). Wer eine
+  neue Credit-Quelle im Run baut, rechnet `mods.pay` beim Gutschreiben ein, nie beim Drop (`tests/boss-2.1.2.test.mjs`).
 - Die Daily behält XP-Kurve (`CONFIG.xpDaily`) und Credit-Drops von 2.1.0; der Credit-Fluss und `mods.cache` gelten nur
   außerhalb der Daily (`tests/pace-2.1.1.test.mjs`).
 - Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost

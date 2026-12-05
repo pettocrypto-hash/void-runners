@@ -1548,7 +1548,11 @@ test('progression: heatInfo', () => {
     const i = heatInfo(h);
     assert.ok(Math.abs(i.creditsMul - m.credits / base.credits) < 1e-3, `credits at heat ${h}`);
     assert.ok(near(i.enemiesPct, m, 'spawn'), `spawns at heat ${h}`);
-    assert.ok(near(i.hpPct, m, 'hp') && near(i.hpPct, m, 'bossHp'), `enemy and boss HP at heat ${h}`);
+    assert.ok(near(i.hpPct, m, 'hp') && near(i.hpPct, m, 'miniHp'), `enemy and mini-boss HP at heat ${h}`);
+    // 2.1.2: the zone boss of zones 2–4 carries its own step, which fades with heat (zoneStep.bossHeatFade) – it
+    // gains with every heat level, but less than the horde
+    const bossPct = (m.bossHp / base.bossHp - 1) * 100;
+    assert.ok(bossPct <= i.hpPct + 0.5 && (h === 0 || bossPct > 0), `zone boss HP at heat ${h}: +${bossPct} %, shown +${i.hpPct} %`);
     assert.ok(near(i.speedPct, m, 'speed'), `speed at heat ${h}`);
     assert.ok(near(i.dmgPct, m, 'damage'), `damage at heat ${h}`);
   }
@@ -2459,6 +2463,7 @@ test('views: menuModel stage-3 parts – daily, bonus, missions, mining, pass, b
     zoneColor: CONFIG.zones[info.zoneIndex].palette.accent, endsInMs: info.endsInMs, endsInText: formatCountdown(info.endsInMs),
     best: 0, bestText: '0', played: false, attempts: 0, rewardAvailable: true,
     rewardText: fmtInt(CONFIG.daily.reward) + ' Credits + ' + fmtInt(CONFIG.daily.passXp) + ' Pass-XP',
+    tries: { max: 3, used: 0, left: 3, text: 'Versuche heute: 3 von 3' }, // 2.1.2
   });
   assert.deepEqual(m.login, { claimable: true, dayInCycle: 1 });
   assert.deepEqual(m.missions, { done: 0, total: CONFIG.missions.perDay, badge: CONFIG.missions.perDay });
@@ -2614,7 +2619,7 @@ test('views: dailyModel, missionsModel and loginModel', () => {
   p.name = 'ACE';
   const info = dailyInfo(NOW);
   const d0 = dailyModel(p, NOW);
-  assert.deepEqual(Object.keys(d0), ['title', 'day', 'seed', 'endsInMs', 'endsInText', 'character', 'zone', 'board', 'best', 'bestText', 'played', 'attempts', 'rewardAvailable', 'reward', 'rules', 'rulesText']);
+  assert.deepEqual(Object.keys(d0), ['title', 'day', 'seed', 'endsInMs', 'endsInText', 'character', 'zone', 'board', 'best', 'bestText', 'played', 'attempts', 'rewardAvailable', 'reward', 'tries', 'rules', 'rulesText']);
   assert.deepEqual([d0.title, d0.day, d0.seed, d0.endsInText], [info.title, info.day, info.seed, formatCountdown(info.endsInMs)]);
   assert.equal(d0.character.id, info.characterId);
   assert.equal(d0.character.borrowed, !p.characters.includes(info.characterId));

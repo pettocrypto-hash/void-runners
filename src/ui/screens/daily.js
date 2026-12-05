@@ -76,7 +76,9 @@ export function createDaily(layer, ctx) {
       if (r.passXp) parts.push(`<b>+${fmtInt(r.passXp)}</b> ${t('Pass-XP')}`);
       return `<div class="vr-dl-reward">${icon('gift', null, { glow: false })}<span><small>${t('Erster Run heute')}</small><span class="vr-dl-rw">${parts.join('<i>·</i>')}</span></span></div>`;
     }
-    return `<div class="vr-dl-reward is-done">${icon('check', null, { glow: false })}<span>${t('Belohnung heute schon erhalten – Bestwert jagen geht immer.')}</span></div>`;
+    // 2.1.2: with a limit of attempts „geht immer" would be wrong
+    const done = m.tries ? t('Belohnung heute schon erhalten.') : t('Belohnung heute schon erhalten – Bestwert jagen geht immer.');
+    return `<div class="vr-dl-reward is-done">${icon('check', null, { glow: false })}<span>${done}</span></div>`;
   }
 
   /**
@@ -122,6 +124,8 @@ export function createDaily(layer, ctx) {
       best +
       '</div>' +
       `<p class="vr-dl-rules">${icon('info', null, { glow: false })}<span>${esc(RULES)}</span></p>` +
+      // 2.1.2: three attempts a day
+      (m.tries && m.tries.text ? `<p class="vr-dl-rules vr-dl-tries">${icon('restart', null, { glow: false })}<span><b>${esc(m.tries.text)}</b></span></p>` : '') +
       rewardHtml(m) +
       `<section class="vr-dl-board" aria-label="${esc(t('Bestenliste heute'))}">` +
       `<div class="vr-dl-board-head"><span>${icon('trophy', null, { glow: false })}${t('Bestenliste heute')}</span><small>${m.board.length ? `${m.board.length} ${m.board.length === 1 ? t('Versuch') : t('Versuche')}` : ''}</small></div>` +
@@ -131,8 +135,13 @@ export function createDaily(layer, ctx) {
     );
   }
 
+  /** 2.1.2: every attempt of today is used. */
+  function noTries(m) {
+    return !!(m && m.tries && m.tries.left <= 0);
+  }
+
   function sigOf(m) {
-    return JSON.stringify([m.day, m.title, m.character, m.zone.index, m.zone.name, m.zone.borrowed, m.endsInText, m.board, m.best, m.rewardAvailable, m.reward, m.rules]);
+    return JSON.stringify([m.day, m.title, m.character, m.zone.index, m.zone.name, m.zone.borrowed, m.endsInText, m.board, m.best, m.rewardAvailable, m.reward, m.rules, m.tries]);
   }
 
   function render() {
@@ -147,7 +156,9 @@ export function createDaily(layer, ctx) {
       body: bodyHtml(m),
       foot:
         backSquareHtml() +
-        `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-play" data-act="play">${icon('play')}<span>${t('SPIELEN')}</span></button>`,
+        (noTries(m)
+          ? `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-play" data-act="play" disabled>${icon('clock')}<span>${t('MORGEN WIEDER')}</span></button>`
+          : `<button type="button" class="vr-btn vr-btn-primary vr-btn-huge vr-btn-play" data-act="play">${icon('play')}<span>${t('SPIELEN')}</span></button>`),
     });
     const left = root.querySelector('.vr-dl-left');
     timeNode = left.appendChild(document.createTextNode(''));
@@ -209,7 +220,7 @@ export function createDaily(layer, ctx) {
   }
 
   function play() {
-    if (!shell.armed()) return;
+    if (!shell.armed() || noTries(model)) return;
     const cb = opts.onPlay;
     clearTimer(tick);
     ctx.sfx('start');

@@ -51,6 +51,7 @@ test('2.0.4: the zone bosses of zones 2–4 have 35 % more HP; zone 1 and the mi
   const keep = { ...CONFIG.zoneStep };
   try {
     CONFIG.zoneStep.hp = 0;
+    CONFIG.zoneStep.bossHp = 0; // 2.1.2: and a step for the zone boss alone (tests/boss-2.1.2.test.mjs)
     for (const heat of [0, 7]) {
       for (let z = 0; z < OLD.length; z++) {
         const w = createWorld({ seed: 'zb', zoneIndex: z, heat });
@@ -100,7 +101,9 @@ test('2.0.4: the daily keeps the 2.0.3 boss rules – 2.0.1–2.0.3 still post t
   assert.ok(Math.abs(n.lost - capped) < 1e-6, `normal run: TEMPEST lost ${n.lost}, 2.0.4 rule ${capped}`);
   // 2.1: a normal run puts the zone step on the 2.0.4 zone boss (bossHpMul + 2.0.3 HP × step × zone index)
   const z4 = CONFIG.zones[3];
-  assert.ok(Math.abs(n.w.mods.bossHp - (z4.bossHpMul + z4.dailyBossHpMul * CONFIG.zoneStep.hp * 3)) < 1e-9, 'normal run: the 2.0.4 zone boss plus the 2.1 zone step');
+  // 2.1.2: × the zone boss's own step (heat 0 here)
+  assert.equal(n.w.heat, 0);
+  assert.ok(Math.abs(n.w.mods.bossHp - (z4.bossHpMul + z4.dailyBossHpMul * CONFIG.zoneStep.hp * 3) * (1 + CONFIG.zoneStep.bossHp * 3)) < 1e-9, 'normal run: the 2.0.4 zone boss plus the 2.1 zone step, × the 2.1.2 boss step');
   assert.ok(n.w.mods.bossHp >= z4.bossHpMul && z4.bossHpMul > d.w.mods.bossHp, 'normal run: never the 2.0.3 zone boss of the daily');
 });
 

@@ -1731,6 +1731,7 @@ export function createRenderer(canvas, opts = {}) {
     for (let i = 0; i < n; i++) {
       const p = items[i];
       if (!p.alive) continue;
+      if (p.kind === 'credit' && !(p.value > 0)) continue; // 2.1.2: a daily drop that pays nothing yet (pickups.dropCredit)
       const sx = (p.x + (p.vx || 0) * ext) * S + ox;
       const sy = (p.y + (p.vy || 0) * ext) * S + oy;
       const kind = p.kind;

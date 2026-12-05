@@ -38,9 +38,21 @@ function heatMods(zone, zoneIndex, heat, daily) {
   const boss = zone.bossHpMul ?? zone.hpMul ?? 1;
   // the 2.0.3 zone boss: what the daily fights, and what the zone step counts on (like the +35 % of 2.0.4)
   const boss203 = zone.dailyBossHpMul ?? boss;
+  // 2.1.2: the zone boss alone – more HP and faster patterns per zone, and a cache that grows with its HP
+  // (CONFIG.zoneStep.bossHp / bossRate / bossPay). Never in the daily.
+  // Heat already hardens the boss, so the step fades with it: at the zone's heat cap only (1 - bossHeatFade) of
+  // it is left – otherwise the last zone at full heat is a wall.
+  const cap = zoneHeatMax(zone);
+  const keep = s && cap > 0 ? 1 - (+s.bossHeatFade || 0) * Math.min(1, heat / cap) : 1;
+  const bossPlain = daily ? boss203 : boss + boss203 * hpStep; // 2.1.1
+  const bossBase = bossPlain * (s ? 1 + (+s.bossHp || 0) * zoneIndex * keep : 1); // before heat
+  const z0 = CONFIG.zones[0];
+  const hp0 = (z0.bossHpMul ?? z0.hpMul ?? 1) * ((CONFIG.bosses[z0.boss] || {}).hp || 1);
+  // what the cache is paid by: the boss at heat 0 (heat pays through mods.credits)
+  const hpZ = bossPlain * (s ? 1 + (+s.bossHp || 0) * zoneIndex : 1) * ((CONFIG.bosses[zone.boss] || {}).hp || 1);
   return {
     hp: (zone.hpMul ?? 1) * (1 + hpStep) * (1 + heat * h.hp),
-    bossHp: (daily ? boss203 : boss + boss203 * hpStep) * (1 + heat * h.hp),
+    bossHp: bossBase * (1 + heat * h.hp),
     // 2.0: mini-bosses (zone.miniHpMul, default the zone boss multiplier)
     miniHp: (zone.miniHpMul ?? boss) * (1 + hpStep) * (1 + heat * h.hp),
     damage: (zone.damageMul ?? 1) * (1 + dmgStep) * (1 + heat * h.damage),
@@ -54,6 +66,18 @@ function heatMods(zone, zoneIndex, heat, daily) {
     // 2.1.1: boss caches, chest credits and credit cards × run.cacheScale – no such key in the daily, whose
     // mods stay exactly what 2.0.4 had (tests/balance-2.1.test.mjs)
     ...(daily ? null : { cache: CONFIG.run.cacheScale ?? 1 }),
+    // 2.1.2: the zone boss's patterns run this much faster (zone 1: 1), and its cache and chest pay
+    // (its HP over the zone-1 boss's HP at heat 0) ^ zoneStep.bossPay instead of the zone's creditMul – a tougher
+    // boss pays more, but far less than it is tougher. No such keys in the daily.
+    ...(daily || !s ? null : {
+      bossRate: 1 + (+s.bossRate || 0) * zoneIndex * keep,
+      bossDamage: 1 + (+s.bossDamage || 0) * zoneIndex * keep,
+      bossPay: +s.bossPay > 0 && hp0 > 0 ? Math.pow(hpZ / hp0, +s.bossPay) / (zone.creditMul ?? 1) : 1,
+    }),
+    // 2.1.2: what a credit source pays (kill drops: pickups.dropCredit, boss caches and chests, credit cards). 1
+    // outside the daily; the daily rolls its drops as in 2.1.0 and pays what a normal run in that zone pays
+    // (CONFIG.daily.runPay) – in whole credits, so nothing picked up ever shows „+0"
+    pay: daily ? (CONFIG.daily.runPay ?? 1) * ((zone.creditMul ?? 1) / (zone.dailyCreditMul ?? zone.creditMul ?? 1)) : 1,
   };
 }
 
@@ -212,6 +236,7 @@ export function createWorld(opts = {}) {
     nextMiniBossAt: CONFIG.bosses.miniFirstAt,
     zoneBossDone: false,
     miniBossKills: 0,
+    payCarry: 0, // 2.1.2: the daily's credit drops not yet paid as a whole credit (pickups.dropCredit)
     creditFlowPaid: 0, // 2.1.1: credits (before multipliers) the kills have dropped so far – pickups.creditFlow
     bossKilled: false,
     pendingChests: 0,

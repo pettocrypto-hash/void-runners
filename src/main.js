@@ -2886,7 +2886,7 @@ function playDailyFromSheet() {
     return;
   }
   // startRun() closes the sheet (if it did not close itself) and leaves the menu
-  if (!startDailyRun()) popupClosed('daily');
+  startDailyRun(() => popupClosed('daily'));
 }
 
 const dailyHandlers = {
@@ -3568,26 +3568,91 @@ function takeOverKeptRun() {
   bookLostRun(rec);
 }
 
-/** Daily challenge (UTC day): seed, character and zone of the day, heat 0, no shop bonuses. */
-function startDailyRun() {
-  const info = metaCall('daily', 'dailyInfo', now());
-  if (!isObj(info) || info.seed == null) {
-    ui.toast(t('Daily Challenge gerade nicht verfügbar'), 'warn');
-    return null;
-  }
-  return startRun({
-    seed: info.seed,
-    daily: true,
-    characterId: typeof info.characterId === 'string' ? info.characterId : undefined,
-    zoneIndex: Number.isInteger(info.zoneIndex) ? info.zoneIndex : undefined,
-    heat: 0,
-    meta: null,
-  });
+// 2.1.2 (user, 05.12.2026): CONFIG.daily.attempts daily runs a day, and turning the device clock must not bring
+// more. So before a daily starts the game asks the server for its clock: the leaderboard's top list carries it
+// (`at`), a plain GET without an account – also from the DEV app, which otherwise never talks to the live board.
+// Dev hosts (localhost, the tests) and the bot have no server and count on the device clock alone.
+let dailyGate = false; // a daily start is waiting for the server's clock
+
+function dailyTriesNow() {
+  const s = metaFn('daily', 'dailyTries') && profile ? metaCall('daily', 'dailyTries', profile, now()) : null;
+  return isObj(s) && s.max > 0 ? s : null;
 }
 
-/** NOCHMAL / NEUSTART: the same kind of run again (a daily attempt repeats today's daily). */
+function dailyClockEndpoint() {
+  if (DEV_HOST || botEnabled) return '';
+  return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
+}
+
+/** The server's clock in ms, or null (offline, an error, no answer within 6 s). */
+async function serverNow(endpoint) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl && ctl.abort(), 6000);
+  try {
+    const r = await fetch(endpoint + '/v1/leaderboard/top?board=alltime&n=1', ctl ? { signal: ctl.signal } : undefined);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const at = Number(j && j.at);
+    return Number.isFinite(at) && at > 0 ? at : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Daily challenge (UTC day): seed, character and zone of the day, heat 0, no shop bonuses. Returns null when it
+ * cannot start (onFail() is called, also when the server's answer turns it down later), else a truthy value.
+ */
+function startDailyRun(onFail) {
+  const fail = (msg) => {
+    if (msg) ui.toast(msg, 'warn');
+    if (typeof onFail === 'function') onFail();
+    return null;
+  };
+  const info = metaCall('daily', 'dailyInfo', now());
+  if (!isObj(info) || info.seed == null) return fail(t('Daily Challenge gerade nicht verfügbar'));
+  const NONE = t('Heute kein Daily-Versuch mehr – morgen wieder');
+  const tries = dailyTriesNow();
+  if (tries && tries.left <= 0) return fail(NONE);
+  const go = () => {
+    if (tries) {
+      syncProfile();
+      // counted at the start and saved at once: closing the app never gives the attempt back
+      if (metaCall('daily', 'useDailyTry', profile, now()) !== true) return fail(NONE);
+      saveNow();
+    }
+    return startRun({
+      seed: info.seed,
+      daily: true,
+      characterId: typeof info.characterId === 'string' ? info.characterId : undefined,
+      zoneIndex: Number.isInteger(info.zoneIndex) ? info.zoneIndex : undefined,
+      heat: 0,
+      meta: null,
+    });
+  };
+  const endpoint = tries ? dailyClockEndpoint() : '';
+  if (!endpoint) return go();
+  if (dailyGate) return true;
+  dailyGate = true;
+  const from = scene;
+  serverNow(endpoint).then((at) => {
+    dailyGate = false;
+    if (scene !== from) return; // the player went on meanwhile
+    if (at === null) return fail(t('Daily braucht Internet – das Datum wird geprüft'));
+    if (metaCall('daily', 'dailyClockOk', now(), at) !== true) return fail(t('Datum oder Uhrzeit deines Geräts stimmt nicht'));
+    go();
+  });
+  return true;
+}
+
+/** NOCHMAL / NEUSTART: the same kind of run again (a daily attempt repeats today's daily – if one is left). */
 function restartRun() {
-  if (runIsDaily && startDailyRun()) return;
+  if (runIsDaily) {
+    startDailyRun(() => openMenu());
+    return;
+  }
   startRun();
 }
 
@@ -4376,6 +4441,8 @@ function menuFromResults() {
 
 function pauseOptions() {
   const o = { onResume: resume, onRestart: restartFromPause, onSetting, onDebug: toggleDebug };
+  // 2.1.2: a daily attempt is counted – no NEUSTART that would throw one away with a single tap
+  if (world && world.daily && dailyTriesNow()) delete o.onRestart;
   if (typeof sim.abandonRun === 'function') o.onQuit = quitFromPause;
   if (restoredNote && world && world.runId === restoredNote) o.note = t('Run wiederhergestellt');
   if (world && world.daily) {

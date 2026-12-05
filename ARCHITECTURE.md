@@ -3403,3 +3403,59 @@ der bereits gespielten Zeit, damit nichts nachgezahlt wird.
 **Tests:** `tests/pace-2.1.1.test.mjs` (Kurve, Daily-Kurve, Fluss, Daily-Drops, Schnappschuss),
 `tests/balance-2.1.test.mjs` (Faktoren, `cache` nicht in der Daily), `tests/heat-cap.test.mjs`,
 `tests/upgrade-value.test.mjs` (Schmuggler-Chip, Glücksmodul), Schranken in `tests/sim.test.mjs`.
+
+## 33. 2.1.2 – härtere Zonen-Bosse, Belohnung nach Stärke, Daily zahlt wie ein Run
+
+**Anlass (Nutzer, 05.12.2026, nach 2.1.1):** Die Bosskämpfe sollen schwerer werden: Zone 1 bleibt, jede spätere Zone
+schwerer als die davor. Ein stärkerer Boss soll etwas mehr Credits bringen, aber nicht viel, damit niemand nur die
+leichte Zone farmt. Die Daily zahlte am meisten; er ließ offen, ob ein Versuch am Tag oder Bezahlung wie im Run.
+Der Nutzer hat die DEV-APK am 05.12.2026 am Handy abgenommen („Passt, release“); Version 2.1.2, versionCode 20102.
+
+**Zonen-Boss (`CONFIG.zoneStep`, `heatMods` in `src/game/world.js`), nur außerhalb der Daily, i = Zonen-Index:**
+
+| Schlüssel | Wirkung | Zone 1 / 2 / 3 / 4 |
+|---|---|---|
+| `bossHp` 0,2 | HP × (1 + 0,2 × i) | 26.000 / 62.640 / 84.956 / 106.392 (2.1.1: 26.000 / 52.200 / 60.683 / 66.495) |
+| `bossRate` 0,15 | Abklingzeiten und Pausen der Muster laufen × (1 + 0,15 × i) so schnell (`mods.bossRate`, `bosses.js`) | × 1 / 1,15 / 1,3 / 1,45 |
+| `bossDamage` 0,15 | Treffer des Zonen-Bosses × (1 + 0,15 × i) zusätzlich zu `mods.damage` (`mods.bossDamage`) | × 1 / 1,15 / 1,3 / 1,45 |
+| `bossHeatFade` 0,67 | Heat härtet den Boss schon: die drei Schritte oben klingen mit der Heat ab, am Heat-Deckel der Zone bleibt ein Drittel | TEMPEST bei Heat 10: 175.254 HP (2.1.1: 146.289; ohne Abklingen 234.062) |
+| `bossPay` 0,5 | Cache und Truhe des Zonen-Bosses × (HP ÷ HP des Zone-1-Bosses, Heat 0)^0,5 statt × `creditMul` (`mods.bossPay`) | 80 / 124 / 144 / 161 Credits (2.1.1: 80 / 92 / 104 / 120) |
+
+Mini-Bosse, Horde und Zone 1 sind unberührt. Mehr HP allein machte die Kämpfe nur länger (Bot gewann weiter 8 von 8),
+darum Tempo und Schaden. Die Wurzel bei der Belohnung: Ein Boss mit vierfachen HP zahlt das Doppelte.
+
+**Gemessen (Bot, voller Shop, 8–10 Runs):** Kampfdauer bei Heat 0: 40 s (Zone 1, Heat 3) / 64 / 70 / 76 s (2.1.1: 39 /
+54 / 57 / 57 s); Siege 10/10, 10/10, 10/10, 8/10. Am Heat-Deckel: Zone 2 9/10, Zone 3 8/10, Zone 4 4/10 (95 s). Mit
+mittlerem Shop in Zone 2: 7/8 in 109 s (2.1.1: 85 s). Credits je Minute über den ganzen Run: 70 (Zone 1, Heat 3) / 71 /
+88 / 83 bei Heat 0. Der Bot weicht sehr gut aus: Seine Siegquote sinkt kaum, die Kämpfe werden vor allem länger und
+dichter. Wie viel schwerer es sich am Handy anfühlt, zeigt erst der Test des Nutzers.
+
+**Daily, drei Versuche je UTC-Tag (`daily.attempts` 3; Entscheidung des Nutzers am 05.12.2026):** In der Daily hat
+auch ein Anfänger alle drei Attacken und spielt je nach Tag eine spätere Zone – eine leichtere Farm als sein eigener
+Run. Gezählt wird beim Start (`meta/daily.useDailyTry`, sofort gespeichert); Abbruch und Neustart sind Versuche, in der
+Pause gibt es in der Daily kein NEUSTART mehr. Das Verstellen der Uhr darf nichts bringen (Vorgabe des Nutzers):
+- Das Profil merkt sich den spätesten gespielten Tag (`daily.tries { day, n }`). Steht die Uhr davor, gibt es keinen
+  Versuch (`dailyTries().ahead`).
+- Vor jedem Start fragt `main.js` (`serverNow`, `startDailyRun`) die Serverzeit ab: `GET /v1/leaderboard/top` liefert
+  sie als `at`, ohne Konto und ohne Server-Update. Weicht der UTC-Tag des Geräts ab (`dailyClockOk`, 5 Minuten Spiel um
+  Mitternacht), startet die Daily nicht; ohne Internet auch nicht. Das gilt auch in der DEV-App (nur dieser Abruf);
+  Dev-Hosts und der Bot haben keinen Server und zählen nur lokal.
+- Was bleibt: Wer die App-Daten löscht, hat wieder drei Versuche, verliert aber den ganzen Spielstand.
+Tests: `tests/daily-tries.test.mjs`.
+
+**Daily, ganze Credits (Nutzer, 05.12.2026: eingesammelte Münzen zeigten „+0“):** Bezahlt wird an der Quelle, nicht
+beim Einsammeln. `pickups.dropCredit` zählt den Wert der Drops in `world.payCarry` zusammen; eine Münze trägt die
+fälligen ganzen Credits. Ein Drop, der noch keinen ganzen Credit bringt, bleibt als Münze mit Wert 0 im Pool: Der
+Renderer zeichnet sie nicht, das Einsammeln tut nichts. So bleiben Pool und Loot-Würfe, also der ganze Run, wie zuvor
+(ein Drop ganz ohne Pickup ließ den aufgezeichneten Run in Zone 4 auseinanderlaufen). Boss-Cache, Truhe und
+Credit-Karte runden auf ganze Credits, mindestens 1.
+
+**Daily, Credits im Run:** Ein Daily-Run bankt, was ein normaler Run der Zone bankt:
+Jeder aufgesammelte Credit, jede Truhe und jede Credit-Karte zählt × `mods.pay` = `daily.runPay` 0,37 × `creditMul` ÷
+`dailyCreditMul` (0,37 / 0,28 / 0,22 / 0,185). Die Drops und damit jeder Zufallswurf bleiben wie in 2.1.0
+(`tests/balance-2.1.test.mjs` spielt die 2.0.4-Runs nach: alles gleich bis auf die Credits). Das meiste Geld der Daily
+ist die Belohnung einmal am Tag (`daily.reward` × `shop.zoneReward`), wie vom Nutzer gewollt. Der Worker ist nicht
+betroffen, die Wertung kennt keine Credits.
+
+**Tests:** `tests/boss-2.1.2.test.mjs` (HP, Tempo, Schaden, Abklingen, Belohnung, Daily ohne Boss-Regeln, Daily-Pay),
+angepasst: `tests/balance-2.1.test.mjs`, `tests/balance-2.0.4.test.mjs`, `tests/sim.test.mjs`, `tests/abilities.test.mjs`.

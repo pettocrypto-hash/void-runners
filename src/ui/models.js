@@ -335,6 +335,8 @@ export function normDaily(m, lookups) {
     board: board.map((e, i) => ({ ...e, rank: i + 1, highlight: i === hl, latest: board.length > 1 && e.at > 0 && e.at === latestAt })),
     best: int0(src.best ?? (board[0] ? board[0].score : 0)),
     played: src.played === true || board.length > 0,
+    // 2.1.2: today's attempts ({ max, used, left, text }), null = no limit
+    tries: obj(src.tries) && num(src.tries.max) > 0 ? { max: int0(src.tries.max), used: int0(src.tries.used), left: int0(src.tries.left), text: nbsp(str(src.tries.text)) } : null,
     rewardAvailable,
     reward,
   };

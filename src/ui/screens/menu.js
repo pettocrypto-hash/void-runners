@@ -242,7 +242,7 @@ export function createMenu(layer, ctx) {
     const heat = model.runHeat != null && Number.isFinite(Number(model.runHeat)) ? Math.max(0, Math.min(own, Number(model.runHeat))) : own;
     const cap = model.heatCap != null && Number.isFinite(Number(model.heatCap)) ? Number(model.heatCap) : heatMax();
     // heat 0: 'Credits ×1 · Gegner +0 %' explains nothing – say how heat rises instead
-    const label = heat > 0 ? heatLabel(model.heatInfo) : t('Extrahieren erhöht Heat');
+    const label = heat > 0 ? heatLabel(model.heatInfo) : t('Steigt nach dem Zonen-Boss');
     const best = num(model.bestHeat);
     const info = model.heatInfo && typeof model.heatInfo === 'object' ? model.heatInfo : null;
     const base = heat > 0 && info && typeof info.detail === 'string' && info.detail ? info.detail : t('Heat: Extraktion nach dem Zonen-Boss +1, Tod −1. Mehr Heat = mehr Gegner, mehr Credits.');

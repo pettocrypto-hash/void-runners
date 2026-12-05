@@ -1,0 +1,191 @@
+# VOID RUNNERS – Plan für 2.2 (das nächste größere Update)
+
+Stand: 05.12.2026, nach der Veröffentlichung von 2.1.4. Die Entscheidungen in Abschnitt 6 sind getroffen, gebaut ist
+noch nichts.
+
+## Auf einen Blick
+
+2.1.x hat Schwierigkeit, Tempo und Meisterschaft geordnet. Was heute fehlt, ist ein Grund, nach Zone 4 weiterzuspielen:
+Wer TEMPEST besiegt hat, hat alles gesehen. 2.2 soll deshalb vor allem **neuen Inhalt für späte Spieler** bringen und
+dazu einen **wöchentlichen Anlass**, wiederzukommen.
+
+Mein Vorschlag für den Kern von 2.2:
+
+| Nr. | Baustein | Was der Spieler davon hat | Aufwand |
+|---|---|---|---|
+| A | **Der Abgrund** (Endlos-Modus) | Ein Run ohne Ende nach Zone 4, mit eigener Rangliste | groß |
+| B | **Relikte** | Vor dem Run ein Risiko wählen, das den Run verändert | mittel |
+| C | **Wochen-Herausforderung** | Jede Woche ein fester Run mit Sonderregeln (Plan steht schon) | groß |
+| D | **Vierter Runner** | Ein neuer Spielstil, neue Startwaffe, neue Meisterschaft | mittel |
+| E | **Update-Hinweis beim Start** | Niemand spielt mehr auf einer alten Version | klein |
+| F | **Kleines für die Bindung** | Sammelbuch-Belohnungen, Willkommen-zurück, Erinnerungen | klein bis mittel |
+
+A, B und C greifen ineinander: Die Sonderregeln der Woche und die Relikte sind dieselbe Technik, und der Abgrund ist
+der Ort, an dem beides am meisten Spaß macht.
+
+Grundsätze, die für alles gelten (deine bisherigen Entscheidungen):
+
+- Fortschritt bleibt langsam, Sparen ist gewollt. Neue Modi zahlen **nicht mehr Credits** als ein normaler Run.
+  Belohnungen sind vor allem Skins, Titel, Rahmen und Ranglistenplätze.
+- Shop- und Skin-Preise bleiben. Die Daily bleibt, wie sie ist.
+- Kein Spielstand geht verloren: neue Felder kommen dazu, nichts wird umbenannt oder gekürzt.
+- Alles, was den Server (Rangliste) braucht, geht erst nach deinem OK online.
+
+## 1. Der Abgrund – Endlos-Modus (A)
+
+**Idee:** Nach dem Sieg über TEMPEST öffnet sich im Menü eine fünfte Kachel, „DER ABGRUND“. Dort gibt es kein Portal
+zum Extrahieren nach Plan und keinen Schluss-Boss. Die Gegner aller vier Zonen kommen gemischt, und alle zwei Minuten
+steigt die „Tiefe“ um 1: mehr Gegner, mehr Leben, mehr Schaden. Alle fünf Tiefen kommt ein Zonen-Boss in stärkerer
+Form. Der Run endet erst mit dem Tod – oder wenn der Spieler an einem der seltenen Portale aussteigt.
+
+- **Ziel:** die erreichte Tiefe. Sie steht im Menü („Beste Tiefe: 14“) und in einer eigenen Rangliste.
+- **Aussteigen oder weitergehen:** Alle fünf Tiefen, nach dem Boss, öffnet sich ein Portal. Wer aussteigt, behält
+  alles. Wer stirbt, behält 30 % wie heute. Das ist dieselbe Wette wie im normalen Run, nur länger.
+- **Belohnung:** Credits wie ein normaler Run in Zone 4, nicht mehr (mit einem Deckel, damit der Abgrund keine
+  Credit-Farm wird). Dazu Titel und Rahmen bei Tiefe 5, 10, 15, 20 und ein Skin bei Tiefe 25.
+- **Heat:** gilt im Abgrund nicht; die Tiefe übernimmt diese Rolle.
+- **Meisterschaft:** zählt wie in jedem Run.
+
+**Warum das:** Es ist der eine Modus, der nie „durch“ ist, und er braucht keine neuen Gegner-Grafiken. Das meiste
+ist vorhanden (Gegner, Bosse, Rangliste, Portal).
+
+**Aufwand:** groß. Neuer Ablauf in der Simulation, neue Kachel, Ergebnisbild, Rangliste (Server), Balance-Messung.
+
+## 2. Relikte – ein Risiko vor dem Run (B)
+
+**Idee:** Vor dem Start kann der Spieler ein Relikt einsetzen (oder keines). Jedes Relikt macht den Run in einer
+Richtung schwerer und in einer anderen stärker. Beispiele:
+
+| Relikt | Nachteil | Vorteil |
+|---|---|---|
+| Glasherz | halbe HP | +30 % Schaden |
+| Schwarm | doppelt so viele Gegner, jeder mit halben Leben | mehr XP-Splitter |
+| Eine Waffe | nur die Startwaffe, keine weiteren | sie steigt doppelt so schnell |
+| Stille | keine Spezialfähigkeit | −20 % Abklingzeit der Waffen |
+| Sturmfront | Blitze schlagen überall ein | Gegner werden auch getroffen |
+| Zeitdruck | Portale schließen nach 20 Sekunden | Bosse kommen früher |
+
+- **Freischalten:** Relikte verdient man durch Spielen (Erfolge, Meisterschaft, Tiefe im Abgrund), nicht durch Kauf.
+- **Belohnung:** kein Credit-Bonus. Ein Run mit Relikt zählt für eigene Erfolge und bekommt im Ergebnis und in der
+  Rangliste ein Zeichen. Wer will, spielt sich so selbst eine härtere Stufe frei.
+- **Daily:** bleibt ohne Relikte, damit alle am selben Brett unter gleichen Regeln spielen.
+
+**Warum das:** Es macht aus denselben vier Zonen viele verschiedene Runs und gibt erfahrenen Spielern etwas zu
+entscheiden. Die Technik dahinter (Sonderregeln für einen Run) braucht die Wochen-Herausforderung ohnehin.
+
+**Aufwand:** mittel, wenn es zusammen mit C gebaut wird.
+
+## 3. Wochen-Herausforderung (C)
+
+Der Plan steht in `PLAN-2.1.md`, Abschnitt 1, und ist von dir schon angenommen: ein fester Run je Woche mit
+Sonderregeln, Belohnungsstufen und eigener Wochen-Rangliste. Neu wäre nur: Die Sonderregeln der Woche sind dieselben
+Bausteine wie die Relikte aus Abschnitt 2, also wird beides zusammen gebaut.
+
+**Aufwand:** groß (Server-Teil für die Wochen-Rangliste, nur mit deinem OK online).
+
+## 4. Vierter Runner (D)
+
+**Idee:** Ein neuer Runner mit eigenem Stil und eigener Startwaffe. Zwei Vorschläge zur Auswahl:
+
+- **ECHO, die Technikerin:** Startwaffe „Geschützturm“ (stellt alle paar Sekunden einen kleinen Turm ab, der selbst
+  schießt). Wenig HP, dafür stärkere Spezialfähigkeit. Spielt sich über Positionen statt über Ausweichen.
+- **TITAN, der Panzer:** Startwaffe „Rammstoß“ (Schaden durch Berührung nach einem kurzen Sprint). Viel HP und
+  Panzerung, langsam. Spielt sich mitten im Gedränge.
+
+Der Runner bringt eine neue Waffe mit Evolution, eine eigene Meisterschafts-Leiter (Titel, Rahmen, Spur-Stil,
+Meister-Skin) und einen Eintrag im Sammelbuch. Den Preis in Credits legst du fest.
+
+**Zu beachten:** „Großmeister“ verlangt heute alle Runner und Waffen auf Stufe 10. Ein neuer Runner würde das Ziel
+für alle weiter wegschieben. Vorschlag: Wer den Großmeister-Skin schon hat, behält ihn; für die Anzeige zählt der
+neue Runner erst ab 2.2.
+
+**Aufwand:** mittel (eine neue Waffe mit Evolution ist der größte Teil; die Grafik entsteht wie bisher im Code).
+
+## 5. Kleineres
+
+### Update-Hinweis beim Start (E)
+
+Deine Frage vom 05.12.2026. Die App prüft beim Start über Google Play, ob eine neuere Version da ist, und zeigt dann
+einen Vollbild-Hinweis mit „Jetzt aktualisieren“. Kostenlos, braucht ein kleines Plugin in der Android-App. Wirkt
+erst ab der Version, die es enthält. Zu entscheiden ist, ob der Hinweis zwingend ist oder sich einmal wegtippen lässt.
+
+**Aufwand:** klein. Am Handy zu prüfen, im Browser nicht testbar.
+
+### Sammelbuch-Belohnungen (F1)
+
+Bei 25 / 50 / 75 / 100 % des Sammelbuchs gibt es je eine Belohnung (Titel, Rahmen, bei 100 % ein Skin). Heute
+belohnen nur zwei Erfolge das Sammeln. **Aufwand:** klein.
+
+### Willkommen zurück (F2)
+
+Wer mehrere Tage nicht gespielt hat, bekommt beim nächsten Start ein kleines Paket (zum Beispiel ein voller
+Mining-Bot und eine Gratis-Wiederbelebung für den nächsten Run). Bewusst klein, damit Wegbleiben sich nicht lohnt.
+**Aufwand:** klein.
+
+### Erinnerungen (F3)
+
+Plan in `PLAN-2.1.md`, Abschnitt 2 (freiwillig, höchstens eine am Tag, ehrliche Texte). Passt gut zur
+Wochen-Herausforderung („Die neue Woche ist da“). **Aufwand:** mittel, mit Eintrag in Datenschutz und Store.
+
+### Offene Kleinigkeiten aus 2.1.x
+
+- Menü-Kopfzeile sagt noch „Extrahieren erhöht Heat“; richtig ist „nach dem Zonen-Boss“.
+- Store-Beschreibung in der Play Console nennt noch die alte Heat-Regel.
+- Ruckeln nach Werbung: in 2.1.3 behoben, am Handy nicht bestätigt.
+
+## 6. Deine Entscheidungen
+
+**Entschieden am 05.12.2026:** Du hast alle sieben Empfehlungen angenommen („ich nehme alle deine vorschläge an“).
+Die rechte Spalte gilt damit als Entscheidung. Die nächste Sitzung beginnt mit Baustein E, dann B, C und A.
+
+| Nr. | Frage | Entscheidung (meine Empfehlung, von dir angenommen) |
+|---|---|---|
+| 1 | Welche Bausteine kommen in 2.2? | A, B, C und E; D und F danach als 2.3 (Abschnitt 7) |
+| 2 | Abgrund: Credits wie Zone 4 mit Deckel, Belohnung vor allem Titel, Rahmen, Skin? | Ja |
+| 3 | Relikte ohne Credit-Bonus, nur Zeichen und eigene Erfolge? | Ja |
+| 4 | Vierter Runner: ECHO oder TITAN? | ECHO (neuer Spielstil, den es noch nicht gibt) |
+| 5 | Update-Hinweis: zwingend oder wegtippbar? | Zwingend nur, wenn die Rangliste die Version verlangt; sonst wegtippbar |
+| 6 | Reihenfolge beim Bauen | E zuerst (klein), dann B, C, A |
+| 7 | Vor der Veröffentlichung am Handy testen? | Ja, der Abgrund braucht deinen Eindruck zur Schwierigkeit |
+
+## 7. Empfehlung für 2.3 (das Update danach)
+
+Auf deinen Wunsch vom 05.12.2026 festgehalten. Das sind Empfehlungen, noch keine Entscheidungen.
+
+| Nr. | Baustein | Was es ist | Aufwand |
+|---|---|---|---|
+| 1 | **Duell auf gleichem Run** | Mehrspieler, zeitversetzt: Du schickst einem Freund einen Code, beide spielen denselben Run mit denselben Gegnern, danach steht da, wer weiter kam. | mittel |
+| 2 | **Vierter Runner ECHO** | Abschnitt 4: Technikerin mit Geschütztürmen, neue Waffe mit Evolution, eigene Meisterschaft. | mittel |
+| 3 | **Sammelbuch-Belohnungen** | Abschnitt 5 (F1): Titel, Rahmen und ein Skin bei 25 / 50 / 75 / 100 %. | klein |
+| 4 | **Willkommen zurück** | Abschnitt 5 (F2): kleines Paket nach mehreren Tagen Pause. | klein |
+| 5 | **Erinnerungen** | Abschnitt 5 (F3): freiwillig, höchstens eine am Tag. | mittel |
+
+**Zum Duell (Mehrspieler):**
+
+- **Warum dieser Weg:** Ein Run ist schon heute aus einem Startwert exakt wiederholbar (so funktioniert die Daily). Das
+  Duell braucht deshalb nur einen kleinen Eintrag auf dem Ranglisten-Server, und niemand muss gleichzeitig online
+  sein. Es baut auf der Server-Technik der Wochen-Herausforderung aus 2.2 auf, darum erst in 2.3.
+- **Regeln (Vorschlag):** Beide spielen ohne Shop-Boni und ohne Skin-Bonus, wie in der Daily, damit das Duell fair
+  ist. Kein Credit-Gewinn für den Sieg, nur eine Bilanz gegen Freunde („3 : 2 gegen NOVA_42“) und Erfolge.
+- **Später möglich:** das Geister-Rennen (der Lauf des Gegners als durchscheinendes Schiff neben dir).
+- **Nicht empfohlen:** Koop in Echtzeit. Das wäre ein Umbau des Spielkerns über viele Wochen, kann laufende
+  Serverkosten bringen, und bei wenigen Spielern findet die Spielersuche oft niemanden.
+
+**Reihenfolge (Vorschlag):** 3 und 4 zuerst (klein), dann 2, dann 1, zuletzt 5.
+
+**Zu entscheiden, wenn 2.2 fertig ist:** ob das Duell ohne Boni gespielt wird, der Preis von ECHO in Credits und ob
+ECHO für „Großmeister“ mitzählt.
+
+## 8. Später (nicht in 2.2 oder 2.3)
+
+- Zone 5 mit eigenem Boss und neuen Gegnern (groß; sinnvoll, sobald der Abgrund zeigt, wie weit Spieler kommen).
+- Heat 11–20 mit Belohnungen an Meilensteinen.
+- Wochen-Ligen Bronze bis Diamant (großer Server-Teil).
+- Events mit eigener Währung (Winter, Halloween).
+- Spielstand-Sicherung über Play Games (Schutz bei Handy-Wechsel).
+- Neue Pass-Themen: Die heutigen wiederholen sich ab Saison 7 (19.04.2027).
+
+## 9. Nicht geprüft
+
+Dieser Plan ist eine Ideensammlung. Ich habe für keinen Baustein gemessen, wie er die Credits je Stunde verändert,
+und keine Technik ausprobiert. Die Aufwände sind Schätzungen in drei Stufen, keine Zusagen.

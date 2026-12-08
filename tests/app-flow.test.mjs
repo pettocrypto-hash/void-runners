@@ -437,3 +437,266 @@ test('pending death: waits for a session that can book it, then is booked once',
   const again = start({ scenario: 'look', storage: next.storage });
   assert.equal(again.runs, 6, 'once');
 });
+
+// --- 2.2 (PLAN-2.2.md E, G): Google Play's update prompt and review question in the app -----------------
+// The stand-in plugin of tests/app-child.mjs (fakeVrSystem) answers as Play would; NEXT is the next
+// minor version after this build (2.1.4 → 2.2.0), as a version code.
+const [MAJOR, MINOR, PATCH] = CONFIG.version.split('.').map(Number);
+const MINE = MAJOR * 10000 + MINOR * 100 + PATCH;
+const NEXT = MAJOR * 10000 + (MINOR + 1) * 100;
+const NEXT_NAME = `${MAJOR}.${MINOR + 1}.0`;
+const OFFERS_UPDATE = { available: true, inProgress: false, immediate: true, code: NEXT };
+const LB_URL = 'http://localhost:5173/?lb=http://127.0.0.1:9';
+const LB_ID = { 'voidrunners.lbId': JSON.stringify({ key: 'k'.repeat(43), playerId: 'player-1', name: 'TESTER' }) }; // a leaderboard account
+/** The leaderboard refused this version (online-board refusedVersion) – for an account on it. */
+const refusedSave = (runs) => ({ ...quietSave(runs), ...LB_ID, 'voidrunners.lbRefused': JSON.stringify(CONFIG.version) });
+
+/** save() with the starter offer already shown (no other sheet takes the menu visit). */
+function quietSave(runs = 5) {
+  const p = JSON.parse(save()['voidrunners.save']);
+  p.ads.offerShown.starter = true;
+  p.stats.runs = runs;
+  p.stats.deaths = runs;
+  return { 'voidrunners.save': JSON.stringify(p) };
+}
+
+test('update prompt (2.2): Play offers a newer version – it shows in the menu, SPÄTER keeps it away for that version, also at the next start', () => {
+  const f = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, steps: ['later'] });
+  const [first, later] = f.looks;
+  assert.equal(first.open, true, 'the prompt shows');
+  assert.equal(first.forced, false);
+  assert.equal(first.later, true, 'SPÄTER is there');
+  assert.equal(first.why, false, 'no leaderboard warning');
+  assert.equal(first.version, `Version ${NEXT_NAME} ist da`);
+  assert.equal(first.installed, `Installiert: Version ${CONFIG.version}`);
+  assert.equal(later.open, false, 'SPÄTER closes it – and 2 s of menu do not bring it back');
+  assert.equal(later.dismissed.code, NEXT, 'kept for the version Play offers');
+  assert.ok(Number.isFinite(later.dismissed.at));
+  assert.deepEqual(later.calls, ['checkUpdate'], 'nothing started');
+  assert.equal(f.scene, 'menu');
+  // the Back gesture is SPÄTER too (before 2.2 review: it closed the prompt without remembering it)
+  const back = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, steps: ['back'] });
+  assert.equal(back.looks[0].open, true);
+  assert.equal(back.looks[1].open, false, 'Back closes it');
+  assert.equal(back.looks[1].dismissed && back.looks[1].dismissed.code, NEXT, 'and counts as SPÄTER');
+  assert.equal(back.scene, 'menu');
+  // the next start an hour later: Play still offers that version – the prompt stays away …
+  const hourAgo = { ...quietSave(), 'voidrunners.update': JSON.stringify({ code: NEXT, at: NOW - 3600000 }) };
+  const next = start({ scenario: 'update-prompt', storage: hourAgo, play: OFFERS_UPDATE });
+  assert.deepEqual(next.looks[0].calls, ['checkUpdate']);
+  assert.equal(next.looks[0].open, false, 'dismissed an hour ago');
+  // … and a day later it asks again
+  const dayAgo = { ...quietSave(), 'voidrunners.update': JSON.stringify({ code: NEXT, at: NOW - 25 * 3600000 }) };
+  assert.equal(start({ scenario: 'update-prompt', storage: dayAgo, play: OFFERS_UPDATE }).looks[0].open, true, 'a day later');
+});
+
+test('update prompt (2.2): nothing without a newer version, on the very first day, or for a Play error', () => {
+  const none = start({ scenario: 'update-prompt', storage: quietSave(), play: { available: false, inProgress: false, immediate: false, code: 0 } });
+  assert.equal(none.looks[0].open, false, 'Play has nothing');
+  const same = start({ scenario: 'update-prompt', storage: quietSave(), play: { ...OFFERS_UPDATE, code: MINE } });
+  assert.equal(same.looks[0].open, false, 'Play offers this very build');
+  const error = start({ scenario: 'update-prompt', storage: quietSave(), play: { error: 'play' } });
+  assert.equal(error.looks[0].open, false, 'a Play error (the DEV app, a sideloaded build)');
+  const firstDay = start({ scenario: 'update-prompt', storage: quietSave(0), play: OFFERS_UPDATE });
+  assert.equal(firstDay.looks[0].open, false, 'the very first start stays untouched (§14.1)');
+  // like every sheet that opens by itself: only once Back can close it (after the first tap)
+  const untapped = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, active: false, steps: ['tap'] });
+  assert.equal(untapped.looks[0].open, false, 'before the first tap Android’s Back would leave the app');
+  assert.equal(untapped.looks[1].open, true, 'after it');
+});
+
+test('update prompt (2.2): one sheet by itself per menu visit – after the login bonus the prompt waits for the next visit', () => {
+  const p = JSON.parse(quietSave()['voidrunners.save']);
+  p.login = { lastDay: '2026-12-02', claims: 2 }; // today's bonus waits
+  const f = start({ scenario: 'update-prompt', storage: { 'voidrunners.save': JSON.stringify(p) }, play: OFFERS_UPDATE, wireAfter: 1500, steps: ['loginLater', 'run'] });
+  const [first, closed, next] = f.looks;
+  assert.equal(first.login, true, 'the login bonus opened by itself');
+  assert.equal(first.open, false, 'the prompt waits behind it');
+  assert.equal(closed.login, false);
+  assert.equal(closed.open, false, 'and does not follow in the same visit');
+  assert.equal(next.open, true, 'the next menu visit');
+  assert.equal(next.forced, false);
+});
+
+test('update prompt (2.2): forced once the leaderboard refused this version – no SPÄTER, Back and Escape do nothing, it stays until Play has nothing left to install', () => {
+  const storage = refusedSave();
+  const f = start({ scenario: 'update-prompt', storage, url: LB_URL, play: OFFERS_UPDATE, active: false, start: ['canceled', 'failed', 'none'], steps: ['escape', 'tap', 'back', 'go', 'go', 'go'] });
+  const [first, escape, , back, canceled, store, none] = f.looks;
+  assert.equal(first.open, true, 'without waiting for a tap');
+  assert.equal(first.forced, true, 'forced');
+  assert.equal(first.later, false, 'no SPÄTER');
+  assert.equal(first.why, true, 'the leaderboard warning');
+  assert.equal(escape.open, true, 'Escape does nothing');
+  assert.equal(back.open, true, 'Back is absorbed');
+  assert.equal(back.dismissed, null);
+  assert.equal(canceled.open, true, 'Google’s dialog closed without the update: the prompt stays');
+  assert.equal(canceled.dismissed, null, 'a forced prompt is never dismissed');
+  assert.equal(store.open, true, 'the Play Store page opened instead: still forced');
+  assert.deepEqual(store.calls, ['checkUpdate', 'startUpdate', 'startUpdate', 'openStore']);
+  assert.equal(none.open, false, 'Play has nothing left to install: the prompt goes');
+  assert.equal(none.calls.filter((c) => c === 'startUpdate').length, 3);
+  // an older build's refused run never forces a newer build: dismissible as usual
+  const older = { ...quietSave(), ...LB_ID, 'voidrunners.lbRefused': JSON.stringify(`${MAJOR - 1}.9.0`) };
+  const g = start({ scenario: 'update-prompt', storage: older, url: LB_URL, play: OFFERS_UPDATE });
+  assert.equal(g.looks[0].open, true);
+  assert.equal(g.looks[0].forced, false, 'refused for an older version only');
+  // 2.2 review: a refusal left behind on a device without a leaderboard account forces nothing
+  const noAccount = { ...quietSave(), 'voidrunners.lbRefused': JSON.stringify(CONFIG.version) };
+  const h = start({ scenario: 'update-prompt', storage: noAccount, url: LB_URL, play: OFFERS_UPDATE });
+  assert.equal(h.looks[0].open, true);
+  assert.equal(h.looks[0].forced, false, 'without an account the leaderboard demands nothing');
+});
+
+test('update prompt (2.2 review): while JETZT waits for Play, SPÄTER and Back still close the dismissible prompt – and cancel the request: neither Google’s dialog nor the store page comes up afterwards', () => {
+  const later = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, start: [{ hold: 'ok' }], steps: ['go', 'later', 'answer'] });
+  const [, waiting, closed, answered] = later.looks;
+  assert.equal(waiting.open, true);
+  assert.equal(waiting.waits, true, 'JETZT waits for Play');
+  assert.equal(closed.open, false, 'SPÄTER closed the prompt (before: blocked until the app restarted)');
+  assert.equal(closed.dismissed.code, NEXT, 'kept like any SPÄTER');
+  assert.deepEqual(closed.calls, ['checkUpdate', 'startUpdate', 'cancelUpdate'], 'SPÄTER cancels the request that waits');
+  assert.equal(answered.open, false);
+  assert.deepEqual(answered.ended, ['canceled'], 'Play’s late answer brings no Google dialog over the menu (before: it came up after the SPÄTER)');
+  assert.deepEqual(answered.calls, ['checkUpdate', 'startUpdate', 'cancelUpdate'], 'and no store page');
+  const back = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, start: [{ hold: 'notAllowed' }], steps: ['go', 'back', 'answer'] });
+  const [, , gone, late] = back.looks;
+  assert.equal(gone.open, false, 'Back is SPÄTER also while JETZT waits');
+  assert.equal(gone.dismissed.code, NEXT);
+  assert.deepEqual(late.calls, ['checkUpdate', 'startUpdate', 'cancelUpdate']);
+  assert.deepEqual(late.ended, ['canceled']);
+  // the player still waits on the prompt: the store page in place of Google's flow, as before
+  const stay = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, start: [{ hold: 'notAllowed' }], steps: ['go', 'answer'] });
+  assert.deepEqual(stay.looks[2].calls, ['checkUpdate', 'startUpdate', 'openStore']);
+  assert.equal(stay.looks[2].open, false, 'the store page opened: asked and answered');
+});
+
+test('update prompt (2.2 review): a JETZT that waits survives the prompt turning forced in place – no second Google flow, and its answer still arrives', () => {
+  const run = { runId: 'r-refused', version: CONFIG.version, score: 1234, endedAt: NOW - 3600000 };
+  const storage = { ...quietSave(), ...LB_ID, 'voidrunners.lbOutbox': JSON.stringify([{ run, tries: 0, nextAt: 0, at: NOW - 3600000 }]) };
+  const f = start({ scenario: 'update-prompt', storage, url: LB_URL, play: OFFERS_UPDATE, scores: { status: 422, body: { error: 'version' }, hold: true }, start: [{ hold: 'canceled' }], steps: ['go', 'release', 'go', 'answer'] });
+  const [, waiting, forced, again, answered] = f.looks;
+  assert.equal(waiting.waits, true);
+  assert.equal(forced.forced, true, 'forced in place');
+  assert.equal(forced.waits, true, 'JETZT still waits (before: the refresh freed the button)');
+  assert.equal(again.calls.filter((c) => c === 'startUpdate').length, 1, 'never a second Google flow');
+  assert.equal(answered.open, true, 'canceled: the forced prompt stays');
+  assert.equal(answered.waits, false, 'and JETZT is back');
+});
+
+test('update prompt (2.2 review): an immediate update still running is resumed once – never the store page by itself; a cancel counts as SPÄTER, the leaderboard still forces', () => {
+  const RUNNING = { available: false, inProgress: true, immediate: true, code: NEXT };
+  const failed = start({ scenario: 'update-prompt', storage: quietSave(), play: RUNNING, start: ['failed'] });
+  assert.deepEqual(failed.looks[0].calls, ['checkUpdate', 'startUpdate:resume', 'checkUpdate'], 'resumed, then Play asked afresh – no store page');
+  assert.equal(failed.looks[0].open, true, 'still running: offered like any update (JETZT brings Google back)');
+  assert.equal(failed.looks[0].forced, false);
+  const canceled = start({ scenario: 'update-prompt', storage: quietSave(), play: RUNNING, start: ['canceled'] });
+  assert.equal(canceled.looks[0].open, false, 'the player said no on Google’s screen: like SPÄTER');
+  assert.equal(canceled.looks[0].dismissed.code, NEXT);
+  const refused = start({ scenario: 'update-prompt', storage: refusedSave(), url: LB_URL, play: RUNNING, start: ['canceled'] });
+  assert.equal(refused.looks[0].open, true, 'the leaderboard demands the version: forced after the cancel');
+  assert.equal(refused.looks[0].forced, true);
+  assert.equal(refused.looks[0].calls.includes('openStore'), false);
+  const ok = start({ scenario: 'update-prompt', storage: quietSave(), play: RUNNING, start: ['ok'] });
+  assert.deepEqual(ok.looks[0].calls, ['checkUpdate', 'startUpdate:resume'], 'Google’s download runs on: nothing more');
+  assert.equal(ok.looks[0].open, false);
+});
+
+test('update prompt (2.2 review): offline the forced prompt stays dismissible – online again it turns forced in place, offline again dismissible; after a SPÄTER it goes offline, and a JETZT that waits goes with it', () => {
+  const f = start({ scenario: 'update-prompt', storage: refusedSave(), url: LB_URL, play: OFFERS_UPDATE, offline: true, start: [{ hold: 'ok' }], steps: ['online', 'offline', 'later', 'online', 'go', 'offline'] });
+  const [first, online, offline, later, back, go, gone] = f.looks;
+  assert.equal(first.open, true);
+  assert.equal(first.forced, false, 'no network: the update cannot download – never a locked game');
+  assert.equal(first.later, true);
+  assert.equal(online.forced, true, 'online: forced in place');
+  assert.equal(offline.forced, false, 'offline again: dismissible in place');
+  assert.equal(later.open, false, 'SPÄTER works offline');
+  assert.equal(back.open, true, 'online again the leaderboard’s demand comes back, SPÄTER or not');
+  assert.equal(back.forced, true);
+  assert.equal(go.waits, true, 'JETZT waits for Play');
+  assert.equal(gone.open, false, 'offline after a SPÄTER: the forced prompt goes instead of turning dismissible');
+  assert.ok(gone.calls.includes('cancelUpdate'), 'the request that waited is cancelled');
+  assert.deepEqual(gone.ended, ['canceled'], 'no Google dialog later over the menu');
+});
+
+test('update prompt (2.2 review): forced over the open shop; Play is asked again after six hours away, not after one', () => {
+  const run = { runId: 'r-refused', version: CONFIG.version, score: 1234, endedAt: NOW - 3600000 };
+  const storage = { ...quietSave(), ...LB_ID, 'voidrunners.lbOutbox': JSON.stringify([{ run, tries: 0, nextAt: 0, at: NOW - 3600000 }]) };
+  const f = start({ scenario: 'update-prompt', storage, url: LB_URL, play: OFFERS_UPDATE, scores: { status: 422, body: { error: 'version' }, hold: true }, steps: ['later', 'shop', 'release'] });
+  const [, , shop, refused] = f.looks;
+  assert.equal(shop.shop, true, 'the shop is open, the dismissed prompt stays away');
+  assert.equal(shop.open, false);
+  assert.equal(refused.open, true, 'the refusal comes in: forced over the shop');
+  assert.equal(refused.forced, true);
+  assert.equal(refused.shop, false, 'the shop closed');
+  const NOTHING = { available: false, inProgress: false, immediate: false, code: 0 };
+  const g = start({ scenario: 'update-prompt', storage: quietSave(), play: NOTHING, playLater: OFFERS_UPDATE, steps: ['away1h', 'away6h'] });
+  const [first, hour, hours] = g.looks;
+  assert.equal(first.open, false, 'nothing on Play');
+  assert.equal(hour.calls.filter((c) => c === 'checkUpdate').length, 1, 'an hour away: no new question');
+  assert.equal(hours.calls.filter((c) => c === 'checkUpdate').length, 2, 'six hours away: Play again');
+  assert.equal(hours.open, true, 'and its new offer shows');
+});
+
+test('update prompt (2.2 review): JETZT with Play\'s ok keeps a forced prompt until the app restarts; Play has nothing left – the dismissible one goes for good', () => {
+  const forced = start({ scenario: 'update-prompt', storage: refusedSave(), url: LB_URL, play: OFFERS_UPDATE, start: ['ok'], steps: ['go'] });
+  assert.equal(forced.looks[1].open, true, 'Google’s download runs: the forced prompt stays');
+  assert.equal(forced.looks[1].waits, false);
+  const none = start({ scenario: 'update-prompt', storage: quietSave(), play: OFFERS_UPDATE, start: ['none'], steps: ['go'] });
+  assert.equal(none.looks[1].open, false, 'nothing left to install');
+  assert.equal(none.looks[1].dismissed, null, 'no SPÄTER needed');
+});
+
+test('update prompt (2.2): the leaderboard refuses this version while the dismissible prompt is up – it turns forced in place, the run is dropped', () => {
+  const run = { runId: 'r-refused', version: CONFIG.version, score: 1234, endedAt: NOW - 3600000 };
+  const storage = {
+    ...quietSave(),
+    'voidrunners.lbId': JSON.stringify({ key: 'k'.repeat(43), playerId: 'player-1', name: 'TESTER' }),
+    'voidrunners.lbOutbox': JSON.stringify([{ run, tries: 0, nextAt: 0, at: NOW - 3600000 }]),
+  };
+  const f = start({ scenario: 'update-prompt', storage, url: LB_URL, play: OFFERS_UPDATE, scores: { status: 422, body: { error: 'version' }, hold: true }, steps: ['release'] });
+  const [first, refused] = f.looks;
+  assert.equal(first.open, true);
+  assert.equal(first.forced, false, 'dismissible while the leaderboard has not answered');
+  assert.equal(first.refused, null);
+  assert.equal(refused.refused, CONFIG.version, 'the refused version is kept');
+  assert.equal(refused.open, true);
+  assert.equal(refused.forced, true, 'forced in place');
+  assert.equal(refused.later, false, 'SPÄTER is gone');
+  assert.equal(f.storage['voidrunners.lbOutbox'], undefined, 'the refused run left the outbox');
+});
+
+test('review question (2.2): once, in the menu after an extraction with the zone boss beaten from the fifth run on – never after a death or without the boss', () => {
+  const f = start({ scenario: 'review-prompt', storage: quietSave(3), runs: ['boss', 'die', 'extract', 'boss', 'boss'] });
+  const steps = f.after.map((a) => [a.kind, a.outcome, a.runs, a.reviews, a.asked]);
+  assert.deepEqual(steps, [
+    ['boss', 'extracted', 4, 0, false], // the fourth run: too early
+    ['die', 'dead', 5, 0, false],
+    ['extract', 'extracted', 6, 0, false], // no boss
+    ['boss', 'extracted', 7, 1, true], // asked – and remembered
+    ['boss', 'extracted', 8, 1, true], // never again
+  ]);
+});
+
+test('review question (2.2 review): Google\'s review is fetched while the results show – without its answer by the menu nothing is asked; a flow that could not start asks again next time', () => {
+  const f = start({ scenario: 'review-prompt', storage: quietSave(4), runs: ['boss', 'boss', 'boss'], reviewPrep: [false, true, true], review: [false, true] });
+  assert.deepEqual(
+    f.after.map((a) => [a.runs, a.prepared, a.reviews, a.asked]),
+    [
+      [5, 1, 0, false], // fetched before MENÜ – no answer: nothing asked (before: asked at once in the menu)
+      [6, 2, 1, false], // fetched, asked – Google's flow could not start: not remembered
+      [7, 3, 2, true], // asked again, the flow ran: remembered
+    ],
+  );
+  const hang = start({ scenario: 'review-prompt', storage: quietSave(4), runs: ['boss'], reviewPrep: ['hang'] });
+  assert.deepEqual(hang.after.map((a) => [a.prepared, a.reviews, a.asked]), [[1, 0, false]], 'an answer that never comes: never a window later over a run');
+});
+
+test('review question (2.2 review): never together with the update prompt in one menu visit – the update first; once it was dismissed, the review comes', () => {
+  const both = start({ scenario: 'review-prompt', storage: quietSave(4), play: OFFERS_UPDATE, runs: ['boss'] });
+  assert.equal(both.after[0].popup, 'update', 'the update prompt takes the visit');
+  assert.equal(both.after[0].reviews, 0, 'no review window on top of it');
+  const dismissed = { ...quietSave(4), 'voidrunners.update': JSON.stringify({ code: NEXT, at: NOW }) };
+  const later = start({ scenario: 'review-prompt', storage: dismissed, play: OFFERS_UPDATE, runs: ['boss'] });
+  assert.equal(later.after[0].popup, null);
+  assert.equal(later.after[0].reviews, 1, 'SPÄTER said before: the review gets its turn');
+});

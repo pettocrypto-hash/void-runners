@@ -76,6 +76,26 @@ entscheiden. Die Technik dahinter (Sonderregeln für einen Run) braucht die Woch
 
 **Aufwand:** mittel, wenn es zusammen mit C gebaut wird.
 
+### Umsetzung (Vorschlag vom 08.12.2026, noch zu entscheiden)
+
+- **Eine Technik für B und C:** Regeln für einen Run als reine Zahlen in `world.rules` (wie die Mutatoren der Woche,
+  `PLAN-2.1.md` §1); sie überstehen die Run-Wiederherstellung. Ein Relikt ist ein Paar aus Nachteil und Vorteil, die
+  Woche nutzt dieselben Bausteine als feste Regeln.
+- **Relikte für 2.2 (Vorschlag):** Glasherz, Eine Waffe, Stille, Sturmfront (die Blitze aus Zone 4 in jeder Zone,
+  sie treffen auch Gegner) und Zeitdruck. **Schwarm später:** Doppelt so viele Gegner überschreiten die bisher
+  gemessene Last am Handy und die Grenzen, mit denen der Server Runs prüft (wie DOPPELTE HORDE in `PLAN-2.1.md` §1).
+- **Freischalten über vorhandene Erfolge**, damit erfahrene Spieler sie gleich nach dem Update haben: Glasherz mit
+  „Overseer offline“, Eine Waffe mit „Mutation“, Stille mit „Es wird warm“, Zeitdruck mit „Fluchthelfer“, Sturmfront
+  mit „Auge des Sturms“.
+- **Wahl im Menü:** ein Feld RELIKT neben der Zonen-Wahl; es öffnet ein Fenster mit allen Relikten (gesperrte mit
+  ihrer Bedingung). Nie in der Daily und der Woche. Heat, Meisterschaft und Credits wie in jedem Run, kein Bonus.
+- **Rangliste:** Die Punkte hängen an den Kills, und der Server prüft Kills und Boss-Zeiten auf Plausibilität. Relikt-
+  Runs gehen deshalb erst auf die Liste (mit Zeichen), wenn der Server das Relikt kennt: eine Spalte und eigene
+  Grenzen je Relikt, zusammen mit dem Wochen-Brett (C) in einem Server-Update (Migration, dann Worker, nur mit deinem
+  OK). Bis dahin zählen Relikt-Runs nur im Spiel (Zeichen im Ergebnis, eigene Erfolge).
+- **Eigene Erfolge:** je Relikt einer für eine Extraktion mit besiegtem Zonen-Boss; Belohnung Titel oder Rahmen,
+  keine Credits.
+
 ## 3. Wochen-Herausforderung (C)
 
 Der Plan steht in `PLAN-2.1.md`, Abschnitt 1, und ist von dir schon angenommen: ein fester Run je Woche mit

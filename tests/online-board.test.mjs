@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { handle } from '../backend/src/worker.js';
-import { ID_KEY, OUTBOX_KEY, createOnlineBoard } from '../src/services/online-board.js';
+import { ID_KEY, OUTBOX_KEY, REFUSED_KEY, createOnlineBoard } from '../src/services/online-board.js';
 import { checkRun, runScore, toRun } from '../src/meta/ranking.js';
 
 const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
@@ -440,4 +440,71 @@ test('RANGLISTE: an own rank that could not be read (429, offline) keeps the row
   } finally {
     dom.restore();
   }
+});
+
+// 2.2 (PLAN-2.2.md E): the app's update prompt is forced only when the leaderboard demands the version
+// (src/native/play-core.js) – the board remembers the newest version the server refused (MIN_VERSION).
+test('2.2: a run refused for its version leaves that version behind (the newest one); a run of it or a newer one that passes clears it, so does deleting the account', async () => {
+  const n = net();
+  n.env.MIN_VERSION = '2.2.0';
+  const backend = memBackend();
+  const b = client(n, backend);
+  assert.equal(b.refusedVersion(), null);
+  assert.equal((await b.register('Alte_Version')).ok, true);
+  b.enqueue(run({ version: '2.1.4' }));
+  const first = await b.flush();
+  assert.equal(first.pending, 0, 'a refused run goes (it can never pass)');
+  assert.equal(b.refusedVersion(), '2.1.4');
+  assert.equal(backend.map.get(REFUSED_KEY), '"2.1.4"', 'kept on the device');
+  b.enqueue(run({ version: '2.1.3' })); // an older build's run, booked late
+  await b.flush();
+  assert.equal(b.refusedVersion(), '2.1.4', 'the newest refused version stays');
+  assert.equal(client(n, backend).refusedVersion(), '2.1.4', 'the next start knows it');
+  // the server lowers MIN_VERSION: a run older than the refused one passes – that says nothing about 2.1.4
+  n.env.MIN_VERSION = '2.0.0';
+  b.enqueue(run({ version: '2.1.3' }));
+  assert.equal((await b.flush()).sent, 1);
+  assert.equal(b.refusedVersion(), '2.1.4');
+  // a run of the refused version itself (or a newer one) passes: history
+  n.now += 21000; // the worker's submit window
+  b.enqueue(run({ version: '2.1.4' }));
+  assert.equal((await b.flush()).sent, 1);
+  assert.equal(b.refusedVersion(), null);
+  assert.equal(backend.map.has(REFUSED_KEY), false);
+  // refused again, then the account is deleted: without an account the leaderboard demands nothing
+  n.env.MIN_VERSION = '2.2.0';
+  b.enqueue(run({ version: '2.1.4' }));
+  await b.flush();
+  assert.equal(b.refusedVersion(), '2.1.4');
+  assert.equal((await b.remove()).ok, true);
+  assert.equal(b.refusedVersion(), null);
+  assert.equal(backend.map.has(REFUSED_KEY), false);
+  // a stored value that is no version is ignored
+  backend.map.set(REFUSED_KEY, '"latest"');
+  assert.equal(client(n, backend).refusedVersion(), null);
+});
+
+test('2.2 review: a lost account (the worker\'s 401) clears the refused version like deleting it – without an account it is null whatever the storage holds', async () => {
+  const n = net();
+  n.env.MIN_VERSION = '2.2.0';
+  const backend = memBackend();
+  const b = client(n, backend);
+  assert.equal((await b.register('Alte_Version')).ok, true);
+  b.enqueue(run({ version: '2.1.4' }));
+  await b.flush();
+  assert.equal(b.refusedVersion(), '2.1.4');
+  n.env.DB.raw.exec('DELETE FROM players;'); // the server forgets the account
+  b.enqueue(run({ version: '2.2.0' }));
+  await b.flush(); // its POST gets the worker's 401
+  assert.equal(b.identity().registered, false, 'the account is gone on the device too');
+  assert.equal(b.refusedVersion(), null, 'without an account the leaderboard demands no version');
+  assert.equal(backend.map.has(REFUSED_KEY), false, 'and the device forgets it');
+  // a refusal left in the storage of a device without an account (the account's entry lost): nothing forced
+  backend.map.set(REFUSED_KEY, '"2.1.4"');
+  assert.equal(client(n, backend).refusedVersion(), null);
+  // registered again with the old build: the next refusal counts again
+  assert.equal((await b.register('Alte_Version')).ok, true);
+  b.enqueue(run({ version: '2.1.4' }));
+  await b.flush();
+  assert.equal(b.refusedVersion(), '2.1.4');
 });

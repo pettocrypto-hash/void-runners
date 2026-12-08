@@ -10295,6 +10295,85 @@
   background: linear-gradient(180deg, #c8ffd9, #4dff88 60%, #1fcf63);
 }
 
+/* --- 2.2 update prompt of the app (screens/update.js): the offer card's layout in the game's cyan --- */
+
+.vr-update {
+  z-index: 8;
+}
+
+.vr-update .vr-backdrop {
+  background: radial-gradient(120% 80% at 50% 25%, rgba(0, 44, 56, 0.92), rgba(3, 2, 12, 0.96));
+}
+
+.vr-update .vr-of-panel {
+  border-color: rgba(var(--vr-cyan-rgb), 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 0 36px rgba(var(--vr-cyan-rgb), 0.16), 0 20px 50px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.vr-update .vr-of-ico,
+.vr-update .vr-of-once {
+  color: var(--vr-cyan);
+}
+
+.vr-update .vr-of-title {
+  font-size: 30px;
+  color: #e8feff;
+  text-shadow: 0 0 4px #fff, 0 0 14px rgba(var(--vr-cyan-rgb), 0.9), 0 0 32px rgba(var(--vr-cyan-rgb), 0.5);
+}
+
+.vr-up-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: left;
+  color: #ffdbe3;
+  background: rgba(var(--vr-red-rgb), 0.12);
+  border: 1px solid rgba(var(--vr-red-rgb), 0.42);
+}
+
+.vr-up-why .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 16px;
+  color: var(--vr-red);
+}
+
+.vr-up-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--vr-gold);
+}
+
+.vr-up-note:empty {
+  display: none;
+}
+
+.vr-up-go {
+  max-width: none;
+  padding-left: 16px;
+  padding-right: 16px;
+  font-size: 21px;
+  letter-spacing: 0.1em;
+}
+
+.vr-up-go .vr-icon {
+  font-size: 24px;
+}
+
+/* 2.2 review: only JETZT waits for Google; SPÄTER stays fully usable. */
+.vr-update.is-busy .vr-up-go {
+  opacity: 0.6;
+}
+
 /* --- revive offer ------------------------------------------------------------------ */
 
 .vr-revive .vr-backdrop {

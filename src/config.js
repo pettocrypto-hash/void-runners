@@ -1741,6 +1741,11 @@ export const CONFIG = {
       interstitial: 'ca-app-pub-6947867468027529/9363248372',
       test: { rewarded: 'ca-app-pub-3940256099942544/5224354917', interstitial: 'ca-app-pub-3940256099942544/1033173712' },
     },
+    // 2.2 (PLAN-2.2.md E, G; src/native/play-core.js): Google Play's in-app update prompt – SPÄTER hides it
+    // for the offered version this long, the menu asks Play again after a return from the background
+    // once the last answer is this old – and the in-app review, asked for once from this run on.
+    update: { dismissHours: 24, recheckHours: 6 },
+    review: { afterRuns: 5 },
   },
 
   // Stage 4: legal pages linked from the settings („Rechtliches“, ARCHITECTURE.md §15.5) – full https:

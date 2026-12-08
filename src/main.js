@@ -429,6 +429,7 @@ let popup = null; // open stage-3 sheet: 'daily' | 'missions' | 'login' | 'pass'
 let popupTracked = false; // ui.isOpen(popup) confirmed the sheet at least once (then it is polled)
 let popupCheckT = -1; // s until the auto popup check after entering the menu (−1 = none pending)
 let menuAfterAd = false; // this menu visit came straight from an interstitial: no paid offer on top of the ad (§14.1)
+let autoSheetShown = false; // 2.2: this menu visit already had a sheet that opened by itself (at most one, maybeAutoPopup)
 let missionsShownDay = null; // local day whose missions the open missions sheet shows (a swap acts on what is shown)
 let dailyShownDay = null; // UTC day whose challenge the open daily sheet shows (SPIELEN starts what is shown)
 let loadIssue = false; // the save loaded from the backup or with errors (a rollback: purchases are re-checked)
@@ -723,6 +724,7 @@ debug = createDebug(debugRoot, {
   // stage 4
   onCombo: (n) => debugCombo(n),
   onMaxUpgrades: () => debugMaxUpgrades(),
+  onUpdatePrompt: () => debugUpdatePrompt(), // 2.2: Z – the update prompt's look (no Play behind it)
   // phase 1 (2.0): the lifecycle diagnosis (read-only, also in the store app)
   getLog: () => lifeReport(),
 });
@@ -821,6 +823,7 @@ if (NATIVE_APP) {
         if (profile) applyOrientation();
         m.installNativeVibrate(p);
         m.bindNativeLifecycle(p, life);
+        initPlayCore(p); // 2.2: Google Play's update prompt and review (PLAN-2.2.md E, G)
       }),
     )
     .catch((err) => warnModule('./native/plugins.js', err));
@@ -2323,6 +2326,7 @@ function openMenu() {
   checkAchievementsNow(); // safety net: reached outside a run and not checked yet (e.g. a save from another window)
   menuAfterAd = afterAd; // every other way into the menu clears the hold
   popupCheckT = AUTO_POPUP_DELAY; // login bonus / starter offer slide in once the menu stands
+  autoSheetShown = false;
   announceUpdate(); // stage 4: a new version waits (once)
   startAds();
   refreshMissingPrices(); // 2.0: the starter offer waits for the store's price – ask again if it is missing
@@ -2854,6 +2858,7 @@ const POPUP_HIDE = {
   mastery: 'hideMastery', // 2.1
   achievements: 'hideAchievements',
   offer: 'hideOffer',
+  update: 'hideUpdate', // 2.2: Google Play's update prompt
 };
 
 function showPopup(name, show) {
@@ -2882,6 +2887,7 @@ function popupClosed(name) {
   popup = null;
   popupTracked = false;
   coveredT = 0;
+  if (name === 'update') updateClosed();
   refreshMenus();
 }
 
@@ -3175,6 +3181,233 @@ function openOffer() {
   );
 }
 
+// --- 2.2: Google Play's update prompt (PLAN-2.2.md E) and in-app review (G) ------------------------
+// The Android app only: src/native/play-core.js decides, VrSystemPlugin.java asks Play. The web version
+// updates itself through its service worker (announceUpdate). Play is asked once the native plugins
+// are loaded, and again after a return from the background once its last answer is
+// CONFIG.native.update.recheckHours old. The prompt waits for a calm menu – no sheet, shop or settings
+// open, never on the very first day (§14.1) – unless it is forced (the leaderboard refused a run of
+// this version: online-board refusedVersion); then it comes over whatever the menu shows. Never over a
+// run, never for the bot. liveMenuTick asks again every second while a prompt waits.
+
+const UPDATE_RECHECK_MS = (Number(CONFIG.native && CONFIG.native.update && CONFIG.native.update.recheckHours) || 6) * 3600000;
+let playCore = null; // createPlayCore(…) once the native plugins are here (null on the web)
+let playCoreMod = null; // its module: updatePrompt, reviewDue
+let updateInfo = null; // Play's last answer when it offers something (null: nothing, or no answer)
+let updateAskedAt = 0; // Date.now() of that answer
+let updateAsking = false;
+let updateShown = null; // the prompt on screen ({ forced, code, version }), for Back
+let updateShowing = 0; // counts the prompt's showings (a refresh in place is the same one): JETZT's store fallback
+let updateWaiting = null; // JETZT's request while Play's answer is still out (a token): cancelled when the prompt goes
+let updateResumed = false; // an immediate update still running was resumed once this session
+let reviewPending = false; // the run booked last asks for the review question (play-core reviewDue)
+let reviewReady = false; // Google's review for it is fetched ahead (prepareReview): its window opens at once
+let debugUpdateForced = false; // debug Z: the test prompt on screen is the forced one
+
+function initPlayCore(P) {
+  if (playCore || !P || !P.VrSystem || botEnabled) return;
+  import('./native/play-core.js').then(
+    (m) => {
+      if (playCore || !m || typeof m.createPlayCore !== 'function') return;
+      const api = m.createPlayCore({ plugin: P.VrSystem, now });
+      if (!api.supported) return;
+      playCoreMod = m;
+      playCore = api;
+      checkUpdateNow();
+    },
+    (err) => warnModule('./native/play-core.js', err),
+  );
+}
+
+function checkUpdateNow() {
+  if (!playCore || updateAsking) return;
+  updateAsking = true;
+  playCore.checkUpdate().then((info) => {
+    updateAsking = false;
+    updateAskedAt = Date.now();
+    updateInfo = info && (info.available || info.inProgress) ? info : null;
+    maybeUpdatePrompt();
+  });
+}
+
+/**
+ * The prompt Play's last answer calls for now (null: none); forced when the leaderboard refused this
+ * version and the device is online (2.2 review: offline the update cannot download – never a locked game).
+ */
+function updatePromptNow() {
+  if (!playCore || !playCoreMod || !updateInfo) return null;
+  const refused = onlineBoard && typeof onlineBoard.refusedVersion === 'function' ? safe(() => onlineBoard.refusedVersion(), 'refusedVersion') : null;
+  const online = !(typeof navigator !== 'undefined' && navigator && navigator.onLine === false);
+  const o = { version: CONFIG.version, refused: refused || null, dismissed: playCore.dismissed(), now: now(), online };
+  // an immediate update of ours that still runs after its resume (maybeUpdatePrompt) is offered like
+  // any update: JETZT brings Google's screen back
+  const info = updateInfo.inProgress ? { ...updateInfo, available: true } : updateInfo;
+  return safe(() => playCoreMod.updatePrompt(info, o), 'updatePrompt') || null;
+}
+
+/** Shows a due prompt when the moment allows (resumes an immediate update still running). → true when it is on screen. */
+function maybeUpdatePrompt() {
+  if (scene !== 'menu' || botEnabled || !profile || overlayDepth > 0) return false;
+  if (popup === 'update') {
+    // the prompt on screen follows the leaderboard and the network in place: the refusal can come in
+    // while the dismissible prompt is up (both answers arrive at the start) – it turns forced instead
+    // of coming back right after SPÄTER; offline a forced one turns dismissible again (2.2 review: an
+    // update that cannot download never locks the game), or goes if SPÄTER was said for it before
+    if (updateShown && updateShown.code > 0) {
+      const p = updatePromptNow();
+      if (p && p.forced !== updateShown.forced) openUpdate(p);
+      else if (!p && updateShown.forced) closePopup();
+    }
+    return true;
+  }
+  if (updateInfo && updateInfo.inProgress && !updateResumed) {
+    // Google's own advice: an immediate update this app started and that still runs comes back on
+    // screen. 2.2 review: resumed only – the Play Store never opens by itself in its place – and when
+    // the player cancels it (or it ends otherwise) Play is asked afresh, so the usual rules apply: a
+    // cancel counts like SPÄTER, the leaderboard's demand still forces the prompt
+    updateResumed = true;
+    const code = updateInfo.code;
+    updateInfo = null; // nothing else asks while Google's screen is back
+    playCore.resumeUpdate().then((result) => {
+      if (result === 'ok') return; // Google's download runs on; Play restarts the app in the new version
+      if (result === 'canceled') playCore.dismiss(code);
+      checkUpdateNow();
+    });
+    return false;
+  }
+  const p = updatePromptNow();
+  if (!p) return false;
+  if (!p.forced) {
+    if (popup || shopOpen || settingsOpen) return false; // waits for a calm menu
+    if (firstLaunch && localDayKey(now()) === firstLaunchDay) return false; // the first start stays untouched (§14.1)
+    // like every sheet that opens by itself: at most one per menu visit, and only once Back can close
+    // it (a guard entry can be pushed – before the first tap Android's Back would leave the app)
+    if (autoSheetShown || !backCatchable()) return false;
+  }
+  return openUpdate(p);
+}
+
+function openUpdate(p) {
+  if (!ui.has('showUpdate')) return false;
+  const fresh = popup !== 'update'; // else a refresh in place (it turned forced): the same showing
+  const shown = showPopup('update', () =>
+    ui.call(
+      'showUpdate',
+      { version: p.version, current: CONFIG.version, forced: p.forced },
+      {
+        onUpdate: () => runUpdate(p),
+        onLater: () => playCore && playCore.dismiss(p.code),
+        onClose: () => popupClosed('update'),
+      },
+    ),
+  );
+  if (shown) {
+    if (fresh) updateShowing += 1;
+    updateShown = p;
+    autoSheetShown = true;
+  }
+  return shown;
+}
+
+/** JETZT AKTUALISIEREN → Google's immediate update (or the game's Play Store page) → { ok, text? } for the prompt. */
+function runUpdate(p) {
+  const fail = { ok: false, text: t('Update gerade nicht möglich. Bitte versuch es später im Play Store.') };
+  if (!playCore) return Promise.resolve(fail);
+  // the Play Store page in place of Google's flow only while this showing of the prompt still waits
+  // for it (2.2 review: after a SPÄTER meanwhile the store must not open by itself)
+  const showing = updateShowing;
+  const stillWanted = () => popup === 'update' && updateShowing === showing;
+  const asking = {};
+  updateWaiting = asking;
+  return playCore.startUpdate({ stillWanted }).then((result) => {
+    // false: the prompt went meanwhile and cancelled this request (updateClosed) – its 'canceled' is
+    // the game's, not the player's answer (a SPÄTER counted already)
+    const mine = updateWaiting === asking;
+    if (mine) updateWaiting = null;
+    if (result === 'none') {
+      // Play has nothing to install any more (it is in already): the prompt goes, forced or not
+      updateInfo = null;
+      if (popup === 'update') closePopup();
+      return { ok: true };
+    }
+    if (result === 'ok') return { ok: true }; // Google's download runs; Play restarts the app in the new version
+    if (result === 'canceled' || result === 'store') {
+      if (!p.forced && mine) playCore.dismiss(p.code); // asked and answered: like SPÄTER (a forced prompt stays)
+      return { ok: !p.forced };
+    }
+    return fail;
+  });
+}
+
+/**
+ * The prompt went (SPÄTER, Back, closed by the game) while JETZT still waits for Play's answer. 2.2
+ * review: Play's late answer brought Google's full-screen dialog up over the menu anyway – the request
+ * is cancelled on the Android side (VrSystemPlugin cancelUpdate), it ends 'canceled' there.
+ */
+function updateClosed() {
+  if (!updateWaiting) return;
+  updateWaiting = null;
+  if (playCore) playCore.cancelUpdate();
+}
+
+/**
+ * 2.2 review: Google's review fetched while the results show (its own advice), so in the menu its
+ * window opens at once – not a moment later over a run that START began meanwhile. Without that
+ * answer by the menu, this run asks nothing (the next fitting run tries again).
+ */
+function prepareReviewNow() {
+  reviewReady = false;
+  if (!playCore || !reviewPending) return;
+  playCore.prepareReview().then((ok) => {
+    if (reviewPending) reviewReady = ok === true;
+  });
+}
+
+/** 2.2 (PLAN-2.2.md G): Google's review window, once per profile – hints.review once the flow ran. */
+function askReview() {
+  reviewPending = false;
+  reviewReady = false;
+  if (!playCore || !profile || !profile.hints || botEnabled || profile.hints.review === true) return false;
+  playCore.requestReview().then((ran) => {
+    if (ran) learnHint('review');
+  });
+  return true;
+}
+
+/**
+ * Debug Z / __vr.updatePrompt({ forced }): the update prompt with a test answer (no Play behind it) – its
+ * look on a phone and in the browser. Z goes prompt → forced prompt → closed.
+ */
+function debugUpdatePrompt(o) {
+  if (!DEV_CHEATS || scene !== 'menu' || !ui.has('showUpdate')) return false;
+  let forced = false;
+  if (isObj(o)) forced = o.forced === true;
+  else if (popup === 'update') {
+    if (debugUpdateForced) {
+      closePopup();
+      return t('Update-Hinweis geschlossen');
+    }
+    forced = true;
+  }
+  const [major, minor] = String(CONFIG.version).split('.').map(Number);
+  const version = `${major}.${(minor | 0) + 1}.0`;
+  const shown = showPopup('update', () =>
+    ui.call(
+      'showUpdate',
+      { version, current: CONFIG.version, forced },
+      {
+        onUpdate: () => Promise.resolve({ ok: false, text: t('Testanzeige: kein echtes Update') }),
+        onLater: () => {},
+        onClose: () => popupClosed('update'),
+      },
+    ),
+  );
+  if (!shown) return false;
+  debugUpdateForced = forced;
+  updateShown = { forced, code: 0, version };
+  return forced ? t('Update-Hinweis (zwingend)') : t('Update-Hinweis');
+}
+
 /** Mining-Bot ABHOLEN: credits since the last claim (capped). Returns the amount. */
 function claimMiningNow() {
   if (!profile) return 0;
@@ -3221,9 +3454,14 @@ function markStarterOfferShown() {
  */
 function maybeAutoPopup() {
   if (scene !== 'menu' || botEnabled || !profile || popup || shopOpen || settingsOpen || overlayDepth > 0) return false;
+  if (maybeUpdatePrompt()) return true; // 2.2: Google Play has a newer version – before anything else
   const t = now();
   const day = localDayKey(t);
   if (firstLaunch && day === firstLaunchDay) return false; // the first start stays untouched (§14.1)
+  // 2.2 (PLAN-2.2.md G): once, in the menu after an extraction with the zone boss beaten – never right
+  // after an interstitial. Google's window takes this visit's turn (the login bonus comes next time);
+  // only once its answer is here (prepareReviewNow: then the window opens at once)
+  if (reviewPending && reviewReady && !menuAfterAd && askReview()) return true;
   if (loginPopupDay !== day && ui.has('showLogin')) {
     const st = loginModelNow();
     if (st && st.claimable) {
@@ -3268,6 +3506,9 @@ function liveMenuTick() {
   if (!profile || document.hidden) return;
   if (menuNewDay(0)) return; // midnight (or the debug clock) passed while the menu was open: all refreshed
   prefetchDailySong(); // once per UTC day, a second after the menu song
+  // 2.2: an update prompt that waited for a calm menu – or one the leaderboard just made forced (also
+  // the dismissible prompt on screen: maybeUpdatePrompt turns it forced in place)
+  if (updateInfo) maybeUpdatePrompt();
   if (shopOpen || settingsOpen || popup) return; // the menu is covered: nothing to refresh
   const mm = menuModelNow();
   if (mm) ui.updateMenu(mm);
@@ -4338,6 +4579,12 @@ function commitRun() {
   }
   if (reward && !reward.duplicate && summary.daily) submitDaily(summary, reward, nowMs);
   if (real && reward && !reward.duplicate) queueOnline(summary); // 2.0 global leaderboard (async, never blocks)
+  // 2.2 (PLAN-2.2.md G): the review question waits for the menu after this run (maybeAutoPopup) – only
+  // after an extraction with the zone boss beaten, never after a death or in the daily (play-core reviewDue)
+  reviewPending =
+    real && !botEnabled && !!playCoreMod && !!profile && !!profile.hints &&
+    safe(() => playCoreMod.reviewDue({ summary, reward, runs: statRuns(), asked: profile.hints.review === true }), 'reviewDue') === true;
+  prepareReviewNow();
   const notes = buildNotes(summary, reward);
   saveNow();
   // 2.0.1: the kept run continued while the meta layer is late ended before it came: its end waits
@@ -4754,7 +5001,10 @@ function onPopState(e) {
   if (scene === 'menu') {
     if (settingsOpen) closeSettings();
     else if (shopOpen) closeShop();
-    else if (popup) closePopup();
+    else if (popup === 'update') {
+      // 2.2: Back on the update prompt is its SPÄTER (dismissed for a day); a forced one stays (absorbed)
+      if (!(updateShown && updateShown.forced)) ui.call('back');
+    } else if (popup) closePopup();
     else history.back(); // bare menu: let this Back through
     return;
   }
@@ -5072,7 +5322,7 @@ function frameMenu(dt) {
       if (!backCatchable()) popupCheckT = AUTO_POPUP_DELAY;
       else {
         popupCheckT -= dt;
-        if (popupCheckT < 0) maybeAutoPopup();
+        if (popupCheckT < 0 && maybeAutoPopup()) autoSheetShown = true;
       }
     }
     menuLiveAcc += dt;
@@ -5282,6 +5532,7 @@ function onReturn() {
   if (pwa && typeof pwa.checkForUpdate === 'function') safe(() => pwa.checkForUpdate(), 'checkForUpdate'); // ≤ 1×/h
   syncProfile();
   startAppSound(); // 2.0.1: a cold start that went to the background at once starts its sound now
+  if (playCore && Date.now() - updateAskedAt >= UPDATE_RECHECK_MS) checkUpdateNow(); // 2.2: Play again after hours away
   if (scene !== 'menu' || !profile) return;
   if (!menuNewDay(AUTO_POPUP_DELAY)) refreshMenus(); // a new day refreshes everything itself
 }
@@ -5715,6 +5966,14 @@ if (DEV_HOST) {
     updateReady: () => {
       onUpdateReady();
       return updatePending;
+    },
+    /** 2.2: the app's update prompt with a test answer – updatePrompt({ forced: true }) as the leaderboard forces it. */
+    updatePrompt: (o) => debugUpdatePrompt(isObj(o) ? o : {}),
+    /** 2.2: wires a stand-in VrSystem plugin (checkUpdate, startUpdate, openStore, requestReview) as the app does – app-flow tests. */
+    playCore: (plugin) => {
+      if (!isObj(plugin)) return false;
+      initPlayCore({ VrSystem: plugin });
+      return true;
     },
     pwa: () => (pwa && typeof pwa.pwaState === 'function' ? safe(() => pwa.pwaState(), 'pwaState') || null : null),
     fullscreen: () => fullscreenNow(),

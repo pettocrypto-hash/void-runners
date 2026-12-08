@@ -20,6 +20,9 @@
 //   board.top(board = 'alltime', n = 100) → { entries, error }
 //   board.me(board = 'alltime') → { rank, best, gapUp, total, error }
 //   board.state() → { enabled, registered, pending, busy, lastError, lastSentAt }
+//   board.refusedVersion() → '2.2.0' | null                   the newest game version the server refused
+//                                                             (2.2, PLAN-2.2.md E: the update prompt is
+//                                                             forced for a build no newer than it)
 //
 // Outbox (backend key 'voidrunners.lbOutbox'): at most OUTBOX_MAX runs, each kept RUN_MAX_AGE_MS (also
 // without an account), sent oldest first, one at a time. Over the cap the weakest run goes, never the best one nor the best
@@ -30,10 +33,16 @@
 // unregistered again (lost = the old name), and registering again sends the waiting runs to the new
 // account. A late 401 for an account registered anew, or a bare 401 (a captive portal), ends nothing.
 // flush() runs only outside the game loop (main.js: start, back in the app, online again, after a run).
-import { RUN_MAX_AGE_MS, checkName as rules, dayOf, isBoard } from '../meta/ranking.js';
+// 2.2: a run refused for its version (422 'version': older than the worker's MIN_VERSION) leaves that
+// version behind (REFUSED_KEY, the newest one refused); a run of that version or a newer one that the
+// server takes later clears it, so does deleting the account or losing it (the server's 401) – a
+// device without one sends nothing, and refusedVersion() is null for it whatever the storage holds.
+import { RUN_MAX_AGE_MS, checkName as rules, cmpVersion, dayOf, isBoard } from '../meta/ranking.js';
 
 export const ID_KEY = 'voidrunners.lbId';
 export const OUTBOX_KEY = 'voidrunners.lbOutbox';
+export const REFUSED_KEY = 'voidrunners.lbRefused';
+const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const OUTBOX_MAX = 50;
 const BACKOFF_MS = 30000;
 const BACKOFF_MAX_MS = 3600000;
@@ -88,6 +97,7 @@ export function createOnlineBoard(opts = {}) {
 
   let id = loadId();
   let outbox = loadOutbox();
+  let refused = loadRefused();
   let busy = null; // the running flush (one at a time)
   let lastError = null;
   let lastSentAt = 0;
@@ -95,6 +105,26 @@ export function createOnlineBoard(opts = {}) {
   function loadId() {
     const v = readJson(backend, ID_KEY);
     return v && typeof v.key === 'string' && KEY_RE.test(v.key) ? v : null;
+  }
+
+  function loadRefused() {
+    const v = readJson(backend, REFUSED_KEY);
+    return typeof v === 'string' && VERSION_RE.test(v) ? v : null;
+  }
+
+  /** The server refused a run of `version` (422 'version'): kept when it is the newest one refused. */
+  function noteRefused(version) {
+    if (typeof version !== 'string' || !VERSION_RE.test(version)) return;
+    if (refused && cmpVersion(version, refused) <= 0) return;
+    refused = version;
+    writeJson(backend, REFUSED_KEY, refused);
+  }
+
+  /** A run of `version` went through: a refused version no newer than it is history. */
+  function noteAccepted(version) {
+    if (!refused || typeof version !== 'string' || !VERSION_RE.test(version) || cmpVersion(version, refused) < 0) return;
+    refused = null;
+    writeJson(backend, REFUSED_KEY, null);
   }
 
   function loadOutbox() {
@@ -118,6 +148,10 @@ export function createOnlineBoard(opts = {}) {
     if (!id || !id.playerId || id.playerId !== sentFor) return false;
     id = { key: id.key, playerId: null, name: null, lost: id.name || null, at: now() };
     writeJson(backend, ID_KEY, id);
+    // 2.2 review: like remove() – without an account the leaderboard demands no version (the update
+    // prompt is no longer forced); registering again with an old build gets refused anew
+    refused = null;
+    writeJson(backend, REFUSED_KEY, null);
     return true;
   }
 
@@ -254,6 +288,8 @@ export function createOnlineBoard(opts = {}) {
         outbox = [];
         writeJson(backend, ID_KEY, null);
         saveOutbox();
+        refused = null;
+        writeJson(backend, REFUSED_KEY, null);
         return { ok: true };
       }
       const r = await call('DELETE', '/v1/players/me', undefined, true);
@@ -262,6 +298,8 @@ export function createOnlineBoard(opts = {}) {
       outbox = [];
       writeJson(backend, ID_KEY, null);
       saveOutbox();
+      refused = null; // 2.2: without an account the leaderboard demands no version
+      writeJson(backend, REFUSED_KEY, null);
       return { ok: true };
     },
     enqueue(run) {
@@ -302,6 +340,7 @@ export function createOnlineBoard(opts = {}) {
             drop();
             sent++;
             lastSentAt = now();
+            noteAccepted(e.run.version);
             const res = { runId: e.run.runId, boards: r.data.boards || {}, flagged: !!r.data.flagged, duplicate: !!r.data.duplicate };
             results.push(res);
             if (onResult) {
@@ -321,6 +360,7 @@ export function createOnlineBoard(opts = {}) {
             break;
           }
           if (r.status === 422 || r.error === 'banned') {
+            if (r.status === 422 && r.error === 'version') noteRefused(e.run.version); // 2.2: the update prompt
             drop(); // can never pass: drop it, keep the rest moving
             continue;
           }
@@ -363,6 +403,10 @@ export function createOnlineBoard(opts = {}) {
     },
     state() {
       return { enabled, registered: !!(id && id.playerId), pending: outbox.length, busy: !!busy, lastError, lastSentAt };
+    },
+    /** 2.2: the newest game version the server refused (422 'version'), null when none is – or no account. */
+    refusedVersion() {
+      return id && id.playerId ? refused : null;
     },
   };
 }

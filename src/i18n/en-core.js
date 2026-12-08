@@ -94,6 +94,11 @@ export default {
   'Pass +{0} XP · Stufe {1}': 'Pass +{0} XP · Tier {1}',
   'Combo ×{0}': 'Combo ×{0}',
   'Upgrades maximiert ({0} geändert)': 'Upgrades maxed ({0} changed)',
+  // 2.2: the update prompt with a test answer (debug Z, __vr.updatePrompt)
+  'Update-Hinweis': 'Update prompt',
+  'Update-Hinweis (zwingend)': 'Update prompt (required)',
+  'Update-Hinweis geschlossen': 'Update prompt closed',
+  'Testanzeige: kein echtes Update': 'Test prompt: not a real update',
   // --- core/time.js formatCountdown (plain spaces) and ui/dom.js fmtCountdown (non-breaking spaces)
   '{0} s': '{0} s',
   '{0} min': '{0} min',

@@ -24,6 +24,7 @@
 //   ui.showAchievements(list, { onClose });  ui.hideAchievements();
 //   ui.showPass(view, { onClaim(tier?, track?), onBuyPremium, onClose });  ui.updatePass(view);  ui.hidePass();
 //   ui.showOffer(product, { onBuy, onClose });  ui.hideOffer();
+//   ui.showUpdate({ version, current, forced }, { onUpdate, onLater, onClose });  ui.hideUpdate();   (2.2, app only)
 //   ui.showRevive({ seconds, noAds, hpPct?, demo? }, { onAccept, onDecline });  ui.hideRevive();  ui.holdRevive(on);
 //   ui.showResults(summary, { …, reward, onDouble?, doubleAvailable?, noAds? });  ui.updateResults(reward);
 //   ui.showLevelUp(choices, { …, onAdReroll?, adRerollsLeft?, noAds? });
@@ -41,7 +42,7 @@
 // Screens close themselves when their action fires (pick, WEITER, NOCHMAL, START, ZURÜCK …) and
 // then call the callback, so a callback that also calls hide*() is harmless. While a screen is
 // open, only the topmost one gets keys (1/2/3/R, Enter/Space, Escape, ←/→); everything else
-// passes through. Stack (top first): offer · login · settings · shop | pass | daily | missions |
+// passes through. Stack (top first): update · offer · login · settings · shop | pass | daily | missions |
 // collection | mastery | achievements · pause · portal · revive · results · level-up · menu.
 // Toasts wait while a screen other than the menu is open (hidden by CSS, timers held) and show
 // afterwards; the results screen, NEUSTART and RUN AUFGEBEN drop them, so nothing carries over.
@@ -66,6 +67,7 @@ import { createAchievements } from './screens/achievements.js';
 import { createRanking } from './screens/ranking.js';
 import { createPass } from './screens/pass.js';
 import { createOffer } from './screens/offer.js';
+import { createUpdate } from './screens/update.js';
 import { createRevive } from './screens/revive.js';
 import { applyTheme, loadConfig, setConfig } from './data.js';
 import { h } from './dom.js';
@@ -186,9 +188,10 @@ export function createUI(root, options) {
   const pass = createPass(layers.screens, ctx);
   const login = createLogin(layers.screens, ctx);
   const offer = createOffer(layers.screens, ctx);
+  const update = createUpdate(layers.screens, ctx); // 2.2: Google Play's update prompt (app only)
   const sheets = [pass, daily, missions, collection, mastery, achievements, ranking]; // opaque hub screens (like the shop)
   // topmost first
-  const keyOrder = [offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
+  const keyOrder = [update, offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
   const byName = {
     settings,
     shop,
@@ -208,8 +211,9 @@ export function createUI(root, options) {
     pass,
     login,
     offer,
+    update,
   };
-  const overlays = [levelUp, results, pause, portal, shop, settings, revive, ...sheets, login, offer];
+  const overlays = [levelUp, results, pause, portal, shop, settings, revive, ...sheets, login, offer, update];
 
   /** A screen other than the menu is open: toasts wait, the menu pauses its animations. */
   function overlayOpen() {
@@ -241,9 +245,9 @@ export function createUI(root, options) {
       menuOpen = m;
       root.classList.toggle('vr-menu-open', m); // toasts move up below the menu's top bar
     }
-    // 0 free · 1 covered by a dialog (settings, login, offer: menu dimmed behind) · 2 under an
+    // 0 free · 1 covered by a dialog (settings, login, offer, update: menu dimmed behind) · 2 under an
     // opaque screen (shop, pass, daily, missions, collection, achievements)
-    const cov = !m ? 0 : sheetOpen() ? 2 : settings.isOpen() || login.isOpen() || offer.isOpen() ? 1 : 0;
+    const cov = !m ? 0 : sheetOpen() ? 2 : settings.isOpen() || login.isOpen() || offer.isOpen() || update.isOpen() ? 1 : 0;
     if (cov !== covered) {
       covered = cov;
       menu.setCovered(cov > 0, cov === 2);
@@ -448,6 +452,12 @@ export function createUI(root, options) {
     hideOffer() {
       offer.hide();
     },
+    showUpdate(model, o) {
+      update.show(model, o);
+    },
+    hideUpdate() {
+      update.hide();
+    },
     showHint(id, text, o) {
       // A top hint that arrives with a boss banner (portal hint + JÄGER at 2:00) waits behind it
       // (.vr-banner-on fades the top stack out), so its readable time starts after the banner.
@@ -465,19 +475,20 @@ export function createUI(root, options) {
     isBlocking,
     /**
      * 'menu' | 'shop' | 'settings' | 'portal' | 'levelup' | 'results' | 'pause' | 'revive' |
-     * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'achievements' | 'ranking' | 'pass' | 'offer'
+     * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'achievements' | 'ranking' | 'pass' | 'offer' | 'update'
      */
     isOpen(name) {
       const s = byName[name];
       return !!(s && s.isOpen());
     },
     /**
-     * Back gesture / key: closes the topmost menu-side screen (offer, login, settings, shop, pass,
+     * Back gesture / key: closes the topmost menu-side screen (update, offer, login, settings, shop, pass,
      * daily, missions, collection, achievements – its onClose fires). True if handled. The revive
      * offer is not closed here: main.js decides (hideRevive + decline).
      */
     back() {
-      for (const s of [offer, login, settings, shop, ...sheets]) if (s.isOpen()) return s.back();
+      // 2.2: a forced update prompt takes the gesture and stays (update.back)
+      for (const s of [update, offer, login, settings, shop, ...sheets]) if (s.isOpen()) return s.back();
       return false;
     },
     destroy() {
@@ -492,6 +503,7 @@ export function createUI(root, options) {
       for (const s of sheets) s.hide();
       login.hide();
       offer.hide();
+      update.hide();
       menu.hide();
       pause.destroy();
       banner.clear();

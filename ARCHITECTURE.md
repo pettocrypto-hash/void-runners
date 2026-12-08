@@ -3562,3 +3562,92 @@ verlangt, steht an ihm selbst: `mastery: { runner, level }` oder `mastery: { goa
 - **Tests:** `tests/mastery-skins.test.mjs`.
 
 Damit ist Teil 2 der Meisterschaft vollständig gebaut.
+
+## 36. 2.2 – Update-Hinweis (E) und In-App-Bewertung (G)
+
+Gebaut am 08.12.2026 im Zweig `claude/void-runners-2-2-bf3df9` (noch nicht committet, noch nicht am Handy geprüft).
+Beides gibt es nur in der Android-App; die Web-Demo aktualisiert sich weiter über ihren Service Worker
+(`announceUpdate`).
+
+**Android-Seite.** Das eigene Plugin `VrSystem` (`VrSystemPlugin.java`) bekam sechs Aufrufe mit Googles Play-Core-
+Bibliotheken (`com.google.android.play:app-update:2.1.0`, `review:2.0.2` in `android/app/build.gradle`), keine
+Drittanbieter-Plugins aus npm:
+
+- `checkUpdate()` → `{ available, inProgress, immediate, code }` (code = versionCode in Play) oder `{ error }`.
+- `startUpdate({ resume? })` → `{ result: 'ok' | 'canceled' | 'none' | 'notAllowed' | 'failed' }`: Googles sofortiges
+  Update (`AppUpdateType.IMMEDIATE`, Vollbild-Download, danach startet die App neu; der Spielstand bleibt). Mit
+  `resume: true` nur das Fortsetzen eines eigenen, noch laufenden Updates (sonst `none`). Die frische Antwort von Play
+  vor Googles Dialog muss binnen `INFO_TIMEOUT_MS` (10 s) kommen, sonst `failed`; eine späte Antwort startet nichts.
+- `cancelUpdate()` → `{ canceled }`: Der Hinweis ging zu (SPÄTER, Zurück, vom Spiel geschlossen), während
+  `startUpdate` noch auf Play wartet – dieser Aufruf endet sofort mit `canceled`, die späte Antwort startet nichts
+  (Nachprüfung vom 08.12.2026: sonst kam Googles Dialog nach dem SPÄTER doch noch über das Menü). Ein gemeinsames
+  Einmal-Flag (`Waiting.settled`) sorgt dafür, dass genau eines den Aufruf beendet: Plays Antwort, das Zeitlimit oder
+  der Abbruch. Hat Play schon geantwortet, ist Googles Dialog unterwegs, und der Abbruch ändert nichts.
+- `openStore()` → `{ opened }`: die Seite des Spiels im Play Store (`market://`, sonst die https-Adresse).
+- `prepareReview()` → `{ ok }`: holt Googles Bewertungs-Info vorab (Googles Empfehlung) und hält sie für ein
+  `requestReview`, höchstens `REVIEW_AHEAD_MS` (5 min) lang – Google nennt sie nur begrenzt gültig.
+- `requestReview()` → `{ ok }`: Googles Bewertungsfenster, nur aus dieser frischen Info (kein eigener Abruf mehr, dessen
+  Fenster einen Moment später über dem aufginge, was gerade kommt); `ok` nur, wenn Googles Ablauf wirklich lief
+  (`isSuccessful`). Ob das Fenster erscheint, entscheidet Google.
+
+Kein Aufruf lehnt ab (`call.reject` kommt nicht vor), ein Fehler ist eine Antwort. Die DEV-APK (Paket `.dev`) bekommt
+von Play einen Fehler und zeigt darum nie einen Hinweis.
+
+**Spiel-Seite.** `src/native/play-core.js` enthält die Regeln (rein, mit Fakes testbar) und den Adapter
+(`createPlayCore`, Zeitlimit 15 s für `checkUpdate`). `main.js` lädt das Modul erst, wenn die nativen Plugins da sind
+(`initPlayCore`); `src/native/` gehört nicht zum Web-Precache.
+
+- **Wann der Hinweis kommt:** nur im Menü, nie über einem Run, nie für den Bot. Der wegtippbare Hinweis wartet auf
+  ein ruhiges Menü (kein Fenster, Shop oder Einstellungen offen), nie am allerersten Spieltag (§14.1), höchstens ein
+  Fenster von selbst je Menübesuch (`autoSheetShown`) und erst, wenn Zurück ihn schließen kann (`backCatchable`:
+  vor dem ersten Tippen würde Androids Zurück die App verlassen). Er steht in `maybeAutoPopup` vor allem anderen und
+  wird außerdem einmal pro Sekunde geprüft (`liveMenuTick`), falls die Antwort von Play später kommt.
+- **Wegtippbar (Entscheidung 5, 05.12.2026):** SPÄTER, Zurück und Escape blenden ihn für die Version aus, die Play
+  anbietet, für `CONFIG.native.update.dismissHours` (24 h). Gespeichert in `voidrunners.update` = `{ code, at }`
+  (nicht im Profil). Eine neuere Version fragt sofort wieder; eine zurückgestellte Uhr verlängert nichts.
+- **Zwingend** nur, wenn die Rangliste diese Version ablehnt: `online-board.refusedVersion()` ist die neueste
+  Version, deren Run der Worker mit 422 `version` (`MIN_VERSION`) abgelehnt hat (`voidrunners.lbRefused`; gelöscht,
+  sobald ein Run dieser oder einer neueren Version durchgeht, bei `remove()` und beim Kontoverlust (401); ohne Konto ist
+  sie immer `null`). Zusätzlich muss Play wirklich etwas Neueres anbieten – ein zu hoch gesetztes `MIN_VERSION` sperrt
+  also niemanden aus – und das Gerät muss online sein (`navigator.onLine`): offline lädt kein Update, also bleibt der
+  Hinweis dort wegtippbar (Prüfung vom 08.12.2026, damit das Spiel nie gesperrt ist). Der zwingende Hinweis kommt
+  sofort und über allem im Menü, hat kein SPÄTER, schluckt Zurück und Escape; kommt die Ablehnung, während der
+  wegtippbare offen ist, wird er an Ort und Stelle zwingend (geht das Netz weg, wieder wegtippbar). Ein abgelehnter Run
+  einer älteren Version zwingt nichts.
+- **JETZT AKTUALISIEREN:** sofortiges Update; erlaubt Play es gerade nicht oder schlägt es fehl, öffnet sich die
+  Store-Seite – nur, solange der Spieler noch auf diesem Hinweis wartet (`stillWanted`), nie nach einem SPÄTER.
+  „Abgebrochen“ oder Store zählen beim wegtippbaren Hinweis wie SPÄTER; der zwingende bleibt. Hat Play nichts mehr zu
+  installieren (`none`), verschwindet der Hinweis. Während JETZT auf Play wartet, schließen SPÄTER, Zurück und Escape
+  den wegtippbaren Hinweis trotzdem und brechen die Anfrage ab (`updateClosed` in `popupClosed` → `cancelUpdate`;
+  dieses `canceled` zählt nicht noch einmal als SPÄTER); wird er dabei zwingend oder offline wieder wegtippbar, wartet
+  JETZT weiter (kein zweiter Ablauf). Nur JETZT wirkt währenddessen gedimmt, SPÄTER bleibt voll sichtbar.
+- **Fortsetzen:** Ein noch laufendes sofortiges Update wird nach einem Neustart einmal wieder aufgenommen
+  (`inProgress`, Googles Empfehlung) – nur fortgesetzt, nie die Store-Seite an seiner Stelle. Bricht der Spieler es ab,
+  zählt das wie SPÄTER; danach wird Play neu gefragt, und die üblichen Regeln gelten (zwingend für die Rangliste).
+- **Nachfragen:** beim Start und nach der Rückkehr aus dem Hintergrund, wenn die letzte Antwort mindestens
+  `CONFIG.native.update.recheckHours` (6 h) alt ist.
+- **Der Bildschirm:** `src/ui/screens/update.js` im Aufbau des Starterangebots (`vr-of-*`, Querformat-Regeln
+  inklusive), in Cyan; CSS am Ende von `css/ui.css` (`.vr-update`, `.vr-up-*`). Texte in `en-screens-b.js`.
+- **Prüfen ohne Play:** Debug-Taste Z (Hinweis → zwingend → zu), `__vr.updatePrompt({ forced })`; für die
+  Ablauf-Tests `__vr.playCore(plugin)` mit einem Ersatz-Plugin. Echt prüfbar nur mit einem Build aus Google Play
+  (interner Test-Track oder interne App-Freigabe mit höherem versionCode).
+
+**In-App-Bewertung (G).** Einmal je Profil (`hints.review`, gesetzt, sobald Googles Ablauf lief): im Menü nach einer
+Extraktion mit besiegtem Zonen-Boss, ab dem fünften Run (`CONFIG.native.review.afterRuns`), nie nach einem Tod, nie in
+der Daily, nie direkt nach einer Werbung. `commitRun` merkt es vor (`reviewPending`, Regel `reviewDue`),
+`maybeAutoPopup` fragt (`askReview`) nach der Erststart-Regel und vor dem Login-Bonus – das Fenster nimmt den Platz
+dieses Menübesuchs ein. Die Info dafür holt `prepareReviewNow` schon, während die Ergebnisse zu sehen sind; gefragt
+  wird nur, wenn sie bis zum Menü da ist (`reviewReady`) – so öffnet sich Googles Fenster sofort und nie einen Moment
+  später über einem gerade gestarteten Run. Kam sie nicht, ist sie älter als 5 Minuten oder lief Googles Ablauf nicht
+  an, fragt der nächste passende Run wieder. Kein Profil-Versionsschritt: `normalizeProfile` behält zusätzliche Hinweise.
+
+**Tests:** `tests/play-core.test.mjs` (Regeln, Adapter samt Capacitor-Proxy und Abbruch, Android-Quelltext,
+Verdrahtung), `tests/update-screen.test.mjs` (der Bildschirm, während JETZT wartet, auch zwingend → wegtippbar; nur
+JETZT gedimmt), `tests/online-board.test.mjs` (abgelehnte Version, Kontoverlust), `tests/app-flow.test.mjs` (14
+App-Abläufe mit Ersatz-Plugin: wegtippbar, Zurück = SPÄTER, erster Tipp, ein Fenster je Besuch, zwingend, an Ort und
+Stelle zwingend, SPÄTER/Zurück während JETZT wartet samt Abbruch, Fortsetzen, offline samt Schließen nach SPÄTER, über
+dem Shop, Nachfrage nach 6 h, Bewertung vorab geholt), `tests/ui-screens.test.mjs`.
+Das Java kompiliert gegen das echte Android-SDK 36 und die echten Capacitor-Klassen; die Play-Core-Bibliotheken sind
+dabei Platzhalter nach Googles Schnittstelle (noch nicht heruntergeladen). Offen: Gradle-Build und der Handy-Test.
+Möglich, aber nicht gebaut: Der Worker könnte `MIN_VERSION` vorab mitteilen (braucht einen Deploy, nur mit OK des
+Nutzers).

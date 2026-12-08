@@ -144,6 +144,8 @@ function renderAll(landscape) {
   add((ui) => ui.showRanking({ view: 'list', entries: [{ rank: 1, name: 'ALPHA', score: 1234 }, { rank: 2, name: 'BETA', score: 999 }], me: { name: 'ME', rank: 7, best: 10 } }, handlers()));
   add((ui) => ui.showRanking({ view: 'register', suggestion: 'MAX' }, handlers()));
   add((ui) => ui.showOffer({ id: 'starter', name: 'Starterpaket', price: '1,99 €', items: [{ icon: 'credits', text: '10.000 Credits' }] }, handlers()));
+  add((ui) => ui.showUpdate({ version: '2.3.0', current: '2.2.0', forced: false }, handlers())); // 2.2: the app's update prompt
+  add((ui) => ui.showUpdate({ version: '2.3.0', current: '2.2.0', forced: true }, handlers()));
   add((ui) => ui.showPortal(PORTAL, { onExtract: noop, onContinue: noop }));
   add((ui) => ui.showRevive({ seconds: 5, noAds: false, hpPct: 0.5 }, { onAccept: noop, onDecline: noop }));
   dom.advance(0);

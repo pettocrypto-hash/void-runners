@@ -63,9 +63,91 @@ const keptRec = () => {
 /** The texts of the toasts on screen (also those a blocking screen holds back). */
 const toasts = () => [...env.document.querySelectorAll('.vr-toast span')].map((el) => el.textContent);
 
-// The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics): they
+// job.scores (2.2): the leaderboard of ?lb=… answers each POST /v1/scores with { status, body } – with
+// hold: only once the scenario lets it (releaseScores) – every other request stays offline
+let releaseScores = () => {};
+if (job.scores) {
+  const offline = env.window.fetch;
+  const held = job.scores.hold ? new Promise((r) => (releaseScores = r)) : null;
+  env.window.fetch = async (url, init) => {
+    if (!String(url).endsWith('/v1/scores') || !init || init.method !== 'POST') return offline(url, init);
+    if (held) await held;
+    const { status, body } = job.scores;
+    return { ok: status >= 200 && status < 300, status, json: async () => body };
+  };
+}
+
+/**
+ * 2.2: a stand-in for the app's VrSystem plugin (VrSystemPlugin.java) that answers as Google Play would:
+ * checkUpdate → job.play; startUpdate → the results of job.start in turn ('canceled' once they run out;
+ * 'hang': no answer ever; { hold: result }: that answer once the scenario lets it, answerHeld);
+ * cancelUpdate → like VrSystemPlugin: the last startUpdate still waiting ends 'canceled';
+ * prepareReview → job.reviewPrep in turn (true: Google's answer is here, false: none, 'hang': it never
+ * comes; true once they run out); requestReview → job.review in turn (true: the flow ran, false: it
+ * could not start; true once they run out); openStore succeeds. calls: every call, in order (a resume
+ * of a running update: 'startUpdate:resume'); ended: how each waiting startUpdate ended, in order (its
+ * held answer – Google's dialog came up – or 'canceled' by cancelUpdate).
+ */
+function fakeVrSystem() {
+  const calls = [];
+  const ended = [];
+  const starts = (job.start || []).slice();
+  const preps = (job.reviewPrep || []).slice();
+  const reviews = (job.review || []).slice();
+  const held = [];
+  let waiting = null; // VrSystemPlugin's updateWaiting: the last startUpdate, ended at most once
+  const never = () => new Promise(() => {});
+  const plugin = {
+    checkUpdate: async () => (calls.push('checkUpdate'), job.play),
+    startUpdate: (args) => {
+      calls.push(args && args.resume === true ? 'startUpdate:resume' : 'startUpdate');
+      const r = starts.length ? starts.shift() : 'canceled';
+      if (r !== 'hang' && !(r && typeof r === 'object' && r.hold)) return Promise.resolve({ result: r });
+      return new Promise((res) => {
+        let done = false;
+        const end = (result) => {
+          if (done) return false;
+          done = true;
+          ended.push(result);
+          res({ result });
+          return true;
+        };
+        waiting = { end };
+        if (r !== 'hang') held.push(() => end(r.hold));
+      });
+    },
+    cancelUpdate: async () => {
+      calls.push('cancelUpdate');
+      return { canceled: !!waiting && waiting.end('canceled') };
+    },
+    openStore: async () => (calls.push('openStore'), { opened: true }),
+    prepareReview: () => {
+      calls.push('prepareReview');
+      const r = preps.length ? preps.shift() : true;
+      return r === 'hang' ? never() : Promise.resolve({ ok: r === true });
+    },
+    requestReview: async () => {
+      calls.push('requestReview');
+      const r = reviews.length ? reviews.shift() : true;
+      return { ok: r === true };
+    },
+  };
+  const answerHeld = () => {
+    for (const f of held.splice(0)) f();
+  };
+  return { plugin, calls, ended, answerHeld };
+}
+
+/** The player has tapped (transient user activation): a sheet may open by itself, Back can close it (main.js backCatchable). */
+function activate() {
+  env.window.navigator.userActivation.isActive = true;
+  env.window.navigator.userActivation.hasBeenActive = true;
+}
+
+// The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics; the
+// online board with ?lb=…): they
 // load from disk with real I/O, which takes longer on a busy machine than any fixed number of turns.
-const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'core/pwa', 'services/audio', 'services/haptics'];
+const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
 
 /** Real event-loop turns (fake time stands still) until test() holds – at most 30 s of real time. */
 async function settleUntil(test) {
@@ -433,6 +515,136 @@ const SCENARIOS = {
       await env.advance(100);
     }
     return { levels, saved, quality: vr.report().quality, state: vr.world() ? vr.world().state : null };
+  },
+
+  /**
+   * 2.2 (PLAN-2.2.md E): the app's update prompt – the stand-in plugin (fakeVrSystem) is wired as the
+   * app does once its native plugins are here (job.wireAfter: ms of menu before that). The player has
+   * tapped already (activate) unless job.active is false; job.offline: the device has no network from
+   * the start. A look once Play answered, then after each of job.steps – 'tap' (the first tap:
+   * activate), 'later' (SPÄTER), 'escape', 'back' (the Back gesture), 'go' (JETZT AKTUALISIEREN),
+   * 'answer' (Play's held startUpdate answers arrive, job.start { hold }), 'release' (the held
+   * leaderboard answer arrives, job.scores), 'loginLater' (the login bonus' SPÄTER), 'run' (the next
+   * menu visit: a run that ends in a death, then MENÜ), 'shop' (the player opens the shop), 'offline' /
+   * 'online' (the network goes / comes back), 'away1h' / 'away6h' (the app in the background that
+   * long, then back; with job.playLater Play offers that from then on) – and 2 s more in the menu
+   * (main.js liveMenuTick runs once a second).
+   */
+  async 'update-prompt'(vr) {
+    await import('../src/native/play-core.js'); // the module main.js loads for the app
+    const { plugin, calls, ended, answerHeld } = fakeVrSystem();
+    const look = (step) => {
+      const root = $('.vr-update');
+      const open = vr.ui.isOpen('update') === true;
+      const text = (sel) => (open && root.querySelector(sel) ? root.querySelector(sel).textContent : null);
+      const go = open ? root.querySelector('.vr-up-go') : null;
+      return {
+        step,
+        open,
+        forced: open && root.classList.contains('is-forced'),
+        later: open && !!root.querySelector('.vr-up-later'),
+        why: open && !!root.querySelector('.vr-up-why'),
+        waits: !!go && go.disabled === true, // JETZT waits for Play's answer
+        version: text('.vr-up-ver'),
+        installed: text('.vr-up-now'),
+        note: text('.vr-up-note'),
+        dismissed: JSON.parse(env.storage.get('voidrunners.update') || 'null'),
+        refused: JSON.parse(env.storage.get('voidrunners.lbRefused') || 'null'),
+        login: vr.ui.isOpen('login') === true,
+        shop: vr.ui.isOpen('shop') === true,
+        calls: calls.slice(),
+        ended: ended.slice(),
+      };
+    };
+    const away = async (ms) => {
+      if (job.playLater) job.play = job.playLater;
+      env.setHidden(true);
+      env.jump(ms);
+      env.setHidden(false);
+      await env.settle(10);
+    };
+    if (job.offline) env.window.navigator.onLine = false;
+    if (job.active !== false) activate();
+    if (job.wireAfter) await env.advance(job.wireAfter); // the menu's own sheets have their turn first
+    if (vr.playCore(plugin) !== true) throw new Error('__vr.playCore refused the plugin');
+    if (!(await settleUntil(() => calls.includes('checkUpdate')))) throw new Error('Play was never asked');
+    await until(() => vr.ui.isOpen('update') === true, job.waitMs || 2000);
+    const looks = [look('start')];
+    for (const step of job.steps || []) {
+      await env.advance(500); // past the prompt's tap guard (armMs 400)
+      if (step === 'tap') activate();
+      else if (step === 'later') env.tap($('.vr-up-later'));
+      else if (step === 'escape') env.key('Escape');
+      else if (step === 'back') env.window.history.back();
+      else if (step === 'go') env.tap($('.vr-up-go'));
+      else if (step === 'answer') answerHeld();
+      else if (step === 'release') releaseScores();
+      else if (step === 'loginLater') env.tap($('.vr-lg-later'));
+      else if (step === 'shop') vr.openShop();
+      else if (step === 'offline') env.window.navigator.onLine = false;
+      else if (step === 'online') env.window.navigator.onLine = true;
+      else if (step === 'away1h') await away(3600000);
+      else if (step === 'away6h') await away(6 * 3600000 + 60000);
+      else if (step === 'run') {
+        // the next menu visit: a run that ends in a death, then MENÜ
+        vr.startRun();
+        await env.advance(1000);
+        if (!(await dieAndDecline(vr))) throw new Error('no results after the death');
+        await env.advance(1500);
+        env.tap($('.vr-btn-menu'));
+        if (!(await until(() => vr.ui.isOpen('menu') === true, 5000))) throw new Error('not back in the menu');
+      } else throw new Error('unknown step ' + step);
+      await env.settle(10); // a few real turns: the fake plugin's promises
+      await env.advance(2000);
+      looks.push(look(step));
+    }
+    return { looks, scene: vr.ui.isOpen('menu') ? 'menu' : 'other' };
+  },
+
+  /**
+   * 2.2 (PLAN-2.2.md G): the review question – the stand-in plugin is wired, then each of job.runs is
+   * played to its end and MENÜ tapped: 'boss' (the zone boss beaten, then EXTRAHIEREN in a portal),
+   * 'extract' (EXTRAHIEREN without the boss) or 'die'. After each: Google's review flow asked so far,
+   * Google's review fetched ahead before MENÜ was tapped (prepared), hints.review as saved, the sheet
+   * on screen (popup).
+   */
+  async 'review-prompt'(vr) {
+    await import('../src/native/play-core.js');
+    const { plugin, calls } = fakeVrSystem();
+    activate(); // the sheets that open by themselves wait for a tap
+    if (vr.playCore(plugin) !== true) throw new Error('__vr.playCore refused the plugin');
+    if (!(await settleUntil(() => calls.includes('checkUpdate')))) throw new Error('Play was never asked');
+    await env.advance(500);
+    const after = [];
+    for (const kind of job.runs || []) {
+      vr.startRun();
+      await env.advance(1000);
+      const w = vr.world();
+      if (kind === 'die') {
+        if (!(await dieAndDecline(vr))) throw new Error('no results after the death');
+      } else {
+        vr.cheats.toggleGod(); // nothing ends the run before the portal
+        if (kind === 'boss') w.bossKilled = true; // what bosses.js bossKilled() sets
+        if (!vr.cheats.openPortal()) throw new Error('no portal');
+        // standing in it, fully charged: the next step opens the decision (extraction.js checkPortal)
+        w.player.x = w.portal.x;
+        w.player.y = w.portal.y;
+        w.portal.charge = 1;
+        if (!(await until(() => vr.ui.isOpen('portal') === true, 3000))) throw new Error('no portal decision');
+        await env.advance(800); // its tap guard
+        env.tap($('.vr-btn-extract'));
+        if (!(await until(() => vr.ui.isOpen('results') === true, 10000))) throw new Error('no results after the extraction');
+      }
+      await env.advance(1500); // the results' tap guard
+      const prepared = calls.filter((c) => c === 'prepareReview').length; // fetched while the results show
+      env.tap($('.vr-btn-menu'));
+      if (!(await until(() => vr.ui.isOpen('menu') === true, 5000))) throw new Error('not back in the menu');
+      await env.settle(10); // the fake plugin's promises
+      await env.advance(2000); // the auto popup check (0.45 s) and the save
+      const p = saved();
+      after.push({ kind, outcome: vr.lastResult() ? vr.lastResult().summary.outcome : null, boss: vr.lastResult() ? vr.lastResult().summary.bossKilled : null, runs: p.stats.runs, reviews: calls.filter((c) => c === 'requestReview').length, prepared, asked: p.hints.review === true, popup: vr.report().popup });
+    }
+    return { after, calls: calls.slice() };
   },
 
   /** The fake browser's media queries on their own: both listener styles add and remove (no game). */

@@ -3,7 +3,7 @@
 // stage 2: O open portal, X zone boss, J mini-boss (JÄGER), U chest, C +1000 credits to the profile;
 // stage 3: D +1 day, N +8 h (debug time shift), P +500 pass XP;
 // stage 4: E evolve every weapon (evolution highlight), Q combo to the next milestone, V every shop
-// upgrade on max – unlocks „Kernboost").
+// upgrade on max – unlocks „Kernboost"); 2.2: Z the app's update prompt with a test answer.
 // While enabled it also lists runtime errors on screen. Independently of debug mode it can show
 // a minimal FPS counter (player setting "showFps").
 //
@@ -22,6 +22,7 @@
 //                                       // right, P = pause); their buttons work everywhere
 //     onCombo: (n?) => string|false,    // Q: live combo to the next milestone; returns the toast text
 //     onMaxUpgrades: () => string|false,// V: every shop upgrade on max (profile); returns the toast text
+//     onUpdatePrompt: () => string|false,// Z (2.2): the app's update prompt with a test answer, Z again: forced, then closed
 //     getLog: () => string,             // LOG button (outside a run, also on release hosts): the
 //                                       // lifecycle diagnosis as text, with KOPIEREN (clipboard)
 //   });
@@ -58,6 +59,7 @@ export function createDebug(root, opts = {}) {
   const inRun = opts.inRun || (() => false);
   const onCombo = opts.onCombo || (() => false);
   const onMaxUpgrades = opts.onMaxUpgrades || (() => false);
+  const onUpdatePrompt = opts.onUpdatePrompt || (() => false);
   const getLog = typeof opts.getLog === 'function' ? opts.getLog : null;
 
   let enabled = false;
@@ -202,6 +204,8 @@ export function createDebug(root, opts = {}) {
         KeyE: ['E', 'Evo', () => report(call('evolveAll'), 'Evolution!', 'Keine Evolution möglich')],
         KeyQ: ['Q', 'Combo', () => sayResult(onCombo(), 'Kein Run aktiv')],
         KeyV: ['V', 'Upg max', () => sayResult(onMaxUpgrades(), 'Kein Profil')],
+        // 2.2: the app's update prompt with a test answer – Z again: the forced one, then closed
+        KeyZ: ['Z', 'Update', () => sayResult(onUpdatePrompt(), 'Nur im Menü'), true],
       }
     : {};
 

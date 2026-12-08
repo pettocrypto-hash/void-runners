@@ -1,6 +1,7 @@
 // English texts – screens-b (src/i18n/en.js). Keys: the German text exactly as passed to t().
-// Daily, missions, battle pass, codex, achievements, leaderboard, daily bonus, starter pack, the sheet
-// chrome (screens/shell.js) and the web demo's ad and test-purchase dialogs (services/ads.js, purchases.js).
+// Daily, missions, battle pass, codex, achievements, leaderboard, daily bonus, starter pack, the update
+// prompt (2.2), the sheet chrome (screens/shell.js) and the web demo's ad and test-purchase dialogs
+// (services/ads.js, purchases.js).
 export default {
   // shared words
   'Credits': 'Credits',
@@ -178,6 +179,16 @@ export default {
   'Einmalig · nur einmal kaufbar': 'One-time · one purchase only',
   'Preis inkl. MwSt. · bezahlt wird über Google Play.': 'Price as shown by Google Play · paid via Google Play.',
   'Demo-Version: Testkauf – es wird nichts berechnet.': 'Demo version: test purchase – nothing is charged.',
+
+  // 2.2 update prompt of the app (screens/update.js, main.js)
+  'Update verfügbar': 'Update available',
+  'Update nötig': 'Update required',
+  'Version {0} ist da': 'Version {0} is out',
+  'Neue Inhalte und Verbesserungen. Dein Spielstand bleibt erhalten.': 'New content and improvements. Your progress stays.',
+  'Die Rangliste nimmt Runs dieser Version nicht mehr an. Bitte aktualisiere, um weiterzuspielen.': 'The leaderboard no longer accepts runs from this version. Please update to keep playing.',
+  'Installiert: Version {0}': 'Installed: version {0}',
+  'JETZT AKTUALISIEREN': 'UPDATE NOW',
+  'Update gerade nicht möglich. Bitte versuch es später im Play Store.': 'The update is not possible right now. Please try again later in the Play Store.',
 
   // web demo ads (services/ads.js)
   'Wiederbeleben': 'Revive',

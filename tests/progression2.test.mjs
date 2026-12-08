@@ -216,12 +216,25 @@ test('missions: progress, rewards, texts and icons of the new missions', () => {
 // ---------------------------------------------------------------------------------------------
 // achievements
 
-test('achievements: eight new ones appended (40), the old ids unchanged, credit rewards', () => {
+test('achievements: eight new ones appended in 2.0 (40), five relic ones in 2.2 (45), the old ids unchanged, credit rewards', () => {
   const ids = CONFIG.achievements.map((a) => a.id);
-  assert.equal(ids.length, 40);
+  assert.equal(ids.length, 45);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids.slice(0, OLD_ACHIEVEMENTS.length), OLD_ACHIEVEMENTS, 'ids never change, new ones only at the end');
-  assert.deepEqual(ids.slice(OLD_ACHIEVEMENTS.length), NEW_ACHIEVEMENTS);
+  assert.deepEqual(ids.slice(OLD_ACHIEVEMENTS.length, OLD_ACHIEVEMENTS.length + NEW_ACHIEVEMENTS.length), NEW_ACHIEVEMENTS);
+  // 2.2 (PLAN-2.2.md §2): one per relic, at the end, a title and never credits
+  const RELIC_ACHIEVEMENTS = ['relicGlass', 'relicSolo', 'relicSilence', 'relicStormfront', 'relicRush'];
+  assert.deepEqual(ids.slice(OLD_ACHIEVEMENTS.length + NEW_ACHIEVEMENTS.length), RELIC_ACHIEVEMENTS);
+  for (const id of RELIC_ACHIEVEMENTS) {
+    const a = CONFIG.achievements.find((x) => x.id === id);
+    assert.deepEqual(Object.keys(a.reward), ['title'], id + ': a title only');
+    assert.equal(a.n, 1, id);
+    assert.equal(CONFIG.relics[a.relic].win, a.id, id + ': the relic names it as its own');
+    assert.equal(a.stat, 'relicWins_' + a.relic, id);
+    assert.equal(a.icon, CONFIG.relics[a.relic].icon, id + ': the relic\'s icon');
+  }
+  assert.deepEqual(CONFIG.relics.order.map((r) => CONFIG.relics[r].win), RELIC_ACHIEVEMENTS, 'one per relic, in the relics\' order');
+  for (const r of CONFIG.relics.order) assert.ok(ids.includes(CONFIG.relics[r].unlock), r + ': unlocked by an existing achievement');
   const fresh = defaultProfile(NOW);
   for (const id of NEW_ACHIEVEMENTS) {
     const a = CONFIG.achievements.find((x) => x.id === id);

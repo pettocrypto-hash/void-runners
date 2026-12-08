@@ -1,7 +1,7 @@
 # VOID RUNNERS – Plan für 2.2 (das nächste größere Update)
 
-Stand: 05.12.2026, nach der Veröffentlichung von 2.1.4. Die Entscheidungen in Abschnitt 6 sind getroffen, gebaut ist
-noch nichts.
+Stand: 08.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut (noch nicht committet): E und G, dazu B
+(Relikte, Abschnitt 2). Es folgen C und dann A.
 
 ## Auf einen Blick
 
@@ -76,7 +76,7 @@ entscheiden. Die Technik dahinter (Sonderregeln für einen Run) braucht die Woch
 
 **Aufwand:** mittel, wenn es zusammen mit C gebaut wird.
 
-### Umsetzung (Vorschlag vom 08.12.2026, noch zu entscheiden)
+### Umsetzung (von dir am 08.12.2026 angenommen: „Ja, so bauen“)
 
 - **Eine Technik für B und C:** Regeln für einen Run als reine Zahlen in `world.rules` (wie die Mutatoren der Woche,
   `PLAN-2.1.md` §1); sie überstehen die Run-Wiederherstellung. Ein Relikt ist ein Paar aus Nachteil und Vorteil, die
@@ -95,6 +95,29 @@ entscheiden. Die Technik dahinter (Sonderregeln für einen Run) braucht die Woch
   OK). Bis dahin zählen Relikt-Runs nur im Spiel (Zeichen im Ergebnis, eigene Erfolge).
 - **Eigene Erfolge:** je Relikt einer für eine Extraktion mit besiegtem Zonen-Boss; Belohnung Titel oder Rahmen,
   keine Credits.
+
+### Gebaut (08.12.2026, noch nicht committet)
+
+So wie oben angenommen. Technik und Tests: `ARCHITECTURE.md` §37; Handy-Test: `TESTANLEITUNG-2.2.md`, Abschnitt B.
+Wo die Vorlage keine Zahl oder kein Wort festlegte, habe ich entschieden. Die 10 Sekunden bei Zeitdruck und die
+Namen und Titel der Relikt-Erfolge hast du am 08.12.2026 bestätigt:
+
+- **Zeitdruck: Portale schließen nach 10 Sekunden** (von dir am 08.12.2026 bestätigt: „Ja, 10 Sekunden“). Oben
+  standen 20, aber jedes Portal schließt schon heute nach 20 Sekunden; das wäre kein Nachteil. Dazu kommt der
+  Zonen-Boss bei 4:00 statt 5:00 und der erste Mini-Boss bei 1:00 statt 2:00. Ein Run zahlt damit gleich viel, ist
+  aber etwa eine Minute kürzer, also mehr Credits je Minute (nicht je Run).
+- **Namen und Titel der Relikt-Erfolge** (von dir bestätigt: „Ja, so lassen“): Glasherz „Zerbrechlich“ (Titel
+  „Glasläufer“), Eine Waffe „Einzelgänger“ („Spezialist“), Stille „Lautlos“ („Stiller Jäger“), Sturmfront
+  „Wetterfest“ („Sturmrufer“), Zeitdruck „Gegen die Uhr“ („Zeitbrecher“). Alle fünf geben einen Titel, keinen Rahmen.
+- Eine Waffe: Eine Karte für die Startwaffe hebt sie um zwei Stufen; die Credit-Karte für einen fertigen Build fällt
+  weg (sie wäre ein versteckter Credit-Bonus). Truhen geben wie immer.
+- Stille sperrt alle drei Spezialattacken für den Run. Sturmfront wirkt im Ion-Sturm nicht (der hat seine Blitze
+  schon) und zählt dort auch nicht für seinen Erfolg.
+- Das Feld RELIKT erscheint erst, wenn das erste Relikt frei ist. Es steht im Hochformat unter den Zonen, im
+  Querformat links unter der Runner-Karte (dort bleibt START ohne Scrollen sichtbar).
+- Relikt-Runs bleiben bis zum Server-Update von der globalen Rangliste (nur mit deinem OK, zusammen mit C).
+- Ein Test belegt, dass kein Relikt einen Credit-Wert ändert. Im Bot-Vergleich bankt ein Relikt-Run höchstens 6,1 %
+  mehr als derselbe Run ohne (Zone 1 und 3; die Grenze im Test liegt bei 15 %).
 
 ## 3. Wochen-Herausforderung (C)
 
@@ -166,8 +189,8 @@ selbst festlegst und einrichtest.
 
 ### Offene Kleinigkeiten aus 2.1.x
 
-- Menü-Kopfzeile sagt noch „Extrahieren erhöht Heat“; richtig ist „nach dem Zonen-Boss“.
-- Store-Beschreibung in der Play Console nennt noch die alte Heat-Regel.
+- Menü-Kopfzeile sagte „Extrahieren erhöht Heat“; richtig ist „nach dem Zonen-Boss“. Erledigt (Commit `8525d0b`).
+- Store-Beschreibung in der Play Console nannte die alte Heat-Regel. Erledigt (Store-Eintrag vom 05.12.2026).
 - Ruckeln nach Werbung: in 2.1.3 behoben, am Handy nicht bestätigt.
 
 ## 6. Deine Entscheidungen
@@ -184,6 +207,10 @@ Die rechte Spalte gilt damit als Entscheidung. Die nächste Sitzung beginnt mit 
 | 5 | Update-Hinweis: zwingend oder wegtippbar? | Zwingend nur, wenn die Rangliste die Version verlangt; sonst wegtippbar |
 | 6 | Reihenfolge beim Bauen | E zuerst (klein), dann B, C, A |
 | 7 | Vor der Veröffentlichung am Handy testen? | Ja, der Abgrund braucht deinen Eindruck zur Schwierigkeit |
+
+**Entschieden am 08.12.2026:** Relikte so bauen, wie in Abschnitt 2 unter „Umsetzung“ vorgeschlagen („Ja, so bauen“).
+Am selben Abend bestätigt: Zeitdruck schließt Portale nach 10 Sekunden („Ja, 10 Sekunden“), und die Namen und
+Titel der Relikt-Erfolge bleiben so („Ja, so lassen“; Abschnitt 2, „Gebaut“).
 
 ## 7. Empfehlung für 2.3 (das Update danach)
 

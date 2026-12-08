@@ -3,7 +3,8 @@
 // stage 2: O open portal, X zone boss, J mini-boss (JÄGER), U chest, C +1000 credits to the profile;
 // stage 3: D +1 day, N +8 h (debug time shift), P +500 pass XP;
 // stage 4: E evolve every weapon (evolution highlight), Q combo to the next milestone, V every shop
-// upgrade on max – unlocks „Kernboost"); 2.2: Z the app's update prompt with a test answer.
+// upgrade on max – unlocks „Kernboost"); 2.2: Z the app's update prompt with a test answer, I a test relic
+// for the next runs (none, each relic in turn, off).
 // While enabled it also lists runtime errors on screen. Independently of debug mode it can show
 // a minimal FPS counter (player setting "showFps").
 //
@@ -23,6 +24,7 @@
 //     onCombo: (n?) => string|false,    // Q: live combo to the next milestone; returns the toast text
 //     onMaxUpgrades: () => string|false,// V: every shop upgrade on max (profile); returns the toast text
 //     onUpdatePrompt: () => string|false,// Z (2.2): the app's update prompt with a test answer, Z again: forced, then closed
+//     onRelic: () => string|false,      // I (2.2): a test relic for the next runs (menu only; never saved); returns the toast text
 //     getLog: () => string,             // LOG button (outside a run, also on release hosts): the
 //                                       // lifecycle diagnosis as text, with KOPIEREN (clipboard)
 //   });
@@ -60,6 +62,7 @@ export function createDebug(root, opts = {}) {
   const onCombo = opts.onCombo || (() => false);
   const onMaxUpgrades = opts.onMaxUpgrades || (() => false);
   const onUpdatePrompt = opts.onUpdatePrompt || (() => false);
+  const onRelic = opts.onRelic || (() => false);
   const getLog = typeof opts.getLog === 'function' ? opts.getLog : null;
 
   let enabled = false;
@@ -206,6 +209,8 @@ export function createDebug(root, opts = {}) {
         KeyV: ['V', 'Upg max', () => sayResult(onMaxUpgrades(), 'Kein Profil')],
         // 2.2: the app's update prompt with a test answer – Z again: the forced one, then closed
         KeyZ: ['Z', 'Update', () => sayResult(onUpdatePrompt(), 'Nur im Menü'), true],
+        // 2.2: a test relic for the next runs, unlocked or not – I again: the next relic, at the end off
+        KeyI: ['I', 'Relikt', () => sayResult(onRelic(), 'Nur im Menü'), true],
       }
     : {};
 

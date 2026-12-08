@@ -8,6 +8,9 @@
 //         waits until the scenario lets it arrive (arrive(): lateMeta), or for good
 //   shownDuringBoot: the page turns visible (a hidden boot) or is hidden and shown again while the
 //            boot still waits for the meta layer
+//   spyWorld (2.2 relics): main.js's sim.createWorld records what it was handed for each run –
+//            facts.worlds: [{ relic, daily }] in order (the simulation's own guards cannot hide main.js's)
+//   spyAudio (2.2 relics): the sound service notes each song main.js decodes ahead (audio.prepare)
 import { registerHooks } from 'node:module';
 
 // stdout carries the facts only: the game's console lines go to stderr; console.error (main.js
@@ -30,7 +33,13 @@ const job = JSON.parse(input);
 // one – the whole meta layer (Promise.all) waits with it, however fast the disk is
 let letMetaArrive = () => {};
 if (job.late) globalThis.__vrMetaHeld = new Promise((r) => (letMetaArrive = r));
-if (job.broken || job.late) {
+// spyWorld: main.js gets a stand-in for ./game/index.js – the real simulation, its createWorld noting the opts first
+const worldsMade = [];
+globalThis.__vrWorldsMade = worldsMade;
+// spyAudio: main.js gets a stand-in for ./services/audio.js – the real service, each prepare(track) noted first
+const prepared = [];
+globalThis.__vrPrepared = prepared;
+if (job.broken || job.late || job.spyWorld || job.spyAudio) {
   registerHooks({
     resolve(specifier, context, next) {
       if (!context.parentURL || !context.parentURL.endsWith('/src/main.js')) return next(specifier, context);
@@ -38,6 +47,21 @@ if (job.broken || job.late) {
       if (job.late && specifier === './meta/progression.js') {
         const real = next(specifier, context).url;
         return { url: 'data:text/javascript,' + encodeURIComponent(`await globalThis.__vrMetaHeld; export * from ${JSON.stringify(real)};`), shortCircuit: true };
+      }
+      if (job.spyWorld && specifier === './game/index.js') {
+        const real = JSON.stringify(next(specifier, context).url);
+        const spy =
+          `import * as sim from ${real}; export * from ${real};` +
+          'export function createWorld(o) { globalThis.__vrWorldsMade.push({ relic: o && o.relic !== undefined ? o.relic : "(none)", daily: !!(o && o.daily) }); return sim.createWorld(o); }';
+        return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
+      }
+      if (job.spyAudio && specifier === './services/audio.js') {
+        const real = JSON.stringify(next(specifier, context).url);
+        const spy =
+          `import * as m from ${real}; export * from ${real};` +
+          'export function createAudio(o) { const a = m.createAudio(o); if (!a) return a; const b = Object.create(a);' +
+          ' Object.defineProperty(b, "prepare", { value: (t) => { globalThis.__vrPrepared.push(t); return a.prepare(t); } }); return b; }';
+        return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
       }
       return next(specifier, context);
     },
@@ -64,13 +88,16 @@ const keptRec = () => {
 const toasts = () => [...env.document.querySelectorAll('.vr-toast span')].map((el) => el.textContent);
 
 // job.scores (2.2): the leaderboard of ?lb=… answers each POST /v1/scores with { status, body } – with
-// hold: only once the scenario lets it (releaseScores) – every other request stays offline
+// hold: only once the scenario lets it (releaseScores) – every other request stays offline. facts.scorePosts:
+// how many runs the game sent (2.2 relics: a relic run must never be one of them)
 let releaseScores = () => {};
+let scorePosts = 0;
 if (job.scores) {
   const offline = env.window.fetch;
   const held = job.scores.hold ? new Promise((r) => (releaseScores = r)) : null;
   env.window.fetch = async (url, init) => {
     if (!String(url).endsWith('/v1/scores') || !init || init.method !== 'POST') return offline(url, init);
+    scorePosts++;
     if (held) await held;
     const { status, body } = job.scores;
     return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -147,7 +174,7 @@ function activate() {
 // The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics; the
 // online board with ?lb=…): they
 // load from disk with real I/O, which takes longer on a busy machine than any fixed number of turns.
-const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
+const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/relics', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
 
 /** Real event-loop turns (fake time stands still) until test() holds – at most 30 s of real time. */
 async function settleUntil(test) {
@@ -267,9 +294,11 @@ const SCENARIOS = {
     if (job.credits) vr.cheats.addCredits(job.credits);
     const runId = vr.world().runId;
     const heat = vr.world().heat;
+    const rules = vr.world().rules ? { ...vr.world().rules } : null; // 2.2 relics: the relic the run wears
+    const maxHp = vr.world().player.maxHp;
     env.setHidden(true);
     await env.advance(200);
-    return { runId, heat, kept: runKept() };
+    return { runId, heat, rules, maxHp, kept: runKept() };
   },
 
   /** Whatever this start did with a kept run: on screen, still kept, what the profile booked. */
@@ -282,6 +311,7 @@ const SCENARIOS = {
       runId: w && vr.ui.isOpen('menu') === false ? w.runId : null,
       scene: vr.ui.isOpen('menu') ? 'menu' : w ? 'run' : 'none',
       state: w ? w.state : null,
+      relic: w && w.rules ? w.rules.id : null, // 2.2 relics: the relic the run on screen wears
       hidden: env.document.hidden,
       kept: runKept(),
       pendingDeath: env.storage.has('voidrunners.pendingDeath'),
@@ -647,6 +677,175 @@ const SCENARIOS = {
     return { after, calls: calls.slice() };
   },
 
+  // --- 2.2 relics (PLAN-2.2.md §2): the RELIKT field, its picker, what each run wears and where it is booked ---------
+
+  /**
+   * The menu's RELIKT field (job.storage: a relic unlocked) – tapped, the picker opens; Back closes it unchanged; a
+   * locked row only shakes; a pick closes it, the field shows it, the save keeps it; START wears it, the death's
+   * results mark it, NOCHMAL wears it again – and the same runner without a relic (its HP to compare).
+   */
+  async 'relic-pick'(vr) {
+    activate(); // a Back can be caught (main.js armBackGuard needs the tap's activation)
+    await env.advance(600); // the menu's tap guard
+    const field = () => {
+      const b = $('.vr-relic-field');
+      const name = b ? b.querySelector('.vr-relic-v b') : null;
+      return b ? { on: b.classList.contains('is-on'), name: name ? name.textContent : null, label: b.getAttribute('aria-label') } : null;
+    };
+    const rows = () => [...env.document.querySelectorAll('.vr-relics .vr-rl-row')].map((r) => ({ id: r.getAttribute('data-relic'), locked: r.classList.contains('is-locked'), selected: r.classList.contains('is-selected') }));
+    const sheet = () => ({ open: vr.ui.isOpen('relics') === true, popup: vr.report().popup, selected: vr.profile().relics.selected });
+    const facts = { menu: vr.ui.isOpen('menu') === true, field: field() };
+    env.tap($('.vr-relic-field'));
+    await env.advance(400); // past the sheet's tap guard
+    facts.opened = { ...sheet(), rows: rows() };
+    env.window.history.back(); // the Back gesture
+    await env.advance(400);
+    facts.back = { ...sheet(), field: field() };
+    env.tap($('.vr-relic-field'));
+    await env.advance(400);
+    const locked = $('.vr-relics [data-relic="solo"]');
+    env.tap(locked);
+    await env.advance(300);
+    facts.locked = { ...sheet(), shook: locked.classList.contains('shake-a') || locked.classList.contains('shake-b') };
+    env.tap($('.vr-relics [data-relic="glass"]'));
+    await env.advance(2000); // the save (saveSoon) and the menu's refresh
+    facts.picked = { ...sheet(), saved: saved().relics.selected, field: field() };
+    env.tap($('.vr-btn-start'));
+    const w = vr.world();
+    facts.run = { scene: vr.report().scene, rules: w && w.rules ? { ...w.rules } : null, maxHp: w ? w.player.maxHp : null, report: vr.report().relic };
+    await env.advance(1000);
+    facts.died = await dieAndDecline(vr);
+    await env.advance(1500); // the results' tap guard
+    const r = vr.lastResult();
+    const mark = $('.vr-results .vr-rs-relic b');
+    facts.results = { summary: r && r.summary.relic !== undefined ? r.summary.relic : null, reward: r && r.reward ? r.reward.relic : null, mark: mark ? mark.textContent : null };
+    env.tap($('.vr-results [data-act="restart"]')); // NOCHMAL
+    await env.advance(1000);
+    facts.again = { newRun: vr.world() !== w, relic: vr.world().rules ? vr.world().rules.id : null };
+    if (vr.setRelic(null) !== true) throw new Error('__vr.setRelic(null) refused');
+    const plain = vr.startRun();
+    facts.none = { relic: plain.rules ? plain.rules.id : null, maxHp: plain.player.maxHp };
+    await env.advance(1500);
+    facts.none.saved = saved().relics.selected;
+    return facts;
+  },
+
+  /**
+   * One run to its death with the relic job.storage wears (or none) – then what went towards the global leaderboard
+   * (job.url ?lb=…, job.scores held: a run that was sent waits in the outbox): facts.scorePosts and the storage.
+   */
+  async 'relic-lb'(vr) {
+    const w = vr.startRun({ seed: job.seed || 'relic-lb' });
+    const relic = w.rules ? w.rules.id : null;
+    await env.advance(2000);
+    const died = await dieAndDecline(vr);
+    await env.settle(10); // the board's flush
+    await env.advance(2000);
+    const r = vr.lastResult();
+    return { runId: w.runId, relic, died, summary: r && r.summary.relic !== undefined ? r.summary.relic : null, lastRunId: saved().lastRunId };
+  },
+
+  /**
+   * A kept run at the start (job.storage from 'leave-run'): what came back – the rules it wears – then WEITER and a
+   * death; or, when it could not be continued, what the start booked. With job.url ?lb=…: what was sent (scorePosts).
+   */
+  async 'relic-restore'(vr) {
+    const w = vr.world();
+    const scene = vr.report().scene;
+    const back = { scene, runId: w ? w.runId : null, pause: vr.ui.isOpen('pause') === true, rules: w && w.rules ? { ...w.rules } : null, maxHp: w ? w.player.maxHp : null, kept: runKept(), toasts: toasts() };
+    if (scene !== 'run') {
+      await env.settle(10);
+      await env.advance(2000);
+      return { back, runs: saved().stats.runs, lastRunId: saved().lastRunId };
+    }
+    env.key('Escape'); // WEITER
+    await env.advance(1000);
+    const died = await dieAndDecline(vr);
+    await env.settle(10); // the board's flush
+    await env.advance(2000);
+    const r = vr.lastResult();
+    const mark = $('.vr-results .vr-rs-relic b');
+    return { back, died, summary: r && r.summary.relic !== undefined ? r.summary.relic : null, reward: r && r.reward ? r.reward.relic : null, mark: mark ? mark.textContent : null, runs: saved().stats.runs, lastRunId: saved().lastRunId };
+  },
+
+  /**
+   * What each kind of start wears while job.storage has a relic selected: a normal run, today's daily (startDaily,
+   * the sheet's path) and a daily asked for a relic (dev opts) – each looked at as it starts. With job.spyWorld:
+   * what main.js handed the simulation for each (facts.worlds).
+   */
+  async 'relic-daily'(vr) {
+    const look = (w) => ({ daily: w.daily === true, rules: w.rules ? w.rules.id : null });
+    const out = { field: !!$('.vr-relic-field') };
+    out.run = look(vr.startRun());
+    await env.advance(500);
+    if (!vr.startDaily()) throw new Error('the daily did not start');
+    out.daily = look(vr.world());
+    await env.advance(500);
+    out.asked = look(vr.startRun({ daily: true, seed: 'daily-2026-12-08', relic: 'glass' }));
+    await env.advance(500);
+    return out;
+  },
+
+  /**
+   * Debug I (job.url ?debug=1): job.presses[i] presses in the menu – the overlay's note after each – then START (one
+   * press more during that run: the key is the menu's only) and back to the menu. Each run's relic, and the save's
+   * choice at the end (debug I never stores one).
+   */
+  async 'relic-debug'(vr) {
+    await env.advance(600);
+    const notes = [];
+    const relics = [];
+    for (const n of job.presses || []) {
+      const these = [];
+      for (let i = 0; i < n; i++) {
+        env.key('i', 'KeyI');
+        these.push($('.dbg-toast') ? $('.dbg-toast').textContent : null);
+        await env.advance(200);
+      }
+      notes.push(these);
+      const w = vr.startRun();
+      relics.push(w.rules ? w.rules.id : null);
+      await env.advance(500);
+      env.key('i', 'KeyI'); // during the run: nothing changes (the next note in the menu shows it)
+      await env.advance(200);
+      vr.openMenu();
+      await env.advance(600);
+    }
+    await env.advance(1500); // any save would be written by now
+    return { notes, relics, selected: saved().relics.selected };
+  },
+
+  /**
+   * The zone boss's song decoded ahead (job.spyAudio): a run without a relic and one with Zeitdruck (its boss a
+   * minute early; dev opts), each jumped to 231 s and then to 291 s – the songs prepared by each point.
+   */
+  async 'relic-boss-song'(vr) {
+    if (!(await settleUntil(() => vr.audio() !== null))) throw new Error('the sound module did not arrive');
+    const out = {};
+    for (const relic of [null, 'rush']) {
+      const w = vr.startRun({ relic });
+      vr.cheats.toggleGod(); // the jumps make the enemies of minute 4 and 5
+      await env.advance(300);
+      const from = prepared.length;
+      vr.cheats.skipTime(231 - w.time);
+      await env.advance(300);
+      const at231 = prepared.slice(from);
+      vr.cheats.skipTime(291 - w.time);
+      await env.advance(300);
+      out[relic || 'none'] = { bossAt: w.rules ? w.rules.bossAt : null, at231, at291: prepared.slice(from), alive: w.state !== 'dead' };
+    }
+    return out;
+  },
+
+  /** ?bot=1: the run the boot starts for the bot, and one asked for a relic (dev opts) – each looked at as it starts. */
+  async 'relic-bot'(vr) {
+    const look = (w) => (w ? { runId: w.runId, rules: w.rules ? w.rules.id : null } : null);
+    const boot = look(vr.world());
+    const asked = look(vr.startRun({ relic: 'glass' }));
+    await env.advance(500);
+    return { boot, asked, menu: vr.ui.isOpen('menu') === true };
+  },
+
   /** The fake browser's media queries on their own: both listener styles add and remove (no game). */
   async 'media-listeners'() {
     const q = '(orientation: portrait)';
@@ -672,6 +871,8 @@ try {
 } catch (err) {
   facts = { failed: String(err && err.stack ? err.stack : err) };
 }
+if (job.scores) facts.scorePosts = scorePosts;
+if (job.spyWorld) facts.worlds = worldsMade;
 facts.storage = Object.fromEntries(env.storage);
 facts.errors = [...env.errors, ...reported];
 process.stdout.write(JSON.stringify(facts), () => process.exit(0));

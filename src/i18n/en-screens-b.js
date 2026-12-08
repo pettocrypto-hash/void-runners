@@ -1,6 +1,6 @@
 // English texts – screens-b (src/i18n/en.js). Keys: the German text exactly as passed to t().
 // Daily, missions, battle pass, codex, achievements, leaderboard, daily bonus, starter pack, the update
-// prompt (2.2), the sheet chrome (screens/shell.js) and the web demo's ad and test-purchase dialogs
+// prompt (2.2), the relic picker (2.2), the sheet chrome (screens/shell.js) and the web demo's ad and test-purchase dialogs
 // (services/ads.js, purchases.js).
 export default {
   // shared words
@@ -189,6 +189,14 @@ export default {
   'Installiert: Version {0}': 'Installed: version {0}',
   'JETZT AKTUALISIEREN': 'UPDATE NOW',
   'Update gerade nicht möglich. Bitte versuch es später im Play Store.': 'The update is not possible right now. Please try again later in the Play Store.',
+
+  // 2.2 relic picker (screens/relics.js)
+  'RELIKTE': 'RELICS',
+  'Relikt wählen': 'Choose a relic',
+  'Ein Relikt macht den Run in einer Richtung schwerer und in einer anderen stärker.': 'A relic makes the run harder in one way and stronger in another.',
+  'Nachteil': 'Drawback',
+  'Vorteil': 'Advantage',
+  'GEWÄHLT': 'CHOSEN',
 
   // web demo ads (services/ads.js)
   'Wiederbeleben': 'Revive',

@@ -12,6 +12,8 @@
 // (CONFIG.bosses.bulletBudget) so normal shooters always find free bullets.
 // Randomness: spawn positions from rngEvents (exactly one draw per scheduled spawn), attack details
 // from world.rngBoss (play-dependent, never touches the director or event streams).
+// 2.2 relics: Zeitdruck brings the zone boss at world.rules.bossAt (rules.zoneBossAt) and the first
+// mini-boss at rules.miniFirstAt (world.nextMiniBossAt, createWorld); boss HP is not scaled by time.
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { isLive } from '../core/pool.js';
@@ -19,6 +21,7 @@ import { spawnBossEntity, spawnEnemy, spawnEnemyBullet } from './enemies.js';
 import { dropXp, spawnBossLoot, spawnPickup } from './pickups.js';
 import { fitDirection, openFinalPortal } from './extraction.js';
 import { spawnBeam, spawnEye, spawnStrike } from './hazards.js';
+import { zoneBossAt } from './rules.js';
 
 const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
@@ -178,7 +181,7 @@ export function spawnBossNow(world, kind) {
 export function skipBossSchedule(world) {
   const B = CONFIG.bosses;
   while (world.nextMiniBossAt <= world.time) world.nextMiniBossAt += B.miniEvery;
-  if (world.time >= B.zoneAt) world.bossState.zoneSpawned = true;
+  if (world.time >= zoneBossAt(world)) world.bossState.zoneSpawned = true;
 }
 
 // --- attacks -------------------------------------------------------------------------------
@@ -692,7 +695,7 @@ function updateBoss(world, s, dt) {
   }
 }
 
-/** Step: schedule (mini-boss every miniEvery s, zone boss at zoneAt), AI, phases, boss bar. */
+/** Step: schedule (mini-boss every miniEvery s, zone boss at zoneAt – 2.2: zoneBossAt), AI, phases, boss bar. */
 export function updateBosses(world, dt) {
   const B = CONFIG.bosses;
   const st = world.bossState;
@@ -703,7 +706,7 @@ export function updateBosses(world, dt) {
     spawnBossAt(world, type, 1, spot.x, spot.y);
     world.nextMiniBossAt += B.miniEvery;
   }
-  if (!st.zoneSpawned && world.time >= B.zoneAt) {
+  if (!st.zoneSpawned && world.time >= zoneBossAt(world)) {
     st.zoneSpawned = true;
     const u = world.rngEvents.next();
     const type = world.zone.boss;

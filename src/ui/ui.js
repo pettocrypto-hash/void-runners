@@ -21,6 +21,7 @@
 //   ui.showLogin(status, { onClaim, onClose });  ui.updateLogin(status);  ui.hideLogin();
 //   ui.showCollection(view, { onClose });  ui.hideCollection();
 //   ui.showMastery(view /* views.masteryModel */, { onClose, focus? });  ui.hideMastery();   (2.1, menu onMastery(id))
+//   ui.showRelics(view /* views.relicsModel */, { onPick(id | null), onClose });  ui.hideRelics();   (2.2, menu onRelic)
 //   ui.showAchievements(list, { onClose });  ui.hideAchievements();
 //   ui.showPass(view, { onClaim(tier?, track?), onBuyPremium, onClose });  ui.updatePass(view);  ui.hidePass();
 //   ui.showOffer(product, { onBuy, onClose });  ui.hideOffer();
@@ -43,7 +44,7 @@
 // then call the callback, so a callback that also calls hide*() is harmless. While a screen is
 // open, only the topmost one gets keys (1/2/3/R, Enter/Space, Escape, ←/→); everything else
 // passes through. Stack (top first): update · offer · login · settings · shop | pass | daily | missions |
-// collection | mastery | achievements · pause · portal · revive · results · level-up · menu.
+// collection | mastery | relics | achievements · pause · portal · revive · results · level-up · menu.
 // Toasts wait while a screen other than the menu is open (hidden by CSS, timers held) and show
 // afterwards; the results screen, NEUSTART and RUN AUFGEBEN drop them, so nothing carries over.
 
@@ -63,6 +64,7 @@ import { createMissions } from './screens/missions.js';
 import { createLogin } from './screens/login.js';
 import { createCollection } from './screens/collection.js';
 import { createMastery } from './screens/mastery.js';
+import { createRelics } from './screens/relics.js';
 import { createAchievements } from './screens/achievements.js';
 import { createRanking } from './screens/ranking.js';
 import { createPass } from './screens/pass.js';
@@ -183,13 +185,14 @@ export function createUI(root, options) {
   const missions = createMissions(layers.screens, ctx);
   const collection = createCollection(layers.screens, ctx);
   const mastery = createMastery(layers.screens, ctx); // 2.1
+  const relics = createRelics(layers.screens, ctx); // 2.2: the relic picker behind the menu's RELIKT field
   const achievements = createAchievements(layers.screens, ctx);
   const ranking = createRanking(layers.screens, ctx); // 2.0 global leaderboard
   const pass = createPass(layers.screens, ctx);
   const login = createLogin(layers.screens, ctx);
   const offer = createOffer(layers.screens, ctx);
   const update = createUpdate(layers.screens, ctx); // 2.2: Google Play's update prompt (app only)
-  const sheets = [pass, daily, missions, collection, mastery, achievements, ranking]; // opaque hub screens (like the shop)
+  const sheets = [pass, daily, missions, collection, mastery, relics, achievements, ranking]; // opaque hub screens (like the shop)
   // topmost first
   const keyOrder = [update, offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
   const byName = {
@@ -206,6 +209,7 @@ export function createUI(root, options) {
     missions,
     collection,
     mastery,
+    relics,
     achievements,
     ranking,
     pass,
@@ -246,7 +250,7 @@ export function createUI(root, options) {
       root.classList.toggle('vr-menu-open', m); // toasts move up below the menu's top bar
     }
     // 0 free · 1 covered by a dialog (settings, login, offer, update: menu dimmed behind) · 2 under an
-    // opaque screen (shop, pass, daily, missions, collection, achievements)
+    // opaque screen (shop, pass, daily, missions, collection, mastery, relics, achievements, ranking)
     const cov = !m ? 0 : sheetOpen() ? 2 : settings.isOpen() || login.isOpen() || offer.isOpen() || update.isOpen() ? 1 : 0;
     if (cov !== covered) {
       covered = cov;
@@ -424,6 +428,13 @@ export function createUI(root, options) {
     hideMastery() {
       mastery.hide();
     },
+    /** 2.2: the relic picker (screens/relics.js); a pick closes it, then o.onPick(id | null) – onClose only for ZURÜCK / Back. */
+    showRelics(view, o) {
+      relics.show(view, o);
+    },
+    hideRelics() {
+      relics.hide();
+    },
     showAchievements(list, o) {
       achievements.show(list, o);
     },
@@ -475,7 +486,7 @@ export function createUI(root, options) {
     isBlocking,
     /**
      * 'menu' | 'shop' | 'settings' | 'portal' | 'levelup' | 'results' | 'pause' | 'revive' |
-     * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'achievements' | 'ranking' | 'pass' | 'offer' | 'update'
+     * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'relics' | 'achievements' | 'ranking' | 'pass' | 'offer' | 'update'
      */
     isOpen(name) {
       const s = byName[name];
@@ -483,7 +494,7 @@ export function createUI(root, options) {
     },
     /**
      * Back gesture / key: closes the topmost menu-side screen (update, offer, login, settings, shop, pass,
-     * daily, missions, collection, achievements – its onClose fires). True if handled. The revive
+     * daily, missions, collection, mastery, relics, achievements, ranking – its onClose fires). True if handled. The revive
      * offer is not closed here: main.js decides (hideRevive + decline).
      */
     back() {

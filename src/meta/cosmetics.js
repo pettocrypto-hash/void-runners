@@ -44,7 +44,7 @@
 //        profile's pass season (a profile ahead of the clock) decide the current season
 //   rewardText(reward, { owned }?) → '1.500 Credits + Skin „Veteran“' ('' for an empty reward);
 //        owned: true (the skin is owned already, granting it pays duplicateCredits) →
-//        'Skin „Gold-Chrom“ – besitzt du (+300 Credits)'
+//        'Skin „Gold-Chrom“ – besitzt du (+300 Credits)'; 2.2: a title (the relic achievements) → 'Titel „Glasläufer“'
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { seasonInfo, seasonTheme, themeOfSkin } from './battlepass.js';
@@ -450,5 +450,7 @@ export function rewardText(reward, opts) {
   }
   const xp = Number(reward.passXp);
   if (Number.isFinite(xp) && xp > 0) parts.push(t('{0} Pass-XP', fmtInt(xp)));
+  // 2.2 relics: a title is shown, never paid (rewards.grantReward ignores it)
+  if (typeof reward.title === 'string' && reward.title) parts.push(t('Titel „{0}“', reward.title));
   return parts.join(' + ');
 }

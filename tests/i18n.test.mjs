@@ -137,6 +137,10 @@ test('i18n: English – the meta layer shows no German word (menu, shop, results
     const r = applyRunResult(p, { runId: 'x1', outcome: 'dead', retention: 0.5, credits: 900, time: 400, kills: 2000, level: 30, zoneIndex: 2, characterId: 'krait', heat: 6, daily: false, bossKilled: true }, { now: NOW });
     walk(r, 'reward');
     call('masteryRunModel', r.mastery); // 2.1: the results row MEISTERSCHAFT
+    // 2.2 relics: the picker (drawback, advantage, lock, goal, title, the two rules lines) and the results mark
+    call('relicsModel', p);
+    call('relicMarkModel', { runId: 'x2', outcome: 'dead', relic: 'glass' });
+    walk(CONFIG.relics.order.map((id) => [CONFIG.relics[id].name, CONFIG.relics[id].bad, CONFIG.relics[id].good]), 'relics');
     walk(CONFIG.zones.map((z) => z.name), 'zones');
     walk(Object.values(CONFIG.shop.upgrades).map((u) => [u.name, u.desc]), 'upgrades');
     walk(Object.values(CONFIG.cosmetics.skins).map((s) => [s.name, s.desc]), 'skins');

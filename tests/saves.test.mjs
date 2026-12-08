@@ -157,7 +157,7 @@ for (const name of CAREERS) {
     assert.equal(res.migratedFrom, 2);
     assert.equal(res.error, null);
     assert.deepEqual(errors, []);
-    assert.equal(p.version, 4, '2 → 3 → 4 in one load');
+    assert.equal(p.version, P.PROFILE_VERSION, '2 → 3 → 4 → 5 in one load');
     assert.equal(backend.getItem(KEY + '.bak'), fx.storage[KEY], 'the backup is the untouched 1.1.2 save');
     // money, progress, purchases
     assert.equal(p.credits, e.credits);
@@ -245,7 +245,7 @@ for (const name of CAREERS) {
     const written = a.backend.getItem(KEY);
     const b = open(Object.fromEntries(a.backend.map), now);
     assert.equal(b.res.source, 'main');
-    assert.equal(b.res.migratedFrom, null, 'already version 4');
+    assert.equal(b.res.migratedFrom, null, 'already the current version');
     assert.deepEqual(b.p, a.p);
     assert.equal(b.store.save(b.p), true);
     assert.equal(b.backend.getItem(KEY), written, 'byte-identical on the second save');
@@ -326,9 +326,9 @@ test('saves: the way back – 2.0 → 1.1.2 → 2.0 keeps the 2.0 progress', () 
   assert.equal(e.creditsAfterRollbackRun, e.v3Credits + e.rollbackRunCredits, 'the 1.1.2 run was booked');
   const { res, p, errors } = open(fx.storage, fx.now + HOUR);
   assert.equal(res.source, 'main');
-  assert.equal(res.migratedFrom, 3, 'a 2.0 save (version 3, kept by 1.1.2): one step behind since 2.1');
+  assert.equal(res.migratedFrom, 3, 'a 2.0 save (version 3, kept by 1.1.2): one step behind since 2.1, two since 2.2');
   assert.deepEqual(errors, []);
-  assert.equal(p.version, 4);
+  assert.equal(p.version, P.PROFILE_VERSION);
   assert.equal(p.credits, e.creditsAfterRollbackRun, 'credits of both versions');
   assert.equal(p.stats.runs, e.runsAfter);
   assert.deepEqual(p.abilities, e.abilities);
@@ -359,7 +359,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
   // the main key was cut by an interrupted write, 1.1.2's backup is intact
   const a = open(fx.storage, now);
   assert.equal(a.res.source, 'backup');
-  assert.equal(a.p.version, 4);
+  assert.equal(a.p.version, P.PROFILE_VERSION);
   assert.equal(a.p.credits, e.credits);
   assert.deepEqual(a.p.upgrades.hp, e.upgrades.hp);
   assert.equal(a.p.stats.runs, e.stats.runs);
@@ -377,7 +377,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
   // both broken: a fresh profile, nothing thrown
   const both = open({ [KEY]: main.slice(0, 500), [KEY + '.bak']: main.slice(0, 900) }, now);
   assert.equal(both.res.source, 'new');
-  assert.equal(both.p.version, 4);
+  assert.equal(both.p.version, P.PROFILE_VERSION);
   assert.equal(both.p.credits, 0);
   // valid JSON but not a profile → the backup
   for (const text of ['null', '[]', '"save"', '42', 'true']) {
@@ -402,7 +402,7 @@ test('saves: damaged data – the backup, then the defaults; never a throw', () 
     doc[k] = v;
     assert.doesNotThrow(() => {
       const o = open({ [KEY]: JSON.stringify(doc) }, now);
-      assert.equal(o.p.version, 4, k + '=' + v);
+      assert.equal(o.p.version, P.PROFILE_VERSION, k + '=' + v);
       assert.ok(Number.isInteger(o.p.credits) && o.p.credits >= 0 && o.p.credits <= P.MAX_CREDITS, k + '=' + v);
     });
   }

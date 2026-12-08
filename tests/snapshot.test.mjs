@@ -3,9 +3,9 @@
 // uninterrupted run, over thousands of steps, for many states (seeds, all zones and characters,
 // level-up / chest offer, portal open / decision, JÄGER, zone boss, crowded late game, evolved
 // arsenal, death + revive, daily, endless; 2.0: ION-STURM hazards, TEMPEST, a VOID STORM and a PHANTOM
-// DASH in flight). Plus: CONFIG and entity identity, a just-killed
+// DASH in flight; 2.2: a run with each relic). Plus: CONFIG and entity identity, a just-killed
 // entity that is still referenced, exotic numbers, value-kind coverage (unknown kinds fail loudly), robustness
-// against bad data, size and speed.
+// against bad data, size and speed; 2.2: world.rules only as the game builds it (never changed, never in a daily).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -214,6 +214,59 @@ const SCENARIOS = [
       }
     },
     expect: (w) => w.state === 'playing' && w.abilities.stormT > 0 && w.abilities.dashT > 0 && w.abilities.storm.level === 4,
+  },
+  // 2.2 relics (world.rules, game/rules.js): each relic at a moment where its rule acts after the interruption
+  {
+    name: '2.2 relic Glasherz: level-up offer pending at half HP (krait, core)',
+    opts: { seed: 'snap-r1', characterId: 'krait', zoneIndex: 2, relic: 'glass', meta: META },
+    reach: (w, run) => {
+      w.debug.god = true;
+      run(6000, () => w.state === 'levelup');
+    },
+    expect: (w) => w.state === 'levelup' && w.rules !== null && w.rules.id === 'glass' && w.rules.maxHp === 0.5,
+  },
+  {
+    name: '2.2 relic Eine Waffe: a +2 card of the only weapon on offer (nova, neon)',
+    opts: { seed: 'snap-r2', characterId: 'nova', zoneIndex: 0, relic: 'solo', meta: META },
+    reach: (w, run) => {
+      w.debug.god = true;
+      run(20000, () => w.state === 'levelup' && w.levelChoices.some((c) => c.kind === 'upgrade' && c.steps === 2));
+    },
+    expect: (w) => w.state === 'levelup' && w.weapons.length === 1 && w.levelChoices.some((c) => c.kind === 'upgrade' && c.steps === 2),
+  },
+  {
+    name: '2.2 relic Stille: no special attack while the bot keeps asking (vex, desert)',
+    opts: { seed: 'snap-r3', characterId: 'vex', zoneIndex: 1, relic: 'silence', meta: { ...META, abilities: { nova: 3, dash: 3, storm: 3 } } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      w.bot = { extractAt: 0, extractFinal: false, abilities: true };
+      sim.cheats.skipTime(w, 150);
+      run(900);
+    },
+    expect: (w) => w.rules.noAbilities === true && w.abilities.nova.level === 0 && w.abilities.storm.level === 0 && w.abilities.used.nova === 0 && w.time > 150,
+  },
+  {
+    name: '2.2 relic Sturmfront: ION-STURM strikes warning in NEON-DISTRIKT (vex)',
+    opts: { seed: 'snap-r4', characterId: 'vex', zoneIndex: 0, relic: 'stormfront' },
+    reach: (w, run) => {
+      w.debug.god = true;
+      sim.cheats.skipTime(w, 100);
+      run(6000, () => w.hazards.items.some((h, i) => i < w.hazards.count && h.alive && h.kind === 1 && !h.hit));
+    },
+    expect: (w) => w.zone.storm === undefined && w.storm.volleys > 0 && hazards(w, 1) > 0,
+  },
+  {
+    name: '2.2 relic Zeitdruck: the zone boss at 4:00, the 10-s portal at 5:00 ahead (krait, desert)',
+    opts: { seed: 'snap-r5', characterId: 'krait', zoneIndex: 1, relic: 'rush' },
+    reach: (w, run) => {
+      w.debug.god = true;
+      sim.cheats.skipTime(w, 236);
+      sim.cheats.maxWeapons(w, false);
+      run(1500, () => bossAlive(w, 2));
+      run(240);
+    },
+    expect: (w) => bossAlive(w, 2) && w.time < 290 && w.nextPortalAt === 300,
+    n: 4200, // ≈ 70 s: through the 5:00 portal (10 s) and the mini-boss there
   },
 ];
 
@@ -529,6 +582,79 @@ test('snapshot: a snapshot of an earlier 2.0.0 build (no world.damageOutput yet)
   assert.ok(Number.isFinite(r.damageOutput) && r.damageOutput > before);
   const s = sim.getRunSummary(r);
   assert.ok(s.damageOutput >= s.damageDealt);
+});
+
+test('snapshot: 2.2 relics – the rules come back as a fresh plain copy; a snapshot from before world.rules continues without a relic', () => {
+  for (const p of prepare()) {
+    const want = p.sc.opts.relic === undefined ? null : sim.buildRules(p.sc.opts.relic, { daily: p.sc.opts.daily === true });
+    assert.deepEqual(p.back.rules, want, p.sc.name);
+    if (want === null) continue;
+    assert.notEqual(p.back.rules, p.world.rules, `${p.sc.name}: its own object`);
+    assert.equal(Object.getPrototypeOf(p.back.rules), Object.prototype);
+    assert.equal(configSet().has(p.back.rules), false, `${p.sc.name}: never a CONFIG object`);
+    assert.equal(sim.getRunSummary(p.back).relic, p.sc.opts.relic);
+  }
+  // a 2.2 build's snapshot of a run, saved before the field existed
+  const w = sim.createWorld({ seed: 'pre-rules', characterId: 'nova', view: VIEW });
+  runner(w)(600);
+  const d = JSON.parse(JSON.stringify(sim.snapshotWorld(w)));
+  const root = d.objs[d.root[0]];
+  assert.ok('rules' in root && root.rules === null, 'a run without a relic stores rules: null');
+  delete root.rules;
+  const r = sim.restoreWorld(d);
+  assert.ok(r !== null, 'restored');
+  assert.equal(r.rules, null);
+  runner(r)(600);
+  assert.ok(r.time > w.time);
+  assert.equal('relic' in sim.getRunSummary(r), false);
+});
+
+test('snapshot: 2.2 relics – changed or unknown rules, and rules in a daily, are not restored', () => {
+  const w = sim.createWorld({ seed: 'relic-snap', characterId: 'vex', relic: 'glass', view: VIEW });
+  runner(w)(300);
+  const text = JSON.stringify(sim.snapshotWorld(w));
+  const fresh = () => JSON.parse(text);
+  const rulesOf = (d) => d.objs[d.objs[d.root[0]].rules[0]];
+  assert.ok(sim.restoreWorld(fresh()) !== null, 'the snapshot as it is');
+  assert.deepEqual(rulesOf(fresh()), sim.buildRules('glass', {}), 'stored as plain numbers, not as a CONFIG path');
+  const edits = [
+    ['maxHp 1', (x) => (x.maxHp = 1)],
+    ['damage 1.5', (x) => (x.damage = 1.5)],
+    ['another relic', (x) => (x.id = 'solo')],
+    ['an unknown id', (x) => (x.id = 'zz')],
+    ['no id', (x) => delete x.id],
+    ['a rule missing', (x) => delete x.bossAt],
+    ['a string for a number', (x) => (x.maxHp = '0.5')],
+    ['a rule of another relic on top', (x) => (x.portalLife = 10)],
+  ];
+  for (const [name, edit] of edits) {
+    const d = fresh();
+    edit(rulesOf(d));
+    assert.equal(sim.restoreWorld(d), null, name);
+  }
+  // not a rule object at all (['u']: undefined)
+  for (const v of [7, 'glass', true, ['u']]) {
+    const d = fresh();
+    d.objs[d.root[0]].rules = v;
+    assert.equal(sim.restoreWorld(d), null, JSON.stringify(v));
+  }
+  // a key that is no rule changes nothing: restored with a fresh copy that does not carry it
+  const extra = fresh();
+  rulesOf(extra).extra = 1;
+  const back = sim.restoreWorld(extra);
+  assert.ok(back !== null);
+  assert.deepEqual(back.rules, sim.buildRules('glass', {}));
+  // a daily never continues with rules
+  const day = sim.createWorld({ seed: 'daily-2026-12-08', characterId: 'vex', daily: true, view: VIEW });
+  runner(day)(300);
+  const dd = JSON.parse(JSON.stringify(sim.snapshotWorld(day)));
+  assert.ok(sim.restoreWorld(JSON.parse(JSON.stringify(dd))) !== null, 'the daily as it is');
+  dd.objs.push(sim.buildRules('glass', {})); // a plain-object entry: numbers, strings and booleans as they are
+  dd.objs[dd.root[0]].rules = [dd.objs.length - 1];
+  assert.equal(sim.restoreWorld(dd), null, 'a daily with rules');
+  const nd = fresh();
+  nd.objs[nd.root[0]].daily = true;
+  assert.equal(sim.restoreWorld(nd), null, 'a relic run marked as a daily');
 });
 
 test('snapshot: snapshotWorld does not change the world', () => {

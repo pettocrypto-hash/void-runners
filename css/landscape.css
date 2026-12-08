@@ -233,6 +233,27 @@ html.vr-landscape .vr-zones {
   grid-area: zones;
 }
 
+/* 2.2 relics: the RELIKT field in the left half under the runner card – the runner card is shorter than the zone
+   tiles and the hub beside it, so the row costs no height there. Lead's browser check 08.12.2026: in the zone block
+   of the right half it pushed START under the screen edge (all of it at 640 × 360, 2 px at 740 / 800 × 360). */
+html.vr-landscape .vr-menu.has-relic .vr-menu-in {
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'top   mine'
+    'hero  zones'
+    'hero  foot'
+    'relic foot'
+    'skin  foot';
+}
+
+html.vr-landscape .vr-menu-relic {
+  grid-area: relic;
+}
+
+html.vr-landscape .vr-menu-relic[hidden] {
+  display: none;
+}
+
 /* the foot: the progress hub on top, SHOP · extra · settings and START in one row under it.
    2.0.1: START is never narrower than its word (minmax(min-content, …)). It used to get only what
    SHOP + login gift + offer + gear left over and shrank to a sliver on 640–780 px screens, its label
@@ -756,6 +777,26 @@ html.vr-landscape .vr-ma-goals ul {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 12px;
+}
+
+/* 2.2 relics: the picker's rows in two columns like the other sheet lists (six full-width rows would be a long
+   scroll at 360 px height); the two rules lines beside ZURÜCK instead of above it */
+html.vr-landscape .vr-relics .vr-sheet-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px 12px;
+}
+
+html.vr-landscape .vr-relics .vr-sheet-foot {
+  flex-direction: row;
+  align-items: center;
+}
+
+html.vr-landscape .vr-rl-info {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
 }
 
 /* Battle pass: the status (level, XP, premium) on the left, the tier track scrolls on the right */

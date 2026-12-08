@@ -584,16 +584,17 @@ test('time: local days follow the zone offset of each instant (DST, half hours, 
 // ---------------------------------------------------------------------------------------------
 // meta/profile.js
 
-test('profile: defaults have the v4 shape of §13.3 / §14.4 / §26 / §31', () => {
+test('profile: defaults have the v5 shape of §13.3 / §14.4 / §26 / §31 / §37', () => {
   const p = defaultProfile(NOW);
   assert.deepEqual(Object.keys(p), [
     'version', 'createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'upgrades', 'overclock', 'abilities', 'overclockOpen', 'characters', 'weapons',
     'selected', 'zonesUnlocked', 'stats', 'best', 'zoneBest', 'lastRunId', 'recentRunIds', 'settings', 'hints',
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'boostUntil', 'ads', 'seen',
     'mastery', 'weekly', // 2.1: appended, the fields of 2.0 keep their place
+    'relics', // 2.2: appended likewise
   ]);
   assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
-  assert.equal(PROFILE_VERSION, 4, '2.1 (step 3 → 4: mastery and weekly survive a way back to 2.0.x)');
+  assert.equal(PROFILE_VERSION, 5, '2.2 (step 4 → 5: the relics block and the five relic achievements survive a way back to 2.1.x)');
   assert.equal(p.version, PROFILE_VERSION);
   assert.equal(p.createdAt, NOW);
   assert.deepEqual(Object.keys(p.upgrades), Object.keys(CONFIG.shop.upgrades));
@@ -2394,6 +2395,7 @@ test('views: menuModel shape and content', () => {
   assert.deepEqual(Object.keys(m), [
     'credits', 'creditsText', 'heat', 'runHeat', 'heatCap', 'heatCapText', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'boost', 'version',
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
+    'relic', // 2.2: the RELIKT field
   ]);
   assert.equal(m.credits, 1234);
   assert.equal(m.creditsText, '1.234');

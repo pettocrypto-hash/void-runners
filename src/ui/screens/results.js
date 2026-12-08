@@ -29,6 +29,10 @@
 // after the pass row (masteryRowHtml): runner, +XP, level label, a level reached highlighted, the weapons.
 // Mastery part 2 (ARCHITECTURE §35): opts.weaponMarks (views.weaponMarksModel(profile) after the run) puts
 // each weapon's mastery mark I–X at its symbol in the weapon list (weaponsHtml).
+// 2.2 relics (PLAN-2.2.md §2): opts.relic (views.relicMarkModel(summary): { id, name, icon, color }, null without one)
+// → the mark 'RELIKT · Glasherz' in the kicker line (relicMarkHtml; that line then shows on short screens too, css
+// .vr-res-kicker.has-relic); reward.relicsUnlocked (RunReward: [{ id, name, icon, color }], also after a daily) → a
+// row 'Neues Relikt: …' per relic with where to put it on, after the unlock rows of zones and special attacks.
 // 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
@@ -68,7 +72,7 @@ import {
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normMasteryRun, normRunExtras, normWeaponMarks, runGoal } from '../models.js';
+import { normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, runGoal } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { NUM, t } from '../../core/i18n.js';
 
@@ -308,6 +312,15 @@ function rowAttrs(k, sound) {
   return `${sound ? ` data-sfx="${sound}"` : ''} style="--d:${ROW_START_MS + k * ROW_GAP_MS}ms"`;
 }
 
+/** 2.2 relics: the relic a run wore (a normalized mark, models.normRelicMark) in the kicker line – '' without one. */
+export function relicMarkHtml(m) {
+  if (!m) return '';
+  return (
+    `<span class="vr-rs-relic" style="--r:${m.color};--r-rgb:${hexToRgb(m.color)}">${icon(m.icon, null, { glow: false })}` +
+    `<span>${t('RELIKT')} · <b>${esc(m.name)}</b></span></span>`
+  );
+}
+
 function achievementRow(a, attrs = '', owned = null) {
   // 2.0 Phase 6: a skin reward gets its own line with "NEU"; credits / XP stay on the right
   const r = a.reward;
@@ -507,7 +520,7 @@ export function createResults(layer, ctx) {
     );
   }
 
-  function unlockHtml(reward) {
+  function unlockHtml(reward, relicsNew) {
     if (!reward) return '';
     let html = '';
     if (reward.zoneUnlocked != null && Number.isFinite(Number(reward.zoneUnlocked))) {
@@ -524,6 +537,12 @@ export function createResults(layer, ctx) {
       html +=
         `<div class="vr-unlock" style="--z:${c};--z-rgb:${hexToRgb(c)};--z2:${c}">` +
         `${icon(typeof a.icon === 'string' ? a.icon : 'sparkle', c)}<span><small>${t('Neue Spezialattacke')}</small><b>${esc(a.name)}</b></span></div>`;
+    }
+    // 2.2 relics: a relic this result unlocked (normRunExtras: normalized, each once) and where to put it on
+    for (const r of Array.isArray(relicsNew) ? relicsNew : []) {
+      html +=
+        `<div class="vr-unlock is-relic" style="--z:${r.color};--z-rgb:${hexToRgb(r.color)};--z2:${r.color}">` +
+        `${icon(r.icon, r.color)}<span><b>${esc(t('Neues Relikt: {0}', r.name))}</b><small>${t('Wähle es im Menü unter RELIKT.')}</small></span></div>`;
     }
     return html;
   }
@@ -691,6 +710,8 @@ export function createResults(layer, ctx) {
       : extracted && zoneDone
         ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
         : t('RUN BEENDET');
+    // 2.2 relics: never on a daily (it is always played without a relic)
+    const relicMark = s.daily ? '' : relicMarkHtml(normRelicMark(opts.relic));
 
     root.className = 'vr-screen vr-results ' + (extracted ? 'is-extracted' : 'is-dead');
     root.setAttribute('aria-label', title);
@@ -698,13 +719,13 @@ export function createResults(layer, ctx) {
       '<div class="vr-backdrop" aria-hidden="true"></div>' +
       '<div class="vr-res">' +
       '<header class="vr-res-head">' +
-      `<div class="vr-res-kicker">${kicker}</div>` +
+      `<div class="vr-res-kicker${relicMark ? ' has-relic' : ''}">${kicker}${relicMark}</div>` +
       `<h2 class="vr-res-title" data-text="${title}">${title}</h2>` +
       (sub.length ? `<div class="vr-res-sub">${sub.join('<i>·</i>')}</div>` : '') +
       (notes ? `<div class="vr-notes">${notes}</div>` : '') +
       '</header>' +
       '<div class="vr-res-body">' +
-      unlockHtml(reward) +
+      unlockHtml(reward, x.relicsUnlocked) +
       `<div class="vr-credits${kept < collected ? ' is-loss' : ''}${recordKeys.has('credits') ? ' is-record' : ''}"${recordKeys.has('credits') ? rec : ''}>` +
       `<div class="vr-cr-part"><small>${t('Gesammelt')}</small>` +
       `<b>${icon('credits', null, { glow: false })}<span class="vr-cr-a">0</span></b></div>` +

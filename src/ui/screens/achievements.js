@@ -17,9 +17,13 @@ const ACCENT = accentStyle('#ffd23f', '255, 210, 63');
 // the percent sign of the language, kept on one line with its number ('&nbsp;%' German, '%' English)
 const PCT = NUM.pct.replace(' ', '&nbsp;');
 
-/** "+500" credits chip, "Skin: Veteran" … from the reward (rewardText wins). */
+/** "+500" credits chip, "Skin: Veteran", a title … from the reward (rewardText wins). */
 export function rewardChips(reward, rewardText) {
-  if (rewardText) return `<span class="vr-rw-chip">${icon('gift', null, { glow: false })}${esc(rewardText)}</span>`;
+  // 2.2 relics: a reward that is only a title (the five relic achievements) gets the title chip – a medal, not the gift
+  const titleOnly = !!(reward && reward.title && !reward.credits && !reward.passXp && !reward.skin);
+  if (rewardText) {
+    return `<span class="vr-rw-chip${titleOnly ? ' is-title' : ''}">${icon(titleOnly ? 'medal' : 'gift', null, { glow: false })}${esc(rewardText)}</span>`;
+  }
   if (!reward) return '';
   let s = '';
   if (reward.credits) s += `<span class="vr-rw-chip is-cr">${icon('credits', null, { glow: false })}+${fmtInt(reward.credits)}</span>`;
@@ -29,6 +33,7 @@ export function rewardChips(reward, rewardText) {
     const c = (sk && sk.color) || '#ffd23f';
     s += `<span class="vr-rw-chip is-skin" style="--s:${c}">${icon('ship', c, { glow: false })}${esc(sk ? sk.name : reward.skin)}</span>`;
   }
+  if (reward.title) s += `<span class="vr-rw-chip is-title">${icon('medal', null, { glow: false })}${esc(reward.title)}</span>`;
   return s;
 }
 

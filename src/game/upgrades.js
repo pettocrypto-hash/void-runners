@@ -2,6 +2,8 @@
 // and boss chests (§13.1): a chest offer ('TRUHE', world.choiceSource = 'chest') guarantees a possible
 // evolution, prefers owned items and raises them by CONFIG.chest.levels at once (rarity one tier up).
 // Chests take precedence over pending level-ups.
+// 2.2 relics (world.rules, game/rules.js): Eine Waffe keeps the run to its start weapon (weaponSlots), raises it by
+// weaponSteps levels per level-up card (chests keep theirs) and deals no credit filler (creditFill).
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { createWeapon, refreshWeapon } from './weapons.js';
@@ -134,20 +136,28 @@ export function isWeaponUnlocked(world, id) {
   return Array.isArray(list) && list.indexOf(id) >= 0;
 }
 
+/** 2.2 relics: the weapons a run may carry (Eine Waffe: 1, the start weapon). */
+function slotsOf(world) {
+  return world.rules && world.rules.weaponSlots > 0 ? world.rules.weaponSlots : CONFIG.run.weaponSlots;
+}
+
 /** All non-evolution options for the current build, with selection weights. */
 function collectOptions(world, cards, weights) {
   const cw = CONFIG.cards.weights;
   const run = CONFIG.run;
+  const slots = slotsOf(world);
+  const steps = world.rules ? world.rules.weaponSteps : 1; // 2.2 relics: Eine Waffe's levels per card
   for (const id in CONFIG.weapons) {
     const cfg = CONFIG.weapons[id];
     const w = findWeapon(world, id);
     if (w === null) {
-      if (world.weapons.length < run.weaponSlots && isWeaponUnlocked(world, id)) {
+      if (world.weapons.length < slots && isWeaponUnlocked(world, id)) {
         cards.push(weaponCard(id, 1, true));
         weights.push(cw.newWeapon);
       }
     } else if (w.level < cfg.maxLevel) {
-      cards.push(weaponCard(id, w.level + 1, false));
+      const c = weaponCard(id, w.level + 1, false);
+      cards.push(steps > 1 ? jumpCard(c, cfg, w.level, steps) : c);
       weights.push(cw.upgrade);
     }
   }
@@ -223,17 +233,35 @@ function chestCard(card, cfg, from, steps) {
   return card;
 }
 
+/**
+ * 2.2 relics (Eine Waffe): turns the +1 card of an owned weapon into a +steps card (capped) – like chestCard, but
+ * with the rarity of the level reached instead of a tier up. The level row already shows 'Stufe 1 → 3' (card.steps).
+ */
+function jumpCard(card, cfg, from, steps) {
+  const to = Math.min(cfg.maxLevel, from + steps);
+  if (to - from > 1) {
+    card.level = to;
+    card.desc = multiLevelDesc(cfg.levels, from, to);
+    card.steps = to - from;
+    card.rarity = weaponRarity(to, false);
+  } else {
+    card.steps = 1;
+  }
+  return card;
+}
+
 /** Chest options: owned items first (upgraded by CONFIG.chest.levels), new ones rarely. */
 function collectChestOptions(world, cards, weights) {
   const cw = CONFIG.cards.weights;
   const ch = CONFIG.chest;
   const run = CONFIG.run;
   const steps = ch.levels;
+  const slots = slotsOf(world);
   for (const id in CONFIG.weapons) {
     const cfg = CONFIG.weapons[id];
     const w = findWeapon(world, id);
     if (w === null) {
-      if (world.weapons.length < run.weaponSlots && isWeaponUnlocked(world, id)) {
+      if (world.weapons.length < slots && isWeaponUnlocked(world, id)) {
         cards.push(chestCard(weaponCard(id, 1, true), cfg, 0, steps));
         weights.push(cw.newWeapon * ch.newWeight);
       }
@@ -314,7 +342,9 @@ function dealOffer(world, avoid, chest) {
     if (stale !== null) stale.splice(pick, 1);
   }
   if (choices.length < n) choices.push(healCard());
-  if (choices.length < n) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
+  // 2.2 relics (Eine Waffe): one weapon completes the build ~20 levels early – a credit filler on every later level
+  // would be a hidden credit bonus (rules.creditFill false: the heal card alone)
+  if (choices.length < n && !(world.rules && world.rules.creditFill === false)) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
   world.levelChoices = choices;
   return choices;
 }

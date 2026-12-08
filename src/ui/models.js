@@ -171,16 +171,19 @@ export function wholePct(v) {
   return Math.min(100, Math.round(p === 1 ? 100 : p));
 }
 
-/** Reward object { credits?, passXp?, skin? } (or a plain credits number) → normalized, or null. */
+/** Reward object { credits?, passXp?, skin?, title? } (or a plain credits number) → normalized, or null. */
 export function normReward(r) {
-  if (typeof r === 'number') return Number.isFinite(r) && r > 0 ? { credits: Math.floor(r), passXp: 0, skin: '' } : null;
+  if (typeof r === 'number') return Number.isFinite(r) && r > 0 ? { credits: Math.floor(r), passXp: 0, skin: '', title: '' } : null;
   const src = obj(r);
   if (!src) return null;
   const credits = int0(src.credits);
   const passXp = int0(src.passXp ?? src.xp);
   const skin = str(src.skin);
-  if (!credits && !passXp && !skin) return null;
-  return { credits, passXp, skin };
+  // 2.2 relics: a title is a reward of its own (the relic achievements give one, never credits) – before, a
+  // { title } reward normalised to null and ERFOLGE lost it
+  const title = str(src.title);
+  if (!credits && !passXp && !skin && !title) return null;
+  return { credits, passXp, skin, title };
 }
 
 // --- menu ------------------------------------------------------------------------------------
@@ -252,6 +255,8 @@ export function normMenuExtras(m) {
     // 2.0 global leaderboard tile (only shown while main.js passes onRanking)
     ranking: obj(src.ranking) ? { registered: src.ranking.registered === true, rank: int0(src.ranking.rank) || null } : null,
     offer: of ? { id: str(of.id, 'starter'), name: str(of.name, t('Starterpaket')), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
+    // 2.2 relics: the RELIKT field under the zones – null (hidden) until the first relic is unlocked
+    relic: normRelicField(src.relic),
   };
 }
 
@@ -716,6 +721,12 @@ export function normRunExtras(reward) {
       : null,
     notes: arr(r.notes),
     adDouble: ad ? { available: ad.available === true, done: ad.done === true || ad.doubled === true } : null,
+    // 2.2 relics: the relics this result unlocked (RunReward.relicsUnlocked, their achievement came with it) – each
+    // one once; the mark of the relic the run wore comes as the results option `relic`, not from here
+    relicsUnlocked: arr(r.relicsUnlocked)
+      .slice(0, 8)
+      .map(normRelicMark)
+      .filter((m, i, all) => m && all.findIndex((x) => x && x.id === m.id) === i),
   };
 }
 
@@ -1008,4 +1019,94 @@ export function normMasteryRun(v) {
   if (!runner && !weapons.length) return null;
   const levelUps = arr(src.levelUps).filter((u) => obj(u) && int0(u.level) > 0).length;
   return { runner, weapons, levelUps };
+}
+
+// --- 2.2 relics -------------------------------------------------------------------------------
+// PLAN-2.2.md §2: the menu's RELIKT field, the picker sheet (screens/relics.js) and the results mark. A relic id ends
+// up in data-relic attributes and in the onPick callback, so only plain ids pass.
+
+const RELIC_NONE_ICON = 'close';
+const RELIC_NONE_COLOR = '#8a96b8';
+
+/** A relic id ('glass', 'solo', …) or null: a letter first, then at most 31 letters, digits, '_' or '-'. */
+export function relicId(v) {
+  return typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(v) ? v : null;
+}
+
+/** relics.relicMark / views.relicMarkModel / RunReward.relicsUnlocked[i] → null | { id, name, icon, color }. */
+export function normRelicMark(v) {
+  const src = obj(v);
+  const id = src ? relicId(src.id) : null;
+  if (!id) return null;
+  return { id, name: str(src.name, id), icon: icon0(src.icon, 'trophy'), color: safeColor(src.color) || '#3ef6ff' };
+}
+
+/**
+ * MenuModel.relic → null (the field stays hidden) | { id: relicId | null, name, icon, color, note }. id null or ''
+ * is the field without a relic ('Kein Relikt'); a missing or unusable id hides the field.
+ */
+export function normRelicField(v) {
+  const src = obj(v);
+  if (!src || !has(src, 'id')) return null;
+  if (src.id === null || src.id === '') {
+    return {
+      id: null,
+      name: str(src.name, t('Kein Relikt')),
+      icon: icon0(src.icon, RELIC_NONE_ICON),
+      color: safeColor(src.color) || RELIC_NONE_COLOR,
+      note: nbsp(str(src.note)),
+    };
+  }
+  const mark = normRelicMark(src);
+  return mark ? { ...mark, note: nbsp(str(src.note)) } : null;
+}
+
+/**
+ * views.relicsModel → { selected: relicId | null, rows: [Row], info: [string] } for the picker. rows[0] is always
+ * the row without a relic; relic rows need a usable, unique id; only `unlocked: true` rows can be picked, and at most
+ * one row is selected – an unlocked one, or the row without a relic.
+ */
+export function normRelics(v) {
+  const src = obj(v) || {};
+  const list = arr(src.rows).slice(0, 16).map(obj).filter(Boolean);
+  const blank = list.find((r) => r.id === null || r.id === '') || {};
+  const rows = [
+    {
+      id: null,
+      name: str(blank.name, t('Kein Relikt')),
+      desc: nbsp(str(blank.desc)),
+      icon: icon0(blank.icon, RELIC_NONE_ICON),
+      color: safeColor(blank.color) || RELIC_NONE_COLOR,
+      unlocked: true,
+      selected: false,
+    },
+  ];
+  for (const r of list) {
+    const mark = normRelicMark(r);
+    if (!mark || rows.some((x) => x.id === mark.id)) continue;
+    rows.push({
+      ...mark,
+      bad: nbsp(str(r.bad)),
+      good: nbsp(str(r.good)),
+      unlocked: r.unlocked === true,
+      selected: false,
+      lockText: str(r.lockText, t('Gesperrt')),
+      lockDesc: nbsp(str(r.lockDesc)),
+      goal: nbsp(str(r.goal)),
+      won: r.won === true,
+      rewardText: str(r.rewardText),
+      note: nbsp(str(r.note)),
+    });
+  }
+  const pickable = (id) => id !== null && rows.some((x) => x.unlocked && x.id === id);
+  // the model's own `selected` decides; the row flags only stand in when it is missing
+  const flagged = list.find((r) => r.selected === true && pickable(relicId(r.id)));
+  const want = has(src, 'selected') ? relicId(src.selected) : flagged ? relicId(flagged.id) : null;
+  const selected = pickable(want) ? want : null;
+  for (const row of rows) row.selected = row.id === selected;
+  const info = arr(src.info)
+    .filter((s) => typeof s === 'string' && s)
+    .slice(0, 4)
+    .map(nbsp);
+  return { selected, rows, info };
 }

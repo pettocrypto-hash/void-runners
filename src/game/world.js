@@ -15,6 +15,7 @@ import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
 import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
+import { buildRules } from './rules.js';
 
 /**
  * 2.1: the highest heat a run in `zone` plays at (zone.heatMax, never above CONFIG.heat.max; a zone without one:
@@ -83,9 +84,12 @@ function heatMods(zone, zoneIndex, heat, daily) {
 
 /**
  * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
- *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null }
+ *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null, relic = null }
  * heat (2.1): a run plays at most at its zone's heat cap (CONFIG.zones[i].heatMax); world.heat, the run summary
  *   and everything derived from them carry that heat, not the heat passed in.
+ * relic (2.2, PLAN-2.2.md §2): a CONFIG.relics id → world.rules (game/rules.js buildRules: plain numbers, a fresh
+ *   object) and summary.relic. Ignored in the daily and for anything that is not a relic id (world.rules null, the
+ *   run as without it); the simulation checks no unlock (meta/relics.js runRelic does).
  * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
  *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id],
  *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1),
@@ -149,6 +153,8 @@ export function createWorld(opts = {}) {
   const rawHeat = Math.floor(Number(opts.heat));
   const heat = daily || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
   const meta = daily ? null : opts.meta || null;
+  // 2.2 relics: the run's rules – null for a normal run, the daily and a garbage id (every consumer tests for it)
+  const rules = buildRules(opts.relic, { daily });
   const rng = new RNG(seed);
   const pools = createEnemyPools();
   const enemyKills = {};
@@ -186,6 +192,7 @@ export function createWorld(opts = {}) {
     characterId,
     character: CONFIG.characters[characterId],
     meta,
+    rules, // 2.2 relics (game/rules.js): null or { id, maxHp, damage, cooldown, weaponSlots, … } – never in world.mods
     mods: heatMods(zone, zoneIndex, heat, daily),
     player: createPlayer(characterId, opts.skin),
     enemies: pools.enemies,
@@ -228,12 +235,14 @@ export function createWorld(opts = {}) {
     portalsOpened: 0,
     portalsDeclined: 0,
     extractedAt: null,
-    nextPortalAt: firstPortalAt(),
+    // 2.2 relics: Zeitdruck moves the zone boss – and with it the portal slot it takes – to rules.bossAt
+    nextPortalAt: firstPortalAt(rules !== null && rules.bossAt > 0 ? rules.bossAt : CONFIG.bosses.zoneAt),
     // stage 2: bosses (bosses.js) and chests
     boss: null, // the boss shown in bossBar (enemy object) or null
     bossBar: null, // null | { name, title, kind, hp, maxHp, phase, color, accent }
     bossState: createBossState(), // internal
-    nextMiniBossAt: CONFIG.bosses.miniFirstAt,
+    // 2.2 relics: Zeitdruck's first mini-boss (then every CONFIG.bosses.miniEvery as usual)
+    nextMiniBossAt: rules !== null && rules.miniFirstAt > 0 ? rules.miniFirstAt : CONFIG.bosses.miniFirstAt,
     zoneBossDone: false,
     miniBossKills: 0,
     payCarry: 0, // 2.1.2: the daily's credit drops not yet paid as a whole credit (pickups.dropCredit)
@@ -242,7 +251,8 @@ export function createWorld(opts = {}) {
     pendingChests: 0,
     chestsOpened: 0,
     // 2.0 Phase 5: special abilities (abilities.js) – levels, cooldowns, the dash and the storm
-    abilities: createAbilities(meta, opts.lockedAbilities), // 2.0: not unlocked yet (main.js, shop.js lockedAbilities)
+    // 2.0: not unlocked yet (main.js, shop.js lockedAbilities); 2.2 relics: Stille locks every one for the run
+    abilities: createAbilities(meta, rules !== null && rules.noAbilities ? CONFIG.abilities.order : opts.lockedAbilities),
   };
   recomputeStats(world);
   world.player.hp = world.stats.maxHp;
@@ -370,7 +380,10 @@ function deathContext(world) {
   };
 }
 
-/** RunSummary (§5.8 + §13.2 + §14.3). A run that has not ended yet reports outcome 'dead'. */
+/**
+ * RunSummary (§5.8 + §13.2 + §14.3). A run that has not ended yet reports outcome 'dead'.
+ * 2.2 relics: + relic (the CONFIG.relics id) – only when one was worn: the daily replay compares the whole summary.
+ */
 export function getRunSummary(world) {
   const outcome = world.state === 'extracted' ? 'extracted' : 'dead';
   const retention = outcome === 'extracted' ? 1 : world.retention;
@@ -380,7 +393,7 @@ export function getRunSummary(world) {
     const w = world.weapons[i];
     weapons.push({ id: w.id, level: w.level, evolved: w.evolved, damage: Math.round(w.damage) });
   }
-  return {
+  const out = {
     outcome,
     time: world.time,
     kills: world.kills,
@@ -418,5 +431,7 @@ export function getRunSummary(world) {
     abilitiesUsed: { ...world.abilities.used }, // 2.0 Phase 5: { nova, dash, storm } uses this run
     deathContext: outcome === 'dead' ? deathContext(world) : null, // stage 3 (near-miss notes)
   };
+  if (world.rules) out.relic = world.rules.id;
+  return out;
 }
 

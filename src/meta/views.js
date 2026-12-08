@@ -22,6 +22,8 @@
 //                                 weapon symbols of the cards and the results; ShopModel.weapons[i].mastery is the same)
 //   masteryModel(profile) → MasteryModel (2.1, shape at the function) · masteryRunModel(reward.mastery) →
 //                                 the results row's model, null when the run brought no mastery XP
+//   relicsModel(profile) → RelicsModel (2.2, the relic picker; shape below) · relicMarkModel(summary) →
+//                                 { id, name, icon, color } of the relic a run wore (results), null without one
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
@@ -64,8 +66,18 @@
 //           theme: { index, name } (stage 4: the season's skin theme, e.g. 'Tiefsee') },
 //   collectionPct, collectionBadge (entries unlocked since the book was last opened),
 //   achievements: { unlocked, total, badge (unlocked since the list was last opened) },
-//   offer: null | { id: 'starter', name, desc, price } }   the one-time starter pack offer (price =
+//   offer: null | { id: 'starter', name, desc, price },   the one-time starter pack offer (price =
 //          productPrice: none while the store's list lacks it – then there is no offer)
+//   relic: null | { id: relicId | null, name, icon, color, note } }   2.2 the menu's RELIKT field: null (hidden) while
+//          no relic is unlocked; id = the relic the next run wears (relics.selectedRelic), null = none ('Kein Relikt');
+//          note 'Im Ion-Sturm ohne Wirkung' when the relic does nothing in the selected zone, else ''
+// RelicsModel = { selected: relicId | null, rows: [Row], info: [string, string] }   (2.2)
+//   rows[0] = { id: null, name 'Kein Relikt', desc, icon 'close', color, unlocked: true, selected } (no relic), then
+//   one per CONFIG.relics.order: { id, name, bad (the drawback), good (the advantage), icon, color, unlocked,
+//     selected, lockText 'Freischalten: Erfolg „Overseer offline“', lockDesc (that achievement's desc), goal (the
+//     relic achievement's desc), won (its achievement unlocked), rewardText 'Titel „Glasläufer“', note ('Im
+//     Ion-Sturm ohne Wirkung' for a relic that does nothing in some zone, else '') }
+//   info = the two rules lines: no credit bonus; not on the global leaderboard, the daily is always without a relic
 // DailyModel = { title, day, seed, endsInMs, endsInText,
 //   character: { id, name, title, color, borrowed (not owned: lent for the day) },
 //   zone: { index, name, palette, bossName, borrowed (not unlocked) },
@@ -120,7 +132,8 @@
 //   heat = the profile's heat (daily: the run's,
 //   unchanged by either choice); nextThreat = the next mini-boss or zone boss due within the next
 //   60 s of sim time (world.nextMiniBossAt – null = none, missing = config schedule – and
-//   CONFIG.bosses.zoneAt unless world.zoneBossDone / bossKilled), else null; heatStep =
+//   CONFIG.bosses.zoneAt, 2.2: world.rules.bossAt for a relic that moves it, unless world.zoneBossDone /
+//   bossKilled), else null; heatStep =
 //   heatStep(heat, heatAfterExtract): what extracting costs the next runs (null: daily / max heat).
 //
 // Character bars are computed from CONFIG.characters[id].mods only (start weapons don't compare):
@@ -133,7 +146,7 @@
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { DAY_MS, dayKey, formatCountdown, msUntilNextDay } from '../core/time.js';
-import { achievementCounts } from './achievements.js';
+import { achievementCounts, isAchievementUnlocked } from './achievements.js';
 import { passView } from './battlepass.js';
 import { collectionCount, collectionPct } from './collection.js';
 import { skinsView } from './cosmetics.js';
@@ -160,6 +173,7 @@ import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
 import { boostInfo, defaultProfile } from './profile.js';
 import { heatBossText, heatCapText, heatInfo, nextHeat, runHeat } from './progression.js';
+import { RELIC_IDS, relicActiveIn, relicDef, relicMark, relicUnlocked, runRelicOf, selectedRelic, unlockedRelics } from './relics.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
@@ -813,6 +827,7 @@ export function menuModel(profile, now, products) {
     collectionBadge: Math.max(0, collected - (finite(seenOf(p).collection) ? seenOf(p).collection : 0)),
     achievements: { unlocked: ach.unlocked, total: ach.total, badge: Math.max(0, ach.unlocked - (finite(seenOf(p).achievements) ? seenOf(p).achievements : 0)) },
     offer: offerModel(p, products),
+    relic: relicMenu(p, zone.index), // 2.2: the RELIKT field (null = hidden until the first relic is unlocked)
   };
 }
 
@@ -1148,7 +1163,8 @@ export function nextThreat(world) {
   const zi = Number(w.zoneIndex);
   const zone = isObj(w.zone) ? w.zone : CONFIG.zones[Number.isInteger(zi) && zi >= 0 && zi < CONFIG.zones.length ? zi : 0];
   const zoneBoss = zone && typeof zone.boss === 'string' && hasOwn(B, zone.boss) ? B[zone.boss] : null;
-  const zoneAt = Number(B.zoneAt);
+  // 2.2 relics: Zeitdruck moves the zone boss (world.rules.bossAt; 0 = CONFIG's time)
+  const zoneAt = isObj(w.rules) && finite(w.rules.bossAt) && w.rules.bossAt > 0 ? w.rules.bossAt : Number(B.zoneAt);
   if (zoneBoss && w.zoneBossDone !== true && w.bossKilled !== true && zoneAt > now && zoneAt - now <= THREAT_WINDOW) {
     threat = { kind: 'zone', id: zone.boss, name: String(zoneBoss.name || ''), inSeconds: Math.ceil(zoneAt - now) };
     at = zoneAt;
@@ -1390,4 +1406,69 @@ export function masteryRunModel(mastery) {
     .filter(Boolean)
     .slice(0, 20);
   return { xp: whole(m.xp), runner, weapons, levelUps };
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.2 relics (PLAN-2.2.md §2, meta/relics.js): the menu's RELIKT field, the picker and the results mark. The unlocks
+// follow from the achievements; the profile keeps only the choice and the wins.
+
+const RELIC_NONE = { icon: 'close', color: '#8a96b8' }; // the row and the field without a relic
+
+function achievementById(id) {
+  const list = Array.isArray(CONFIG.achievements) ? CONFIG.achievements : [];
+  for (const a of list) if (isObj(a) && typeof id === 'string' && a.id === id) return a;
+  return null;
+}
+
+/** 'Im Ion-Sturm ohne Wirkung' when relic `id` does nothing in zone `zoneIndex` (an index) or in some zone (no index). */
+function relicNote(id, zoneIndex) {
+  const quiet = Number.isInteger(zoneIndex) ? !relicActiveIn(id, zoneIndex) : CONFIG.zones.some((z, i) => !relicActiveIn(id, i));
+  return quiet ? t('Im Ion-Sturm ohne Wirkung') : '';
+}
+
+/** MenuModel.relic: null while no relic is unlocked (the field stays hidden), else what the next run wears. */
+function relicMenu(p, zoneIndex) {
+  if (unlockedRelics(p).length === 0) return null;
+  const mark = relicMark(selectedRelic(p));
+  if (!mark) return { id: null, name: t('Kein Relikt'), icon: RELIC_NONE.icon, color: RELIC_NONE.color, note: '' };
+  return { ...mark, note: relicNote(mark.id, zoneIndex) };
+}
+
+export function relicsModel(profile) {
+  const p = isObj(profile) ? profile : defaultProfile(0);
+  const sel = selectedRelic(p);
+  const rows = [{ id: null, name: t('Kein Relikt'), desc: t('Ein normaler Run ohne Sonderregeln.'), icon: RELIC_NONE.icon, color: RELIC_NONE.color, unlocked: true, selected: sel === null }];
+  for (const id of RELIC_IDS) {
+    const def = relicDef(id);
+    const mark = relicMark(id);
+    const lock = achievementById(def.unlock);
+    const win = achievementById(def.win);
+    const title = win && isObj(win.reward) && typeof win.reward.title === 'string' ? win.reward.title : '';
+    rows.push({
+      id,
+      name: mark.name,
+      bad: typeof def.bad === 'string' ? def.bad : '',
+      good: typeof def.good === 'string' ? def.good : '',
+      icon: mark.icon,
+      color: mark.color,
+      unlocked: relicUnlocked(p, id),
+      selected: id === sel,
+      lockText: t('Freischalten: Erfolg „{0}“', lock && typeof lock.name === 'string' ? lock.name : ''),
+      lockDesc: lock && typeof lock.desc === 'string' ? lock.desc : '',
+      goal: win && typeof win.desc === 'string' ? win.desc : '',
+      won: win !== null && isAchievementUnlocked(p, win.id),
+      rewardText: title ? t('Titel „{0}“', title) : '',
+      note: relicNote(id),
+    });
+  }
+  return {
+    selected: sel,
+    rows,
+    info: [t('Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.'), t('Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.')],
+  };
+}
+
+/** The results mark of the relic a run wore: { id, name, icon, color }, null without one (and for a daily). */
+export function relicMarkModel(summary) {
+  return relicMark(runRelicOf(summary));
 }

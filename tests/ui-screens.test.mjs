@@ -15,7 +15,10 @@
 // - the menu's "+" skin chip opens the shop (was a ReferenceError), hub labels that clip get a
 //   short form or a fitted font (six tiles once RANGLISTE is live) that stays inside its tile with
 //   whole-pixel measurements, "…" only at the 9 px floor;
-// - the canvas label follows the language, the install texts speak both.
+// - the canvas label follows the language, the install texts speak both;
+// - 2.2 relics: the RELIKT field in its own slot after .vr-zones (landscape: the left half under the runner card,
+//   34 / 28 px), the picker in two columns in landscape, the results mark whose kicker line shows on short screens
+//   (behaviour: relics-ui.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -104,6 +107,14 @@ const CARDS = [
   { kind: 'passive', id: 'overclock', level: 1, maxLevel: 5, name: 'Übertakter', desc: 'Abklingzeit -7 %.', icon: 'overclock', color: '#ff9f1c', rarity: 'common' },
 ];
 const SETTINGS = { music: true, sfx: true, vibration: false, control: 'fixed', showFps: false, orientation: 'landscape' };
+// 2.2 relics: OVERSEER beaten (Glasherz) and a first evolution (Eine Waffe) unlocked, Glasherz worn – the menu's
+// RELIKT field and the picker; the results of a Glasherz run that unlocked Eine Waffe (the mark, a "Neues Relikt" row)
+const RELIC_PROFILE = P.defaultProfile();
+RELIC_PROFILE.achievements = { ...RELIC_PROFILE.achievements, boss1: NOW - 500, evolve1: NOW - 400 };
+RELIC_PROFILE.relics = { selected: 'glass', wins: {} };
+const RELIC_SUMMARY = { ...SUMMARY, relic: 'glass' };
+const relicResults = (ui) =>
+  ui.showResults(RELIC_SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: { ...REWARD, relicsUnlocked: [V.relicMarkModel({ relic: 'solo' })] }, relic: V.relicMarkModel(RELIC_SUMMARY) });
 
 /** Every screen (and the states the landscape sheet styles) once, each on its own page. */
 function renderAll(landscape) {
@@ -125,8 +136,10 @@ function renderAll(landscape) {
   });
   add((ui) => ui.showMenu(menuModel(WITH_EXTRAS), handlers()));
   add((ui) => ui.showMenu(menuModel({ mining: null }), handlers()));
+  add((ui) => ui.showMenu(V.menuModel(RELIC_PROFILE, NOW), handlers())); // 2.2: the RELIKT field, a relic worn
   add((ui) => ui.showLevelUp(CARDS, { onPick: noop, rerolls: 2, onReroll: noop, world: { weapons: [{ id: 'plasma', level: 3 }], passives: {} } }));
   add((ui) => ui.showResults(SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: REWARD }));
+  add(relicResults); // 2.2: the relic mark in the kicker, a "Neues Relikt" row
   add((ui) => ui.showPause(SETTINGS, { onResume: noop, onRestart: noop, onQuit: noop, onSetting: noop, retention: 0.45 }));
   add((ui) => ui.showSettings(SETTINGS, { onSetting: noop, onClose: noop, profileName: 'Max', onName: noop, onRestore: noop, orientation: true }));
   for (const tab of ['upgrades', 'characters', 'weapons', 'spezial', 'skins', 'premium']) {
@@ -138,6 +151,7 @@ function renderAll(landscape) {
   add((ui) => ui.showLogin(V.loginModel(PROFILE, NOW), handlers()));
   add((ui) => ui.showCollection(CO.collectionView(PROFILE), handlers()));
   add((ui) => ui.showMastery(V.masteryModel(PROFILE), handlers())); // 2.1
+  add((ui) => ui.showRelics(V.relicsModel(RELIC_PROFILE), handlers())); // 2.2: the relic picker
   add((ui) => ui.showAchievements(AC.achievementsView(PROFILE), handlers()));
   add((ui) => ui.showAchievements([], handlers()));
   add((ui) => ui.showPass(BP.passView(PROFILE, NOW), handlers()));
@@ -660,6 +674,103 @@ test('landscape results: the head scrolls on its own – title and notes never s
   const p = page(false);
   p.ui.showResults(SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: REWARD });
   assert.equal(valueOf(CSS, p.doc.querySelector('.vr-res-head'), 'overflow-y', { w: 360, h: 780 }), undefined, 'portrait: the body scrolls, as before');
+});
+
+// --- 2.2 relics: the RELIKT field in the menu grid, the picker in landscape, the results mark ---------------
+
+// Lead, browser check 08.12.2026: as the last child of .vr-zones (the right half in landscape) the field pushed START
+// under the screen edge – all of it at 640 × 360, by 2 px (and the menu scrolled) at 740 / 800 × 360. Its own slot
+// after the zone block keeps the portrait place and moves it under the runner card in landscape, where the left half
+// has the room: START sat at 296–348 px at 640 / 740 / 800 × 360 then, as without the field.
+test('menu (2.2 relics): the RELIKT field in its own slot after .vr-zones – portrait under the zone tiles, landscape in the left half under the runner card; 34 px, 28 px on the second fit level', () => {
+  for (const landscape of [false, true]) {
+    const env = landscape ? LAND : { w: 360, h: 640 };
+    const { doc, ui } = page(landscape);
+    ui.showMenu(V.menuModel(RELIC_PROFILE, NOW), handlers());
+    const menu = doc.querySelector('.vr-menu');
+    const inner = doc.querySelector('.vr-menu-in');
+    const zones = doc.querySelector('.vr-zones');
+    const slot = doc.querySelector('.vr-menu-relic');
+    const field = doc.querySelector('.vr-relic-field');
+    assert.ok(field, `${env.w}×${env.h}: the field is there`);
+    assert.equal(field.parentNode, slot, 'in its slot');
+    assert.equal(slot.parentNode, inner, 'the slot is a child of .vr-menu-in');
+    assert.equal(zones.nextElementSibling, slot, 'right after the zone block (portrait: under the zone tiles)');
+    assert.equal(zones.querySelector('.vr-relic-field'), null, 'never inside the zone block');
+    assert.ok(menu.classList.contains('has-relic'));
+    assert.equal(field.getAttribute('data-act'), 'relic');
+    assert.ok(field.classList.contains('is-on') && /Glasherz/.test(field.textContent));
+    assert.equal(valueOf(CSS, field, 'width', env), '100%', 'the slot\'s whole width');
+    assert.equal(valueOf(CSS, field, 'min-height', env), '34px');
+    // the name never shrinks beside the note ('Storm Fro…' at 640 × 360 with flex-shrink 1); the note gives way
+    assert.equal(valueOf(CSS, field.querySelector('.vr-relic-v b'), 'flex', env), '0 0 auto');
+    assert.equal(valueOf(CSS, zones, 'display', env), 'grid');
+    if (landscape) {
+      const { rows } = checkGrid(inner, LAND, 'menu with the RELIKT field');
+      assert.equal(valueOf(CSS, slot, 'grid-area', env), 'relic');
+      assert.deepEqual(rows.map((r) => r[0]), ['top', 'hero', 'hero', 'relic', 'skin'], 'the left half: top bar, runner card, RELIKT, skins');
+      assert.deepEqual(rows.map((r) => r[1]), ['mine', 'zones', 'foot', 'foot', 'foot'], 'the right half as without the field');
+    } else assert.equal(valueOf(CSS, inner, 'display', env), 'flex', 'portrait: the column in document order');
+    menu.classList.add('is-tight');
+    assert.equal(valueOf(CSS, field, 'min-height', env), '34px', 'the first fit level keeps it');
+    menu.classList.add('is-tighter');
+    assert.equal(valueOf(CSS, field, 'min-height', env), '28px', 'the second fit level: 28 px');
+  }
+  for (const landscape of [false, true]) {
+    const plain = page(landscape);
+    plain.ui.showMenu(menuModel(), handlers());
+    assert.equal(plain.doc.querySelector('.vr-relic-field'), null, 'no relic unlocked: no field');
+    const slot = plain.doc.querySelector('.vr-menu-relic');
+    assert.equal(slot.hidden, true, 'its slot is hidden');
+    assert.ok(!plain.doc.querySelector('.vr-menu').classList.contains('has-relic'));
+    if (landscape) {
+      assert.equal(valueOf(CSS, slot, 'display', LAND), 'none');
+      const { rows } = checkGrid(plain.doc.querySelector('.vr-menu-in'), LAND, 'menu without the RELIKT field');
+      assert.deepEqual(rows.map((r) => r.join(' ')), ['top mine', 'hero zones', 'hero foot', 'skin foot'], 'the four rows of 2.1.4');
+    }
+  }
+});
+
+test('relics sheet (2.2): portrait – one column, the rules lines above ZURÜCK; landscape – two columns like the other sheet lists, the lines beside it', () => {
+  const portrait = page(false);
+  portrait.ui.showRelics(V.relicsModel(RELIC_PROFILE), handlers());
+  const P0 = { w: 360, h: 640 };
+  assert.equal(valueOf(CSS, portrait.doc.querySelector('.vr-relics .vr-sheet-body'), 'display', P0), 'flex');
+  assert.equal(valueOf(CSS, portrait.doc.querySelector('.vr-relics .vr-sheet-foot'), 'flex-direction', P0), 'column');
+  const land = page(true);
+  land.ui.showRelics(V.relicsModel(RELIC_PROFILE), handlers());
+  for (const env of [LAND, { w: 740, h: 360 }]) {
+    const body = land.doc.querySelector('.vr-relics .vr-sheet-body');
+    assert.equal(valueOf(CSS, body, 'display', env), 'grid', `${env.w}×${env.h}`);
+    assert.equal(tracks(valueOf(CSS, body, 'grid-template-columns', env)).length, 2);
+    assert.equal(valueOf(CSS, land.doc.querySelector('.vr-relics .vr-sheet-foot'), 'flex-direction', env), 'row');
+    assert.equal(valueOf(CSS, land.doc.querySelector('.vr-rl-info'), 'min-width', env), '0');
+  }
+  assert.equal(land.doc.querySelectorAll('.vr-rl-row').length, 6);
+  // the other sheets keep their footer as it was
+  const missions = page(true);
+  missions.ui.showMissions(V.missionsModel(PROFILE, NOW), handlers());
+  assert.notEqual(valueOf(CSS, missions.doc.querySelector('.vr-sheet-foot'), 'flex-direction', LAND), 'column');
+});
+
+test('results (2.2 relics): the kicker line with the relic mark shows on short screens and in landscape – the plain kicker stays hidden there', () => {
+  for (const landscape of [false, true]) {
+    const short = landscape ? LAND : { w: 360, h: 640 };
+    const withRelic = page(landscape);
+    relicResults(withRelic.ui);
+    const kicker = withRelic.doc.querySelector('.vr-res-kicker');
+    assert.ok(kicker.classList.contains('has-relic') && kicker.querySelector('.vr-rs-relic'));
+    assert.equal(valueOf(CSS, kicker, 'display', short), 'flex', `${short.w}×${short.h}: the mark is seen`);
+    assert.equal(valueOf(CSS, kicker, 'display', { w: 360, h: 780 }), 'flex');
+    assert.ok(withRelic.doc.querySelector('.vr-res-body > .vr-unlock.is-relic'), 'the "Neues Relikt" row');
+    assert.equal(valueOf(CSS, withRelic.doc.querySelector('.vr-unlock.is-relic small'), 'text-transform', short), 'none', 'its sub line is a sentence');
+    const plain = page(landscape);
+    plain.ui.showResults(SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: REWARD });
+    assert.equal(valueOf(CSS, plain.doc.querySelector('.vr-res-kicker'), 'display', short), 'none', 'without a relic: as before');
+  }
+  const land = page(true);
+  relicResults(land.ui);
+  checkGrid(land.doc.querySelector('.vr-res'), LAND, 'results with a relic');
 });
 
 // --- results ribbon (texts-i18n #4), sheet titles (ui-screens #6) ----------------------------------

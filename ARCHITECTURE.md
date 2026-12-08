@@ -2813,6 +2813,7 @@ Ausnahmespieler; das Anfrage-Kontingent des Workers (100.000 am Tag) schützt nu
   - Die gewählte Zone 4 wird zu Zone 3.
   - Die Extraktionszähler der Zonen 1–3 fallen auf 0.
 - **Warum das vertretbar ist:** Keiner dieser drei Werte zahlt oder schaltet etwas frei. Die Erfolge `ionExtract10` und `ionHeat5` lesen nur Zone 4, und die bleibt.
+- **Seit 2.2 (§37, Rangliste):** Ein Rollback-Build mit Code von vor 2.2 muss die Relikt-Sperre in `queueOnline` mitbringen. Sonst bucht er einen von 2.2 gespeicherten Relikt-Run als Tod auf die globale Rangliste.
 
 ## 27. Qualitätssicherung – 2.0, Phase 10
 
@@ -3651,3 +3652,105 @@ Das Java kompiliert gegen das echte Android-SDK 36 und die echten Capacitor-Klas
 dabei Platzhalter nach Googles Schnittstelle (noch nicht heruntergeladen). Offen: Gradle-Build und der Handy-Test.
 Möglich, aber nicht gebaut: Der Worker könnte `MIN_VERSION` vorab mitteilen (braucht einen Deploy, nur mit OK des
 Nutzers).
+
+## 37. 2.2 – Relikte (B)
+
+Gebaut am 08.12.2026 im Zweig `claude/void-runners-2-2-bf3df9` (noch nicht committet, noch nicht am Handy geprüft),
+nach der Entscheidung des Nutzers „Ja, so bauen“ (`PLAN-2.2.md` §2, Umsetzung). Vor einem Run trägt der Spieler
+höchstens ein Relikt: ein Nachteil und ein Vorteil als reine Regel-Zahlen. Kein Credit-Bonus, nie in der Daily oder
+der Woche, Belohnungen nur Titel.
+
+**Die fünf Relikte** (`CONFIG.relics`, Reihenfolge `order`; Namen und Texte über `t()`, Englisch in `en-config.js`):
+
+| Relikt (Id) | Nachteil | Vorteil | frei mit Erfolg | eigener Erfolg → Titel |
+|---|---|---|---|---|
+| Glasherz (`glass`) | halbe Max-HP | +30 % Schaden, auch für Spezialattacken | `boss1` | `relicGlass` „Zerbrechlich“ → „Glasläufer“ |
+| Eine Waffe (`solo`) | nur die Startwaffe | jede Waffenkarte +2 Stufen | `evolve1` | `relicSolo` „Einzelgänger“ → „Spezialist“ |
+| Stille (`silence`) | keine Spezialattacke | −20 % Abklingzeit der Waffen | `heat3` | `relicSilence` „Lautlos“ → „Stiller Jäger“ |
+| Sturmfront (`stormfront`) | die Blitze des Ion-Sturms in jeder Zone | sie treffen auch die Gegner | `storm8` | `relicStormfront` „Wetterfest“ → „Sturmrufer“ (nur Zone 1–3) |
+| Zeitdruck (`rush`) | normale Portale schließen nach 10 s | Zonen-Boss nach 4:00, erster Mini-Boss nach 1:00 | `extract10` | `relicRush` „Gegen die Uhr“ → „Zeitbrecher“ |
+
+Festlegungen des Leads (`DECISIONS.md`, 08.12.2026): Zeitdruck 10 s statt der 20 s des Plans (20 s ist schon heute
+die Grundeinstellung; vom Nutzer am 08.12.2026 bestätigt), das goldene Portal bleibt 30 s. Eine Waffe: Karten mit der
+Seltenheit der erreichten Stufe, Truhen wie immer (`CONFIG.chest.levels` = 2), kein Credit-Ersatz für leere Plätze
+(`creditFill: false`). Stille: der Faktor 0,8 nach der Untergrenze 0,3 und nach dem Faktor des Skins. Glasherz: beide
+Faktoren vor der Begrenzung, die HP-Untergrenze hält. Sturmfront: in ION-STURM ohne Wirkung, darum zählt sein Erfolg
+nur in Zone 1–3.
+
+**Simulation** (`src/game/rules.js`, rein): `buildRules(id, { daily })` legt `world.rules` an – `null` für einen
+normalen Run, die Daily und jede unbekannte Id (auch `order`, `__proto__`), sonst ein frisches Objekt
+`{ id, maxHp, damage, cooldown, weaponSlots, weaponSteps, creditFill, noAbilities, stormZone, portalLife, bossAt,
+miniFirstAt }`. Neutral heißt 1 / 0 / −1 / `true` / `false` („nimm CONFIG“); ein Wert außerhalb seines Bereichs fällt
+einzeln auf neutral zurück. `world.mods` bekommt keinen neuen Schlüssel. `zoneBossAt(world)` (240 s mit Zeitdruck,
+sonst `CONFIG.bosses.zoneAt`), `rulesEqual(a, b)`. Verbraucher: `stats.js` (Glasherz, Stille), `upgrades.js` (Eine
+Waffe), `hazards.js` (Sturmfront), `extraction.js` und `bosses.js` (Zeitdruck, auch `cheats.skipTime`).
+`getRunSummary` setzt `relic` nur, wenn eins getragen wird (sonst fehlt der Schlüssel; Daily-Replays bleiben gleich).
+Ein normaler Run ist bitgleich zu 2.1.4: `tests/run-golden.test.mjs` spielt vier aufgezeichnete Runs (Zone 1–4, Heat
+am Deckel, Meta mit Skin-Bonus, beide Ausrichtungen) aus `tests/fixtures/run-golden-2.1.4.json` nach (Aufnahme:
+`tools/make-run-golden.mjs` auf dem Stand von 2.1.4); schon 0,1 % mehr Schaden fällt auf.
+
+**Kein Credit-Bonus.** Jeder Credit hängt nur an `stats.creditGain` × `world.mods` (credits, cache, bossPay, pay) ×
+CONFIG; kein Relikt fasst sie an. `tests/relics-sim.test.mjs` prüft das direkt (gleiche Kills und Boss-Kills zahlen in
+jeder Zone dasselbe) und mit dem Bot an den Runs des Golden (Zone 1 und 3): kein Relikt-Run bankt mehr als 1,15 × den
+Run ohne. Dabei zählt bei einer Extraktion die Boss-Beute, die der Bot liegen ließ, auf beiden Seiten als gebankt –
+der Bot springt sofort ins goldene Portal, im VOID-KERN-Run lagen so 207 Credits am Boden, und jeder Relikt-Run, der
+seine Beute aufhob, sah nach 1,6–1,7 × aus. Höchstwert danach: 1,061 × (Glasherz, VOID-KERN). Zeitdruck zahlt je Run
+nicht mehr, ist aber etwa eine Minute kürzer (je Minute also mehr).
+
+**Snapshots.** `snapshotWorld` speichert `world.rules` als Wert. `restoreWorld` baut die Regeln neu und setzt den Run
+nur fort, wenn sie gleich sind (`rulesEqual`); sonst `null`, und die Hülle bucht den Run aus seiner gespeicherten
+Summary (mit `relic`). Ein Spielstand von vor 2.2 hat kein `rules` und läuft ohne Relikt weiter. Folge: Ändert ein
+späteres Update eine Relikt-Zahl, enden davor gespeicherte Relikt-Runs.
+
+**Meta.** Profil-Version 5 (`src/meta/profile.js`): leerer Schritt 4→5, neuer Block `relics = { selected, wins }`;
+keine Id umbenannt, keine Liste gekürzt. `normRelics` behält `selected` nur für eine bekannte Id (in einem Stand aus
+der Zukunft jede sichere), Siege als ganze Zahlen > 0. Der Rückweg ist geprüft: 2.1.4 behält einen Stand der Version
+5 samt Block und den fünf Erfolgen. Freigeschaltet wird nie gespeichert, sondern aus den Erfolgen gelesen
+(`src/meta/relics.js`: `relicUnlocked`, `selectRelic`, `runRelic`, `relicActiveIn`, `runRelicOf`, `addRelicWin`).
+`progression.applyRunResult` zählt einen Sieg (Extraktion nach dem Zonen-Boss, nicht aufgegeben, nicht die Daily,
+eine Zone, in der das Relikt wirkt) vor `checkAchievements`, also kommt der Titel mit demselben Ergebnis; eine schon
+gebuchte `runId` zählt nichts doppelt. `reward.relic` und `reward.relicsUnlocked` sind neu. Relikt-Erfolge geben nur
+einen Titel (`tests/balance-2.0.4.test.mjs`, `tests/progression2.test.mjs`).
+**Checkliste für ein neues Relikt** (unabhängige Prüfung, B-SEC-3): Ein neues Relikt oder ein neuer Relikt-Erfolg
+braucht `PROFILE_VERSION` + 1 (einen Migrationsschritt, auch einen leeren). Sonst verwirft 2.2 in einem Stand derselben
+Version die Wahl, die Siege und den Erfolg samt Titel, und die Siege lassen sich aus nichts zurückholen.
+`tests/relics-meta.test.mjs` hält die Relikte und ihre Erfolge je Profil-Version fest (wie Kernboost, §29).
+
+**Rangliste.** Relikt-Runs gehen nicht in die globale Rangliste: `queueOnline` in `main.js` lässt keine Summary mit
+`relic` durch, und das ist der einzige Weg dorthin (`commitRun`, `bookLostRun`, `creditPendingDeath`). Erst ein
+Server-Update mit eigenen Relikt-Brettern ändert das – nur mit OK des Nutzers. Dann zu beachten: `src/meta/ranking.js`
+hielte Zeitdruck-Runs für unplausibel (Boss vor 300 s, Mini-Bosse vor 120 s, Portal-Fenster 20 s), und `toRun` muss im
+selben Release `relic` mitschicken, in dem die Sperre fällt (B-SEC-4). Der Rückweg (B-SEC-1): 2.1.x kennt die Sperre
+nicht. Findet es einen von 2.2 gespeicherten Relikt-Run (Snapshot oder wartender Tod), bucht es ihn als Tod mit der
+Version 2.2.0 auf die globale Liste, und weder `toRun` noch der Worker sehen das Relikt. Ein Notfall-Rollback-Build
+(alter Code unter höherem `versionCode`, siehe „Rückweg 2.0 → 1.1.2 → 2.0“) muss deshalb die eine Zeile der Sperre in
+`queueOnline` mitbringen, und die Web-Demo wird nach 2.2 nie auf eine ältere Version zurückgesetzt.
+
+**main.js.** `startRun` gibt `createWorld` das gewählte Relikt nur über `relics.runRelic` (also nur, solange es
+freigeschaltet ist), nie in der Daily, nie dem Bot, nie ohne funktionierende Meta-Schicht. Auf Dev-Hosts gehen
+`startRun({ relic })` und die Debug-Taste I (`devRelic`, nur im Menü). Die Wahl wird nie gespeichert, Siege und
+Erfolge mit dem Test-Relikt zählen aber, auch für ein gesperrtes Relikt: So lässt sich der eigene Erfolg in der
+DEV-APK prüfen (B-SEC-2; die DEV-APK hat ihren eigenen Spielstand). `openRelics`, `pickRelic`,
+`setRelicNow`; `POPUP_HIDE.relics`, `STAGE3_UI` `showRelics`. Der Boss-Song wird zur Boss-Zeit des Runs vorgeladen
+(`zoneBossTime`, Zeitdruck 230 s). `__vr.openRelics`, `__vr.setRelic(id)`, `__vr.relics()`.
+
+**UI.** Das RELIKT-Feld (`menu.js` `relicFieldHtml`) steht in einem eigenen Platz `.vr-menu-relic` direkt nach
+`.vr-zones`: im Hochformat unter den Zonen, im Querformat links unter der Runner-Karte (`css/landscape.css`,
+`.vr-menu.has-relic`). Browser-Prüfung des Leads vom 08.12.2026: Im Zonen-Block der rechten Hälfte rutschte START bei
+640 × 360 ganz und bei 740 / 800 × 360 um 2 px unter den Rand; am neuen Platz sitzt START dort wie ohne Feld. Das Feld
+ist versteckt, bis das erste Relikt frei ist, und ohne `onRelic`. Der Name kürzt sich nie, der Hinweis „Im Ion-Sturm
+ohne Wirkung“ weicht zuerst. Die Auswahl (`src/ui/screens/relics.js`, `ui.showRelics` / `hideRelics`): eine Zeile je
+Relikt mit Nachteil und Vorteil, gesperrte Zeilen wackeln und nennen den Erfolg, ein Tippen auf eine freie Zeile
+schließt das Fenster und wählt. Ergebnis: die Marke „RELIKT · Name“ in der Kicker-Zeile (die dann auch auf kurzen
+Bildschirmen erscheint) und eine Zeile „Neues Relikt: …“ je neu freigeschaltetem Relikt. ERFOLGE: ein Titel-Chip.
+
+**Tests.** `tests/relics-sim.test.mjs` (Regeln, alle fünf Relikte im Run, Daily, Summary, kein Credit-Bonus),
+`tests/run-golden.test.mjs`, `tests/snapshot.test.mjs` (je Relikt ein Fortsetzen im frischen Prozess),
+`tests/relics-meta.test.mjs`, `tests/relics-ui.test.mjs`, `tests/ui-screens.test.mjs` (Platz und Raster),
+`tests/app-flow.test.mjs` (Auswahl, Rangliste A/B, Buchungswege, Daily/Bot, Debug I, Boss-Song), dazu die
+angepassten Versions-Pins (Profil-Version 5) in den Spielstand-Tests. Nach der unabhängigen Prüfung (08.12.2026) kamen
+vier Tests dazu, jeder gegen eine Code-Variante gegengeprüft. Drei davon bemerkte vorher kein Test der betroffenen
+Dateien: Passiv-Karten steigen bei Eine Waffe nur um 1 (B-QA-01); die anderen vier Relikte behalten die Credit-Karte
+für einen fertigen Build (B-QA-02); das offene Menü passt sich an, wenn das Feld kommt oder geht (B-QA-03). Der
+Wächter je Profil-Version (B-SEC-3) ist der einzige Test, der bei einem sechsten Relikt den Versionsschritt verlangt;
+die übrigen Pins auf fünf Relikte schlagen dabei auch an.

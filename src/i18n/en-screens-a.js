@@ -346,4 +346,9 @@ export default {
   'WAFFEN': 'WEAPONS',
   'GESAMT': 'OVERALL',
   'Titel, Rahmen und Spur-Stile kommen mit der Stufe. Stufe 10 bringt einen Skin mit Bonus.': 'Titles, frames and trail styles come with the level. Level 10 brings a skin with a bonus.',
+  // screens/menu.js, results.js – 2.2 relics: the RELIKT field under the zones, the results mark and unlock row
+  'RELIKT': 'RELIC',
+  'Relikt: {0}': 'Relic: {0}',
+  'Neues Relikt: {0}': 'New relic: {0}',
+  'Wähle es im Menü unter RELIKT.': 'Choose it in the menu under RELIC.',
 };

@@ -51,10 +51,11 @@ function open(storage, now) {
   return { backend, store, res, p: res.data, errors };
 }
 
-/** The profile without what the step 3 → 4 adds (and the clock, which follows every load). */
-// (2.1 also changes one setting once: "Ausrichtung" opens in the new default, landscape, and the save gets its mark)
+/** The profile without what the steps 3 → 4 and 4 → 5 add (and the clock, which follows every load). */
+// (2.1 also changes one setting once: "Ausrichtung" opens in the new default, landscape, and the save gets its mark;
+// 2.2 adds the block `relics` – the update test checks it is the empty default)
 function without21(p) {
-  const { version, mastery, weekly, lastSeenAt, ...rest } = p;
+  const { version, mastery, weekly, relics, lastSeenAt, ...rest } = p;
   const { orientation, landscapeDefault, ...settings } = rest.settings;
   return { ...rest, settings };
 }
@@ -134,7 +135,7 @@ test('saves 2.0.4: no 2.0.4 id renamed, no list shortened', () => {
   assert.ok(C.heat.max >= IDS.heatMax);
   const dp = P.defaultProfile(0);
   assert.ok(startsWith(Object.keys(dp), IDS.profileKeys), 'profile fields: those of 2.0.4 in their place, new ones appended');
-  assert.deepEqual(Object.keys(dp).slice(IDS.profileKeys.length), ['mastery', 'weekly'], 'what 2.1 adds');
+  assert.deepEqual(Object.keys(dp).slice(IDS.profileKeys.length), ['mastery', 'weekly', 'relics'], 'what 2.1 and 2.2 add');
   assert.ok(isSubset(IDS.settingsKeys, Object.keys(P.DEFAULT_SETTINGS)), 'settings');
   assert.ok(isSubset(IDS.statKeys, Object.keys(dp.stats)), 'stats');
   assert.ok(isSubset(IDS.bestKeys, Object.keys(dp.best)), 'records');
@@ -173,7 +174,7 @@ for (const name of CAREERS) {
     assert.equal(res.migratedFrom, 3);
     assert.equal(res.error, null);
     assert.deepEqual(errors, []);
-    assert.equal(p.version, 4);
+    assert.equal(p.version, P.PROFILE_VERSION, '3 → 4 → 5 in one load');
     assert.equal(backend.getItem(KEY + '.bak'), fx.storage[KEY], 'the backup is the untouched 2.0.4 save');
     // nothing of 2.0.4 moves: credits, shop, Kernboost, abilities, runners, weapons, zones, records, stats,
     // settings, daily, login, missions, mining, collection, achievements, pass, skins, purchases, ads, badges
@@ -190,6 +191,8 @@ for (const name of CAREERS) {
     assert.deepEqual(p.mastery, seedOf(old));
     assert.ok(Object.values(p.mastery.weapons).some((xp) => xp > 0) && p.mastery.runners.vex === CONFIG.mastery.seed.runner, 'a played save starts with something');
     assert.deepEqual(p.weekly, EMPTY_WEEKLY);
+    // 2.2: no relic chosen, none won
+    assert.deepEqual(p.relics, { selected: null, wins: {} });
     // every screen can show it
     assert.doesNotThrow(() => {
       menuModel(p, now);
@@ -213,7 +216,7 @@ for (const name of CAREERS) {
     const written = a.backend.getItem(KEY);
     const b = open(Object.fromEntries(a.backend.map), now);
     assert.equal(b.res.source, 'main');
-    assert.equal(b.res.migratedFrom, null, 'already version 4');
+    assert.equal(b.res.migratedFrom, null, 'already the current version');
     assert.deepEqual(b.p, a.p);
     assert.equal(b.store.save(b.p), true);
     assert.equal(b.backend.getItem(KEY), written, 'byte-identical on the second save');
@@ -278,9 +281,9 @@ test('saves 2.0.4: the way back – 2.1 → 2.0.4 → 2.1 keeps the mastery and 
   assert.equal(e.creditsAfterRollbackRun, e.v4Credits + e.rollbackRunCredits, 'the 2.0.4 run was booked');
   const { res, p, errors } = open(fx.storage, fx.now + HOUR);
   assert.equal(res.source, 'main');
-  assert.equal(res.migratedFrom, null, 'still version 4: the step 3 → 4 does not run again');
+  assert.equal(res.migratedFrom, 4, 'a 2.1 save (version 4, kept by 2.0.4): only the empty step 4 → 5 runs – the step 3 → 4 does not run again');
   assert.deepEqual(errors, []);
-  assert.equal(p.version, 4);
+  assert.equal(p.version, P.PROFILE_VERSION);
   assert.equal(p.credits, e.creditsAfterRollbackRun, 'credits of both versions');
   assert.equal(p.stats.runs, e.runsAfter);
   // the mastery is the earned one, not the start value again
@@ -295,8 +298,8 @@ test('saves 2.0.4: the way back – 2.1 → 2.0.4 → 2.1 keeps the mastery and 
 
   // Without the version step 2.0.4 would have treated the save as its own and dropped both blocks – what the
   // step is for. Shown with this build's own normalisation: an unknown block survives only in a "future" save.
-  const asOwn = P.normalizeProfile({ ...clone(written), version: 4, later: { kept: true } }, { now: fx.now });
-  const asFuture = P.normalizeProfile({ ...clone(written), version: 5, later: { kept: true } }, { now: fx.now });
+  const asOwn = P.normalizeProfile({ ...clone(written), version: P.PROFILE_VERSION, later: { kept: true } }, { now: fx.now });
+  const asFuture = P.normalizeProfile({ ...clone(written), version: P.PROFILE_VERSION + 1, later: { kept: true } }, { now: fx.now });
   assert.equal(asOwn.later, undefined);
   assert.deepEqual(asFuture.later, { kept: true });
 });
@@ -316,7 +319,7 @@ test('saves 2.0.4: damaged data – the backup, then the defaults; never a throw
   // both broken: a fresh profile, nothing thrown
   const both = open({ [KEY]: main.slice(0, 500), [KEY + '.bak']: main.slice(0, 900) }, now);
   assert.equal(both.res.source, 'new');
-  assert.equal(both.p.version, 4);
+  assert.equal(both.p.version, P.PROFILE_VERSION);
   assert.deepEqual(both.p.mastery, P.defaultProfile(0).mastery);
   // a version-3 save whose collection and runners are broken: the rest stays, the mastery starts at 0
   const bad = clone(JSON.parse(main));
@@ -325,7 +328,7 @@ test('saves 2.0.4: damaged data – the backup, then the defaults; never a throw
   assert.equal(r.res.source, 'main');
   assert.equal(r.p.credits, late.expect.credits);
   assert.deepEqual(r.p.mastery, P.defaultProfile(0).mastery);
-  // a version-4 save with broken 2.1 blocks: their defaults, everything else untouched
+  // a save of this version with broken 2.1 blocks: their defaults, everything else untouched
   const v4 = clone(open(late.storage, now).p);
   for (const [mastery, weekly] of [['x', 5], [null, null], [[], []], [{ runners: 'x', weapons: [1] }, { weeks: { '2026-12-07': 'x' }, tierWeeks: 'abc' }]]) {
     const doc = { ...clone(v4), mastery, weekly };

@@ -5392,6 +5392,449 @@
   min-height: 62px;
 }
 
+/* ==========================================================================
+   2.2 relics (PLAN-2.2.md §2): the menu's RELIKT field, the picker sheet
+   (screens/relics.js), the results mark and unlock row, the title chip
+   ========================================================================== */
+
+/* The field fills its slot .vr-menu-relic right after .vr-zones: in portrait under the zone tiles, in landscape
+   (css/landscape.css, .vr-menu.has-relic) in the left half under the runner card. About 34 px high – 28 px on the
+   second fit level. It shows what the next run wears in its colour (--r; the grey of "Kein Relikt" without one)
+   and the note where it does nothing. */
+.vr-menu-relic {
+  animation: vrRise 0.4s 0.16s ease-out both;
+}
+
+.vr-relic-field {
+  --r: #8a96b8;
+  --r-rgb: 138, 150, 184;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px 4px 12px;
+  border-radius: 12px;
+  background: linear-gradient(100deg, rgba(var(--r-rgb), 0.14), rgba(var(--r-rgb), 0.03) 70%), rgba(8, 7, 24, 0.84);
+  border: 1px solid rgba(var(--r-rgb), 0.3);
+  transition: transform 0.1s ease-out;
+}
+
+.vr-relic-field:active {
+  transform: scale(0.98);
+}
+
+.vr-relic-field.is-on {
+  border-color: rgba(var(--r-rgb), 0.75);
+  box-shadow: 0 0 12px rgba(var(--r-rgb), 0.35), inset 0 0 10px rgba(var(--r-rgb), 0.12);
+}
+
+.vr-relic-k {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--r);
+}
+
+.vr-relic-v {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.vr-relic-v .vr-icon {
+  font-size: 15px;
+  color: var(--r);
+}
+
+/* the name never shrinks beside the note (lead's browser check 08.12.2026: with flex-shrink 1 it lost a fraction of
+   a pixel to the note's shrink and showed 'Storm Fro…' at 640 × 360); alone it still ends in "…" at the field's width */
+.vr-relic-v b {
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vr-font-head);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+
+/* the note gives way first: 'Im Ion-Sturm ohne Wirkung' ends in "…" before the name does */
+.vr-relic-v small {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a7b0d2;
+}
+
+.vr-relic-go {
+  font-size: 14px;
+  color: rgba(var(--r-rgb), 0.9);
+}
+
+.vr-menu.is-tight.is-tighter .vr-relic-field {
+  min-height: 28px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+/* the picker: the violet of the relic achievements' titles; one row per relic, the drawback in red, the advantage
+   in green; a locked row keeps its rules (what it does is part of the goal) and names the achievement that opens it */
+.vr-relics {
+  --a: #c77dff;
+  --a-rgb: 199, 125, 255;
+}
+
+.vr-rl-row {
+  --r: var(--a);
+  --r-rgb: var(--a-rgb);
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 10px 10px 12px;
+  border-radius: 14px;
+  text-align: left;
+  background: linear-gradient(100deg, rgba(var(--r-rgb), 0.1), rgba(0, 0, 0, 0) 60%), var(--vr-panel);
+  border: 1px solid rgba(var(--r-rgb), 0.28);
+  transition: transform 0.1s ease-out;
+}
+
+.vr-rl-row:active {
+  transform: scale(0.98);
+}
+
+.vr-rl-row.is-selected {
+  border-color: var(--r);
+  box-shadow: 0 0 16px rgba(var(--r-rgb), 0.4), inset 0 0 12px rgba(var(--r-rgb), 0.14);
+}
+
+.vr-rl-row.is-locked {
+  background: rgba(8, 7, 24, 0.84);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.vr-rl-ico {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 24px;
+  color: var(--r);
+  background: rgba(var(--r-rgb), 0.12);
+  border: 1px solid rgba(var(--r-rgb), 0.35);
+}
+
+.vr-rl-row.is-locked .vr-rl-ico {
+  color: #6f78a0;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.vr-rl-lock {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: #c3cbe8;
+  background: #14112c;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.vr-rl-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.vr-rl-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.vr-rl-name {
+  min-width: 0;
+  font-family: var(--vr-font-head);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+
+.vr-rl-row.is-locked .vr-rl-name {
+  color: #858eb0;
+}
+
+.vr-rl-on {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fff;
+  background: rgba(var(--r-rgb), 0.22);
+  border: 1px solid rgba(var(--r-rgb), 0.6);
+}
+
+.vr-rl-on .vr-icon {
+  font-size: 11px;
+  color: var(--r);
+}
+
+.vr-rl-desc {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #c3cbe8;
+}
+
+.vr-rl-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.vr-rl-bad,
+.vr-rl-good {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 4px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fff;
+}
+
+.vr-rl-bad {
+  background: rgba(var(--vr-red-rgb), 0.1);
+  border: 1px solid rgba(var(--vr-red-rgb), 0.3);
+}
+
+.vr-rl-good {
+  background: rgba(var(--vr-green-rgb), 0.08);
+  border: 1px solid rgba(var(--vr-green-rgb), 0.3);
+}
+
+.vr-rl-bad small,
+.vr-rl-good small {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.vr-rl-bad small {
+  color: #ff8aa0;
+}
+
+.vr-rl-good small {
+  color: #9dffbf;
+}
+
+.vr-rl-row.is-locked .vr-rl-bad,
+.vr-rl-row.is-locked .vr-rl-good {
+  color: #a7b0d2;
+}
+
+.vr-rl-note,
+.vr-rl-goal,
+.vr-rl-lockline {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #a7b0d2;
+}
+
+.vr-rl-note .vr-icon,
+.vr-rl-goal .vr-icon,
+.vr-rl-lockline .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 13px;
+}
+
+.vr-rl-note .vr-icon {
+  color: var(--vr-cyan);
+}
+
+.vr-rl-goal .vr-icon {
+  color: var(--vr-gold);
+}
+
+.vr-rl-goal > span,
+.vr-rl-lockline > span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.vr-rl-goal small {
+  font-size: 10.5px;
+  color: #fff3c4;
+}
+
+.vr-rl-goal.is-won .vr-icon {
+  color: var(--vr-green);
+}
+
+.vr-rl-won {
+  flex: none;
+  margin-left: auto;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--vr-green);
+}
+
+.vr-rl-lockline .vr-icon {
+  color: #8f98bd;
+}
+
+.vr-rl-lockline b {
+  font-weight: 800;
+  color: #c3cbe8;
+}
+
+.vr-rl-lockline small {
+  font-size: 10.5px;
+  color: #8f98bd;
+}
+
+/* the two rules lines above ZURÜCK (landscape.css puts them beside it) */
+.vr-relics .vr-sheet-foot {
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.vr-rl-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  max-width: 400px;
+}
+
+.vr-rl-info p {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--vr-dim);
+}
+
+.vr-rl-info .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--a);
+}
+
+/* results: the mark of the relic a run wore in the kicker line. That line is hidden below 660 px (every landscape
+   phone): with a relic it stays – .has-relic outweighs the container query's .vr-res-kicker. */
+.vr-res-kicker.has-relic {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.vr-rs-relic {
+  --r: var(--vr-violet);
+  --r-rgb: var(--vr-violet-rgb);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 9px;
+  letter-spacing: 0.16em;
+  color: #fff;
+  background: rgba(var(--r-rgb), 0.14);
+  border: 1px solid rgba(var(--r-rgb), 0.5);
+}
+
+.vr-rs-relic .vr-icon {
+  font-size: 12px;
+  color: var(--r);
+}
+
+.vr-rs-relic b {
+  font-weight: 800;
+  color: var(--r);
+}
+
+/* results: 'Neues Relikt: Glasherz' – a longer line than a zone name, its sub line a sentence (no caps) */
+.vr-unlock.is-relic b {
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.vr-unlock.is-relic small {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: #c3cbe8;
+}
+
+/* ERFOLGE: a title as the reward (the relic achievements) – the medal, not the gift */
+.vr-rw-chip.is-title {
+  color: #d6fbff;
+  background: rgba(var(--vr-cyan-rgb), 0.1);
+  border-color: rgba(var(--vr-cyan-rgb), 0.45);
+}
+
+.vr-rw-chip.is-title .vr-icon {
+  color: var(--vr-cyan);
+}
+
 .vr-zone {
   --z: var(--vr-cyan);
   --z-rgb: var(--vr-cyan-rgb);
@@ -7420,6 +7863,7 @@
   .vr-menu-top,
   .vr-hero,
   .vr-zones,
+  .vr-menu-relic,
   .vr-menu-foot,
   .vr-char.in-l,
   .vr-char.in-r,

@@ -46,6 +46,12 @@
 // 2.1 mastery: an owned runner with a mastery level shows the badge 'MEISTER IV' with a thin XP bar in its name
 // row (masteryBadgeHtml; a tap → onMastery(runnerId) opens the mastery window) and the frame of its level
 // (.vr-char.fr-bronze | fr-silver | fr-gold | fr-master, the animated one). No seventh hub tile.
+// 2.2 relics (PLAN-2.2.md §2): showMenu option onRelic and MenuModel.relic (models.normRelicField) → the RELIKT
+// field (relicFieldHtml) in its own slot .vr-menu-relic right after .vr-zones: in portrait under the zone tiles, in
+// landscape in the left half under the runner card (lead's browser check 08.12.2026: inside the zone block of the
+// right half it pushed START under the screen edge – all of it at 640 × 360, 2 px at 740 / 800 × 360). It shows what
+// the next run wears ('Kein Relikt' without one) and a note where it does nothing in the selected zone. Hidden until
+// the first relic is unlocked (MenuModel.relic null) and without onRelic; a tap → onRelic() opens the picker ('open').
 
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb, isFailure, isPrimaryPress, now, prefersReducedMotion } from '../dom.js';
@@ -117,6 +123,29 @@ function zoneSig(list) {
   let s = '';
   for (const z of list) s += `${z.index}:${z.unlocked ? 1 : 0}${z.selected ? 1 : 0}${z.cleared ? 1 : 0}:${z.bestTime}:${z.bestCredits}:${z.name}:${z.lockText}:${z.heatMax}|`;
   return s;
+}
+
+// 2.2 relics: part of the zone block's signature – the field (in .vr-menu-relic) is drawn with the tiles
+function relicSig(r) {
+  return r ? `${r.id}|${r.name}|${r.note}|${r.icon}|${r.color}` : '';
+}
+
+/**
+ * 2.2 relics: the RELIKT field (a normalized MenuModel.relic, models.normRelicField) – '' without one. The whole
+ * width of its slot (.vr-menu-relic); is-on while a relic is worn (its colour), the note ('Im Ion-Sturm ohne Wirkung')
+ * after the name.
+ */
+export function relicFieldHtml(r) {
+  if (!r) return '';
+  const label = t('Relikt: {0}', r.name) + (r.note ? ', ' + r.note : '');
+  return (
+    `<button type="button" class="vr-relic-field${r.id ? ' is-on' : ''}" data-act="relic" aria-haspopup="dialog" aria-label="${esc(label)}"` +
+    ` style="--r:${r.color};--r-rgb:${hexToRgb(r.color)}">` +
+    `<span class="vr-relic-k">${t('RELIKT')}</span>` +
+    `<span class="vr-relic-v">${icon(r.icon, null, { glow: false })}<b>${esc(r.name)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>` +
+    icon('chevRight', null, { glow: false, cls: 'vr-relic-go' }) +
+    '</button>'
+  );
 }
 
 function barHtml(label, v) {
@@ -422,6 +451,9 @@ export function createMenu(layer, ctx) {
   // --- stage 3: hub tiles, mining strip, gift / offer buttons ----------------------------------
 
   const hubTiles = () => HUB.filter((t) => typeof opts[t.cb] === 'function');
+  // 2.2 relics: the RELIKT field shows only with its callback (like the hub tiles) and once a relic is unlocked
+  const relicField = () => (typeof opts.onRelic === 'function' ? extras.relic : null);
+  const zonesSig = () => zoneSig(zones) + '#' + relicSig(relicField());
 
   /** Value line + badge of one hub tile from the model extras. */
   function hubState(tile) {
@@ -696,6 +728,13 @@ export function createMenu(layer, ctx) {
     el.zones.innerHTML = zones.map(zoneHtml).join('');
     el.zones.hidden = zones.length === 0;
     el.zones.classList.toggle('is-4', zones.length === 4); // 2.0: 2 × 2 (three per row is the default)
+    // 2.2 relics: the RELIKT field in its slot after the zone block (has-relic: landscape gives it a grid row)
+    const had = !el.relic.hidden;
+    const field = relicFieldHtml(relicField());
+    el.relic.innerHTML = field;
+    el.relic.hidden = !field;
+    root.classList.toggle('has-relic', !!field);
+    if (had !== !!field) fitHubSoon(); // the field came or went – the menu's height changed
   }
 
   /** Footer: SHOP badge and START state; writes the DOM only when one of them changed. */
@@ -734,6 +773,7 @@ export function createMenu(layer, ctx) {
       '</section>' +
       `<section class="vr-skinbar" aria-label="${t('Skin')}" hidden></section>` +
       `<section class="vr-zones" aria-label="${t('Zone')}"></section>` +
+      '<div class="vr-menu-relic" hidden></div>' +
       '<footer class="vr-menu-foot">' +
       `<nav class="vr-hub" aria-label="${t('Fortschritt')}" hidden></nav>` +
       '<div class="vr-menu-row">' +
@@ -754,6 +794,7 @@ export function createMenu(layer, ctx) {
       prev: $('.vr-car-nav.is-prev'),
       next: $('.vr-car-nav.is-next'),
       zones: $('.vr-zones'),
+      relic: $('.vr-menu-relic'),
       skins: $('.vr-skinbar'),
       shop: $('.vr-btn-shop'),
       badge: $('.vr-badge'),
@@ -774,7 +815,7 @@ export function createMenu(layer, ctx) {
     sig = {
       top: topSigOf(),
       chars: charSig(chars),
-      zones: zoneSig(zones),
+      zones: zonesSig(),
       skins: skinSig(skins),
       foot: '',
       hub: hubSig(),
@@ -909,7 +950,7 @@ export function createMenu(layer, ctx) {
       renderHero(0);
       if (bought && el.card) el.card.classList.add('is-bought');
     }
-    const zs = zoneSig(zones);
+    const zs = zonesSig();
     if (zs !== sig.zones) {
       sig.zones = zs;
       renderZones();
@@ -1042,7 +1083,7 @@ export function createMenu(layer, ctx) {
     ctx.sfx('tap');
     if (z.selected) return;
     for (const x of zones) x.selected = x === z; // optimistic; updateMenu() confirms
-    sig.zones = zoneSig(zones);
+    sig.zones = zonesSig();
     renderZones();
     renderFoot();
     if (typeof opts.onZone === 'function') opts.onZone(index);
@@ -1077,6 +1118,8 @@ export function createMenu(layer, ctx) {
     if (act === 'settings' && typeof opts.onSettings === 'function') return opener(opts.onSettings);
     // 2.1: the runner card's mastery badge opens the mastery window on that runner
     if (act === 'mastery' && typeof opts.onMastery === 'function') return opener(() => opts.onMastery(b.getAttribute('data-runner') || ''));
+    // 2.2 relics: the RELIKT field opens the picker (main.js shows it)
+    if (act === 'relic' && typeof opts.onRelic === 'function') return opener(opts.onRelic);
     const hub = b.getAttribute('data-hub');
     if (hub) {
       const t = HUB.find((x) => x.id === hub);

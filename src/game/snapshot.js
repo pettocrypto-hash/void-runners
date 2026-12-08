@@ -44,6 +44,7 @@ import { EventQueue } from '../core/events.js';
 import { createWorld } from './world.js';
 import { getPortalSeq, ensurePortalSeq } from './extraction.js';
 import { creditFlow } from './pickups.js';
+import { buildRules, rulesEqual } from './rules.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -566,7 +567,17 @@ export function restoreWorld(data) {
     // 2.1.1: a run saved by 2.1.0 has no credit flow yet – it continues with nothing owed for the time already
     // played (its kills paid by chance until then) instead of being booked as a death
     if (!('creditFlowPaid' in world) && typeof world.time === 'number') world.creditFlowPaid = creditFlow(world.time) ?? 0;
+    // 2.2 relics: a run saved before world.rules existed wore no relic
+    if (!('rules' in world)) world.rules = null;
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
+    // 2.2 relics: a relic run continues only with exactly the rules this game builds for its relic – changed or
+    // unknown rules, or rules in a daily, would change the run without a word (the shell books it from its saved
+    // summary instead). It goes on with a fresh copy, never an object the data could share or extend.
+    if (world.rules !== null) {
+      const fresh = buildRules(world.rules && world.rules.id, { daily: world.daily === true });
+      if (!rulesEqual(world.rules, fresh)) return null;
+      world.rules = fresh;
+    }
     if (!STATES.includes(world.state) || !(world.rng instanceof RNG) || !(world.grid instanceof SpatialGrid) || !(world.events instanceof EventQueue)) return null;
     ensureNextPoolId(c.poolId);
     ensurePortalSeq(c.portalSeq);

@@ -21,8 +21,11 @@
 //                 daily: recordDaily(…) | null       (daily runs: score, best, rank, board, reward),
 //                 notes: [{ text, kind, icon }]      the first-death explanation (kind 'explain', only
 //                                                     with opts.hints) + nearMissNotes (≤ 3),
-//                 adDouble: { available, credits, done } }   "CREDITS VERDOPPELN": available when the
+//                 adDouble: { available, credits, done },   "CREDITS VERDOPPELN": available when the
 //                                                     run credited something and was not doubled yet
+//                 // 2.2 relics (meta/relics.js)
+//                 relic: relicId | null              the relic the run wore (relics.runRelicOf: never a daily),
+//                 relicsUnlocked: [{ id, name, icon, color }] }   relics this result unlocked (their achievement)
 //   runBooked(profile, runId) → boolean   2.0: the run is among the booked ones (lastRunId or the ring
 //        profile.recentRunIds) – main.js never continues a kept run that another window booked
 //   applyAdDouble(profile, reward, { ad = true }?) → { ok, credits, balance, achievements }
@@ -88,6 +91,11 @@
 //   daily board + daily reward (recordDaily, daily runs) → collection (updateCollection) → run pass XP
 //   (runPassXp → addPassXp) → achievements (checkAchievements, after stats / records / collection) →
 //   ads.runsSinceInterstitial + 1 → notes.
+// - 2.2 relics: a run that wore a relic (summary.relic, a known id, never in the daily) is marked in reward.relic. It
+//   wins for that relic (profile.relics.wins + 1, before the achievements, so the relic's title comes with this run)
+//   when it extracted after the zone boss fell and the relic acts in that zone (relics.relicActiveIn: Sturmfront not
+//   in ION-STURM); a death, a given-up run or an extraction before the boss wins nothing. Otherwise a relic run counts
+//   like any run: credits, heat, records, missions, mastery and achievements as without it – no bonus.
 // - lastRunId = summary.runId (2.0: also the newest entry of recentRunIds), updatedAt = now, lastSeenAt
 //   follows.
 import { CONFIG } from '../config.js';
@@ -102,6 +110,7 @@ import { applyRunToMastery } from './mastery.js';
 import { syncMasterSkins } from './cosmetics.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
+import { addRelicWin, relicActiveIn, relicMark, runRelicOf, unlockedRelics } from './relics.js';
 import { grantReward } from './rewards.js';
 import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zoneHeatMax, zonesUnlockedOf } from './shop.js';
 
@@ -269,6 +278,7 @@ export function applyRunResult(profile, summary, opts) {
   const heatBefore = isObj(profile) ? clampHeat(profile.heat) : 0;
   const balance = creditsOf(profile);
   const abBefore = isObj(profile) ? abilityIds().filter((id) => abilityUnlocked(profile, id)) : []; // 2.0
+  const relicsBefore = isObj(profile) ? unlockedRelics(profile) : []; // 2.2
   const reward = {
     credits: 0,
     balance,
@@ -297,6 +307,8 @@ export function applyRunResult(profile, summary, opts) {
     daily: null,
     notes: [],
     adDouble: { available: false, credits: 0, done: false },
+    relic: null, // 2.2: the relic the run wore (results mark) | null
+    relicsUnlocked: [], // 2.2: relics this result unlocked: [{ id, name, icon, color }]
   };
   if (!isObj(profile) || !isObj(summary)) return reward;
   const runId = normalizeRunId(summary.runId);
@@ -418,6 +430,13 @@ export function applyRunResult(profile, summary, opts) {
   if (masterSkins.length && reward.mastery && typeof reward.mastery === 'object') reward.mastery.skins = masterSkins;
   const runXp = runPassXp(summary);
   if (runXp > 0) addPassXp(profile, runXp, t);
+  // 2.2 relics (PLAN-2.2.md §2): the win – an extraction after the zone boss, where the relic acts – before the
+  // achievements, so its title comes with this run. A booked run id returned above: nothing counts twice.
+  const relic = runRelicOf(summary);
+  if (relic !== null) {
+    reward.relic = relic;
+    if (extracted && bossDone && summary.abandoned !== true && relicActiveIn(relic, zoneIndex)) addRelicWin(profile, relic);
+  }
   reward.achievements = checkAchievements(profile, t);
   const passAfter = passXpOf(profile);
   reward.passXp = Math.max(0, passAfter - passBefore);
@@ -443,6 +462,12 @@ export function applyRunResult(profile, summary, opts) {
     if (abBefore.indexOf(id) >= 0 || !abilityUnlocked(profile, id)) continue;
     const def = CONFIG.abilities[id];
     reward.abilitiesUnlocked.push({ id, name: String(def.name || id), color: def.color || '#3ef6ff', icon: def.icon || id });
+  }
+  // 2.2: an achievement of this result can unlock a relic (CONFIG.relics[id].unlock) – the results name it
+  for (const id of unlockedRelics(profile)) {
+    if (relicsBefore.indexOf(id) >= 0) continue;
+    const mark = relicMark(id);
+    if (mark) reward.relicsUnlocked.push(mark);
   }
 
   // 2.1: an extraction that the zone's heat cap kept from raising heat says why – the next zone is the way up.

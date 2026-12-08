@@ -1,9 +1,9 @@
-// Player profile v4 (ARCHITECTURE §13.3, §14.4, §26, §31): defaults, stepwise migrations, normalisation and the
+// Player profile v5 (ARCHITECTURE §13.3, §14.4, §26, §31, §37): defaults, stepwise migrations, normalisation and the
 // one-time import of the stage-1 localStorage keys. Pure: no DOM, no window, no Date or
 // Math.random – callers pass `now` (ms). Persistence itself is core/storage.js;
 // createProfileStorage() wires the two together for main.js.
 //
-//   PROFILE_VERSION = 4 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
+//   PROFILE_VERSION = 5 · SAVE_KEY = 'voidrunners.save' · MAX_CREDITS = 999999999 · NAME_MAX = 16
 //   RECENT_RUNS = 50 (booked run ids kept in recentRunIds)
 //   LEGACY_KEYS = { settings: 'voidrunners.settings', hints: 'voidrunners.hints' }
 //   DEFAULT_SETTINGS · HINT_IDS
@@ -24,7 +24,7 @@
 //   isFreeCharacter(id) → boolean · freeCharacterIds() → [id] · defaultCharacterId() → id
 //   MAX_MASTERY_XP (2.1: the most XP one runner or weapon holds)
 //
-// Profile v4 = { version: 4, createdAt, updatedAt (ms), credits, heat, bestHeat,
+// Profile v5 = { version: 5, createdAt, updatedAt (ms), credits, heat, bestHeat,
 //   upgrades: { [id]: level } (every CONFIG.shop.upgrades id, 0 = not bought),
 //   overclock: n (stage 4, bought Kernboost levels 0..CONFIG.shop.overclock.maxLevel; added by the
 //              normalisation like every new field; 2.0: levels above the cap of 25 are refunded),
@@ -80,7 +80,12 @@
 //   weekly: { lastRewardWeek: weekKey | null (the newest week a tier was paid for – a clock turned back never
 //             pays an older week), tierWeeks: [n] (weeks in which tier 1, 2, 3 was reached; outlives the history),
 //             weeks: { [weekKey]: { tier (highest tier paid, 0..weekly.tiers), best (score), runs (finished
-//             attempts), board: [entry] } } (the newest weekly.historyWeeks weeks, newest first) } }
+//             attempts), board: [entry] } } (the newest weekly.historyWeeks weeks, newest first) },
+//   // 2.2 (§37)
+//   relics: { selected: relicId | null (the relic worn in the next run, saved like the zone; whether it is
+//             unlocked is checked where it is worn – meta/relics.js), wins: { [relicId]: n } (extractions after the
+//             zone boss while wearing it; only counts > 0 are stored) } – the unlocks are never stored: they follow
+//             from the achievements (CONFIG.relics[id].unlock) }
 //   weekKey = the UTC day key of the week's Monday
 // entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
 //
@@ -107,6 +112,8 @@
 // 2.1: mastery XP whole numbers 0..MAX_MASTERY_XP, unknown ids dropped; weekly only real Mondays as week keys,
 // the newest weekly.historyWeeks of them, tier 0..weekly.tiers, the board like a daily board (weekly.boardSize
 // entries, best ≥ its top score, runs ≥ its length), tierWeeks never rising from tier to tier.
+// 2.2: relics.selected a relic of CONFIG.relics.order (else null), relics.wins whole counts 1..MAX_COUNT of known
+// relics only (0 and junk dropped); a future save also keeps a selected id and wins of relics this build does not know.
 // Future saves (version > PROFILE_VERSION, e.g. after an app rollback) are never wiped: their
 // version, unknown top-level fields, unknown ids and upgrade / ability levels above today's maximum
 // are kept (shop.js clamps when reading); only what this version uses is made safe.
@@ -123,7 +130,11 @@ import { dayIndex, isDayKey } from '../core/time.js';
 // Again the number is what protects the way back: 2.0.x (version 3) and an old web-demo tab keep both blocks
 // of a version-4 save untouched. Without the step they would drop them, and the return to 2.1 would start the
 // mastery again and pay this week's tier a second time (tests/saves-2.0.4.test.mjs with real 2.0.4 saves).
-export const PROFILE_VERSION = 4;
+// 5 = 2.2 (relics, PLAN-2.2.md §2). The step 4 → 5 renames nothing and shortens no list; new are the block `relics`
+// (from the normalisation) and five achievement ids at the end of CONFIG.achievements. The number protects the way
+// back: 2.1.x (version 4) treats a version-5 save as "future" and keeps both – without the step it would drop the
+// block and the five unknown ids, and the return to 2.2 would lose the relic wins and the choice.
+export const PROFILE_VERSION = 5;
 // The upgrades of 1.1.2 (its Kernboost unlocked once these were at max; 2.0 added three more).
 export const UPGRADES_112 = Object.freeze(['hp', 'damage', 'speed', 'cooldown', 'magnet', 'armor', 'regen', 'crit', 'area', 'xp', 'credits', 'luck', 'retention', 'reroll', 'revive', 'mining']);
 export const SAVE_KEY = 'voidrunners.save';
@@ -230,6 +241,10 @@ const MIGRATIONS = [
     out.mastery = seedMastery(d);
     return out;
   },
+  // 4 → 5 (2.2): empty – no id renamed, no list shortened; everything of 2.1.x stays as it is. The block `relics`
+  // comes from the defaults in normalizeProfile, the five relic achievements unlock by play. The step exists for its
+  // number (the way back, PROFILE_VERSION). 2.2 adds no shop upgrade, so nothing here touches Kernboost (§29 A).
+  (d) => ({ ...d }),
 ];
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -515,6 +530,8 @@ export function defaultProfile(now = 0) {
     // 2.1 (appended, so the fields of 2.0 keep their place in the save)
     mastery: normMastery(null, false),
     weekly: normWeekly(null, false),
+    // 2.2 relics (appended likewise; a top-level block, because normalizeProfile rebuilds `selected`)
+    relics: { selected: null, wins: {} },
   };
 }
 
@@ -847,6 +864,44 @@ function normWeekly(src, future) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 2.2 block
+
+/** 2.2: relic ids in the picker's order (CONFIG.relics.order, only ids with a definition, each once). */
+function relicIds() {
+  const R = isObj(CONFIG.relics) ? CONFIG.relics : null;
+  if (!R || !Array.isArray(R.order)) return [];
+  return R.order.filter((id, i) => safeKey(id) && id !== 'order' && hasOwn(R, id) && isObj(R[id]) && R.order.indexOf(id) === i);
+}
+
+/**
+ * 2.2 relics (meta/relics.js): the choice and the wins per relic. Whether the choice is unlocked is not checked here
+ * (relics.runRelic does that where it is worn), so an achievement table that changes never breaks a save. A future
+ * save keeps a choice and wins of relics this build does not know – and unknown fields of the block (keepExtra in
+ * normalizeProfile) – so the way back to the newer build loses nothing.
+ */
+function normRelics(src, future) {
+  const r = isObj(src) ? src : {};
+  const ids = relicIds();
+  const sel = r.selected;
+  const out = { selected: typeof sel === 'string' && (ids.indexOf(sel) >= 0 || (future && safeKey(sel))) ? sel : null, wins: {} };
+  const wins = isObj(r.wins) ? r.wins : {};
+  for (const id of ids) {
+    const n = clampInt(hasOwn(wins, id) ? wins[id] : 0, 0, MAX_COUNT, 0);
+    if (n > 0) out.wins[id] = n;
+  }
+  if (future) {
+    // a newer build's relic: its wins survive our saves untouched (a known relic is made safe above)
+    let extra = 0;
+    for (const k in wins) {
+      if (ids.indexOf(k) >= 0 || hasOwn(out.wins, k) || !safeKey(k)) continue;
+      if (++extra > MAX_LIST) break;
+      out.wins[k] = wins[k];
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
 
 export function normalizeProfile(p, opts) {
   const src = isObj(p) ? p : {};
@@ -998,9 +1053,11 @@ export function normalizeProfile(p, opts) {
   // 2.1
   out.mastery = normMastery(src.mastery, future);
   out.weekly = normWeekly(src.weekly, future);
+  // 2.2
+  out.relics = normRelics(src.relics, future);
   if (future) {
     // a newer build may have added fields inside these blocks: they survive our saves
-    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen', 'mastery', 'weekly']) keepExtra(out[k], src[k]);
+    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen', 'mastery', 'weekly', 'relics']) keepExtra(out[k], src[k]);
   }
   return out;
 }

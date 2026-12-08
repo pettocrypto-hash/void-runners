@@ -99,6 +99,9 @@ export default {
   'Update-Hinweis (zwingend)': 'Update prompt (required)',
   'Update-Hinweis geschlossen': 'Update prompt closed',
   'Testanzeige: kein echtes Update': 'Test prompt: not a real update',
+  // 2.2 relics: a test relic for the next runs (debug I; 'Kein Relikt' is in en-meta)
+  'Test-Relikt: {0}': 'Test relic: {0}',
+  'Test-Relikt aus': 'Test relic off',
   // --- core/time.js formatCountdown (plain spaces) and ui/dom.js fmtCountdown (non-breaking spaces)
   '{0} s': '{0} s',
   '{0} min': '{0} min',

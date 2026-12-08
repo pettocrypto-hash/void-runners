@@ -4,7 +4,9 @@
 // Schedule: a portal every CONFIG.portal.interval s from firstAt on (1:00, 2:00, 3:00, 4:00, 6:00,
 // 7:00 …); the slot at CONFIG.bosses.zoneAt (5:00) belongs to the zone boss. Killing the zone boss
 // opens the golden final portal where it died (clamped into reach). A scheduled portal that finds
-// another portal still open is skipped (the open one stays the exit).
+// another portal still open is skipped (the open one stays the exit). 2.2 relics: Zeitdruck moves the
+// boss slot to world.rules.bossAt (4:00, rules.zoneBossAt; 5:00 is a normal portal then) and closes
+// normal portals after rules.portalLife s – the golden one keeps CONFIG.portal.finalLife.
 // Placement: exactly two rngEvents draws per scheduled slot (also when skipped), so the event stream
 // of a seed never depends on how the player plays (daily challenge). Final portals and cheats draw
 // nothing from rngEvents. 2.0 landscape (world.frame.landscape): CONFIG.portal.landscapeBox instead of
@@ -16,26 +18,29 @@
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { clearEnemyBullets, AI_DASHER, DASH_RECOVER, DASH_RUN, DASH_TELE } from './enemies.js';
+import { zoneBossAt } from './rules.js';
 
 let portalSeq = 0; // portal ids: unique within the session (like pool ids), never part of a summary
 const spot = { x: 0, y: 0 };
 
-function isBossSlot(t) {
-  return Math.abs(t - CONFIG.bosses.zoneAt) < 1e-6;
+/** The slot at `at` (the run's zone boss time) belongs to the zone boss. */
+function isBossSlot(t, at) {
+  return Math.abs(t - at) < 1e-6;
 }
 
-/** First scheduled portal time (never the zone boss slot). */
-export function firstPortalAt() {
+/** First scheduled portal time (never the zone boss slot; `at`: the run's zone boss time, 2.2 relics). */
+export function firstPortalAt(at = CONFIG.bosses.zoneAt) {
   const P = CONFIG.portal;
   let t = P.firstAt;
-  while (isBossSlot(t)) t += P.interval;
+  while (isBossSlot(t, at)) t += P.interval;
   return t;
 }
 
 function advanceSchedule(world) {
   const P = CONFIG.portal;
+  const at = zoneBossAt(world);
   world.nextPortalAt += P.interval;
-  while (isBossSlot(world.nextPortalAt)) world.nextPortalAt += P.interval;
+  while (isBossSlot(world.nextPortalAt, at)) world.nextPortalAt += P.interval;
 }
 
 /** 2.0: the run's placement box – the turned landscape frame has its own (CONFIG.portal.landscapeBox). */
@@ -130,7 +135,8 @@ function clampIntoReach(world, x, y, out) {
 
 function openAt(world, x, y, final) {
   const P = CONFIG.portal;
-  const life = final ? P.finalLife : P.life;
+  // 2.2 relics: Zeitdruck's normal portals close sooner; the golden one after the boss keeps its time
+  const life = final ? P.finalLife : world.rules && world.rules.portalLife > 0 ? world.rules.portalLife : P.life;
   world.portalsOpened++;
   const portal = {
     x,

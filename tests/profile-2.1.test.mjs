@@ -20,19 +20,20 @@ function backendOf(storage) {
   return { map: m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
 }
 
-/** A save as 2.0.x wrote it: profile version 3, no 2.1 block. */
+/** A save as 2.0.x wrote it: profile version 3, no 2.1 block (and no 2.2 block). */
 function v3(over = {}) {
   const p = defaultProfile(NOW - 1000);
   delete p.mastery;
   delete p.weekly;
+  delete p.relics;
   p.version = 3;
   return Object.assign(p, over);
 }
 
 test('profile 2.1: version 4 – every runner and weapon has its mastery entry, the weekly challenge starts empty', () => {
-  assert.equal(PROFILE_VERSION, 4);
+  assert.ok(PROFILE_VERSION >= 4, '2.1 = version 4 (2.2: 5, the relics – tests/relics-meta.test.mjs)');
   const p = defaultProfile(NOW);
-  assert.equal(p.version, 4);
+  assert.equal(p.version, PROFILE_VERSION);
   assert.deepEqual(p.mastery, { runners: ZERO_RUNNERS, weapons: ZERO_WEAPONS });
   assert.deepEqual(Object.keys(p.mastery.runners), Object.keys(CONFIG.characters), 'config order');
   assert.deepEqual(Object.keys(p.mastery.weapons), Object.keys(CONFIG.weapons), 'config order');
@@ -153,7 +154,7 @@ test('profile 2.1 (step 3 → 4): the mastery of an older save starts with what 
     collection: { weapons: { plasma: true, drones: true, railgun: true }, evolutions: { plasmaStorm: true, singularity: true }, passives: {}, enemies: {}, abilities: {} },
   });
   const p = migrateProfile(clone(save), 3, { now: NOW });
-  assert.equal(p.version, 4);
+  assert.equal(p.version, PROFILE_VERSION, '3 → 4 (2.2: → 5) in one load');
   assert.deepEqual(p.mastery.runners, { vex: 100, nova: 100, krait: 0 }, 'owned runners; KRAIT is not owned');
   assert.deepEqual(p.mastery.weapons, { plasma: 400, drones: 100, chain: 0, wave: 0, railgun: 100, mines: 400 }, 'the book; an evolution proves its weapon');
   assert.deepEqual(p.weekly, EMPTY_WEEKLY);
@@ -195,7 +196,7 @@ test('profile 2.1 (step 3 → 4): the mastery of an older save starts with what 
   // every older version walks through the step: a 1.1.2 save (version 2) and one without a version
   for (const from of [0, 1, 2]) {
     const old = migrateProfile(clone({ ...save, version: from }), from, { now: NOW });
-    assert.deepEqual([old.version, old.mastery.weapons.plasma, old.mastery.runners.nova], [4, 400, 100], 'from version ' + from);
+    assert.deepEqual([old.version, old.mastery.weapons.plasma, old.mastery.runners.nova], [PROFILE_VERSION, 400, 100], 'from version ' + from);
   }
 });
 
@@ -222,7 +223,7 @@ test('profile 2.1 (step 3 → 4): the start value is set once – a later load n
   a.p.characters.push('krait');
   assert.equal(a.store.save(a.p), true);
   const b = open();
-  assert.equal(b.res.migratedFrom, null, 'already version 4: the step does not run again');
+  assert.equal(b.res.migratedFrom, null, 'already the current version: the step does not run again');
   assert.deepEqual(b.p.mastery.weapons, { ...ZERO_WEAPONS, plasma: 20, drones: 130 }, 'no second start value: not for the new evolution, not for the new weapon');
   assert.deepEqual(b.p.mastery.runners, { vex: 100, nova: 0, krait: 0 }, 'a runner bought in 2.1 starts at 0');
   // a version-4 save that lost its block (damaged): zero, never a second start value

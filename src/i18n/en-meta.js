@@ -190,4 +190,11 @@ export default {
   'Noch keine XP – halte die Waffe am Ende eines Runs.': 'No XP yet – hold this weapon at the end of a run.',
   'Noch nicht freigeschaltet – im Shop-Arsenal kaufen.': 'Not unlocked yet – buy it in the shop\'s Arsenal.',
   'Noch nicht gekauft – die XP aus der Daily bleiben dir.': 'Not bought yet – the XP from the Daily stays yours.',
+  // meta/views.js – 2.2 relics: the menu's RELIKT field and the picker
+  'Kein Relikt': 'No relic',
+  'Ein normaler Run ohne Sonderregeln.': 'A normal run without special rules.',
+  'Freischalten: Erfolg „{0}“': 'Unlock: achievement “{0}”',
+  'Im Ion-Sturm ohne Wirkung': 'No effect in the Ion Storm',
+  'Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.': 'No credit bonus: heat, mastery and credits as in any run.',
+  'Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.': 'Relic runs do not go on the global leaderboard. The daily is always played without a relic.',
 };

@@ -8,13 +8,17 @@
 // pending death wait for a session that can book them (meta layer broken); a late meta layer
 // (2.0.1): the kept run goes on at once and is booked once, as it ended; auto quality under a 30-Hz
 // cap and on a GPU-bound phone (2.0.1); the menu's Werkslack chip in the runner's own colour (2.0.3).
+// 2.2: Google Play's update prompt and review question; the relics – the RELIKT field and its picker,
+// what each run wears (never the daily or the bot), a kept run's relic, debug I, and every booking of a
+// relic run kept off the global leaderboard.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
-import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
+import { buildRules } from '../src/game/rules.js';
+import { PROFILE_VERSION, defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { countAffordable, countAffordableAbilities } from '../src/meta/shop.js';
 import { parseCss } from './css-cascade.mjs';
 
@@ -699,4 +703,189 @@ test('review question (2.2 review): never together with the update prompt in one
   const later = start({ scenario: 'review-prompt', storage: dismissed, play: OFFERS_UPDATE, runs: ['boss'] });
   assert.equal(later.after[0].popup, null);
   assert.equal(later.after[0].reviews, 1, 'SPÄTER said before: the review gets its turn');
+});
+
+// --- 2.2 relics (PLAN-2.2.md §2): the RELIKT field, what each run wears, the global leaderboard ------------------
+// A relic run never reaches the leaderboard (real players: kills and boss times are judged without relics). Each
+// booking path is checked as an A/B: the same run or record without its relic is sent (HELD: the POST is counted,
+// its answer never comes, so the run waits in the outbox) – the relic one is neither sent nor waiting.
+
+/** quietSave() with the achievements `unlocked` (boss1: Glasherz) and `selected` the relic chosen (null: none). */
+function relicSave(selected = 'glass', unlocked = ['boss1'], fields = {}) {
+  const p = JSON.parse(quietSave()['voidrunners.save']);
+  for (const id of unlocked) p.achievements[id] = NOW - 3600000;
+  p.relics = { selected, wins: {} };
+  Object.assign(p, fields);
+  return { 'voidrunners.save': JSON.stringify(p) };
+}
+const HELD = { status: 200, body: { boards: {} }, hold: true };
+/** One start on the leaderboard's way (an account, ?lb=…, every POST held): its facts, what was sent and what waits. */
+function lbStart(scenario, storage, more = {}) {
+  const f = start({ scenario, storage: { ...storage, ...LB_ID }, url: LB_URL, scores: HELD, ...more });
+  const waiting = JSON.parse(f.storage['voidrunners.lbOutbox'] || '[]').map((e) => e.run.runId);
+  return { ...f, sent: f.scorePosts, waiting };
+}
+/** A top-level function of src/main.js, from `function name(` to its closing brace. */
+function mainFn(src, name) {
+  const at = src.indexOf(`\nfunction ${name}(`);
+  assert.ok(at >= 0, `main.js has ${name}()`);
+  return src.slice(at, src.indexOf('\n}\n', at) + 2);
+}
+
+// A run with Glasherz played for 4 s, then the app went to the background and was killed: the kept relic run.
+let keptRelic = null;
+function keptRelicRun() {
+  if (keptRelic === null) {
+    const f = start({ scenario: 'leave-run', storage: relicSave('glass') });
+    assert.equal(f.kept, f.runId, 'leaving the app keeps the run');
+    assert.deepEqual(f.rules, buildRules('glass'), 'a run with Glasherz');
+    keptRelic = f;
+  }
+  return keptRelic;
+}
+
+test('relics (2.2): the RELIKT field opens the picker – Back closes it unchanged, a locked relic only shakes, a pick is saved, worn by START and NOCHMAL and marked in the results', () => {
+  const f = start({ scenario: 'relic-pick', storage: relicSave(null) });
+  assert.equal(f.menu, true);
+  assert.deepEqual(f.field, { on: false, name: 'Kein Relikt', label: 'Relikt: Kein Relikt' }, 'the field shows once a relic is unlocked – none worn yet');
+  assert.deepEqual([f.opened.open, f.opened.popup], [true, 'relics'], 'a tap opens the picker');
+  assert.deepEqual(
+    f.opened.rows.map((r) => [r.id, r.locked, r.selected]),
+    [['', false, true], ['glass', false, false], ['solo', true, false], ['silence', true, false], ['stormfront', true, false], ['rush', true, false]],
+    '„Kein Relikt“ chosen, Glasherz open (boss1), the rest locked',
+  );
+  assert.deepEqual([f.back.open, f.back.popup, f.back.selected, f.back.field.name], [false, null, null, 'Kein Relikt'], 'Back closes it – nothing chosen');
+  assert.deepEqual([f.locked.open, f.locked.shook, f.locked.selected], [true, true, null], 'a locked relic shakes, the picker stays');
+  assert.deepEqual([f.picked.open, f.picked.popup, f.picked.selected, f.picked.saved], [false, null, 'glass', 'glass'], 'a pick closes the picker and is saved');
+  assert.deepEqual(f.picked.field, { on: true, name: 'Glasherz', label: 'Relikt: Glasherz' }, 'the field shows it at once');
+  assert.equal(f.run.scene, 'run');
+  assert.deepEqual(f.run.rules, buildRules('glass'), 'START wears it');
+  assert.equal(f.run.report, 'glass', '__vr.report() names it');
+  assert.equal(f.died, true);
+  assert.deepEqual(f.results, { summary: 'glass', reward: 'glass', mark: 'Glasherz' }, 'its death is marked in the results');
+  assert.deepEqual(f.again, { newRun: true, relic: 'glass' }, 'NOCHMAL wears it again');
+  assert.deepEqual([f.none.relic, f.none.saved], [null, null], 'set to none: a normal run');
+  assert.ok(Math.abs(f.run.maxHp - f.none.maxHp * CONFIG.relics.glass.rules.maxHp) <= 1, `Glasherz: half the HP (${f.run.maxHp} of ${f.none.maxHp})`);
+});
+
+test('relics (2.2, the global leaderboard): a relic run is booked on the device, never sent nor kept in the outbox – the same run without it is sent', () => {
+  const a = lbStart('relic-lb', relicSave('glass'), { seed: 'relic-lb' });
+  assert.deepEqual([a.relic, a.died, a.summary], ['glass', true, 'glass']);
+  assert.equal(a.lastRunId, a.runId, 'booked on the device as any run');
+  assert.equal(a.sent, 0, 'never sent');
+  assert.deepEqual(a.waiting, [], 'nor waiting in the outbox');
+  const b = lbStart('relic-lb', relicSave(null), { seed: 'relic-lb' });
+  assert.deepEqual([b.relic, b.died, b.summary, b.lastRunId], [null, true, null, b.runId]);
+  assert.equal(b.sent, 1, 'the same run without the relic is sent');
+  assert.deepEqual(b.waiting, [b.runId], '… and waits in the outbox for its answer');
+});
+
+test('relics (2.2): a kept run keeps its relic across a restore – though the choice changed meanwhile – and its death stays off the leaderboard', () => {
+  const k = keptRelicRun();
+  const p = booked(k.storage);
+  p.relics.selected = null; // meanwhile the next runs were set to none
+  const f = lbStart('relic-restore', { ...k.storage, 'voidrunners.save': JSON.stringify(p) });
+  assert.deepEqual([f.back.scene, f.back.runId, f.back.pause], ['run', k.runId, true], 'continued, in the pause');
+  assert.deepEqual(f.back.rules, k.rules, 'with the rules it was left with');
+  assert.equal(f.back.maxHp, k.maxHp, 'half the HP still');
+  assert.ok(!f.back.toasts.includes(LOST));
+  assert.equal(f.died, true);
+  assert.deepEqual([f.summary, f.reward, f.mark], ['glass', 'glass', 'Glasherz'], 'its results mark the relic');
+  assert.deepEqual([f.runs, f.lastRunId], [6, k.runId], 'booked once on the device');
+  assert.deepEqual([f.sent, f.waiting], [0, []], 'never on the leaderboard');
+});
+
+test('relics (2.2, the global leaderboard): a relic run booked at a start stays off too – a kept run that cannot go on, a pending death – the same records without the relic are sent', () => {
+  const k = keptRelicRun();
+  const rec = JSON.parse(k.storage['voidrunners.run']);
+  assert.equal(rec.summary.relic, 'glass', 'the snapshot’s summary names the relic');
+  const plain = (summary) => {
+    const s = { ...summary };
+    delete s.relic;
+    return s;
+  };
+  const base = relicSave(null);
+  const kept = (r) => ({ ...base, 'voidrunners.run': JSON.stringify(r) });
+  // rules that do not fit the relic (tampered, or a build that reads them otherwise): restoreWorld refuses the world
+  const bad = JSON.parse(JSON.stringify(rec));
+  bad.world.objs[bad.world.objs[bad.world.root[0]].rules[0]].maxHp = 1;
+  const old = { ...rec, version: '1.9.9' }; // another build's snapshot
+  const death = (summary) => ({ ...base, 'voidrunners.pendingDeath': JSON.stringify({ summary: { ...summary, outcome: 'dead' }, version: CONFIG.version, at: NOW - 60000 }) });
+  const cases = [
+    ['a kept run whose rules do not fit', 'relic-restore', kept(bad), kept({ ...bad, summary: plain(rec.summary) })],
+    ['a kept run of another version', 'look', kept(old), kept({ ...old, summary: plain(rec.summary) })],
+    ['a pending death', 'look', death(rec.summary), death(plain(rec.summary))],
+  ];
+  for (const [how, scenario, withRelic, without] of cases) {
+    const a = lbStart(scenario, withRelic);
+    const shown = a.back ? a.back : a;
+    assert.equal(shown.scene, 'menu', `${how}: not continued`);
+    assert.deepEqual([a.runs, a.lastRunId], [6, k.runId], `${how}: booked once on the device`);
+    assert.deepEqual([a.sent, a.waiting], [0, []], `${how}: with the relic never on the leaderboard`);
+    const b = lbStart(scenario, without);
+    assert.deepEqual([b.runs, b.lastRunId], [6, k.runId], `${how} without the relic: booked`);
+    assert.deepEqual([b.sent, b.waiting], [1, [k.runId]], `${how} without the relic: sent`);
+  }
+});
+
+test('relics (2.2): the daily never wears a relic – main.js hands the simulation none – nor the bot; a locked or unknown choice plays a normal run', () => {
+  const d = start({ scenario: 'relic-daily', storage: relicSave('glass'), spyWorld: true });
+  assert.equal(d.field, true);
+  assert.deepEqual(d.run, { daily: false, rules: 'glass' }, 'a normal run wears the choice');
+  assert.deepEqual(d.daily, { daily: true, rules: null }, 'today’s daily: none');
+  assert.deepEqual(d.asked, { daily: true, rules: null }, 'a daily asked for one: none');
+  assert.deepEqual(d.worlds, [{ relic: 'glass', daily: false }, { relic: null, daily: true }, { relic: null, daily: true }], 'none handed on for a daily – the simulation drops one there as well');
+  // locked: Glasherz chosen, but the zone-1 boss was never beaten (another device's save) – the field stays hidden
+  const locked = start({ scenario: 'relic-daily', storage: relicSave('glass', []), spyWorld: true });
+  assert.equal(locked.field, false, 'no relic unlocked: no RELIKT field');
+  assert.deepEqual([locked.run, locked.worlds[0]], [{ daily: false, rules: null }, { relic: null, daily: false }], 'a locked choice: a normal run');
+  // unknown: a newer build's relic in a newer build's save (kept for the way back)
+  const unknown = start({ scenario: 'relic-daily', storage: relicSave('nova', ['boss1'], { version: PROFILE_VERSION + 1 }), spyWorld: true });
+  assert.equal(unknown.field, true);
+  assert.deepEqual([unknown.run, unknown.worlds[0]], [{ daily: false, rules: null }, { relic: null, daily: false }], 'an unknown choice: a normal run');
+  assert.equal(booked(unknown.storage).relics.selected, 'nova', 'and the newer build gets it back');
+  // the bot: its own run at the start, and a run asked for a relic (dev opts)
+  const bot = start({ scenario: 'relic-bot', storage: relicSave('glass'), url: 'http://localhost:5173/?bot=1', spyWorld: true });
+  assert.notEqual(bot.boot, null, 'the bot plays from the start');
+  assert.deepEqual([bot.boot.rules, bot.asked.rules], [null, null], 'the bot never wears a relic');
+  assert.deepEqual(bot.worlds.map((w) => w.relic), [null, null]);
+});
+
+test('relics (2.2, debug I): a test relic for the next runs – none, each relic in turn, off – unlocked or not, never saved; the key is the menu’s only', () => {
+  const f = start({ scenario: 'relic-debug', storage: relicSave('glass'), url: 'http://localhost:5173/?debug=1', presses: [1, 2, 4] });
+  assert.deepEqual(f.notes, [
+    ['Test-Relikt: Kein Relikt'],
+    ['Test-Relikt: Glasherz', 'Test-Relikt: Eine Waffe'], // the press during the run before changed nothing
+    ['Test-Relikt: Stille', 'Test-Relikt: Sturmfront', 'Test-Relikt: Zeitdruck', 'Test-Relikt aus'],
+  ]);
+  assert.deepEqual(f.relics, [null, 'solo', 'glass'], 'none over the saved Glasherz, Eine Waffe though locked, then the saved choice again');
+  assert.equal(f.selected, 'glass', 'the save keeps its choice');
+});
+
+test('relics (2.2, the boss song): with Zeitdruck the zone boss comes a minute early – its song is still decoded ahead before it', () => {
+  const f = start({ scenario: 'relic-boss-song', storage: relicSave(null), spyAudio: true });
+  assert.deepEqual([f.none.bossAt, f.rush.bossAt], [null, CONFIG.relics.rush.rules.bossAt]);
+  assert.deepEqual([f.none.alive, f.rush.alive], [true, true]);
+  assert.deepEqual(f.none.at231, [], 'no relic: nothing at 231 s (the boss at 300 s) …');
+  assert.equal(f.none.at291.length, 1, '… its song at 291 s');
+  assert.equal(f.rush.at231.length, 1, 'Zeitdruck: its song at 231 s already (the boss at 240 s)');
+  assert.deepEqual(f.rush.at291, f.rush.at231, 'once');
+  assert.equal(f.rush.at231[0], f.none.at291[0], 'the zone boss song');
+});
+
+test('relics (2.2, the global leaderboard): queueOnline reads summary.relic before it builds a run – the one way to the board, taken by every booking', () => {
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const fnAt = (i) => /^\nfunction (\w+)\(/.exec(src.slice(src.lastIndexOf('\nfunction ', i)))[1];
+  const body = mainFn(src, 'queueOnline');
+  const guard = body.search(/\n {2}if \(summary\.relic !== undefined && summary\.relic !== null && summary\.relic !== ''\) return;/);
+  assert.ok(guard > 0, 'queueOnline turns away a summary that names any relic');
+  for (const step of ['run = toRun(summary, extra)', 'lbWaiting.push(run)', 'onlineBoard.enqueue(run)']) assert.ok(guard < body.indexOf(step), `before ${step}`);
+  // nothing else builds, holds or enqueues a run for the board (initOnline hands the held ones to the board) …
+  for (const re of [/\btoRun\(/g, /\blbWaiting\.(push|unshift|splice)\(/g, /\.enqueue\(/g]) {
+    for (const m of src.matchAll(re)) assert.ok(['queueOnline', 'initOnline'].includes(fnAt(m.index)), `${m[0]} in ${fnAt(m.index)}()`);
+  }
+  // … every booking of a finished run goes through it, with a summary that names the relic
+  const callers = new Set([...src.matchAll(/\bqueueOnline\(/g)].map((m) => fnAt(m.index)).filter((n) => n !== 'queueOnline'));
+  assert.deepEqual([...callers].sort(), ['bookLostRun', 'commitRun', 'creditPendingDeath']);
+  assert.match(mainFn(src, 'fallbackSummary'), /\n {2}if \(w\.rules && typeof w\.rules\.id === 'string' && w\.rules\.id\) s\.relic = w\.rules\.id;/);
 });

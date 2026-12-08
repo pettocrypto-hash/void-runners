@@ -147,6 +147,7 @@ const META_MODULES = [
   ['battlepass', './meta/battlepass.js'],
   ['cosmetics', './meta/cosmetics.js'],
   ['mastery', './meta/mastery.js'], // mastery part 2: the trail style a runner wears (skinNow, openMastery)
+  ['relics', './meta/relics.js'], // 2.2: the relic a run wears (startRun) and the picker's choice (pickRelic)
   ['rewards', './meta/rewards.js'],
   ['nearmiss', './meta/nearmiss.js'],
   ['adsService', NATIVE_APP ? './native/ads-admob.js' : './services/ads.js'],
@@ -214,8 +215,9 @@ const MUSIC_RESTART = Object.freeze({ restart: true });
 const MINI_SONG = 'mini';
 const EXTRACT_SONG = 'extract';
 const RESULTS_SONG = 'results';
-// s before the zone boss (CONFIG.bosses.zoneAt) the boss song is decoded ahead (audio.prepare): the
-// switch is then instant and its drop lands under the boss banner instead of 0.4–1.7 s late
+// s before the zone boss (CONFIG.bosses.zoneAt; 2.2: a relic's own time, zoneBossTime) the boss song is
+// decoded ahead (audio.prepare): the switch is then instant and its drop lands under the boss banner
+// instead of 0.4–1.7 s late
 const BOSS_SONG_LEAD = 10;
 const ZONE_BOSS_AT = CONFIG.bosses && Number(CONFIG.bosses.zoneAt) > 0 ? Number(CONFIG.bosses.zoneAt) : 300;
 // UI sounds that also vibrate (haptics ignores names it has no pattern for). Not 'tap' (nor open /
@@ -425,7 +427,7 @@ let firstLaunchDay = null; // local day of that start: a new day ends the grace
 let lastLocalDay = null; // local day of the last day check (day change → bookkeeping + login popup)
 let lastUtcDay = null; // UTC day of the last day check (daily challenge, pass season)
 let loginPopupDay = null; // local day the login popup was shown automatically (once per day and session)
-let popup = null; // open stage-3 sheet: 'daily' | 'missions' | 'login' | 'pass' | 'collection' | 'mastery' | 'achievements' | 'offer'
+let popup = null; // open stage-3 sheet: 'daily' | 'missions' | 'login' | 'pass' | 'collection' | 'mastery' | 'relics' | 'achievements' | 'offer'
 let popupTracked = false; // ui.isOpen(popup) confirmed the sheet at least once (then it is polled)
 let popupCheckT = -1; // s until the auto popup check after entering the menu (−1 = none pending)
 let menuAfterAd = false; // this menu visit came straight from an interstitial: no paid offer on top of the ad (§14.1)
@@ -549,7 +551,7 @@ window.addEventListener(
 // ui.call(name, …) only when present.
 
 const OPTIONAL_UI = new Set(['hideSettings']);
-const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showMastery', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults', 'showRanking'];
+const STAGE3_UI = ['showDaily', 'showMissions', 'showLogin', 'showCollection', 'showMastery', 'showRelics', 'showAchievements', 'showPass', 'updatePass', 'showOffer', 'showRevive', 'updateResults', 'showRanking'];
 
 function adaptUI(raw) {
   const r = raw || {};
@@ -725,6 +727,7 @@ debug = createDebug(debugRoot, {
   onCombo: (n) => debugCombo(n),
   onMaxUpgrades: () => debugMaxUpgrades(),
   onUpdatePrompt: () => debugUpdatePrompt(), // 2.2: Z – the update prompt's look (no Play behind it)
+  onRelic: () => debugRelic(), // 2.2: I – a test relic for the next runs (never saved, no unlock needed)
   // phase 1 (2.0): the lifecycle diagnosis (read-only, also in the store app)
   getLog: () => lifeReport(),
 });
@@ -1067,12 +1070,20 @@ function setIntensity(v) {
   }
 }
 
+/**
+ * s of the run's zone boss: 2.2 relics – Zeitdruck brings it a minute early (sim.zoneBossAt reads world.rules);
+ * a song decoded ahead at the usual time would come after the boss.
+ */
+function zoneBossTime(w) {
+  return typeof sim.zoneBossAt === 'function' ? sim.zoneBossAt(w) : ZONE_BOSS_AT;
+}
+
 /** Once per frame (cheap compares, no allocation): song, ducking, intensity, the boss song ahead. */
 function syncAudio(dt) {
   if (audio === null) return;
   const track = desiredTrack();
   if (track !== musicWant) setMusic(track, startsFresh(track));
-  if (!bossSongReady && scene === 'run' && world !== null && world.bossState && !world.bossState.zoneSpawned && world.time >= ZONE_BOSS_AT - BOSS_SONG_LEAD) {
+  if (!bossSongReady && scene === 'run' && world !== null && world.bossState && !world.bossState.zoneSpawned && world.time >= zoneBossTime(world) - BOSS_SONG_LEAD) {
     bossSongReady = true;
     audioCall('prepare', zoneBossSong(world)); // once per run (a rest argument allocates – fine at this rate)
   }
@@ -2288,6 +2299,7 @@ const menuHandlers = {
   onPass: () => openPass(),
   onCollection: () => openCollection(),
   onMastery: (runnerId) => openMastery(runnerId), // 2.1: the runner card's mastery badge
+  onRelic: () => openRelics(), // 2.2: the RELIKT field under the zones (shown once a relic is unlocked)
   onAchievements: () => openAchievements(),
   onMining: () => claimMiningNow(),
   onOffer: () => openOffer(),
@@ -2462,6 +2474,10 @@ function demoBoosted() {
  */
 function queueOnline(summary, endedAt, version) {
   if (botEnabled || (DEV_CHEATS && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
+  // 2.2 relics: relic runs wait until the server knows relics (PLAN-2.2.md §2: kills and boss times are judged
+  // without them). This one guard covers every booking – commitRun, bookLostRun, creditPendingDeath – as their
+  // summaries carry the relic (getRunSummary, fallbackSummary). Fail closed: any relic value but none stays off.
+  if (summary.relic !== undefined && summary.relic !== null && summary.relic !== '') return;
   if (!onlineBoard && !onlineEndpoint()) return; // the leaderboard is off
   if (demoBoosted()) return; // free demo purchases never reach the global board either
   let run;
@@ -2856,6 +2872,7 @@ const POPUP_HIDE = {
   pass: 'hidePass',
   collection: 'hideCollection',
   mastery: 'hideMastery', // 2.1
+  relics: 'hideRelics', // 2.2: the relic picker
   achievements: 'hideAchievements',
   offer: 'hideOffer',
   update: 'hideUpdate', // 2.2: Google Play's update prompt
@@ -3154,6 +3171,37 @@ function openAchievements() {
   const shown = showPopup('achievements', () => ui.showAchievements(list, { onClose: () => popupClosed('achievements') }));
   if (shown) markSeen('achievements');
   return shown;
+}
+
+/**
+ * 2.2 relics (PLAN-2.2.md §2): the picker behind the menu's RELIKT field (views.relicsModel) – every relic, the
+ * locked ones with the achievement that unlocks them. Opened by the player only (never by maybeAutoPopup).
+ */
+function openRelics() {
+  if (scene !== 'menu' || !profile) return false;
+  syncProfile();
+  const view = metaCall('views', 'relicsModel', profile);
+  if (!view || !ui.has('showRelics')) return false;
+  return showPopup('relics', () => ui.showRelics(view, { onClose: () => popupClosed('relics'), onPick: pickRelic }));
+}
+
+/**
+ * The relic the next runs wear (null or '' = none): saved like the zone, so NOCHMAL and the next start keep it;
+ * startRun still asks relics.runRelic, which wears it only while it is unlocked. → true when stored.
+ */
+function setRelicNow(id) {
+  if (!profile) return false;
+  syncProfile();
+  if (metaCall('relics', 'selectRelic', profile, id) !== true) return false; // locked or unknown: nothing changes
+  saveSoon();
+  return true;
+}
+
+/** A row picked in the relic picker: the sheet closed itself before this call (screens/relics.js) – the menu shows the choice. */
+function pickRelic(id) {
+  if (popup !== 'relics') return;
+  if (scene === 'menu') setRelicNow(id);
+  popupClosed('relics'); // refreshMenus: the RELIKT field with the relic just picked
 }
 
 /**
@@ -3543,9 +3591,9 @@ function leaveRunScreens() {
 
 /**
  * Creates a fresh world and resets every presentation layer. One call = one new run.
- * Defaults come from the profile (selection, heat, meta bonuses, skin); opts override them
- * (seed, runId, characterId, zoneIndex, heat, meta, daily, skin). A daily run always plays with
- * heat 0 and without shop bonuses.
+ * Defaults come from the profile (selection, heat, meta bonuses, skin, 2.2: relic); opts override them
+ * (seed, runId, characterId, zoneIndex, heat, meta, daily, skin; relic on dev hosts only). A daily run
+ * always plays with heat 0, without shop bonuses and without a relic.
  */
 function startRun(opts = {}) {
   if (shopOpen) closeShop();
@@ -3578,6 +3626,17 @@ function startRun(opts = {}) {
     wopts.heat = 0; // fair daily: same run for everyone, no shop bonuses, no arsenal weapons
     wopts.meta = null;
   }
+  // 2.2 relics (PLAN-2.2.md §2): the relic the player wears – relics.runRelic: the saved choice while it is known
+  // and unlocked, else none (a late meta layer: none). Never in the daily (wopts.daily, as createWorld reads it:
+  // game/rules.js drops it there too), never for the bot, never without the menu that shows the choice. Dev hosts:
+  // opts.relic or the debug key I (devRelic) pick one for the run, unlocked or not (never saved).
+  let relic = null;
+  if (!wopts.daily && !botEnabled) {
+    if (DEV_CHEATS && opts.relic !== undefined) relic = opts.relic;
+    else if (DEV_CHEATS && devRelic !== undefined) relic = devRelic;
+    else if (profile && menuAvailable()) relic = metaCall('relics', 'runRelic', profile) || null;
+  }
+  wopts.relic = relic;
   const w = sim.createWorld(wopts);
   enterRun(w);
   if (!botEnabled && profile && profile.hints && !profile.hints.move) {
@@ -4441,7 +4500,7 @@ function commitOnLeave(pageGone) {
 // --- end of run ------------------------------------------------------------------------------
 
 function fallbackSummary(w) {
-  return {
+  const s = {
     outcome: w.state === 'extracted' ? 'extracted' : 'dead',
     time: w.time || 0,
     kills: w.kills || 0,
@@ -4464,6 +4523,10 @@ function fallbackSummary(w) {
     miniBossKills: 0,
     bossKilled: false,
   };
+  // 2.2 relics: the relic stays with the run, as getRunSummary has it (last key, only when worn) – the results
+  // mark it and queueOnline keeps it off the global board
+  if (w.rules && typeof w.rules.id === 'string' && w.rules.id) s.relic = w.rules.id;
+  return s;
 }
 
 /**
@@ -4642,6 +4705,9 @@ function finishRun() {
   // mastery part 2: the marks at the weapon list's symbols (the levels after this run)
   const marks = profile ? metaCall('views', 'weaponMarksModel', profile) : null;
   if (marks) o.weaponMarks = marks;
+  // 2.2 relics: the relic the run wore, as a mark in the kicker line (views.relicMarkModel: null without one, never for a daily)
+  const relicMark = metaCall('views', 'relicMarkModel', r.summary);
+  if (relicMark) o.relic = relicMark;
   if (menuAvailable()) o.onMenu = menuFromResults;
   // stage 3: CREDITS VERDOPPELN (rewarded, once per runId; with Werbefrei without a video)
   o.noAds = isNoAds();
@@ -5785,6 +5851,23 @@ function debugMaxUpgrades() {
   return t('Upgrades maximiert ({0} geändert)', n);
 }
 
+let devRelic; // 2.2 debug I: the test relic of the next runs – undefined: off (the saved choice), null: none, else an id
+
+/**
+ * I (2.2 relics): the next runs wear a test relic, unlocked or not – each press: none, every relic in turn, off (the
+ * saved choice again). For the phone test of each relic; never saved, never in the daily or for the bot (startRun).
+ */
+function debugRelic() {
+  if (!DEV_CHEATS || scene !== 'menu') return false;
+  const R = isObj(CONFIG.relics) ? CONFIG.relics : {};
+  const ids = Array.isArray(R.order) ? R.order.filter((id) => typeof id === 'string' && isObj(R[id])) : [];
+  const cycle = [null, ...ids, undefined];
+  devRelic = cycle[(cycle.indexOf(devRelic) + 1) % cycle.length];
+  if (devRelic === undefined) return t('Test-Relikt aus');
+  const name = devRelic !== null && typeof R[devRelic].name === 'string' && R[devRelic].name ? R[devRelic].name : t('Kein Relikt');
+  return t('Test-Relikt: {0}', name);
+}
+
 // ---------------------------------------------------------------------------------------------
 // test hook (ARCHITECTURE.md §9, §14.8) – development hosts only, cheap
 
@@ -5849,6 +5932,7 @@ function report() {
     noAds: isNoAds(),
     skin: profile && isObj(profile.cosmetics) && typeof profile.cosmetics.selected === 'string' ? profile.cosmetics.selected : 'default',
     daily: !!(w && w.daily),
+    relic: w && w.rules && typeof w.rules.id === 'string' ? w.rules.id : null, // 2.2: the relic the run wears (world.rules)
     popup,
     overlay: overlayDepth,
     runs: statRuns(),
@@ -5925,6 +6009,15 @@ if (DEV_HOST) {
     openPass,
     openCollection,
     openMastery, // 2.1: openMastery(runnerId?)
+    openRelics, // 2.2: the relic picker (startRun({ relic }) plays one without the picker)
+    /** 2.2: the relic the next runs wear, as a pick in the picker stores it (null / '' = none) – false for a locked or unknown one. */
+    setRelic(id) {
+      const ok = setRelicNow(id);
+      if (ok) refreshMenus();
+      return ok;
+    },
+    /** 2.2: the relic picker's model (views.relicsModel) – null without the meta layer. */
+    relics: () => (profile ? metaCall('views', 'relicsModel', profile) || null : null),
     openAchievements,
     openOffer,
     claimLogin: claimLoginNow,

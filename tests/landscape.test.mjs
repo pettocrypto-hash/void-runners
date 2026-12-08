@@ -12,7 +12,7 @@ import { makeFrame } from '../src/game/world.js';
 import { spawnPointAt } from '../src/game/spawner.js';
 import { spawnBossAt, updateBosses } from '../src/game/bosses.js';
 import { fitDirection, openFinalPortal, openPortalNow, updateExtraction } from '../src/game/extraction.js';
-import { DEFAULT_SETTINGS, defaultProfile as createProfile, migrateProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
+import { DEFAULT_SETTINGS, PROFILE_VERSION, defaultProfile as createProfile, migrateProfile, normalizeProfile, setSetting } from '../src/meta/profile.js';
 import { createUI } from '../src/ui/ui.js';
 import { createDocument, installDom, matchesSelector } from './fake-dom.mjs';
 import { loadCss, valueOf } from './css-cascade.mjs';
@@ -487,9 +487,10 @@ test('2.1: a save from before the landscape default opens once in landscape – 
   delete old.settings.landscapeDefault;
   delete old.mastery;
   delete old.weekly;
+  delete old.relics; // 2.2
   const raw = JSON.parse(JSON.stringify(old));
   const p = migrateProfile(raw, 3);
-  assert.equal(p.version, 4);
+  assert.equal(p.version, PROFILE_VERSION);
   assert.equal(p.settings.orientation, 'landscape', 'once: the new default');
   assert.equal(p.settings.landscapeDefault, true, 'marked');
   assert.equal(raw.settings.orientation, 'portrait', 'the loaded data itself is not changed');

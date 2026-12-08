@@ -1345,6 +1345,54 @@ export const CONFIG = {
     ],
   },
 
+  // 2.2 relics (PLAN-2.2.md §2, user 08.12.2026 „Ja, so bauen“): before a run the player may wear one relic or none –
+  // a drawback and an advantage as plain rule numbers (game/rules.js buildRules → world.rules; the weekly challenge
+  // will use the same building blocks). Never in the daily or the weekly, no credit bonus: heat, mastery and credits as
+  // in any run. `unlock` = the existing achievement that unlocks it (derived, never stored); `win` = its own achievement
+  // (an extraction with the zone boss beaten while wearing it; a title, never credits). Relic runs stay off the global
+  // leaderboard until the server knows relics (main.js queueOnline). Ids never change; a relic is never deleted.
+  // rules (a missing key = as in a normal run):
+  //   maxHp, damage   factors on the final stat, before the clamp (CONFIG.stats.min still holds)
+  //   cooldown        weapon cooldown factor after the clamp (like a skin's factor)
+  //   weaponSlots     at most this many weapons (1 = only the start weapon)
+  //   weaponSteps     levels per level-up card of an owned weapon (chests keep CONFIG.chest.levels)
+  //   creditFill      false = no credit filler card for a complete build (it would be a hidden credit bonus)
+  //   noAbilities     every special ability locked for the run
+  //   stormZone       the storm of that zone id in a zone without its own (ION-STURM: no change)
+  //   portalLife      s until a normal portal closes (the golden one after the boss keeps CONFIG.portal.finalLife).
+  //                   PLAN-2.2.md said 20 s, but every portal already closes after 20 s (CONFIG.portal.life): 10 s
+  //                   is the drawback built – confirmed by the user on 08.12.2026 („Ja, 10 Sekunden“)
+  //   bossAt          s of the zone boss, on the portal grid (that portal slot goes to the boss)
+  //   miniFirstAt     s of the first mini-boss (then every CONFIG.bosses.miniEvery as usual)
+  relics: {
+    order: ['glass', 'solo', 'silence', 'stormfront', 'rush'],
+    glass: {
+      name: t('Glasherz'), bad: t('Halbe HP'), good: t('+30 % Schaden'),
+      icon: 'heal', color: '#ff5c8a', unlock: 'boss1', win: 'relicGlass',
+      rules: { maxHp: 0.5, damage: 1.3 },
+    },
+    solo: {
+      name: t('Eine Waffe'), bad: t('Nur deine Startwaffe'), good: t('Sie steigt doppelt so schnell'),
+      icon: 'fight', color: '#ffb84d', unlock: 'evolve1', win: 'relicSolo',
+      rules: { weaponSlots: 1, weaponSteps: 2, creditFill: false },
+    },
+    silence: {
+      name: t('Stille'), bad: t('Keine Spezialattacke'), good: t('-20 % Abklingzeit der Waffen'),
+      icon: 'mute', color: '#9aa8ff', unlock: 'heat3', win: 'relicSilence',
+      rules: { noAbilities: true, cooldown: 0.8 },
+    },
+    stormfront: {
+      name: t('Sturmfront'), bad: t('Blitze des Ion-Sturms in jeder Zone'), good: t('Sie treffen auch die Gegner'),
+      icon: 'chain', color: '#fff27a', unlock: 'storm8', win: 'relicStormfront',
+      rules: { stormZone: 'storm' },
+    },
+    rush: {
+      name: t('Zeitdruck'), bad: t('Portale schließen nach 10 Sekunden'), good: t('Bosse kommen eine Minute früher'),
+      icon: 'clock', color: '#4dffd2', unlock: 'extract10', win: 'relicRush',
+      rules: { portalLife: 10, bossAt: 240, miniFirstAt: 60 },
+    },
+  },
+
   // 2.1 mastery (PLAN-2.1.md §3, meta/mastery.js): levels 1–10 for every runner and weapon. Cosmetic only – never
   // an effect in a run, and never part of the Kernboost unlock (ARCHITECTURE §29 C: its own profile block, not
   // CONFIG.shop.upgrades).
@@ -1676,6 +1724,14 @@ export const CONFIG = {
     { id: 'ionExtract10', name: t('Sturmflucht'), desc: t('Extrahiere 10-mal im Ion-Sturm.'), stat: 'zoneExtract3', n: 10, reward: { credits: 2000 } },
     { id: 'ionHeat5', name: t('Hitzegewitter'), desc: t('Extrahiere im Ion-Sturm bei Heat 5 oder höher.'), stat: 'zoneHeat3', n: 5, reward: { credits: 3000 } },
     { id: 'skins10', name: t('Garderobe'), desc: t('Besitze 10 Skins.'), stat: 'skinsOwned', n: 10, reward: { credits: 1500 } },
+    // 2.2 relics (PLAN-2.2.md §2): one per relic – extract with the zone boss beaten while wearing it (stat
+    // relicWins_<relic id> = profile.relics.wins[id]; Sturmfront counts only where it acts, outside ION-STURM).
+    // `relic` names the relic; the reward is a title (ERFOLGE, relic window, results), never credits.
+    { id: 'relicGlass', relic: 'glass', name: t('Zerbrechlich'), desc: t('Extrahiere mit dem Relikt „Glasherz“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_glass', n: 1, icon: 'heal', reward: { title: t('Glasläufer') } },
+    { id: 'relicSolo', relic: 'solo', name: t('Einzelgänger'), desc: t('Extrahiere mit dem Relikt „Eine Waffe“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_solo', n: 1, icon: 'fight', reward: { title: t('Spezialist') } },
+    { id: 'relicSilence', relic: 'silence', name: t('Lautlos'), desc: t('Extrahiere mit dem Relikt „Stille“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_silence', n: 1, icon: 'mute', reward: { title: t('Stiller Jäger') } },
+    { id: 'relicStormfront', relic: 'stormfront', name: t('Wetterfest'), desc: t('Extrahiere mit dem Relikt „Sturmfront“ in Zone 1–3 nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_stormfront', n: 1, icon: 'chain', reward: { title: t('Sturmrufer') } },
+    { id: 'relicRush', relic: 'rush', name: t('Gegen die Uhr'), desc: t('Extrahiere mit dem Relikt „Zeitdruck“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_rush', n: 1, icon: 'clock', reward: { title: t('Zeitbrecher') } },
   ],
 
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README). The

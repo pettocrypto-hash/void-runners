@@ -208,6 +208,8 @@ const S = {
   sound:
     '<path d="M4 9.3h3.6l4.6-3.8v13l-4.6-3.8H4z"/>' +
     '<path d="M15.6 9a4.3 4.3 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/>',
+  // 2.2 relics: Stille (no special attack) and its achievement – the speaker of `sound`, its waves crossed out
+  mute: '<path d="M4.4 9.4h3.4l4.8-4.2v13.6l-4.8-4.2H4.4z"/><path d="M16.2 9.6l4.8 4.8M21 9.6l-4.8 4.8"/>',
   vibration:
     '<rect x="8" y="3.6" width="8" height="16.8" rx="2"/>' +
     '<path d="M4.6 8.4 3 10l1.6 1.6L3 13.2l1.6 1.6M19.4 8.4 21 10l-1.6 1.6 1.6 1.6-1.6 1.6"/>',

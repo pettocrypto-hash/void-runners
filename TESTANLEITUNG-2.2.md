@@ -1,6 +1,6 @@
 # VOID RUNNERS 2.2 – Anleitung für den Handy-Test
 
-Stand: 08.12.2026. Wird mit jedem Baustein ergänzt (B, C und A folgen). Alles hier tippst du selbst; ich
+Stand: 08.12.2026. Wird mit jedem Baustein ergänzt (C und A folgen). Alles hier tippst du selbst; ich
 veröffentliche nichts und lade nichts in die Play Console hoch.
 
 ## E – Update-Hinweis
@@ -51,6 +51,52 @@ der Daily, nie direkt nach einer Werbung.
   Das Spiel fragt danach auf diesem Spielstand nie wieder – auch dann, wenn Google nichts gezeigt hat.
 - In der DEV-APK erscheint nichts (Play kennt sie nicht); das Spiel versucht es dann beim nächsten passenden Run
   wieder, ohne dass man etwas davon sieht.
+
+## B – Relikte
+
+Vor einem Run trägst du ein Relikt oder keins. Jedes macht den Run in einer Richtung schwerer und in einer anderen
+stärker. Es zahlt nie mehr: Heat, Meisterschaft und Credits laufen wie in jedem Run.
+
+| Relikt | Nachteil | Vorteil | Frei durch den Erfolg |
+|---|---|---|---|
+| Glasherz | Halbe HP | +30 % Schaden | „Overseer offline“ (OVERSEER besiegen) |
+| Eine Waffe | Nur deine Startwaffe | Sie steigt doppelt so schnell | „Mutation“ (erste Waffe entwickeln) |
+| Stille | Keine Spezialattacke | -20 % Abklingzeit der Waffen | „Es wird warm“ (Heat 3 erreichen) |
+| Sturmfront | Blitze des Ion-Sturms in jeder Zone | Sie treffen auch die Gegner | „Auge des Sturms“ (8 Minuten im Ion-Sturm) |
+| Zeitdruck | Portale schließen nach 10 Sekunden | Bosse kommen eine Minute früher | „Fluchthelfer“ (10-mal extrahieren) |
+
+1. **Feld RELIKT im Menü:** Es erscheint erst, wenn das erste Relikt frei ist. Hast du den OVERSEER schon besiegt,
+   ist es gleich da. Im Hochformat steht es unter den Zonen-Kacheln, im Querformat links unter der Runner-Karte.
+   Erwartet: Im Querformat bleibt START ohne Scrollen zu sehen, und der Name im Feld ist nicht abgeschnitten (auch
+   auf Englisch, zum Beispiel „Storm Front“). Im Hochformat musst du auf kleinen Handys wie schon in 2.1 etwas
+   scrollen, um START zu sehen; das ist nicht neu.
+2. **Relikt wählen:** Tippe auf das Feld. Das Fenster RELIKTE zeigt oben „Kein Relikt“ und darunter alle fünf. Jede
+   Zeile zeigt Nachteil und Vorteil. Ein freies Relikt nennt dazu seinen eigenen Erfolg mit Titel, ein gesperrtes
+   den Erfolg, der es freischaltet. Die Wahl bleibt für die nächsten Runs, bis du sie änderst.
+3. **Im Run:**
+   - **Glasherz:** Die HP-Zahl neben der Leiste zeigt den halben Höchstwert, und Gegner fallen schneller.
+   - **Eine Waffe:** Beim Level-up kommt keine neue Waffe. Eine Karte für deine Startwaffe hebt sie um zwei Stufen.
+   - **Stille:** Die Knöpfe der Spezialattacken (NOVA, DASH, STORM) fehlen; die Waffen feuern schneller.
+   - **Sturmfront:** Die Blitze des Ion-Sturms schlagen auch in Zone 1 bis 3 ein und treffen dich und die Gegner. Im
+     Ion-Sturm selbst ändert sich nichts; das Menü schreibt dort „Im Ion-Sturm ohne Wirkung“.
+   - **Zeitdruck:** Ein Portal schließt nach 10 statt 20 Sekunden. Der erste Mini-Boss kommt bei 1:00 statt 2:00,
+     der Zonen-Boss bei 4:00 statt 5:00. Das goldene Portal nach dem Boss bleibt wie immer 30 Sekunden offen.
+4. **Ergebnis:** Nach einem Run mit Relikt steht oben „RELIKT · …“ mit seinem Zeichen. Schaltet ein Run ein Relikt
+   frei, kommt die Zeile „Neues Relikt: …“ mit dem Hinweis „Wähle es im Menü unter RELIKT.“
+5. **Eigener Erfolg:** Extrahierst du mit einem Relikt nach dem Sieg über den Zonen-Boss, bekommst du seinen Erfolg
+   mit einem Titel, nie Credits (Glasherz: „Zerbrechlich“, Titel „Glasläufer“). Sturmfront zählt nur in Zone 1
+   bis 3.
+6. **Daily:** Sie spielt immer ohne Relikt, auch wenn eins gewählt ist. Erwartet: kein Relikt-Zeichen im Ergebnis
+   der Daily, und danach ist deine Wahl für normale Runs noch da.
+7. **Rangliste:** Relikt-Runs kommen nicht auf die globale Rangliste, bis der Server Relikte kennt (dieses
+   Server-Update kommt nur mit deinem OK). Das prüfen die automatischen Tests. Am Handy ist dafür nichts zu tun:
+   Bitte keine Test-Runs auf die echte Rangliste schicken.
+8. **Schneller testen (DEV-APK):** Debug-Fenster öffnen (5× auf die Versionsnummer tippen), dann im Menü auf
+   **I Relikt** tippen. Jedes Tippen wählt das nächste Test-Relikt für die folgenden Runs: erst „Kein Relikt“, dann
+   jedes Relikt der Reihe nach, am Ende „Test-Relikt aus“ (dann gilt wieder deine eigene Wahl). Das geht auch ohne
+   Freischaltung. Die Wahl wird nie gespeichert, Siege mit dem Test-Relikt zählen aber für seinen Erfolg (Schritt 5),
+   auch wenn das Relikt noch gesperrt ist. Die DEV-APK hat ihren eigenen Spielstand. In der Daily wirkt es nicht.
+9. **Gefühl:** Ist jedes Relikt ein echter Tausch? Ist eines klar zu stark oder zu schwach?
 
 Quellen: Googles Anleitungen [Test in-app updates](https://developer.android.com/guide/playcore/in-app-updates/test)
 und [Test in-app reviews](https://developer.android.com/guide/playcore/in-app-review/test).

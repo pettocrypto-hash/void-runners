@@ -289,9 +289,13 @@ export function createStorm() {
  * where the horde runs. Every volley takes the same draws from rngStorm (2 per possible strike), so
  * the storm's rhythm is the same for a seed whatever the player does (daily). Placement clamps to the
  * attack frame: a warning is never hidden under the HUD.
+ * 2.2 relics (Sturmfront, world.rules.stormZone): ION-STURM's storm in a zone without one of its own – never a
+ * second storm. Its damage scales with the zone played (director, mods), and it hits the horde as in ION-STURM.
  */
 export function updateStorm(world, dt) {
-  const cfg = world.zone.storm;
+  const R = world.rules;
+  const from = R && R.stormZone >= 0 ? CONFIG.zones[R.stormZone] : null;
+  const cfg = world.zone.storm || (from ? from.storm : null);
   if (!cfg) return;
   const st = world.storm;
   if (st.next < 0) st.next = cfg.start;

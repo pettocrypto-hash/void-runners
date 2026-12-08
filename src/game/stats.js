@@ -1,5 +1,5 @@
 // Stat derivation: character base ⊕ meta bonuses (stage 2) ⊕ passives → world.stats (ARCHITECTURE §5.5);
-// 2.1: × meta.mul (the worn skin's bonus) on the result.
+// 2.1: × meta.mul (the worn skin's bonus) on the result; 2.2: × the relic's factors (world.rules, game/rules.js).
 // Recomputed on every build change (never per frame). Modifier format: { add: {stat: n}, pct: {stat: n} }.
 import { CONFIG } from '../config.js';
 
@@ -52,12 +52,22 @@ export function recomputeStats(world) {
   // … and meta.plus adds to the final stat (crit chance in points)
   const plus = world.meta ? world.meta.plus : null;
   if (plus) for (const k in plus) if (own(k) && typeof plus[k] === 'number' && Number.isFinite(plus[k]) && plus[k] > 0) s[k] += plus[k];
+  // 2.2 relics (Glasherz): half max HP, +30 % damage on the final stat – shop, skin and passives as they are – and
+  // before the clamp, so the HP floor holds. The special attacks scale with stats.damage, so they gain too.
+  // A normal run and the daily have no rules (world.rules null).
+  const R = world.rules;
+  if (R) {
+    s.maxHp *= R.maxHp;
+    s.damage *= R.damage;
+  }
 
   const mn = CONFIG.stats.min;
   const mx = CONFIG.stats.max;
   for (const k in mn) if (s[k] < mn[k]) s[k] = mn[k];
   for (const k in mx) if (s[k] > mx[k]) s[k] = mx[k];
   if (mul && typeof mul.cooldown === 'number' && Number.isFinite(mul.cooldown) && mul.cooldown > 0 && mul.cooldown <= 1) s.cooldown *= mul.cooldown;
+  // 2.2 relics (Stille): -20 % weapon cooldown after the clamp, like a skin's factor (user decision 05.12.2026)
+  if (R && R.cooldown < 1) s.cooldown *= R.cooldown;
   if (s.armor < 0) s.armor = 0;
   if (s.regen < 0) s.regen = 0;
   if (s.crit < 0) s.crit = 0;

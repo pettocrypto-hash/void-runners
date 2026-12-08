@@ -10,7 +10,8 @@
 //                                  progressText, reward, rewardText }]   config order
 //        progress = min(value, target) (= target once unlocked), pct whole % (100 only when reached),
 //        progressText '7 / 10', '5:12 / 8:00' (times), '48 / 50 %' (collection); reward / rewardText what it
-//        pays – once unlocked only the skin it gave (2.0.4: no credit amount, see achievementsView)
+//        pays – once unlocked only the skin it gave (2.0.4: no credit amount, see achievementsView) and the
+//        title it gave (2.2 relics: a title is never credits, so it stays shown)
 //   achievementCounts(profile) → { unlocked, total, ready }   ready = reached but not yet checked
 //   isAchievementUnlocked(profile, id) → boolean
 //
@@ -23,7 +24,10 @@
 // collection's kill count of one enemy type, zoneTime<i> = zoneBest[i].time (s), zonesCleared =
 // zones whose boss was beaten. 2.0 Phase 6: novaUses / dashUses / stormUses = profile.stats.* (special
 // abilities used over all runs), zoneExtract<i> = zoneBest[i].extractions, zoneHeat<i> =
-// zoneBest[i].extractHeat, skinsOwned = owned skins without the standard one (cosmetics.ownedSkins).
+// zoneBest[i].extractHeat, skinsOwned = owned skins without the standard one (cosmetics.ownedSkins). 2.2:
+// relicWins_<relic id> = profile.relics.wins[id] (extractions after the zone boss while wearing that relic, counted by
+// progression.applyRunResult; Sturmfront only where it acts). A reward { title } pays nothing (rewards.grantReward
+// ignores it) – it is shown (cosmetics.rewardText).
 import { CONFIG } from '../config.js';
 import { NUM } from '../core/i18n.js';
 import { collectionCount, collectionPct } from './collection.js';
@@ -59,6 +63,7 @@ const ZONE_TIME_RE = /^zoneTime(\d{1,2})$/; // 2.0
 const KILLS_RE = /^kills_([a-z][a-z0-9]{0,31})$/i; // 2.0
 const ZONE_EXTRACT_RE = /^zoneExtract(\d{1,2})$/; // 2.0 Phase 6
 const ZONE_HEAT_RE = /^zoneHeat(\d{1,2})$/;
+const RELIC_WINS_RE = /^relicWins_([a-z][a-z0-9]{0,31})$/; // 2.2 relics
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -158,6 +163,11 @@ export function achievementValue(profile, stat) {
         const en = sub(sub(profile, 'collection'), 'enemies');
         return hasOwn(en, k[1]) ? Math.floor(num(en[k[1]])) : 0;
       }
+      const rw = RELIC_WINS_RE.exec(stat);
+      if (rw) {
+        const wins = sub(sub(profile, 'relics'), 'wins');
+        return hasOwn(wins, rw[1]) ? Math.floor(num(wins[rw[1]])) : 0;
+      }
       const m = ZONE_CLEAR_RE.exec(stat);
       if (!m) return 0;
       const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest[Number(m[1])] : null;
@@ -242,8 +252,10 @@ export function achievementsView(profile) {
     // 2.0.4 review (18 rewards about halved, CONFIG.achievements): the profile keeps only the unlock time, not what
     // was paid – a 2.0.3 player got the old amount, and the new one next to ERHALTEN would read as a cut after the
     // fact. Once unlocked, the view shows only the skin it gave; an open achievement shows what it will pay.
+    // 2.2 relics: and the title it gave – a title is never credits, nothing of the 2.0.4 reason applies to it
     const reward = copyReward(a.reward);
-    const shown = unlocked ? (reward.skin ? { skin: reward.skin } : {}) : reward;
+    const title = typeof reward.title === 'string' && reward.title ? { title: reward.title } : {};
+    const shown = unlocked ? { ...(reward.skin ? { skin: reward.skin } : {}), ...title } : reward;
     return {
       id: a.id,
       name: a.name,

@@ -1,6 +1,7 @@
 // Public simulation API (facade, ARCHITECTURE §5.1 + §13.2). Pure: no DOM, no Math.random, no Date.
 //
-//   createWorld(opts?) → World             opts: seed, characterId, zoneIndex, heat, meta, view, daily, runId, skin
+//   createWorld(opts?) → World             opts: seed, characterId, zoneIndex, heat, meta, view, daily, runId, skin,
+//                                          relic (2.2: a CONFIG.relics id → world.rules; never in the daily)
 //                                          (daily: heat 0 and no meta bonuses, whatever is passed)
 //   stepWorld(world, dt, input)            dt = 1/60, input = { mx, my, ab? } (length ≤ 1; ab 2.0: 0 none, 1 nova, 2 dash, 3 storm)
 //   applyChoice(world, index) → Card|null  state 'levelup' only (level-up or chest offer, world.choiceSource)
@@ -14,7 +15,8 @@
 //   abandonRun(world) → boolean            'playing' | 'levelup' | 'portal' → 'dead' (no auto-revive)
 //   isWeaponUnlocked(world, id) → boolean  arsenal weapons only after purchase (opts.meta.weapons)
 //   getRunSummary(world) → RunSummary      stage 3: + deathContext (outcome 'dead' only); 2.0 QA: + damageOutput
-//                                          (every hit in full, overkill included) and damageMult (stats.damage)
+//                                          (every hit in full, overkill included) and damageMult (stats.damage);
+//                                          2.2: + relic (the relic's id) – only when one is worn
 //   botInput / botChoose / botPortal       autoplay (bot.js); botPortal returns the decision, the caller applies it
 //   snapshotWorld(world) → data            2.0: JSON-safe run snapshot (throws on a value kind without codec)
 //   restoreWorld(data) → World|null        2.0: continue a snapshotted run (null: corrupt / other version); never throws
@@ -22,6 +24,9 @@
 //   ABILITY_IDS                            2.0 Phase 5: CONFIG.abilities.order (input.ab = index + 1)
 //   abilityReady(world, key) → boolean     'playing', player alive, cooldown 0 (world.abilities[key].cd)
 //   useAbility(world, key) → boolean       fires it now (false when not ready); stepWorld does it for input.ab
+//   buildRules(id, { daily }) → Rules|null 2.2 relics: what createWorld puts in world.rules (game/rules.js: a fresh
+//                                          object; null for the daily, a non-string or an unknown id)
+//   zoneBossAt(world) → s                  2.2 relics: when the run's zone boss comes (Zeitdruck: rules.bossAt)
 export { createWorld, stepWorld, getRunSummary, abandonRun } from './world.js';
 export { applyChoice, rerollChoices, canReroll, isWeaponUnlocked, grantRerolls, canAdReroll, adRerollsLeft } from './upgrades.js';
 export { revivePlayer, xpForLevel } from './player.js';
@@ -30,3 +35,4 @@ export { botInput, botChoose, botPortal } from './bot.js';
 export * as cheats from './cheats.js';
 export { SNAPSHOT_VERSION, snapshotWorld, restoreWorld, worldDigest } from './snapshot.js';
 export { ABILITY_IDS, abilityReady, useAbility } from './abilities.js';
+export { buildRules, zoneBossAt } from './rules.js';

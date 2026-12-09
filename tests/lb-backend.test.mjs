@@ -1226,7 +1226,7 @@ test('2.2 C review L1/L2: a week’s run is taken from the clock slack before it
  */
 function abyssRun(depth, over = {}) {
   const r = run({
-    version: '2.2.0', endedAt: TW, time: 120 * (depth - 1) + 60, kills: 300 * depth, // under the measured kill line from depth 1 on (400 at 60 s)
+    version: '2.3.0', endedAt: TW, time: 120 * (depth - 1) + 60, kills: 300 * depth, // under the measured kill line from depth 1 on (400 at 60 s)
     level: 10 + 3 * depth, miniBossKills: 0,
     bossKilled: depth > 5, zoneIndex: 3, heat: 0, mode: 'abyss', week: null, mutators: null, relic: null, depth, ...over,
   });
@@ -1310,9 +1310,14 @@ test('2.2 A: an abyss run over v1 gets 422 „path“ (a depth is a v2 marker); 
   assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: relicRun('glass', { depth: 3 }) } })).body.error, 'relic');
   // 'version': a missing or malformed one, or one below MIN_VERSION – nothing of the mode
   assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7, { version: undefined }) } })).body.error, 'version');
-  h.env.MIN_VERSION = '2.3.0';
+  h.env.MIN_VERSION = '2.3.1';
   assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7) } })).body.error, 'version');
   delete h.env.MIN_VERSION;
+  // 2.3 B: an abyss run of 2.2 (the old, easier abyss) – 422 'abyss', never 'version' (the 2.2 client drops it silently)
+  for (const version of ['2.2.0', '2.2.1']) {
+    const old = await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7, { version }) } });
+    assert.deepEqual([old.status, old.body.error], [422, 'abyss'], version);
+  }
   assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM scores WHERE player_id = ?').get(b.body.playerId).n, 0, 'nothing written');
   // the honest one passes – exiting through depth 6's golden portal too
   const ok = await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(6, { extracted: true, time: 690 }) } });

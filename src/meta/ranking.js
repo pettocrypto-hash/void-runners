@@ -667,21 +667,52 @@ export function abyssScoreParts(score) {
   return { depth: Math.floor(score / ABYSS_SCORE_DEPTH), time: score % ABYSS_SCORE_DEPTH };
 }
 
-/** CONFIG.abyss.every / block as the judge reads them – null when the config has no valid abyss (then every run fails). */
+/**
+ * 2.3 B (PLAN-2.3.md §8, decision 3; risk R10, checked 09.12.2026): the improved abyss replaces the old one on the same
+ * board – an app before this version plays the old, easier abyss, so its abyss runs are refused with 'abyss'. Never
+ * 'version': a 2.2 client drops any 422 silently and keeps posting its normal, daily and weekly runs, while 'version'
+ * would force its update prompt for every run (only MIN_VERSION may answer it). Its other runs are judged as before.
+ */
+export const ABYSS_MIN_VERSION = '2.3.0';
+
+/**
+ * CONFIG.abyss.every / block / fast as the judge reads them – null when the config has no valid abyss clock (then every
+ * run fails). 2.3 B: `fast` (optional) – from depth fast.from on a depth lasts fast.every s, never longer than `every`
+ * (a shorter depth only loosens the rule: it never refuses an honest run of an older version).
+ */
 function abyssClock() {
   const A = isObj(CONFIG.abyss) ? CONFIG.abyss : null;
   if (!A || typeof A.every !== 'number' || !Number.isFinite(A.every) || A.every <= 0 || !Number.isInteger(A.block) || A.block < 1) return null;
-  return { every: A.every, block: A.block };
+  const F = A.fast;
+  if (F === undefined || F === null) return { every: A.every, block: A.block, from: Infinity, fast: A.every };
+  if (!isObj(F) || !Number.isInteger(F.from) || F.from < 2 || typeof F.every !== 'number' || !Number.isFinite(F.every) || F.every <= 0 || F.every > A.every) return null;
+  return { every: A.every, block: A.block, from: F.from, fast: F.every };
+}
+
+/** s on clock `c` when depth `d` starts: `every` s for each depth before fast.from, fast.every s for each one from it on. */
+function depthStart(c, d) {
+  return c.every * (Math.min(d, c.from) - 1) + c.fast * Math.max(0, d - c.from);
+}
+
+/**
+ * 2.3 B: s on the abyss clock when depth `d` (a whole number ≥ 1) starts – the soonest an honest run is there (the clock
+ * stands while a depth boss lives, so never sooner). The judge's own copy of game/abyss.js's clock: a test compares them.
+ * NaN for anything else or without a valid clock.
+ */
+export function abyssMinTime(d) {
+  const c = abyssClock();
+  return c && Number.isInteger(d) && d >= 1 ? depthStart(c, d) : NaN;
 }
 
 /**
  * 2.2 A: judges an abyss run (POST /v2/scores, mode 'abyss'; checkRunV2 hands it over before checkRun).
  *   format (checkRun's checks and errors): runId, version ('version': malformed, missing or below MIN_VERSION – never
  *     for anything of the mode), counts, the booleans, the runner, endedAt, stale
- *   'abyss' (the mode's fixed rules): mode 'abyss'; depth a whole number 1..depthMax, time 1..timeMax s; ION-STURM's
+ *   'abyss' (the mode's fixed rules): mode 'abyss'; 2.3 B: a version from ABYSS_MIN_VERSION on (an older app plays the
+ *     old abyss); depth a whole number 1..depthMax, time 1..timeMax s; ION-STURM's
  *     zone index, heat 0, no daily; week, mutators and relic exactly null (as toRunV2 sends them – the worker stores
- *     the relic as it comes, and a missing one would not bind); depth d reached no sooner than every × (d − 1) s (the
- *     clock stands while a depth boss lives, so never later is no rule); bossKilled exactly when past the first block
+ *     the relic as it comes, and a missing one would not bind); depth d reached no sooner than abyssMinTime(d) s (2.3 B:
+ *     120 s a depth, 100 s from depth 11; the clock stands while a depth boss lives, so never later is no rule); bossKilled exactly when past the first block
  *     (d > block: the first depth boss fell); no more mini-bosses than had come (one at the start of every depth but
  *     the first of a block); extracted only in the first depth after a depth boss (its golden portal is the way out)
  *   'score': score ≠ abyssScore
@@ -705,11 +736,12 @@ export function checkAbyssRun(run, opts) {
   const L = ABYSS_LIMITS;
   const clock = abyssClock();
   if (!clock || r.mode !== 'abyss') return fail;
+  if (cmpVersion(r.version, ABYSS_MIN_VERSION) < 0) return fail; // 2.3 B: the old abyss – never 'version' (see above)
   if (!isInt(r.depth, 1, L.depthMax) || !isNum(r.time, 1, L.timeMax)) return fail;
   if (r.zoneIndex !== ABYSS_ZONE || r.heat !== 0 || r.daily !== false || r.week !== null || r.mutators !== null || r.relic !== null) return fail;
   const d = r.depth;
   const bosses = Math.floor((d - 1) / clock.block); // the depth bosses beaten on the way to depth d
-  if (r.time < clock.every * (d - 1) - L.slack) return fail;
+  if (r.time < depthStart(clock, d) - L.slack) return fail;
   if (r.bossKilled !== (d > clock.block)) return fail;
   if (r.miniBossKills > d - 1 - bosses) return fail;
   if (r.extracted && !(d > clock.block && (d - 1) % clock.block === 0)) return fail;

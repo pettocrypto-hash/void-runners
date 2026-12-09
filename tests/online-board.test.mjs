@@ -766,7 +766,7 @@ test('2.2 C: the v2 outbox – 401, 422, 429 as in v1; over 50 runs never the be
 /** An honest abyss run as main.js sends it (ranking.js toRunV2 of an abyss summary): depth d, a minute into it. */
 const abyssRun = (depth = 3, over = {}) => {
   const time = 120 * (depth - 1) + 60;
-  const r = { ...run({ version: '2.2.0', endedAt: TW, time, kills: 300 * depth, level: 10 + 3 * depth, miniBossKills: 0, bossKilled: depth > 5, zoneIndex: 3, heat: 0 }), mode: 'abyss', week: null, mutators: null, relic: null, depth, ...over };
+  const r = { ...run({ version: '2.3.0', endedAt: TW, time, kills: 300 * depth, level: 10 + 3 * depth, miniBossKills: 0, bossKilled: depth > 5, zoneIndex: 3, heat: 0 }), mode: 'abyss', week: null, mutators: null, relic: null, depth, ...over };
   r.score = abyssScore(r);
   return r;
 };

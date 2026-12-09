@@ -12,9 +12,11 @@ import {
   ABYSS_BOARD,
   ABYSS_FLAG,
   ABYSS_LIMITS,
+  ABYSS_MIN_VERSION,
   FLAG,
   RUN_MAX_AGE_MS,
   abyssLine,
+  abyssMinTime,
   abyssScore,
   abyssScoreParts,
   checkAbyssRun,
@@ -38,7 +40,7 @@ let seq = 0;
 function abyssRun(depth, over = {}) {
   const r = {
     runId: 'abyss-' + ++seq,
-    version: '2.2.0',
+    version: '2.3.0', // 2.3 B: the worker takes abyss runs from ABYSS_MIN_VERSION on only
     endedAt: NOW,
     time: EVERY * (depth - 1) + 60,
     kills: 300 * depth, // under the measured kill line at every depth: 0.75 of it at depth 1 (400 in the first minute)
@@ -66,6 +68,9 @@ const judge = (r, opts = {}) => checkRunV2(r, { now: NOW, ...opts });
 test('2.2 A: the contract – the board „abyss“, the server-coupled clock (every 120 s, a block of 5), the measured limits', () => {
   assert.equal(ABYSS_BOARD, 'abyss');
   assert.deepEqual([EVERY, BLOCK], [120, 5], 'checkAbyssRun reads them – after the first worker v2 deploy only ever looser');
+  // 2.3 B: from depth 11 a depth lasts 100 s (looser for every older run); abyss runs from 2.3.0 on only
+  assert.deepEqual(CONFIG.abyss.fast, { from: 11, every: 100 });
+  assert.equal(ABYSS_MIN_VERSION, '2.3.0');
   assert.deepEqual(
     { ...ABYSS_LIMITS, killsAt: ABYSS_LIMITS.killsAt.map((p) => [...p]), levelAt: ABYSS_LIMITS.levelAt.map((p) => [...p]) },
     {
@@ -84,7 +89,7 @@ test('2.2 A: the contract – the board „abyss“, the server-coupled clock (e
     for (let i = 1; i < line.length; i++) assert.ok(line[i][0] > line[i - 1][0] && line[i][1] >= line[i - 1][1], 'rising in time and value');
   }
   assert.ok(ABYSS_LIMITS.depthFlag < ABYSS_LIMITS.depthMax && ABYSS_LIMITS.longRun < ABYSS_LIMITS.timeMax);
-  assert.ok(EVERY * (ABYSS_LIMITS.depthFlag - 1) < ABYSS_LIMITS.longRun, 'the depth flag comes before the long-run flag');
+  assert.ok(abyssMinTime(ABYSS_LIMITS.depthFlag) < ABYSS_LIMITS.longRun, 'the depth flag comes before the long-run flag');
 });
 
 test('2.2 A: ABYSS_FLAG.DEPTH is bit 128 of its own – FLAG stays exactly checkRun’s set, plainly enumerable (review L-A2)', () => {
@@ -197,7 +202,8 @@ test('2.2 A: honest abyss runs pass with 0 flags on the board „abyss“ – de
   for (let d = 1; d <= ABYSS_LIMITS.depthFlag; d++) {
     const bosses = Math.floor((d - 1) / BLOCK);
     const minis = d - 1 - bosses;
-    for (const time of [EVERY * (d - 1) - ABYSS_LIMITS.slack, EVERY * (d - 1) + 60, EVERY * d - 0.5]) {
+    // 2.3 B: the clock's edges – 120 s a depth, 100 s from depth 11 (abyssMinTime)
+    for (const time of [abyssMinTime(d) - ABYSS_LIMITS.slack, abyssMinTime(d) + 60, abyssMinTime(d + 1) - 0.5]) {
       if (time < 1) continue;
       const r = abyssRun(d, { time, miniBossKills: minis, kills: Math.floor(abyssLine(ABYSS_LIMITS.killsAt, time)), level: Math.floor(abyssLine(ABYSS_LIMITS.levelAt, time)) });
       const v = judge(r);
@@ -206,7 +212,7 @@ test('2.2 A: honest abyss runs pass with 0 flags on the board „abyss“ – de
     }
     if (d > BLOCK && (d - 1) % BLOCK === 0) {
       // the golden portal of the depth boss: 30 s – and a gate as long as the player needs
-      for (const time of [EVERY * (d - 1), EVERY * (d - 1) + 29, EVERY * (d - 1) + 900]) assert.equal(judge(abyssRun(d, { time, extracted: true })).ok, true, `exit at depth ${d}, ${time} s`);
+      for (const time of [abyssMinTime(d), abyssMinTime(d) + 29, abyssMinTime(d) + 900]) assert.equal(judge(abyssRun(d, { time, extracted: true })).ok, true, `exit at depth ${d}, ${time} s`);
     }
   }
   // the clock stands while a depth boss lives: a long fight is no later depth, any time after the clock is fine
@@ -223,12 +229,13 @@ test('2.2 A: an abyss run between 3.600 and 14.400 s is accepted (checkRun’s 3
     [34, 4800.5, FLAG.LONG_RUN],
     [40, 7200, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
     [40, 14400, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
-    [121, 14400, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
+    // 2.3 B: 100 s a depth from depth 11 – depth 143 starts at 14.400 s
+    [143, 14400, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
   ]) {
     const v = judge(abyssRun(d, { time, level: 120 }));
     assert.deepEqual([v.ok, v.flags, v.boards], [true, flags, ['abyss']], `depth ${d} at ${time} s`);
   }
-  assert.equal(judge(abyssRun(122, { time: 14400 })).error, 'abyss', 'depth 122 needs more than 4 hours');
+  assert.equal(judge(abyssRun(144, { time: 14400 })).error, 'abyss', 'depth 144 needs more than 4 hours');
   // the same run as a v1 run: past checkRun's bound
   const { mode, week, mutators, relic, depth, ...asV1 } = abyssRun(31, { time: 3700 });
   assert.equal(checkRun(asV1, { now: NOW }).ok, false);
@@ -271,10 +278,10 @@ test('2.2 A: every fixed rule of the mode broken – 422 „abyss“ (fail close
     const v = judge(abyssRun(7, over));
     assert.deepEqual([v.ok, v.error], [false, 'abyss'], label);
   }
-  // the clock at the edge, per depth: every·(d−1) − slack passes, a bit earlier fails
-  for (const d of [2, 6, 11, 34]) {
-    assert.equal(judge(abyssRun(d, { time: EVERY * (d - 1) - ABYSS_LIMITS.slack })).ok, true, 'edge ' + d);
-    assert.equal(judge(abyssRun(d, { time: EVERY * (d - 1) - ABYSS_LIMITS.slack - 0.01 })).error, 'abyss', 'early ' + d);
+  // the clock at the edge, per depth: abyssMinTime(d) − slack passes, a bit earlier fails (2.3 B: 100 s from depth 11)
+  for (const d of [2, 6, 11, 12, 34]) {
+    assert.equal(judge(abyssRun(d, { time: abyssMinTime(d) - ABYSS_LIMITS.slack })).ok, true, 'edge ' + d);
+    assert.equal(judge(abyssRun(d, { time: abyssMinTime(d) - ABYSS_LIMITS.slack - 0.01 })).error, 'abyss', 'early ' + d);
   }
   // the depth boss: before depth 6 never, from depth 6 always
   for (let d = 1; d <= 16; d++) {
@@ -316,7 +323,7 @@ test('2.2 A: the shared format checks come first, as in checkRun – „version�
   assert.equal(v({ version: undefined }), 'version', 'no version');
   assert.equal(v({ version: '2.2' }), 'version', 'malformed');
   assert.equal(v({ version: 220 }), 'version');
-  assert.equal(v({}, { minVersion: '2.3.0' }), 'version', 'below MIN_VERSION');
+  assert.equal(v({}, { minVersion: '2.3.1' }), 'version', 'below MIN_VERSION');
   assert.equal(judge(abyssRun(7), { minVersion: '2.2.0' }).ok, true, 'at MIN_VERSION');
   assert.equal(v({ version: undefined, depth: 0 }), 'version', 'the version before the rules of the mode');
   assert.equal(v({ runId: 'x' }), 'runId');
@@ -405,15 +412,56 @@ test('2.2 A: the judge fails closed when the config has no valid abyss clock –
       CONFIG.abyss = { ...A, [key]: value };
       assert.equal(judge(r).error, 'abyss', `${key} ${value}`);
     }
+    // 2.3 B: a broken `fast` fails closed as well – never longer than `every`, from depth 2 on, whole
+    for (const fast of [{ from: 11, every: 130 }, { from: 1, every: 100 }, { from: 11.5, every: 100 }, { from: 11, every: 0 }, { from: 11, every: NaN }, { from: 11 }, 'fast', 7]) {
+      CONFIG.abyss = { ...A, fast };
+      assert.equal(judge(r).error, 'abyss', `fast ${JSON.stringify(fast)}`);
+      assert.ok(Number.isNaN(abyssMinTime(7)));
+    }
     CONFIG.abyss = undefined;
     assert.equal(judge(r).error, 'abyss', 'no abyss in the config');
     // looser later (a shorter clock): the same run passes earlier
-    CONFIG.abyss = { ...A, every: 90 };
+    CONFIG.abyss = { ...A, every: 90, fast: undefined };
     assert.equal(judge(abyssRun(7, { time: 90 * 6 })).ok, true);
+    // without `fast` every depth lasts `every` s (2.2's clock)
+    CONFIG.abyss = { ...A, fast: undefined };
+    assert.deepEqual([abyssMinTime(11), abyssMinTime(12), abyssMinTime(21)], [1200, 1320, 2400]);
   } finally {
     CONFIG.abyss = A;
   }
   assert.equal(judge(abyssRun(7, { time: 90 * 6 })).error, 'abyss', 'at 120 s a depth, depth 7 comes at 12:00');
+});
+
+test('2.3 B: the clock of the improved abyss – 120 s a depth up to depth 10, 100 s from depth 11 on; sooner is refused, the edge passes', () => {
+  assert.deepEqual([1, 2, 5, 10, 11, 12, 16, 21, 26].map(abyssMinTime), [0, 120, 480, 1080, 1200, 1300, 1700, 2200, 2700]);
+  for (const bad of [0, -1, 1.5, '3', null, undefined, NaN]) assert.ok(Number.isNaN(abyssMinTime(bad)), String(bad));
+  for (const d of [11, 12, 16, 21, 26]) {
+    const t = abyssMinTime(d);
+    const at = (time) => judge(abyssRun(d, { time, kills: 100, level: 10, miniBossKills: 0 }));
+    assert.equal(at(t - ABYSS_LIMITS.slack).ok, true, `depth ${d} at its start − slack`);
+    assert.equal(at(t - ABYSS_LIMITS.slack - 0.5).error, 'abyss', `depth ${d} half a second too soon`);
+  }
+  // looser than 2.2's clock (120 s every depth), so an honest older run would still pass the time rule
+  for (let d = 1; d <= 60; d++) assert.ok(abyssMinTime(d) <= EVERY * (d - 1), `depth ${d}`);
+});
+
+test('2.3 B: abyss runs of an app before 2.3.0 (the old, easier abyss) – 422 „abyss“, never „version“; its other runs are judged as before', () => {
+  for (const version of ['2.2.0', '2.2.1', '2.2.9', '1.9.9']) {
+    const v = judge(abyssRun(9, { version }));
+    assert.deepEqual(v, { ok: false, error: 'abyss' }, version);
+    // the 2.2 client throws any 422 away silently; only 'version' would force its update prompt (risk R10)
+    assert.notEqual(v.error, 'version');
+  }
+  for (const version of ['2.3.0', '2.3.1', '2.10.0', '3.0.0']) assert.equal(judge(abyssRun(9, { version })).ok, true, version);
+  // MIN_VERSION stays the worker's switch for 'version' – for every mode alike
+  assert.equal(judge(abyssRun(9, { version: '2.3.0' }), { minVersion: '2.3.1' }).error, 'version');
+  // a 2.2.0 relic run on the v2 path and a 2.2.0 normal run on v1 are judged exactly as before
+  const relic = { ...abyssRun(1), runId: 'relic-220', version: '2.2.0', mode: 'relic', relic: 'glass', depth: undefined, zoneIndex: 1, time: 300, kills: 400, level: 12 };
+  relic.score = runScore(relic);
+  const rv = judge(relic);
+  assert.equal(rv.error, undefined, JSON.stringify(rv));
+  const normal = { ...relic, runId: 'normal-220', mode: undefined, relic: undefined };
+  assert.equal(checkRun(normal, { now: NOW }).ok, true);
 });
 
 test('2.2 A: checkRunV2 – mode „abyss“ goes to the abyss judge before checkRun; a weekly or relic run with a depth is refused as what it claims to be', () => {

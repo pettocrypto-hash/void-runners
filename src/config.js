@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.2.1',
+  version: '2.3.0',
 
   sim: {
     dt: 1 / 60,
@@ -2088,6 +2088,10 @@ export const CONFIG = {
   //   every / block  s of the abyss clock per depth; a depth boss at the end of every block-th depth. SERVER-COUPLED:
   //                  the leaderboard's judge (ranking.js checkAbyssRun) reads both – after the first deploy of
   //                  worker v2 only ever looser (a longer `every` would refuse honest runs of older versions)
+  //   fast           2.3 B (PLAN-2.3.md B, decision 2: it goes down faster, long runs get shorter): from depth
+  //                  fast.from on a depth lasts fast.every s instead of `every`. SERVER-COUPLED like every / block
+  //                  (ranking.js abyssMinTime – the judge's copy of game/abyss.js's clock; a test compares them).
+  //                  The 2.3 worker takes abyss runs from 2.3.0 on only (ranking.js ABYSS_MIN_VERSION)
   //   zone           world.zone of an abyss run: the enemies of all four zones mixed (the mean of their mixes, FUNKE
   //                  and WEBER half as often as in ION-STURM), no zone boss, no storm of its own (stormFrom). Only
   //                  the fields the game reads from world.zone – the multipliers come from zones[3]
@@ -2119,6 +2123,7 @@ export const CONFIG = {
   abyss: {
     every: 120,
     block: 5,
+    fast: { from: 11, every: 100 },
     zone: {
       id: 'abyss',
       name: t('DER ABGRUND'),

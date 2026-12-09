@@ -146,7 +146,7 @@ const summary = G.getRunSummary(w);
 // 2.2 C: a weekly or relic run goes over /v2 (main.js queueOnline), as 2.2.0 (the plan rows' minVersion) – a weekly
 // run ends on the Wednesday of its own week, so the server takes it as this week's; 2.2 A: an abyss run too
 const v2 = summary.abyss !== undefined || summary.weekly !== undefined || summary.relic !== undefined;
-const run = v2 ? toRunV2(summary, { version: '2.2.0', endedAt }) : toRun(summary, { version: '2.0.0', endedAt });
+const run = v2 ? toRunV2(summary, { version: CONFIG.version, endedAt }) : toRun(summary, { version: '2.0.0', endedAt });
 const verdict = v2 ? checkRunV2(run, { now: endedAt, minVersion: '2.0.1' }) : checkRun(run, { now: endedAt, minVersion: '2.0.0' });
 // 2.2 C: the credit coins (tier 0) and the boss loot (caches of tier 1, chests) still on the field when the run ended
 // (tests/weekly-sim.test.mjs fieldPay): an extraction leaves them behind
@@ -198,7 +198,7 @@ function envelopeAt(world, s) {
   const judge = (extracted) => {
     const sum = G.getRunSummary(world);
     if (extracted) sum.outcome = 'extracted';
-    const run = toRunV2(sum, { version: '2.2.0', endedAt });
+    const run = toRunV2(sum, { version: CONFIG.version, endedAt });
     const v = checkRunV2(run, { now: endedAt, minVersion: '2.0.1' });
     env.judged++;
     if (!v.ok) {
@@ -294,7 +294,7 @@ function playExit(world, k, revived) {
     if (r.portal === null && r.abyss.bosses === k && r.time > world.time + CONFIG.portal.finalLife + 1) break;
   }
   const s = G.getRunSummary(r);
-  const run = toRunV2(s, { version: '2.2.0', endedAt });
+  const run = toRunV2(s, { version: CONFIG.version, endedAt });
   const verdict = checkRunV2(run, { now: endedAt, minVersion: '2.0.1' });
   return { k, state: r.state, outcome: s.outcome, time: s.time, depth: r.abyss.depth, kills: s.kills, level: s.level, credits: { kept: s.creditsKept, earned: s.credits }, verdict, summary: j.summary ? s : undefined, ms: Math.round(performance.now() - t0) };
 }

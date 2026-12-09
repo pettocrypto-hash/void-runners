@@ -67,6 +67,11 @@ export default {
   'Heute kein Daily-Versuch mehr – morgen wieder': 'No daily attempt left today – back tomorrow',
   'Daily braucht Internet – das Datum wird geprüft': 'The daily needs internet – the date is checked',
   'Datum oder Uhrzeit deines Geräts stimmt nicht': 'Your device\'s date or time is wrong',
+  'Wochen-Herausforderung gerade nicht verfügbar': 'Weekly challenge not available right now', // 2.2 C
+  'Woche braucht Internet – das Datum wird geprüft': 'The weekly challenge needs internet – the date is checked', // 2.2 C
+  'Neue Woche – starte sie im Menü': 'New week – start it from the menu', // 2.2 C: NEUSTART in the pause after Monday 00:00 UTC
+  'Datum wird geprüft …': 'Checking the date …', // 2.2 C: a weekly start still waiting for the server's clock
+  'Fair: die ganze Woche gleiche Welt für alle, ohne Shop-Boni': 'Fair: same world for everyone all week, no shop bonuses', // 2.2 C: RANGLISTE, the WOCHE board
   'Versuche heute: {0} von {1}': 'Attempts today: {0} of {1}',
   'TRUHE': 'CHEST',
   'Saison {0} vorbei: {1} Pass-Belohnung erhalten': 'Season {0} over: {1} pass reward received',
@@ -102,6 +107,8 @@ export default {
   // 2.2 relics: a test relic for the next runs (debug I; 'Kein Relikt' is in en-meta)
   'Test-Relikt: {0}': 'Test relic: {0}',
   'Test-Relikt aus': 'Test relic off',
+  'Test-Woche: {0}': 'Test week: {0}', // 2.2 C: debug F
+  'Test-Woche aus': 'Test week off',
   // --- core/time.js formatCountdown (plain spaces) and ui/dom.js fmtCountdown (non-breaking spaces)
   '{0} s': '{0} s',
   '{0} min': '{0} min',

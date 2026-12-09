@@ -1,6 +1,6 @@
 # VOID RUNNERS 2.2 – Anleitung für den Handy-Test
 
-Stand: 08.12.2026. Wird mit jedem Baustein ergänzt (C und A folgen). Alles hier tippst du selbst; ich
+Stand: 09.12.2026. Wird mit jedem Baustein ergänzt (A folgt). Alles hier tippst du selbst; ich
 veröffentliche nichts und lade nichts in die Play Console hoch.
 
 ## E – Update-Hinweis
@@ -88,15 +88,71 @@ stärker. Es zahlt nie mehr: Heat, Meisterschaft und Credits laufen wie in jedem
    bis 3.
 6. **Daily:** Sie spielt immer ohne Relikt, auch wenn eins gewählt ist. Erwartet: kein Relikt-Zeichen im Ergebnis
    der Daily, und danach ist deine Wahl für normale Runs noch da.
-7. **Rangliste:** Relikt-Runs kommen nicht auf die globale Rangliste, bis der Server Relikte kennt (dieses
-   Server-Update kommt nur mit deinem OK). Das prüfen die automatischen Tests. Am Handy ist dafür nichts zu tun:
-   Bitte keine Test-Runs auf die echte Rangliste schicken.
+7. **Rangliste:** Relikt-Runs kommen auf die globale Rangliste (ALLZEIT, mit ihrem Relikt), sobald der Server
+   Relikte kennt (dieses Server-Update kommt nur mit deinem OK, zusammen mit C). Ausnahme: **Stille** kommt nie auf die
+   globale Rangliste. Ehrliche Stille-Runs dauern so lange, dass der Server sie als verdächtig markieren würde; das
+   Relikt-Fenster sagt es bei Stille. Das prüfen die automatischen Tests. Die DEV-APK schickt nie etwas an die
+   Rangliste; bitte keine Test-Runs an die echte Rangliste schicken.
 8. **Schneller testen (DEV-APK):** Debug-Fenster öffnen (5× auf die Versionsnummer tippen), dann im Menü auf
    **I Relikt** tippen. Jedes Tippen wählt das nächste Test-Relikt für die folgenden Runs: erst „Kein Relikt“, dann
    jedes Relikt der Reihe nach, am Ende „Test-Relikt aus“ (dann gilt wieder deine eigene Wahl). Das geht auch ohne
    Freischaltung. Die Wahl wird nie gespeichert, Siege mit dem Test-Relikt zählen aber für seinen Erfolg (Schritt 5),
    auch wenn das Relikt noch gesperrt ist. Die DEV-APK hat ihren eigenen Spielstand. In der Daily wirkt es nicht.
 9. **Gefühl:** Ist jedes Relikt ein echter Tausch? Ist eines klar zu stark oder zu schwach?
+
+## C – Wochen-Herausforderung
+
+Von Montag 00:00 UTC (bei uns im Winter Montag 01:00 Uhr) bis zum nächsten Montag spielen alle dieselbe Welt: einen
+festen Runner, eine feste Zone und ein oder zwei Mutatoren. Wie in der Daily gibt es kein Heat, keine Shop-Boni und
+alle Attacken auf Stufe 1, aber beliebig viele Versuche; der beste zählt. Welche Woche gerade läuft, steht im Reiter
+WOCHE (die erste: VEX in Zone 1 mit EINZELKÄMPFER).
+
+| Mutator | Was er tut |
+|---|---|
+| EINZELKÄMPFER | Nur ein Waffenplatz: deine Startwaffe |
+| ELITE-JAGD | Dreimal so viele Elite-Gegner |
+| TURBO-HORDE | Gegner und ihre Geschosse 20 % schneller (Bosse nicht) |
+| GLASKANONE | +75 % Schaden, −40 % HP |
+
+1. **Reiter WOCHE:** Tippe im Menü auf DAILY. Oben stehen die Reiter DAILY und WOCHE; ein Punkt markiert, was du
+   heute oder in dieser Woche noch nicht gespielt hast. Erwartet im Reiter WOCHE: Runner und Zone der Woche, die
+   Mutatoren mit Zeichen und Text, „Neu in …“, die drei Stufen mit ihrer Belohnung und die Bestenliste der Woche. Im
+   Querformat bleibt SPIELEN ohne Scrollen zu sehen, auch auf Englisch (Reiter „WEEK“). Wechseln geht per Tippen.
+2. **Start und Datum:** SPIELEN im Reiter WOCHE. Die App prüft das Datum am Server, einmal je App-Sitzung und wieder,
+   wenn du in die App zurückkehrst. Erwartet: Im Flugmodus kommt „Woche braucht Internet – das Datum wird geprüft“, und
+   der Run startet nicht. Mit Internet startet er. Stellst du die Uhr des Handys einen Tag vor, kommt „Datum oder
+   Uhrzeit deines Geräts stimmt nicht“ (danach die Uhr wieder auf automatisch stellen). Wechsle mitten in einem
+   Wochen-Run kurz in eine andere App, komm zurück und tippe in der Pause auf NEUSTART: Die App fragt den Server noch
+   einmal. Dauert das, steht „Datum wird geprüft …“ da; im Flugmodus kommt die Pause mit dem Hinweis zurück, und der
+   alte Run bleibt erhalten.
+3. **Im Run:** Heat 0, auch wenn du sonst mit Heat spielst. Shop-Upgrades und Skin-Bonus wirken nicht, und es gibt kein
+   Relikt, auch wenn eins gewählt ist. Kein Wiederbeleben per Werbung, kein Neumischen der Karten. Oben steht die
+   Punktzahl wie in der Daily (★ …). Erwartet je Mutator: EINZELKÄMPFER bietet beim Level-up keine zweite Waffe an,
+   ELITE-JAGD bringt deutlich mehr Elites, bei TURBO-HORDE sind Gegner schneller, bei GLASKANONE fällt die HP-Zahl.
+4. **Stufen:** Stufe 1 ab 60 Sekunden; Stufe 2 nach 4:00 oder bei einer Extraktion ab dem 3. Portal; Stufe 3 mit dem
+   Sieg über den Zonen-Boss. Jede zahlt einmal je Woche: 100 / 150 / 250 Credits und ebenso viele Pass-XP. Erwartet:
+   Das Ergebnis heißt „WOCHEN-ERGEBNIS“; neu erreichte Stufen zeigen „+… Credits“, frühere „schon erhalten“. Ein
+   zweiter Run derselben Woche zahlt eine Stufe nie noch einmal.
+5. **Credits im Run:** wie in einem normalen Run ohne Heat. Liegt die Woche in einer Zone, die du noch nicht offen
+   hast, zahlt sie weniger (bis zum 0,67-Fachen). CREDITS VERDOPPELN gilt wie sonst nur für die Credits des Runs.
+6. **NOCHMAL** spielt dieselbe Woche. Nach einem Tod kommt die Zwischenwerbung wie nach einem normalen Run.
+7. **Fortsetzen:** Schließe die App mitten in einem Wochen-Run und öffne sie wieder. Erwartet: Der Run geht mit
+   denselben Mutatoren weiter.
+8. **Rangliste:** Der Reiter WOCHE der Rangliste erscheint erst, wenn der Server die Woche kennt (dieses Server-Update
+   kommt nur mit deinem OK). Bis dahin bleiben Wochen-Runs auf dem Gerät. Bitte keine Test-Runs an die echte
+   Rangliste schicken.
+9. **Erfolg „Wochenheld“:** Stufe 3 in vier verschiedenen Wochen gibt den Skin „Signalfeuer“: Signalrot, Fliederspur mit
+   Puls, weiße Funken, +5 % Schaden und +5 % HP. Name und Look bestätigst du beim Test.
+10. **Erfolgs-Skins mit Bonus** (dein Wunsch vom 09.12.2026): Veteran +10 % HP, Sturmreiter −10 % Abklingzeit,
+    Sturmläufer +10 % Tempo, Signalfeuer +5 % Schaden und +5 % HP; Störsignal bleibt ohne. Erwartet: In SKINS steht der
+    Bonus grün, und diese Skins stehen bei den Bonus-Skins am Ende. In Daily und Woche wirkt kein Bonus.
+11. **Test-Woche (nur DEV-APK):** Damit du alle Mutatoren prüfen kannst, ohne auf die nächsten Wochen zu warten:
+    Debug-Fenster öffnen (5× auf die Versionsnummer tippen), dann im Menü auf **F Test-Woche** tippen. Jedes
+    Tippen springt eine Woche des Plans weiter (Hinweis „Test-Woche: Datum · Runner · Zone · Mutatoren“), am Ende kommt
+    „Test-Woche aus“. Der Reiter WOCHE zeigt dann diese Woche, SPIELEN startet sie ohne Datumsprüfung, und nichts davon
+    geht online. Wichtig: Prüfe die Stufen der echten Woche (Punkt 4) **vorher**. Hat eine spätere Test-Woche Stufen
+    gezahlt, zahlt die echte Woche auf diesem DEV-Spielstand keine mehr (jede Woche zahlt einmal, nie eine frühere).
+12. **Gefühl:** Sind die Mutatoren fair? Ist Stufe 3 in jeder Woche machbar? Ist eine Woche zu leicht oder zu schwer?
 
 Quellen: Googles Anleitungen [Test in-app updates](https://developer.android.com/guide/playcore/in-app-updates/test)
 und [Test in-app reviews](https://developer.android.com/guide/playcore/in-app-review/test).

@@ -9,8 +9,21 @@
 //   shownDuringBoot: the page turns visible (a hidden boot) or is hidden and shown again while the
 //            boot still waits for the meta layer
 //   spyWorld (2.2 relics): main.js's sim.createWorld records what it was handed for each run –
-//            facts.worlds: [{ relic, daily }] in order (the simulation's own guards cannot hide main.js's)
+//            facts.worlds: [{ relic, daily }] in order (the simulation's own guards cannot hide main.js's);
+//            2.2 C: a weekly run's record adds { weekly, heat, meta, locked } (lockedAbilities)
 //   spyAudio (2.2 relics): the sound service notes each song main.js decodes ahead (audio.prepare)
+//   2.2 C (the weekly challenge):
+//   wall: the fake browser's wall clock at the start (ms; tests/app-harness.mjs installBrowser opts.wall)
+//   config: { 'a.b': value } – CONFIG keys set before the game loads (e.g. 'weekly.needServer', 'online.endpoint')
+//   unlistRelic: a relic id main.js's RELIC_LIMITS (./meta/ranking.js) does not list – a relic the server does not judge
+//   adRerollAlways: main.js's simulation would always offer GRATIS NEU MISCHEN ▶ (canAdReroll) – main.js's guard alone
+//   net: the leaderboard's answers (every other request stays offline; facts.net counts what was asked):
+//        clock: [answer, …] for the server clock (GET …/top?board=alltime&n=1), one per request in turn ('ok' once they
+//               run out): 'ok' (the server's clock: the harness's own, never the skewed device clock), 'offline',
+//               { shift: ms } (the server's clock that far off), 'hold' (answers only at the step 'release')
+//        api: 2 – what top, me and the scores of /v2 answer (default 1: an older worker)
+//        plan: 'same' | 'other' | null – the plan row a week board's top answer carries ('other': another mutator)
+//        v2: true – POST /v2/scores answers { boards: {}, api } (else: held, the run waits in the outbox)
 import { registerHooks } from 'node:module';
 
 // stdout carries the facts only: the game's console lines go to stderr; console.error (main.js
@@ -36,10 +49,21 @@ if (job.late) globalThis.__vrMetaHeld = new Promise((r) => (letMetaArrive = r));
 // spyWorld: main.js gets a stand-in for ./game/index.js – the real simulation, its createWorld noting the opts first
 const worldsMade = [];
 globalThis.__vrWorldsMade = worldsMade;
+globalThis.__vrSpyWorlds = !!job.spyWorld;
 // spyAudio: main.js gets a stand-in for ./services/audio.js – the real service, each prepare(track) noted first
 const prepared = [];
 globalThis.__vrPrepared = prepared;
-if (job.broken || job.late || job.spyWorld || job.spyAudio) {
+// config (2.2 C): the same CONFIG instance main.js imports – set before it loads
+if (job.config) {
+  const { CONFIG } = await import('../src/config.js');
+  for (const [path, value] of Object.entries(job.config)) {
+    const keys = path.split('.');
+    let o = CONFIG;
+    for (const k of keys.slice(0, -1)) o = o[k];
+    o[keys[keys.length - 1]] = value;
+  }
+}
+if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic || job.adRerollAlways) {
   registerHooks({
     resolve(specifier, context, next) {
       if (!context.parentURL || !context.parentURL.endsWith('/src/main.js')) return next(specifier, context);
@@ -48,12 +72,26 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio) {
         const real = next(specifier, context).url;
         return { url: 'data:text/javascript,' + encodeURIComponent(`await globalThis.__vrMetaHeld; export * from ${JSON.stringify(real)};`), shortCircuit: true };
       }
-      if (job.spyWorld && specifier === './game/index.js') {
+      if ((job.spyWorld || job.adRerollAlways) && specifier === './game/index.js') {
         const real = JSON.stringify(next(specifier, context).url);
+        // adRerollAlways (2.2 C): the simulation would always offer GRATIS NEU MISCHEN ▶ (no reroll left) – main.js's own
+        // guard alone decides then
+        const always = job.adRerollAlways ? 'export function canAdReroll(w) { return w.rerolls <= 0; }' : '';
         const spy =
-          `import * as sim from ${real}; export * from ${real};` +
-          'export function createWorld(o) { globalThis.__vrWorldsMade.push({ relic: o && o.relic !== undefined ? o.relic : "(none)", daily: !!(o && o.daily) }); return sim.createWorld(o); }';
+          `import * as sim from ${real}; export * from ${real};` + always +
+          'export function createWorld(o) { const r = { relic: o && o.relic !== undefined ? o.relic : "(none)", daily: !!(o && o.daily) };' +
+          // 2.2 C: what a weekly run was handed – its week, the fairness of the daily (heat, meta, abilities)
+          ' if (o && o.weekly) { r.weekly = JSON.parse(JSON.stringify(o.weekly)); r.heat = o.heat; r.meta = o.meta === undefined ? "(none)" : o.meta; r.locked = Array.isArray(o.lockedAbilities) ? o.lockedAbilities.slice() : null; }' +
+          ' if (globalThis.__vrSpyWorlds) globalThis.__vrWorldsMade.push(r); return sim.createWorld(o); }';
         return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
+      }
+      if (job.unlistRelic && specifier === './meta/ranking.js') {
+        // 2.2 C: the shared rules without one relic in RELIC_LIMITS – the local export wins over the star export
+        const real = JSON.stringify(next(specifier, context).url);
+        const mod =
+          `import { RELIC_LIMITS as all } from ${real}; export * from ${real};` +
+          `const kept = { ...all }; delete kept[${JSON.stringify(job.unlistRelic)}]; export const RELIC_LIMITS = Object.freeze(kept);`;
+        return { url: 'data:text/javascript,' + encodeURIComponent(mod), shortCircuit: true };
       }
       if (job.spyAudio && specifier === './services/audio.js') {
         const real = JSON.stringify(next(specifier, context).url);
@@ -69,7 +107,11 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio) {
 }
 
 const { installBrowser } = await import('./app-harness.mjs');
-const env = installBrowser({ storage: job.storage || {}, hidden: job.hidden === true, url: job.url });
+const env = installBrowser({ storage: job.storage || {}, hidden: job.hidden === true, url: job.url, wall: job.wall });
+// 2.2 C: the server's clock is the harness's own; the device clock (Date.now) may be moved by a step (skew)
+const serverClock = Date.now;
+let skew = 0;
+Date.now = () => serverClock() + skew;
 const html = env.document.documentElement;
 const $ = (sel) => env.document.querySelector(sel);
 const runKept = () => {
@@ -92,15 +134,88 @@ const toasts = () => [...env.document.querySelectorAll('.vr-toast span')].map((e
 // how many runs the game sent (2.2 relics: a relic run must never be one of them)
 let releaseScores = () => {};
 let scorePosts = 0;
+const scoreRuns = []; // 2.2 C: the runs those posts carried
 if (job.scores) {
   const offline = env.window.fetch;
   const held = job.scores.hold ? new Promise((r) => (releaseScores = r)) : null;
   env.window.fetch = async (url, init) => {
     if (!String(url).endsWith('/v1/scores') || !init || init.method !== 'POST') return offline(url, init);
     scorePosts++;
+    scoreRuns.push(JSON.parse(init.body).run);
     if (held) await held;
     const { status, body } = job.scores;
     return { ok: status >= 200 && status < 300, status, json: async () => body };
+  };
+}
+
+// job.net (2.2 C, see the header): the server's clock, its api, a week board's plan row and POST /v2/scores.
+// facts.net: { clock: requests for the server's clock, probe: the online board's questions for the api (review L7), v2: runs sent to /v2/scores, v2runs: [their runs], top: [boards
+// asked], me: [boards asked] }
+const net = { clock: 0, probe: 0, v2: 0, v2runs: [], top: [], me: [] };
+let releaseClock = () => {};
+if (job.net) {
+  const before = env.window.fetch;
+  const { weekPlan } = await import('../src/meta/weekplan.js');
+  const { CONFIG } = await import('../src/config.js');
+  const answers = (job.net.clock || []).slice();
+  const held = [];
+  const api = job.net.api === 2 ? 2 : undefined;
+  const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const aborted = (init) => new Promise((_, rej) => init && init.signal && init.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+  /** A week board's plan row as this server bundles it: the app's own ('same'), one with another mutator ('other'), none. */
+  const planOf = (board) => {
+    const row = board.startsWith('weekly-') ? weekPlan(board.slice(7)) : null;
+    if (!row || job.net.plan === null) return null;
+    const plan = { week: row.week, seed: row.seed, characterId: row.characterId, zoneIndex: row.zoneIndex, mutators: row.mutators.slice(), minVersion: row.minVersion };
+    if (job.net.plan === 'other') plan.mutators[0] = CONFIG.weekly.mutators.order.find((id) => !row.mutators.includes(id));
+    return plan;
+  };
+  env.window.fetch = async (url, init) => {
+    const u = String(url);
+    const get = !init || !init.method || init.method === 'GET';
+    if (get && u.endsWith('/v1/leaderboard/top?board=alltime&n=1') && init && init.method === 'GET') {
+      // review L7: the online board asks whether the server knows /v2 (its call() names the method; the game's date
+      // check, serverNow, names none) – answered like a top list, never one of the clock answers
+      net.probe++;
+      return reply(200, { entries: [], at: serverClock(), now: serverClock(), ...(api ? { api } : {}) });
+    }
+    if (get && u.endsWith('/v1/leaderboard/top?board=alltime&n=1')) {
+      net.clock++;
+      const a = answers.length ? answers.shift() : 'ok';
+      if (a === 'offline') throw new TypeError('fake browser: offline');
+      if (a === 'hold') {
+        await Promise.race([new Promise((r) => held.push(r)), aborted(init)]);
+        return reply(200, { entries: [], at: serverClock() });
+      }
+      // { shift }: a worker from before 2.2 – no `now`, its list's `at` moved by `shift`. { stale }: the 2.2 worker – a
+      // kept list built `stale` ms ago (`at`) and `now`, the time of the request (review M1)
+      if (a && Number.isFinite(a.stale)) return reply(200, { entries: [], at: serverClock() - a.stale, now: serverClock() });
+      return reply(200, { entries: [], at: serverClock() + (a && Number.isFinite(a.shift) ? a.shift : 0) });
+    }
+    const top = get ? /\/v1\/leaderboard\/top\?board=([^&]+)&n=100$/.exec(u) : null;
+    if (top) {
+      const board = decodeURIComponent(top[1]);
+      net.top.push(board);
+      const plan = planOf(board);
+      const entries = [{ rank: 1, name: 'ANDERE', score: 4321, characterId: plan ? plan.characterId : 'vex', zoneIndex: plan ? plan.zoneIndex : 0, relic: null }];
+      return reply(200, { entries, ...(board.startsWith('weekly-') ? { plan } : {}), at: serverClock(), api });
+    }
+    const me = get ? /\/v1\/leaderboard\/me\?board=([^&]+)$/.exec(u) : null;
+    if (me) {
+      net.me.push(decodeURIComponent(me[1]));
+      return reply(200, { rank: null, best: null, gapUp: null, total: 0, name: 'TESTER', api });
+    }
+    if (u.endsWith('/v2/scores') && init && init.method === 'POST') {
+      net.v2++;
+      const run = JSON.parse(init.body).run;
+      net.v2runs.push(run);
+      if (!job.net.v2) return new Promise(() => {}); // held: the run waits in the outbox
+      return reply(200, { boards: {}, api });
+    }
+    return before(url, init);
+  };
+  releaseClock = () => {
+    for (const r of held.splice(0)) r();
   };
 }
 
@@ -174,7 +289,7 @@ function activate() {
 // The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics; the
 // online board with ?lb=…): they
 // load from disk with real I/O, which takes longer on a busy machine than any fixed number of turns.
-const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/relics', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
+const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/relics', 'meta/weekly', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
 
 /** Real event-loop turns (fake time stands still) until test() holds – at most 30 s of real time. */
 async function settleUntil(test) {
@@ -247,6 +362,304 @@ async function dieAndDecline(vr) {
     env.tap($('.vr-rv-no'));
   }
   return until(() => vr.ui.isOpen('results'), 5000);
+}
+
+// --- 2.2 C: the weekly challenge (the scenario 'weekly') ----------------------------------------------------------
+
+/** A screen root that is on screen: not hidden, not fading out (also without __vr, on a release host). */
+function onScreen(sel) {
+  const el = $(sel);
+  return !!el && !el.hidden && !el.classList.contains('is-leaving') && !el.classList.contains('is-hidden');
+}
+
+/** The runs waiting in an outbox of the online board (v1 'voidrunners.lbOutbox', v2 'voidrunners.lbOutbox2'). */
+function outboxRuns(key) {
+  return JSON.parse(env.storage.get(key) || '[]').map((e) => e.run);
+}
+
+/** What the weekly steps look at after each step. */
+function weekLook(vr) {
+  const w = vr ? vr.world() : null;
+  const r = vr ? vr.report() : null;
+  const last = vr ? vr.lastResult() : null;
+  const sheet = onScreen('.vr-dailys') ? $('.vr-dailys') : null;
+  const pause = onScreen('.vr-pause') ? $('.vr-pause') : null;
+  const line = pause ? pause.querySelector('.vr-pause-daily') : null;
+  const res = onScreen('.vr-results') ? $('.vr-results') : null;
+  const rank = onScreen('.vr-rank') ? $('.vr-rank') : null;
+  const hud = $('.vr-hud');
+  const p = saved();
+  const weeks = p && p.weekly && p.weekly.weeks ? p.weekly.weeks : {};
+  return {
+    scene: r ? r.scene : null,
+    popup: r ? r.popup : null,
+    menu: onScreen('.vr-menu'),
+    dailyDot: !!$('.vr-menu [data-hub="daily"]') && $('.vr-menu [data-hub="daily"]').classList.contains('is-news'), // the menu's DAILY dot
+    sheetMutators: sheet ? [...sheet.querySelectorAll('.vr-wk-mut')].map((e) => e.getAttribute('data-mutator')) : null, // the WOCHE tab's
+    debugOn: $('#debug') ? $('#debug').classList.contains('on') : null, // the debug overlay (?debug=1, the step 'debug')
+    hud: !!hud && !hud.classList.contains('is-hidden'), // a run on screen (also on a release host)
+    points: !!hud && !hud.classList.contains('is-hidden') && hud.classList.contains('is-daily'), // the HUD's points chip
+    run: w
+      ? {
+          runId: w.runId,
+          weekly: w.weekly ? JSON.parse(JSON.stringify(w.weekly)) : null,
+          daily: w.daily === true,
+          heat: w.heat,
+          meta: w.meta,
+          seed: w.seed,
+          characterId: w.characterId,
+          zoneIndex: w.zoneIndex,
+          rules: w.rules ? w.rules.id : null,
+          pay: w.mods ? w.mods.pay : null,
+          state: w.state,
+        }
+      : null,
+    report: r ? { weekly: r.weekly, mutators: r.mutators, relic: r.relic, daily: r.daily } : null,
+    sheet: sheet
+      ? { tabs: !!sheet.querySelector('.vr-dl-tabs'), week: sheet.classList.contains('is-week'), title: sheet.querySelector('.vr-sheet-title span') ? sheet.querySelector('.vr-sheet-title span').textContent : null }
+      : null,
+    pause: pause ? { restart: !!pause.querySelector('[data-act="restart"]'), week: !!line && line.classList.contains('is-week'), line: line ? line.textContent : null } : null,
+    results: res ? { kicker: !!res.querySelector('.vr-weekly'), card: !!res.querySelector('.vr-rd.is-week'), tiers: res.querySelectorAll('.vr-rwk-tier').length, relic: !!res.querySelector('.vr-rs-relic') } : null,
+    result: last
+      ? {
+          runId: last.summary.runId,
+          outcome: last.summary.outcome,
+          abandoned: last.summary.abandoned === true,
+          weekly: last.summary.weekly ?? null,
+          mutators: last.summary.mutators ?? null,
+          relic: last.summary.relic ?? null,
+          reward: last.reward ? { weekly: last.reward.weekly ? { week: last.reward.weekly.week, tier: last.reward.weekly.tier } : null, heatAfter: last.reward.heatAfter } : null,
+          notes: last.notes.map((n) => n.text),
+        }
+      : null,
+    rank: rank
+      ? {
+          boards: [...rank.querySelectorAll('[data-board]')].map((b) => b.getAttribute('data-board')),
+          on: rank.querySelector('.vr-rk-tab.is-on') ? rank.querySelector('.vr-rk-tab.is-on').getAttribute('data-board') : null,
+          rows: rank.querySelectorAll('.vr-rk-row').length,
+          text: rank.textContent,
+        }
+      : null,
+    outbox: outboxRuns('voidrunners.lbOutbox').map((x) => x.runId),
+    v1keys: outboxRuns('voidrunners.lbOutbox').map((x) => Object.keys(x)), // the v1 run's shape (toRun, nothing more)
+    v1sent: scoreRuns.map((x) => Object.keys(x)),
+    ...(job.full ? { full: { summary: last ? last.summary : null, v1: outboxRuns('voidrunners.lbOutbox'), sent: scoreRuns.slice() } } : {}),
+    outbox2: outboxRuns('voidrunners.lbOutbox2').map((x) => ({ runId: x.runId, mode: x.mode, week: x.week, mutators: x.mutators, relic: x.relic, heat: x.heat, daily: x.daily, characterId: x.characterId, zoneIndex: x.zoneIndex })),
+    saved: p ? { heat: p.heat, runs: p.stats.runs, lastRunId: p.lastRunId, weeks: Object.fromEntries(Object.entries(weeks).map(([k, v]) => [k, { runs: v.runs, tier: v.tier }])) } : null,
+    kept: keptRec(),
+    net: { clock: net.clock, probe: net.probe, v2: net.v2, v2runs: net.v2runs.map((x) => ({ runId: x.runId, mode: x.mode, week: x.week, mutators: x.mutators, relic: x.relic, heat: x.heat })), top: net.top.slice() },
+    scorePosts,
+    toasts: toasts(),
+    interstitials: vr ? vr.adLog.filter((a) => a.kind === 'interstitial').length : null,
+  };
+}
+
+/** One weekly step (see the scenario) → extra facts for its look. */
+async function weekStep(vr, step) {
+  const at = step.indexOf(':');
+  const kind = at < 0 ? step : step.slice(0, at);
+  const arg = at < 0 ? null : step.slice(at + 1);
+  const twice = async (sel) => {
+    const b = $(sel);
+    if (!b) throw new Error(`no ${sel}`);
+    env.tap(b);
+    await env.advance(500); // CONFIRM_MIN_MS
+    env.tap(b);
+    await env.settle(10);
+  };
+  switch (kind) {
+    case 'tab': // DAILY in the menu, then its tab WOCHE
+      activate();
+      await env.advance(600); // the menu's tap guard
+      env.tap($('.vr-menu [data-hub="daily"]'));
+      await env.advance(400); // the window's tap guard
+      if ($('.vr-dailys [data-tab="weekly"]')) env.tap($('.vr-dailys [data-tab="weekly"]'));
+      await env.advance(400);
+      return {};
+    case 'daily-tab':
+      env.tap($('.vr-dailys [data-tab="daily"]'));
+      await env.advance(400);
+      return {};
+    case 'play': // SPIELEN on the open tab
+      env.tap($('.vr-dailys [data-act="play"]'));
+      await env.settle(10); // the server's clock, if asked
+      await env.advance(600);
+      return {};
+    case 'die': {
+      vr.kill();
+      await until(() => vr.ui.isOpen('revive') || vr.ui.isOpen('results'), 5000);
+      const revive = vr.ui.isOpen('revive') === true;
+      if (revive) {
+        await env.advance(700); // the offer's tap guard
+        env.tap($('.vr-rv-no'));
+      }
+      if (!(await until(() => vr.ui.isOpen('results'), 5000))) throw new Error('no results after the death');
+      await env.settle(10); // the board's flush
+      await env.advance(1500); // the results' tap guard
+      return { revive };
+    }
+    case 'again': // NOCHMAL
+      env.tap($('.vr-results [data-act="restart"]'));
+      await env.settle(10);
+      await env.advance(1000);
+      return {};
+    case 'menu': // MENÜ (an interstitial may come first; the mock closes by itself)
+      env.tap($('.vr-results .vr-btn-menu'));
+      if (!(await until(() => onScreen('.vr-menu'), 20000))) throw new Error('not back in the menu');
+      await env.advance(600);
+      return {};
+    case 'pause':
+      env.key('Escape');
+      await env.advance(500);
+      return {};
+    case 'resume':
+      env.key('Escape');
+      await env.advance(800);
+      return {};
+    case 'restart': // NEUSTART in the pause
+      await twice('.vr-pause [data-act="restart"]');
+      await env.advance(600);
+      return {};
+    case 'quit': // RUN AUFGEBEN in the pause: the death's slow motion, then the results
+      await twice('.vr-pause [data-act="quit"]');
+      if (!(await until(() => onScreen('.vr-results'), 8000))) throw new Error('no results after RUN AUFGEBEN');
+      await env.settle(10);
+      await env.advance(1500);
+      return {};
+    case 'away': // the app in the background and back
+      env.setHidden(true);
+      await env.advance(200);
+      env.setHidden(false);
+      await env.settle(10);
+      await env.advance(800); // the pause re-arms after a return (screens/pause.js REARM_MS)
+      return {};
+    case 'hide': // in the background – it stays there (the run is kept)
+      env.setHidden(true);
+      await env.advance(200);
+      return {};
+    case 'skew': // the device clock jumps (the server's does not)
+      skew += Number(arg);
+      await env.advance(200);
+      return {};
+    case 'release': // the held answers of the server's clock come
+      releaseClock();
+      await env.settle(10);
+      await env.advance(600);
+      return {};
+    case 'portal': {
+      // a regular portal, the player in it and fully charged: the decision (as 'review-prompt'); 'portal:boss' with the
+      // zone boss beaten first (what bosses.js bossKilled() sets) – the extraction that raises heat in a normal run
+      const w = vr.world();
+      vr.cheats.toggleGod();
+      if (arg === 'boss') w.bossKilled = true;
+      if (!vr.cheats.openPortal()) throw new Error('no portal');
+      w.player.x = w.portal.x;
+      w.player.y = w.portal.y;
+      w.portal.charge = 1;
+      if (!(await until(() => vr.ui.isOpen('portal') === true, 3000))) throw new Error('no portal decision');
+      await env.advance(800); // its tap guard
+      const root = $('.vr-portal');
+      return {
+        portal: {
+          tags: [...root.querySelectorAll('.vr-daily-tag')].map((e) => [e.textContent, e.classList.contains('is-week')]),
+          same: root.querySelectorAll('.vr-stake-heat.is-same').length,
+          points: !!root.querySelector('.vr-heat-note.is-daily'),
+          heatNotes: root.querySelectorAll('.vr-heat-note').length,
+        },
+      };
+    }
+    case 'extract':
+      env.tap($('.vr-btn-extract'));
+      if (!(await until(() => vr.ui.isOpen('results') === true, 10000))) throw new Error('no results after the extraction');
+      await env.settle(10);
+      await env.advance(1500);
+      return {};
+    case 'cards': {
+      // a level-up with no reroll left: is GRATIS NEU MISCHEN ▶ offered? (the simulation's own answer beside it)
+      const sim = await import('../src/game/index.js');
+      const w = vr.world();
+      w.rerolls = 0;
+      vr.cheats.levelUp();
+      if (!(await until(() => vr.ui.isOpen('levelup') === true, 3000))) throw new Error('no level-up cards');
+      await env.advance(800);
+      const root = $('.vr-levelup');
+      const out = { cards: { adReroll: !!root.querySelector('[data-act="adreroll"]'), simOffers: sim.canAdReroll(w) === true } };
+      env.tap(root.querySelector('[data-pick="0"]'));
+      await env.advance(800);
+      return out;
+    }
+    case 'dev': // __vr.startWeekly(week?): the dev tools' weekly run
+      return { started: !!vr.startWeekly(arg || undefined) };
+    case 'daily': // today's daily (the sheet's path, __vr.startDaily)
+      if (!vr.startDaily()) throw new Error('the daily did not start');
+      await env.advance(500);
+      return {};
+    case 'normal': // a normal run (the A of an A/B)
+      vr.startRun();
+      await env.advance(500);
+      return {};
+    case 'relic': // a normal run with a relic (dev opts)
+      vr.startRun({ relic: arg });
+      await env.advance(500);
+      return {};
+    case 'ranking': // RANGLISTE in the menu
+      activate();
+      await env.advance(600);
+      env.tap($('.vr-menu [data-hub="ranking"]'));
+      await env.settle(10);
+      await env.advance(800);
+      await env.settle(10);
+      await env.advance(400);
+      return {};
+    case 'board': // a tab of the ranking
+      env.tap($(`.vr-rank [data-board="${arg}"]`));
+      await env.settle(10);
+      await env.advance(800);
+      await env.settle(10);
+      await env.advance(400);
+      return {};
+    case 'close': // Back
+      env.window.history.back();
+      await env.advance(600);
+      return {};
+    case 'wait':
+      await env.advance(Number(arg));
+      return {};
+    case 'key': { // a debug key by its code (debug.js; the overlay on): the overlay's note, null when it said nothing
+      const toast = $('.dbg-toast');
+      await env.advance(1200); // the overlay's last note is gone (debug.js shows one 1100 ms)
+      env.key(arg.replace(/^Key/, '').toLowerCase(), arg);
+      const note = toast && toast.classList.contains('show') ? toast.textContent : null;
+      await env.advance(300);
+      return { note };
+    }
+    case 'btn': { // a button of the debug panel by its key letter (as a tap on the phone): the overlay's note
+      const toast = $('.dbg-toast');
+      const b = [...env.document.querySelectorAll('.dbg-panel .dbg-btn')].find((x) => x.querySelector('b') && x.querySelector('b').textContent === arg);
+      if (!b) return { note: null, button: false }; // a build without that button: the test's own checks tell
+      await env.advance(1200);
+      env.tap(b);
+      const note = toast && toast.classList.contains('show') ? toast.textContent : null;
+      await env.advance(300);
+      return { note };
+    }
+    case 'debug': // the debug overlay on / off as on the phone: the menu's gear, the version label 5×, ZURÜCK
+      activate();
+      await env.advance(600); // the menu's tap guard
+      env.tap($('.vr-menu [data-act="settings"]'));
+      await env.advance(600);
+      for (let i = 0; i < 5; i++) {
+        env.tap($('.vr-settings [data-act="version"]'));
+        await env.advance(100);
+      }
+      env.tap($('.vr-settings [data-act="close"]'));
+      await env.advance(600);
+      return {};
+    case 'dump': // diagnosis: the markup under a selector
+      return { dump: $(arg) ? $(arg).innerHTML : null };
+    default:
+      throw new Error(`unknown weekly step ${step}`);
+  }
 }
 
 const SCENARIOS = {
@@ -846,6 +1259,26 @@ const SCENARIOS = {
     return { boot, asked, menu: vr.ui.isOpen('menu') === true };
   },
 
+  // --- 2.2 C (PLAN-2.2.md §3): the weekly challenge in the app – the WOCHE tab, its runs, the server's clock ----------
+
+  /**
+   * job.steps in turn, a look after each (facts.looks, see weekLook): the screens, the run on screen, the ended run,
+   * the outboxes and what the leaderboard was asked (job.net). Also on a release host (no __vr: the steps that need it
+   * are the dev host's). Steps (weekStep): 'tab', 'daily-tab', 'play', 'die', 'again', 'menu', 'pause', 'resume',
+   * 'restart', 'quit', 'away', 'hide', 'skew:<ms>', 'release', 'portal', 'extract', 'cards', 'dev[:<week>]', 'normal',
+   * 'relic:<id>', 'ranking', 'board:<id>', 'close', 'wait:<ms>'; debug F (job.url ?debug=1): 'key:<code>' and 'btn:<key>'
+   * (a debug key or panel button – its note in the look), 'debug' (the overlay on / off via the version label).
+   */
+  async weekly(vr) {
+    const looks = [];
+    for (const step of job.steps || []) {
+      const extra = await weekStep(vr, String(step));
+      looks.push({ step, ...weekLook(vr), ...extra });
+    }
+    // (a build without __vr.weekly – before 2.2 C – still shows its looks: the tests' own checks then tell what it lacks)
+    return { looks, dev: vr && typeof vr.weekly === 'function' ? vr.weekly() : null };
+  },
+
   /** The fake browser's media queries on their own: both listener styles add and remove (no game). */
   async 'media-listeners'() {
     const q = '(orientation: portrait)';
@@ -872,6 +1305,7 @@ try {
   facts = { failed: String(err && err.stack ? err.stack : err) };
 }
 if (job.scores) facts.scorePosts = scorePosts;
+if (job.net) facts.net = net;
 if (job.spyWorld) facts.worlds = worldsMade;
 facts.storage = Object.fromEntries(env.storage);
 facts.errors = [...env.errors, ...reported];

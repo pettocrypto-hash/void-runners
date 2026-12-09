@@ -12,6 +12,7 @@
 // becomes visible again the panel re-arms (REARM_MS), so the thumb that lands to steer right
 // after returning cannot hit WEITER or flip a setting (both sit in the thumb band).
 // Stage 4: opts.dailyBest (today's best daily score, > 0) adds "Bestwert heute 23.456" under the run
+// line (2.2 C: opts.weeklyBest in a weekly run "Bestwert der Woche 23.456"; dailyBest wins when both come),
 // line, next to the run's current points from the HUD chip. 2.0: opts.note (text) adds a short line under
 // the title – "Run wiederhergestellt" when the app continues a run the system had ended. Sounds: WEITER 'close', switches
 // 'toggle', NEUSTART armed 'tap' → confirmed 'start', RUN AUFGEBEN armed 'tap' → confirmed 'close'.
@@ -72,17 +73,22 @@ export function createPause(layer, ctx) {
     return `<div class="vr-pause-run">${html}</div>`;
   }
 
-  /** Daily run: today's best (opts.dailyBest) and the run's points so far (opts.dailyScore, else the HUD chip). */
+  /**
+   * Daily run: today's best (opts.dailyBest) and the run's points so far (opts.dailyScore, else the HUD chip).
+   * 2.2 C: a weekly run the week's best (opts.weeklyBest) the same way – its points are the daily's.
+   */
   function dailyLine() {
-    const best = Number(opts.dailyBest);
-    if (opts.dailyBest === null || !Number.isFinite(best) || best <= 0) return '';
+    const usable = (v) => v !== null && v !== undefined && Number.isFinite(Number(v)) && Number(v) > 0;
+    const week = !usable(opts.dailyBest) && usable(opts.weeklyBest);
+    const best = Number(week ? opts.weeklyBest : opts.dailyBest);
+    if (!week && (opts.dailyBest === null || !Number.isFinite(best) || best <= 0)) return '';
     const given = opts.dailyScore !== null && opts.dailyScore !== undefined && Number.isFinite(Number(opts.dailyScore));
     const cur = given ? Math.max(0, Math.floor(Number(opts.dailyScore))) : typeof ctx.dailyScore === 'function' ? ctx.dailyScore() : null;
     const ahead = cur !== null && cur > best;
     return (
-      `<div class="vr-pause-daily${ahead ? ' is-ahead' : ''}">${icon('star', null, { glow: false })}` +
+      `<div class="vr-pause-daily${ahead ? ' is-ahead' : ''}${week ? ' is-week' : ''}">${icon('star', null, { glow: false })}` +
       (cur !== null ? `<span>${t('Punkte {0}', `<b>${fmtInt(cur)}</b>`)}</span><i aria-hidden="true">·</i>` : '') +
-      `<span>${t('Bestwert heute {0}', `<b>${fmtInt(best)}</b>`)}</span></div>`
+      `<span>${week ? t('Bestwert der Woche {0}', `<b>${fmtInt(best)}</b>`) : t('Bestwert heute {0}', `<b>${fmtInt(best)}</b>`)}</span></div>`
     );
   }
 

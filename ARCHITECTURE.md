@@ -3225,6 +3225,12 @@ Anlass: Späte Runs brachten etwa siebenmal so viel wie alle täglichen Belohnun
 - **Boni** (`CONFIG.cosmetics.skins[id].bonus`, Anteile am Endwert): Prismenbruch, Hologramm und der Erfolgs-Skin
   Weltenbrecher `{ damage: 0.1 }`, Neon-Geist und Sonnensturm `{ damage: 0.2, maxHp: 0.2 }`. `skinghost` kostet im Spieltext 9,99 € wie `skinsolar`;
   den Preis in der Play Console setzt der Nutzer, und erst mit dem Release von 2.1.
+- **2.2 (Entscheidung des Nutzers vom 09.12.2026):** Vier Erfolgs-Skins, die viel Aufwand kosten, geben getragen einen
+  eigenen Bonus, nie in der Daily und nie in der Woche: Veteran (50 Extraktionen) `{ maxHp: 0.1 }`, Sturmreiter
+  (TEMPEST) `{ cooldown: 0.1 }`, Sturmläufer (8 Minuten im Ion-Sturm) `{ moveSpeed: 0.1 }`, Signalfeuer (der Skin der
+  Woche, §38) `{ damage: 0.05, maxHp: 0.05 }`. Störsignal (500 Funken) bleibt ohne, der Erfolg kommt nebenbei. Keiner
+  wiegt mehr als Weltenbrecher; in der Anzeige rücken sie zu den Bonus-Skins ans Ende (`tests/skin-bonus.test.mjs`,
+  `tests/skins.test.mjs`). Die Werte hat Claude festgelegt („nach deinem ermässen“).
 - **Weg des Bonus:**
   - `cosmetics.skinBonus(id)` prüft den Eintrag: nur `damage` und `maxHp`, nur Werte über 0, höchstens +100 %.
   - `cosmetics.wornSkinBonus(profile)` nimmt den getragenen Skin, also den gewählten, den das Profil auch besitzt. Es
@@ -3716,11 +3722,14 @@ braucht `PROFILE_VERSION` + 1 (einen Migrationsschritt, auch einen leeren). Sons
 Version die Wahl, die Siege und den Erfolg samt Titel, und die Siege lassen sich aus nichts zurückholen.
 `tests/relics-meta.test.mjs` hält die Relikte und ihre Erfolge je Profil-Version fest (wie Kernboost, §29).
 
-**Rangliste.** Relikt-Runs gehen nicht in die globale Rangliste: `queueOnline` in `main.js` lässt keine Summary mit
-`relic` durch, und das ist der einzige Weg dorthin (`commitRun`, `bookLostRun`, `creditPendingDeath`). Erst ein
-Server-Update mit eigenen Relikt-Brettern ändert das – nur mit OK des Nutzers. Dann zu beachten: `src/meta/ranking.js`
-hielte Zeitdruck-Runs für unplausibel (Boss vor 300 s, Mini-Bosse vor 120 s, Portal-Fenster 20 s), und `toRun` muss im
-selben Release `relic` mitschicken, in dem die Sperre fällt (B-SEC-4). Der Rückweg (B-SEC-1): 2.1.x kennt die Sperre
+**Rangliste.** Bis zu C gingen Relikt-Runs nicht in die globale Rangliste: `queueOnline` in `main.js` ließ keine
+Summary mit `relic` durch, und das ist der einzige Weg dorthin (`commitRun`, `bookLostRun`, `creditPendingDeath`).
+Seit C (§38, Server-Update nur mit OK des Nutzers) gehen sie über `POST /v2/scores` nach ALLZEIT, aber nur mit einem
+Relikt, das in `RELIC_LIMITS` steht (`onlinePath`, bei jeder Buchung gelesen). `toRunV2` schickt `relic` mit, und der
+Server prüft Boss-, Mini-Boss- und Portal-Zeiten mit den Regeln des Relikts (`buildRules(relic)`), also auch Zeitdruck
+richtig (B-SEC-4 erledigt). **Stille fehlt in `RELIC_LIMITS`** (Messung L, 09.12.2026): Ehrliche Runs ohne
+Spezialattacken leben bis über 20:00 und wären als LONG_RUN markiert, und dieses Merkmal hat keinen Faktor. Stille-Runs
+bleiben darum auf dem Gerät; das Relikt-Fenster sagt es. Der Rückweg (B-SEC-1): 2.1.x kennt die Sperre
 nicht. Findet es einen von 2.2 gespeicherten Relikt-Run (Snapshot oder wartender Tod), bucht es ihn als Tod mit der
 Version 2.2.0 auf die globale Liste, und weder `toRun` noch der Worker sehen das Relikt. Ein Notfall-Rollback-Build
 (alter Code unter höherem `versionCode`, siehe „Rückweg 2.0 → 1.1.2 → 2.0“) muss deshalb die eine Zeile der Sperre in
@@ -3754,3 +3763,243 @@ Dateien: Passiv-Karten steigen bei Eine Waffe nur um 1 (B-QA-01); die anderen vi
 für einen fertigen Build (B-QA-02); das offene Menü passt sich an, wenn das Feld kommt oder geht (B-QA-03). Der
 Wächter je Profil-Version (B-SEC-3) ist der einzige Test, der bei einem sechsten Relikt den Versionsschritt verlangt;
 die übrigen Pins auf fünf Relikte schlagen dabei auch an.
+
+## 38. 2.2 – Wochen-Herausforderung (C)
+
+Gebaut am 08. und 09.12.2026 im Zweig `claude/void-runners-2-2-bf3df9` (noch nicht am Handy geprüft), nach den
+Antworten des Nutzers auf C1–C5 („Ja, alle annehmen“, `PLAN-2.2.md` §3). Von Montag 00:00 UTC bis zum nächsten
+Montag spielen alle dieselbe Welt: einen festen Runner, eine feste Zone und ein oder zwei Mutatoren. Die Woche ist
+fair wie die Daily (Heat 0, keine Shop-Boni, alle Attacken auf Stufe 1), hat aber beliebig viele Versuche, und der
+beste zählt. Drei Stufen zahlen je Woche einmal Credits und Pass-XP. Kein Modus zahlt mehr als ein normaler Run.
+
+**Entscheidungen** (`DECISIONS.md`):
+- C1: Run-Credits wie in einem normalen Run bei Heat 0 ohne Shop, mal `weeklyPay` (`world.mods.pay`). Gedeckelt ist auf
+  den Zonen-Faktor der höchsten offenen Zone: Mit nur Zone 1 offen zahlen Wochen in Zone 1–4 das 1 / 0,870 / 0,769 /
+  0,667-Fache. Eine Woche in einer fremden Zone ist damit keine Credit-Farm. Der Zonen-Boss zahlt seit 2.1.2 nach
+  seiner Stärke (`mods.bossPay`), nicht nach dem Zonen-Faktor; der Faktor allein ließ ihn darum mehr zahlen als den
+  Boss der höchsten offenen Zone (QA, 09.12.2026: Zone 2 108 statt 80 Credits). Deshalb deckelt `createWorld` seine
+  Beute und Truhe zusätzlich auf die des Bosses dieser Zone in einem normalen Run bei Heat 0 (`weekBossPay`, mit
+  `weekly.payZone` aus `weeklyPayZone`). Fluss, Mini-Bosse und alles andere zahlen weiter genau `mods.pay`.
+- C2: `CONFIG.weekly.needServer: false`. Die Woche startet mit dem Release, auch vor dem Server-Update. Bis dahin liegen
+  Bestenliste, Stufen und Erfolg nur auf dem Gerät, und ein Wochen-Run wartet in seiner eigenen Outbox.
+- C3: Datumsprüfung am Server einmal je App-Sitzung und nach jeder Rückkehr in die App. Offline startet die Woche nicht.
+  Der Plan läuft nach seiner letzten Zeile im Kreis; sicher ist das nur mit dieser Prüfung, sonst holte eine
+  vorgestellte Uhr alle künftigen Wochen auf einmal.
+- C4: Zwischenwerbung nach einem Tod in der Woche wie nach einem normalen Run (sonst wären Wochen-Runs ein
+  kostenloses „Werbefrei“).
+- C5: Der Skin der Woche (Signalfeuer) war zuerst ohne Bonus. Am 09.12.2026 hat der Nutzer das geändert: Er gibt jetzt
+  +5 % Schaden und +5 % HP (§31).
+- Festlegungen des Leads: Ein aufgegebener Run zählt für die Stufen wie ein Tod und geht nie online. TURBO-HORDE lässt
+  die Bosse und den Sprint des Dashers aus. ELITE-JAGD verdreifacht mit den Elites auch deren Heil- und Magnet-Drops,
+  nie Credits. Wochen-Runs zählen wie die Daily für Rekorde, Missionen, Meisterschaft, Pass, Erfolge und
+  Zonen-Freischaltung, nicht aber für `dailyRuns`.
+
+**Mutatoren** (`CONFIG.weekly.mutators`, Reihenfolge `order`; Namen und Texte über `t()`, Englisch in `en-config.js`):
+
+| Mutator (Id) | Regel (`world.rules`) | Englisch |
+|---|---|---|
+| EINZELKÄMPFER (`single`) | `weaponSlots: 1`, nur die Startwaffe | LONE FIGHTER |
+| ELITE-JAGD (`elite`) | `eliteMul: 3`, dreimal so viele Elites | ELITE HUNT |
+| TURBO-HORDE (`turbo`) | `enemySpeed: 1.2`, Gegner und ihre Geschosse 20 % schneller | TURBO HORDE |
+| GLASKANONE (`glasscannon`) | `damage: 1.75`, `maxHp: 0.6` | GLASS CANNON |
+
+Eine Mutator-Id wird gespeichert (Bretter der Woche, Planprüfung am Server) und ändert sich nie. Eine andere Zahl
+heißt eine neue Id, nie eine geänderte, denn ein Run der letzten Woche wird noch nach ihr beurteilt. Eine
+Mutator-Id ist nie eine Relikt-Id.
+
+**Plan** (`CONFIG.weekly.rotations`, `src/meta/weekplan.js`, rein): 26 Zeilen vom 07.12.2026 bis 31.05.2027, je
+`{ week, characterId, zoneIndex, mutators, minVersion: '2.2.0' }`. VEX und NOVA haben je 9 Zeilen, KRAIT 8; je Zone
+sind es 9 / 9 / 8, Zone 4 kommt nicht vor, darunter neun Paare von Mutatoren; EINZELKÄMPFER steht nur in Zone 1. Die
+Zeilen sind nach der Messung L (09.12.2026, `tools/balance/weekly.mjs`) neu gesetzt: In jeder Zeile schafft ein guter
+Bot den Zonen-Boss (Stufe 3) in 11 bis 32 von 32 Runs. Vorher schaffte er ihn in 11 von 26 Zeilen nie oder fast nie,
+darunter jede Woche in Zone 4. `weekPlan(week)` gibt die geprüfte Zeile der Woche zurück
+(null für einen ungültigen Schlüssel, eine Woche vor Zeile 1 oder eine kaputte Zeile). Nach der letzten Zeile spielt
+eine Woche die Zeile `(Wochen seit Zeile 1) mod (Zeilenzahl)`, aber nur, wenn der Plan keine Lücke hat. Weitere
+Helfer: `weekKeyOf`, `isWeekKey`, `msUntilNextWeek`, `weekSeed` (`'weekly-' + week`, zugleich der Name des Bretts),
+`weekOfSeed`.
+**Checkliste für Planzeilen** (Risiken R9, R10):
+- Zeilen nur anhängen, nie ändern oder löschen: Das Brett einer Woche und die Prüfung am Server hängen an ihr.
+  `tests/weekly-plan.test.mjs` hält die Zeilen fest.
+- Angehängte Zeilen ändern, welche Zeile eine spätere Kreis-Woche spielt. Der Worker bündelt `weekplan.js`, also geht
+  er vor dem ersten Montag neuer Zeilen live. Weicht sein Plan vom Plan einer App ab, lehnt er deren Wochen-Runs mit
+  `week` ab, und die Liste zeigt den Hinweis `plan`.
+- `minVersion` je Zeile ist die erste App-Version, die alle Mutatoren der Zeile kennt. Die App selbst muss mindestens
+  diese Version tragen, sonst lehnt der Server jeden ihrer Wochen-Runs ab (Prüfung N1, 09.12.2026: der Stand hieß noch
+  2.1.4). Die DEV-App geht nie online und zeigt das nicht; der Test dazu kommt mit der Anhebung auf 2.2.0.
+- Fehler der Woche heißen `week`, `path` oder `relic`, nie `version`: Sonst erzwänge der Update-Hinweis (E, §36) ein
+  Update.
+
+**Simulation** (`src/game`, rein): `createWorld({ weekly: { week, mutators, pay, payZone } })` legt `world.weekly = { week,
+mutators }` an. Dazu kommen `world.daily = false`, Heat 0, `meta` null und `world.rules = buildWeekRules(mutators)`
+(Id `'week:' + ids`, `creditFill: false`, neu die neutralen Schlüssel `eliteMul` 1 und `enemySpeed` 1). Ein Relikt
+wird ignoriert, und `mods.pay` wird auf 0,05–1 begrenzt. Liegt `payZone` unter der Zone der Woche, ist `mods.bossPay`
+höchstens so groß, dass der Zonen-Boss nicht mehr zahlt als der Boss von `payZone` (fehlt `payZone`, wie in den
+Werkzeugen, bleibt es beim Wert der Zone). Die Daily ignoriert `weekly`; ein ungültiges `weekly` gibt
+einen normalen Run (`main.js` startet so einen nie). `getRunSummary` setzt `weekly` (die Woche) und `mutators` (eine
+Kopie), nie `relic`. Normale und Daily-Summaries sind unverändert, ihre Schlüssel-Liste ist festgehalten. Karten
+lassen sich in der Woche nicht per Werbung neu mischen. Fluss-Münzen und Elite-Bonus laufen über `dropCredit`, damit
+`mods.pay` greift; bei `pay` 1 ist das bitgleich. ELITE-JAGD teilt die Chance auf den Elite-Credit durch `eliteMul`,
+der Wurf bleibt.
+**Snapshots:** `restoreWorld` setzt nur einen Wochen-Run fort, den `createWorld` so hätte bauen können. Ein Snapshot
+ohne den Schlüssel bekommt `weekly` null, wie bei `rules`; sonst endete jeder ältere normale Run als Tod.
+**Credits:** Gemessen wird wie mit wie (`tests/weekly-sim.test.mjs`). Bei A extrahiert jeder Run bei 4:00, und die
+Münzen am Boden zählen auf beiden Seiten. Bei B läuft der Gott-Modus bis zum goldenen Portal oder bis 10:00.
+Höchstwerte nach der Messung L: Auszug bei 4:00 1,039 ×, bei 2:00 1,023 ×, gleich endende Runs (Zonen-Boss auf beiden
+Seiten oder auf keiner) 1,110 × gegen den Run ohne Mutator; die Grenze ist 1,15 ×.
+
+**Meta** (`src/meta/weekly.js`, rein):
+- `weeklyInfo(now)`, `weeklyWeekOf`, `weeklyPay`, `weeklyPayZone` (die höchste offene Zone, höchstens die der Woche),
+  `weeklyClockOk` (Schlupf `CONFIG.daily.clockSlackMs`),
+  `weeklyStatus`, `weeklyBoard`, `weeklyBest`.
+- `weeklyTierOf(summary)` (Ziele in `CONFIG.weekly.goals`): Stufe 1 ist ein Run ab 60 s; Stufe 2 heißt 4:00 überlebt
+  oder ab dem 3. Portal extrahiert; Stufe 3 heißt den Zonen-Boss besiegt.
+- `recordWeekly(profile, summary, now)` (aus `progression.applyRunResult`, vor den Erfolgen) trägt den Versuch ins
+  Brett der Woche ein. Neu erreichte Stufen zahlt es kumuliert und je Woche einmal in `bonusCredits`: 100 / 150 / 250
+  Credits und dieselben Pass-XP, höchstens 500 je Woche, ohne `shop.zoneReward`. Gezahlt wird nur, wenn der Run genau
+  zur Planzeile seiner Woche passt (Runner, Zone, Mutatoren in Reihenfolge, Heat 0), wenn die Woche ≥
+  `lastRewardWeek` ist und wenn sie noch im Verlauf liegt (`historyWeeks` 8). Eine schon gebuchte `runId` ändert
+  nichts. CREDITS VERDOPPELN und der Booster wirken nur auf `reward.credits`, nie auf die Stufen.
+- Spielstand: `src/meta/profile.js` bleibt unverändert. `normWeekly` kennt seit 2.1 `lastRewardWeek`, `tierWeeks` und
+  `weeks{tier, best, runs, board}`. Neu sind der Erfolg `weekly4` „Wochenheld“ (Statistik `weeklyTier3` =
+  `tierWeeks[2]`, 4 Wochen, Skin `beacon` „Signalfeuer“) und der Skin, jeweils am Ende ihrer Liste. Profil-Version 5
+  kommt erst mit 2.2 heraus, darum brauchen beide keinen eigenen Schritt. Nach dem Release braucht jede Änderung an
+  diesen Listen einen (§29, §37).
+- Anzeige: `views.weeklyModel`, `views.weeklyResultModel` (je Stufe `paidNow`, `earlier`, `statusText`) und
+  `menuModel().weekly`.
+
+**Server** (KRITISCH; Deploy nur mit OK des Nutzers):
+- v1 bleibt unverändert (`checkRun`, `toRun`, `boardsFor`). Ein Golden der Urteile, aufgenommen auf dem Stand von
+  2.1.4, hält das fest: `tools/make-ranking-verdicts.mjs` und `tests/fixtures/ranking-verdicts-v1.json` mit 5271
+  `checkRun`, 250 `toRun`, 91 `boardsFor` und 119 `currentBoard`. `MIN_VERSION` bleibt 2.0.1.
+- `src/meta/ranking.js`, neu:
+  - `toRunV2` und `isV2Run`.
+  - `checkRunV2`. Eine Woche prüft es so: die Woche ist diese oder die letzte, oder die nächste ab
+    `CONFIG.daily.clockSlackMs` (5 Minuten) vor ihrem Montag, denn so weit darf die Uhr des Geräts vorgehen
+    (`weeklyClockOk`, Prüfung L1); `endedAt` liegt nicht vor dem Montag der Woche minus demselben Spielraum (L2), nach
+    hinten gibt es keine Grenze (ein fortgesetzter Run endet später). Damit hängt ein Urteil des Servers an
+    `CONFIG.daily.clockSlackMs`: Wer es ändert, hebt `MIN_VERSION` mit an wie bei jedem `daily.*`; die Zeile passt zu
+    `weekPlan`; die
+    Version ist ≥ `minVersion`; Heat 0, keine Daily, kein Relikt. Sonst lautet der Fehler `week`. Bretter:
+    `['weekly-' + week]`; markiert wird mit der Hüllkurve der Daily × `WEEKLY_LIMITS`. Ein Relikt prüft es so: die Id
+    steht in `RELIC_LIMITS`, keine Daily, keine Woche. Sonst lautet der Fehler `relic`. Brett: `['alltime']`; Boss-,
+    Mini-Boss- und Portal-Zeiten kommen aus `buildRules(relic)`. Jeder andere Modus gibt `path`.
+  - `isBoard` und `currentBoard` kennen `weekly-<Montag>`.
+  - Grenzen, gemessen mit ehrlichen Bot-Runs (`tools/balance/weekly.mjs`, gleicher Bot wie in den Tests,
+    `tests/ranking-bot.mjs`). Jeder Run wurde an seinem Ende und zu jeder Sekunde als Tod beurteilt, bei offenem
+    Portal auch als Extraktion. `WEEKLY_LIMITS` ist 1 für alle vier Mutatoren. In 1664 Wochen-Runs (26 Zeilen,
+    4 Strategien, 16 Seeds, Zeilen der Messung L) wurde keiner markiert; höchstens 0,875 der Punkte-Linie, 0,60 der
+    Kills und 0,46 der Level. 1 ist die Untergrenze (`limitsOf` nimmt keinen Faktor unter 1), und ein Run 3 % über der Linie der Daily
+    ist in jeder Woche markiert. `RELIC_LIMITS`: Glasherz und Eine Waffe 1, Sturmfront Punkte 1,1, Zeitdruck Punkte
+    1,15 (gemessen 0,987 bzw. 1,031 der normalen Linie). So bleibt jedes gelistete Relikt bei höchstens 0,902 seiner
+    Linie, etwa 10 % Luft wie ein normaler Run. Stille fehlt (LONG_RUN, siehe §37). `tests/ranking.test.mjs` spielt
+    82 ehrliche Wochen- und Relikt-Runs und hält beide Tabellen fest.
+  - Abgewogen (Prüfung L3): Das Relikt meldet der Client selbst. Ein erfundener Run mit der Marke Zeitdruck hat darum
+    15 % mehr Raum, bevor er markiert wird: höchstens 143.750 statt 125.000 Punkte auf ALLZEIT. Das beste ehrliche
+    Ergebnis liegt bei etwa 96.000, und Platz 1 hätte ein Fälscher schon mit 125.000; eine neue Art von Angriff ist
+    das nicht.
+- Worker:
+  - `POST /v2/scores` hat dieselbe Anmeldung, dieselben Fenster und Budgets und dieselbe Doppel-Regel wie v1.
+    `insertScore` und `insertExtra` laufen in einem Batch.
+  - `POST /v1/scores` mit einem Merkmal antwortet 422 `path`.
+  - Jede Antwort von top, me und scores trägt `api: 2`, auch Fehler und 429. Jede Antwort von top trägt außerdem
+    `now`, die Zeit der Anfrage (M1); gespeichert wird es nie, die Liste in `list_cache` behält ihr `at`.
+  - Bedient werden die letzte, diese und die nächste Woche. Die Liste einer Woche nennt ihre Planzeile, und jede
+    Zeile nennt ihr Relikt (LEFT JOIN).
+  - `DELETE me` löscht `score_extra` vor `scores` im selben Batch.
+  - `sweepLists` räumt Wochen-Listen auf, die älter als die letzte Woche sind.
+- Migration `backend/migrations/0003_weekly.sql` (wiederholbar, kein ALTER): `CREATE TABLE IF NOT EXISTS
+  score_extra`, ein Index auf `week`, `DELETE FROM list_cache`. Die Tabelle erfüllt den Zweck von `scores.challenge`
+  aus `PLAN-2.1.md` §1: Die Moderation ordnet einen Run seinem Brett zu.
+- Client (`src/services/online-board.js`):
+  - Wochen- und Relikt-Runs liegen in der eigenen Outbox `voidrunners.lbOutbox2`. Gesendet wird an `/v2` erst, wenn
+    der Server `api: 2` gemeldet hat (`voidrunners.lbApi`).
+  - Ein 404 setzt `api` auf 1. Der Run wartet dann (höchstens 14 Tage) und geht nie über v1. Ein Run mit Merkmal in
+    der alten Outbox zieht beim Laden in die neue um.
+  - Warten Runs in der Outbox 2 und ist `api` noch 1, fragt `flush()` selbst die öffentliche Top-Liste ab (eine Zeile,
+    höchstens alle 15 Minuten, `API_PROBE_MS`). Sagt die Antwort `api: 2`, gehen die Runs im selben Durchgang raus
+    (Prüfung L7). Sonst warteten sie nach dem Update oft Stunden: Die Rangkachel fragt nur alle 6 Stunden, und die
+    Datumsprüfung einer Woche ist eine eigene Anfrage von `main.js`.
+  - `trim2` behält den besten Relikt-Run und den besten Wochen-Run dieser und der letzten Woche.
+  - `top()` liefert `{ entries (mit relic), plan, at }`.
+  - Damit trägt auch ein alter oder zurückgesetzter Worker nichts in ALLZEIT ein (Risiko R1).
+- Reihenfolge (bindend, `backend/README.md` „2.2 (Wochen-Herausforderung): Server-Update“): Sicherung, dann `0003`, dann
+  der Worker, dann das Spiel. Der Worker von 2.2 geht nie vor `0003` live, denn ohne die Tabelle antwortet die Liste
+  mit 500. Ein Worker von 2.1 läuft auf einer Datenbank mit `0003` weiter. Die Pflege-Abfragen des README halten
+  Wochen-Runs aus `alltime`.
+
+**Rückweg** (Risiko R3, wie B-SEC-1 in §37): 2.1.x kennt weder Woche noch Relikt. Findet es einen von 2.2
+gespeicherten Wochen- oder Relikt-Run (Snapshot oder wartender Tod), bucht es ihn als normalen Tod über v1 mit der
+Version 2.2.0, und der Worker kann das nicht erkennen. Ein Notfall-Rollback-Build muss darum die Sperre für `relic` und
+`weekly` in `queueOnline` mitbringen. Die Web-Demo wird nach 2.2 nie auf eine ältere Version zurückgesetzt.
+
+**main.js** (KRITISCH: Credits, Werbung, Snapshots, Weg in die Rangliste):
+- `startWeeklyRun(onFail, opts)` startet die Zeile der Woche (`weeklyInfo`): Runner, Zone und Mutatoren, Heat 0, `meta`
+  null, alle Attacken auf Stufe 1 (`runLockedAbilities(profile, true)`), kein Relikt, `world.daily` false. Liegt
+  `weeklyPay` außerhalb von (0, 1] oder ist `weeklyPayZone` keine ganze Zahl, startet nichts; `startRun` reicht beide an
+  `createWorld` weiter. `enterRun` merkt sich die Woche (`runWeekly`), auch für einen
+  fortgesetzten Run.
+- Die Uhr des Servers (`serverNow`) ist seit der Sicherheitsprüfung (M1, 09.12.2026) `now` aus der Antwort der
+  Top-Liste, also die Zeit der Anfrage. Vorher las sie `at`, den Zeitpunkt, an dem die gespeicherte Liste gebaut wurde
+  (bis zu einer Stunde alt). Kurz nach 00:00 UTC stand eine Liste von 23:30 so in einem anderen Tag oder einer anderen
+  Woche als ein ehrliches Gerät, und Daily wie Woche lehnten den Start bis zu eine Stunde ab; die Daily hatte das seit
+  2.1.2. Ein Worker vor 2.2 schickt kein `now`, dann gilt `at` wie bisher: Behoben ist es erst mit dem Worker von 2.2.
+- Datumsprüfung (C3): Vor dem Start fragt die App die Uhr des Servers (`serverNow`, wie die Daily), einmal je Sitzung
+  und wieder nach jeder Rückkehr in die App (`forgetWeeklyClock` in `leaveApp` und `onLifeShow`). Dazwischen gilt die
+  Prüfung, solange die Geräteuhr mit `performance.now()` mitläuft (Schlupf `CONFIG.daily.clockSlackMs`) und
+  `weeklyClockOk` stimmt. Ohne Antwort oder ohne Endpunkt startet keine Woche („Woche braucht Internet – das Datum wird
+  geprüft“), bei falscher Uhr kommt der Hinweis der Daily. Eine Antwort, die erst nach dem Verlassen der App eintrifft,
+  zählt nicht (`weeklyEpoch`). Dev-Hosts und der Bot nehmen die Geräteuhr. `serverNow` wartet bis zu 6 s. Fragt die
+  App den Server wirklich und hat er nach `WEEKLY_HINT_MS` (700 ms) noch nicht geantwortet, zeigt sie „Datum wird
+  geprüft …“. So wirkt der eingefrorene Run eines NEUSTART nie wie ein Hänger. Eine schnellere Antwort, eine noch
+  gültige Prüfung oder ein Verlassen der App zeigt nichts.
+- NOCHMAL spielt dieselbe Woche. Ist sie inzwischen vorbei, öffnet sich das Fenster auf der neuen. NEUSTART in der Pause
+  lässt den Run eingefroren, solange der Server gefragt wird; eine Absage bringt die Pause zurück, eine vorbei gegangene
+  Woche den Hinweis „Neue Woche – starte sie im Menü“.
+- Kein Wiederbeleben und kein Neumischen per Werbung; nach einem Tod kommt die Zwischenwerbung wie nach einem normalen
+  Run (C4). Portal: Heat bleibt, Marke WOCHE (`weeklyPortalModel`). Die HUD-Punkte zählen wie in der Daily, die Pause
+  zeigt „Bestwert der Woche“ (`weeklyBestNow`), das Ergebnis die Karte aus `views.weeklyResultModel`.
+- `onlinePath(summary)` wählt den Weg in die Rangliste. `v1` gilt ohne Merkmal: Normale und Daily-Runs gehen byte-gleich
+  wie vorher. `v2` gilt für einen Wochen-Run, der genau seine Planzeile spielt, und für einen Relikt-Run, dessen Relikt
+  in `RELIC_LIMITS` steht (bei jeder Buchung gelesen). Jeder andere Run bleibt auf dem Gerät. `queueOnline` bleibt der
+  einzige Weg, auch für `bookLostRun` und `creditPendingDeath`; aufgegebene Runs gehen wie bisher nie online.
+- Rangliste: Der Reiter WOCHE erscheint erst bei `api` 2 und mit einer Planzeile der Woche. Weicht die Zeile, die der
+  Server mitschickt, von der eigenen ab (`samePlanRow`, alle sechs Felder), zeigt die Liste den Hinweis `plan` statt
+  Einträgen. Die Menü-Kachel DAILY leuchtet für die Woche nur, solange die Woche gezeigt wird.
+- Dev (`DEV_CHEATS`): `__vr.startWeekly(week?)`, `__vr.weekly()` und `?week=JJJJ-MM-TT` starten ohne Datumsprüfung.
+  Solche Runs tragen das runId-Präfix `devweek-` und gehen nie online, auch nicht über einen Snapshot oder einen
+  wartenden Tod.
+- Debug-Taste F „Test-Woche“ (`debugTestWeek`, nur im Menü), für den Handy-Test: Die DEV-APK hat weder `?week=` noch
+  `window.__vr`, und ihre echte Woche ist nur eine Zeile. Jeder Druck zeigt und spielt die nächste Planzeile nach der
+  echten Woche (`testWeeks`). Liegt die echte Woche schon auf der letzten Zeile oder danach, kommt die nächste Runde
+  des Plans. Nach der letzten Test-Woche gilt wieder die echte Woche mit ihrer Datumsprüfung. Ein offenes DAILY-Fenster
+  springt sofort auf die gewählte Woche. Test-Wochen spielen wie die Dev-Runs (`devweek-`, ohne Datumsprüfung, nie
+  online) und werden nie gespeichert. Ihre Runs bucht `recordWeekly` aber wie jede Woche auf den Spielstand: Eine
+  künftige Woche schiebt `lastRewardWeek` nach vorn, danach zahlt die echte Woche keine Stufen mehr. Darum wird die
+  echte Woche zuerst geprüft (`TESTANLEITUNG-2.2.md`, C Punkt 11). Die DEV-APK hat ihre eigene App-Id (`.dev`) und
+  damit ihren eigenen Spielstand; der Spielstand aus dem Play Store bleibt unberührt.
+
+**UI** (`src/ui`):
+- DAILY-Fenster (`daily.js`): Reiter DAILY | WOCHE, erst mit `model.weekly` und `onPlayWeekly`. Der Reiter WOCHE hat
+  einen pinken Akzent, das Medaillen-Symbol und den Chip `n/3`. Er zeigt die Runner-Karte, die Mutatoren, den
+  Countdown, die Regel-Zeile, die drei Stufen, die Bestenliste der Woche und die Punkte. SPIELEN spielt den offenen
+  Reiter. Ohne Woche ist das HTML byte-gleich zu vorher.
+- Menü: Der Punkt der DAILY-Kachel leuchtet auch für eine ungespielte Woche.
+- Ergebnis: eine Karte WOCHEN-ERGEBNIS, je Stufe „+N Credits + N Pass-XP“, „schon erhalten“ oder „–“.
+- Rangliste: ein dritter Reiter WOCHE (Reiter in Dritteln), ein Relikt-Chip je Eintrag, der Hinweis `plan`.
+- Pause: „Bestwert der Woche“. Portal: die Marke WOCHE, „Heat bleibt“.
+- Im Querformat sitzt SPIELEN in der festen Fußzeile. Der Reiter WOCHE steht dort in zwei Spalten, und jede Zeile ist
+  so hoch wie ihr Inhalt (`grid-auto-rows: max-content`). Beim Browser-Check am 09.12.2026 lag sonst bei 740 × 360 die
+  Runner-Karte über dem Countdown, weil der scrollende Körper dem Raster keinen freien Platz lässt.
+
+**Tests:**
+- Simulation und Meta: `tests/weekly-plan.test.mjs`, `tests/weekly-sim.test.mjs`, `tests/weekly-meta.test.mjs`,
+  `tests/weekly-flow.test.mjs` (echte Runs jeder Planzeile durch `applyRunResult`, gebuchte Credits =
+  Run + Stufen + Erfolge + Missionen), `tests/snapshot.test.mjs` (Fortsetzen je Mutator).
+- Server: `tests/ranking.test.mjs` (mit Golden), `tests/lb-backend.test.mjs` (Worker, Migration, Kontingent, `now`
+  in jeder Top-Antwort, die Wochengrenze von `checkRunV2` (L1, L2), die SQL-Blöcke „Freigeben“ und „Entsperren“ aus `backend/README.md` so ausgeführt, wie sie dort
+  stehen), `tests/online-board.test.mjs` (Outbox 2, api, 404, die eigene Abfrage nach `api`).
+- UI: `tests/weekly-ui.test.mjs`, `tests/ui-screens.test.mjs`.
+- App: `tests/weekly-app.test.mjs` (die echte App im Kindprozess mit gespieltem Server: Start aus dem Reiter,
+  Datumsprüfung offline, mit falscher Uhr und nach der Rückkehr, NOCHMAL, Werbung, Outbox 2 bei `api` 1 und 2,
+  Buchungswege, Bretter, Hinweis `plan`, Fortsetzen, Dev-Runs) und `tests/app-flow.test.mjs` (Relikt-Runs warten auf
+  `/v2`, nie über v1).

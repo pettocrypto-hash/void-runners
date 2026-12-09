@@ -24,6 +24,8 @@
 //                                 the results row's model, null when the run brought no mastery XP
 //   relicsModel(profile) → RelicsModel (2.2, the relic picker; shape below) · relicMarkModel(summary) →
 //                                 { id, name, icon, color } of the relic a run wore (results), null without one
+//   weeklyModel(profile, now) → WeeklyModel | null (2.2 C, shape below; null while the week has no plan row) ·
+//                                 weeklyResultModel(reward.weekly) → WeeklyResultModel | null (the results card)
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
@@ -71,6 +73,8 @@
 //   relic: null | { id: relicId | null, name, icon, color, note } }   2.2 the menu's RELIKT field: null (hidden) while
 //          no relic is unlocked; id = the relic the next run wears (relics.selectedRelic), null = none ('Kein Relikt');
 //          note 'Im Ion-Sturm ohne Wirkung' when the relic does nothing in the selected zone, else ''
+//   weekly: null | { played, tier }   2.2 C: this week's challenge (null while the week has no plan row): played = an
+//          attempt finished this week, tier = the tier paid this week (0–3; the menu's dot)
 // RelicsModel = { selected: relicId | null, rows: [Row], info: [string, string] }   (2.2)
 //   rows[0] = { id: null, name 'Kein Relikt', desc, icon 'close', color, unlocked: true, selected } (no relic), then
 //   one per CONFIG.relics.order: { id, name, bad (the drawback), good (the advantage), icon, color, unlocked,
@@ -86,6 +90,15 @@
 //   best, bestText, played, attempts, rewardAvailable (the day's reward still to win),
 //   reward: { credits, passXp, text }, rules: [{ key, label, text }] (points per kill / second …),
 //   rulesText ('Heat 0 · ohne Shop-Boni · geliehener Runner') }
+// WeeklyModel = { week, title 'WOCHE 07.12.', endsInMs, endsInText,   (2.2 C, meta/weekly.js)
+//   character: { id, name, title, color, borrowed }, zone: { index, name, palette, bossName, borrowed },
+//   mutators: [{ id, name, desc, icon, color }],
+//   tiers: [{ tier (1–3), goalText, credits, passXp, rewardText, done (paid this week) }],
+//   board: [as DailyModel.board] (this week's own attempts), best, bestText, played, runs, tier (paid this week),
+//   rulesText ('Heat 0 · ohne Shop-Boni · beliebig viele Versuche · geliehener Runner') }
+// WeeklyResultModel = { week, score, scoreText, best, bestText, isBest, rank, tierBefore, tier,
+//   tiers: [{ tier, goalText, credits, passXp, rewardText, done, paidNow, earlier, statusText ('+100 Credits + 100
+//            Pass-XP' | 'schon erhalten' | '–') }], reward: null | { credits, passXp, text } (what the tiers paid now) }
 // MissionsModel = { day, list: missions.missionView(…), swapsLeft, done, total, resetInMs, resetInText }
 // Character = { id, name, title, desc, color, owned, selected, cost, costText, affordable,
 //   mastery (menu only, 2.1): null | { level, levelText 'MEISTER IV', pct, max, frame, title, xpText }
@@ -173,6 +186,9 @@ import { miningRate, miningStatus } from './mining.js';
 import { missionView, missionsDay, swapsLeft } from './missions.js';
 import { boostInfo, defaultProfile } from './profile.js';
 import { heatBossText, heatCapText, heatInfo, nextHeat, runHeat } from './progression.js';
+import { weeklyBest, weeklyBoard, weeklyInfo, weeklyStatus } from './weekly.js';
+import { weekPlan } from './weekplan.js';
+import { RELIC_LIMITS } from './ranking.js';
 import { RELIC_IDS, relicActiveIn, relicDef, relicMark, relicUnlocked, runRelicOf, selectedRelic, unlockedRelics } from './relics.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
@@ -828,6 +844,7 @@ export function menuModel(profile, now, products) {
     achievements: { unlocked: ach.unlocked, total: ach.total, badge: Math.max(0, ach.unlocked - (finite(seenOf(p).achievements) ? seenOf(p).achievements : 0)) },
     offer: offerModel(p, products),
     relic: relicMenu(p, zone.index), // 2.2: the RELIKT field (null = hidden until the first relic is unlocked)
+    weekly: weeklyMenu(p, ms), // 2.2 C: this week's challenge (null without a plan row)
   };
 }
 
@@ -1048,16 +1065,9 @@ const DAILY_RULES = [
   ['extract', t('Extraktion'), (v) => t('{0} Punkte', fmtInt(v))],
 ];
 
-export function dailyModel(profile, now) {
-  const p = isObj(profile) ? profile : defaultProfile(0);
-  const ms = timeOf(now, p);
-  const info = dailyInfo(ms);
-  const c = CONFIG.characters[info.characterId] || {};
-  const zi = info.zoneIndex;
-  const z = CONFIG.zones[zi] || CONFIG.zones[0];
-  const charOwned = ownsCharacter(p, info.characterId);
-  const zoneOpen = zi < zonesUnlockedOf(p);
-  const board = dailyBoard(p, info.day).map((e, i) => ({
+/** One row of an own board (daily, 2.2 C weekly): the entry, formatted. */
+function boardRow(p, e, i) {
+  return {
     rank: i + 1,
     score: e.score,
     scoreText: fmtInt(e.score),
@@ -1071,7 +1081,19 @@ export function dailyModel(profile, now) {
     characterName: CONFIG.characters[e.characterId] ? CONFIG.characters[e.characterId].name : e.characterId,
     at: e.at,
     name: e.name || (typeof p.name === 'string' && p.name ? p.name : 'RUNNER'), // a name, the same in English
-  }));
+  };
+}
+
+export function dailyModel(profile, now) {
+  const p = isObj(profile) ? profile : defaultProfile(0);
+  const ms = timeOf(now, p);
+  const info = dailyInfo(ms);
+  const c = CONFIG.characters[info.characterId] || {};
+  const zi = info.zoneIndex;
+  const z = CONFIG.zones[zi] || CONFIG.zones[0];
+  const charOwned = ownsCharacter(p, info.characterId);
+  const zoneOpen = zi < zonesUnlockedOf(p);
+  const board = dailyBoard(p, info.day).map((e, i) => boardRow(p, e, i));
   const best = dailyBest(p, info.day);
   const score = isObj(CONFIG.daily) && isObj(CONFIG.daily.score) ? CONFIG.daily.score : {};
   const rules = DAILY_RULES.filter(([key]) => finite(score[key]) && score[key] > 0).map(([key, label, text]) => ({ key, label, text: text(score[key]) }));
@@ -1124,6 +1146,116 @@ export function loginModel(profile, now) {
 export function dailyScoreModel(summary) {
   const s = dailyScore(summary);
   return { score: s.score, scoreText: fmtInt(s.score), parts: s.parts };
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.2 C weekly challenge (meta/weekly.js)
+
+function weeklyMenu(p, ms) {
+  const s = weeklyStatus(p, ms);
+  return s ? { played: s.played, tier: s.tier } : null;
+}
+
+/** The fixed tier rewards (CONFIG.weekly.tiers – never × the zone factor): [{ credits, passXp }]. */
+function weeklyTierRewards() {
+  const list = isObj(CONFIG.weekly) && Array.isArray(CONFIG.weekly.tiers) ? CONFIG.weekly.tiers : [];
+  const whole = (v) => (finite(v) && v > 0 ? Math.floor(v) : 0);
+  return list.map((x) => ({ credits: whole(isObj(x) ? x.credits : 0), passXp: whole(isObj(x) ? x.passXp : 0) }));
+}
+
+/** What tier n asks for (CONFIG.weekly.goals): 'Ein Run von mindestens 1:00' … 'Besiege OVERSEER'. */
+function weeklyGoalText(tier, zoneIndex) {
+  const g = isObj(CONFIG.weekly) && isObj(CONFIG.weekly.goals) ? CONFIG.weekly.goals : {};
+  const val = (k, d) => (finite(g[k]) && g[k] > 0 ? g[k] : d);
+  if (tier === 1) return t('Ein Run von mindestens {0}', fmtTime(val('minTime', 60)));
+  if (tier === 2) return t('Überlebe {0} oder extrahiere ab Portal {1}', fmtTime(val('surviveTime', 240)), fmtInt(val('extractPortal', 3)));
+  const z = CONFIG.zones[zoneIndex];
+  const boss = isObj(z) ? bossNameOf(z.boss) : '';
+  return boss ? t('Besiege {0}', boss) : t('Besiege den Zonen-Boss');
+}
+
+export function weeklyModel(profile, now) {
+  const p = isObj(profile) ? profile : defaultProfile(0);
+  const ms = timeOf(now, p);
+  const info = weeklyInfo(ms);
+  if (!info) return null;
+  const c = CONFIG.characters[info.characterId] || {};
+  const zi = info.zoneIndex;
+  const z = CONFIG.zones[zi] || CONFIG.zones[0];
+  const charOwned = ownsCharacter(p, info.characterId);
+  const zoneOpen = zi < zonesUnlockedOf(p);
+  const status = weeklyStatus(p, ms);
+  const tier = status ? status.tier : 0;
+  const board = weeklyBoard(p, info.week).map((e, i) => boardRow(p, e, i));
+  const best = weeklyBest(p, info.week);
+  const lent = [];
+  if (!charOwned) lent.push(t('geliehener Runner'));
+  if (!zoneOpen) lent.push(t('geliehene Zone'));
+  return {
+    week: info.week,
+    title: info.title,
+    endsInMs: info.endsInMs,
+    endsInText: formatCountdown(info.endsInMs),
+    character: { id: info.characterId, name: String(c.name || info.characterId), title: String(c.title || ''), color: c.color || '#e8f6ff', borrowed: !charOwned },
+    zone: { index: zi, name: z.name, palette: { ...z.palette }, bossName: bossNameOf(z.boss), borrowed: !zoneOpen },
+    mutators: info.mutators.map((m) => ({ ...m })),
+    tiers: weeklyTierRewards().map((r, i) => ({
+      tier: i + 1,
+      goalText: weeklyGoalText(i + 1, zi),
+      credits: r.credits,
+      passXp: r.passXp,
+      rewardText: rewardText(r.credits, r.passXp),
+      done: i + 1 <= tier,
+    })),
+    board,
+    best,
+    bestText: fmtInt(best),
+    played: status ? status.played : false,
+    runs: status ? status.runs : 0,
+    tier,
+    rulesText: [t('Heat 0'), t('ohne Shop-Boni'), t('beliebig viele Versuche')].concat(lent).join(' · '),
+  };
+}
+
+export function weeklyResultModel(rw) {
+  if (!isObj(rw) || typeof rw.week !== 'string') return null;
+  const plan = weekPlan(rw.week);
+  const zi = plan ? plan.zoneIndex : -1;
+  const whole = (v) => (finite(v) && v > 0 ? Math.floor(v) : 0);
+  const before = whole(rw.tierBefore);
+  const after = Math.max(before, whole(rw.tier));
+  const paid = Array.isArray(rw.paid) ? rw.paid.filter(isObj) : [];
+  const reward = isObj(rw.reward) ? { credits: whole(rw.reward.credits), passXp: whole(rw.reward.passXp) } : null;
+  return {
+    week: rw.week,
+    score: whole(rw.score),
+    scoreText: fmtInt(whole(rw.score)),
+    best: whole(rw.best),
+    bestText: fmtInt(whole(rw.best)),
+    isBest: rw.isBest === true,
+    rank: whole(rw.rank),
+    tierBefore: before,
+    tier: after,
+    tiers: weeklyTierRewards().map((r, i) => {
+      const n = i + 1;
+      const now = paid.find((x) => x.tier === n) || null;
+      const earlier = n <= before;
+      const credits = now ? whole(now.credits) : r.credits;
+      const passXp = now ? whole(now.passXp) : r.passXp;
+      return {
+        tier: n,
+        goalText: weeklyGoalText(n, zi),
+        credits,
+        passXp,
+        rewardText: rewardText(credits, passXp),
+        done: n <= after,
+        paidNow: now !== null,
+        earlier,
+        statusText: now ? '+' + rewardText(credits, passXp) : earlier ? t('schon erhalten') : DASH,
+      };
+    }),
+    reward: reward ? { ...reward, text: rewardText(reward.credits, reward.passXp) } : null,
+  };
 }
 
 function scheduledMiniBoss(now) {
@@ -1423,7 +1555,11 @@ function achievementById(id) {
 /** 'Im Ion-Sturm ohne Wirkung' when relic `id` does nothing in zone `zoneIndex` (an index) or in some zone (no index). */
 function relicNote(id, zoneIndex) {
   const quiet = Number.isInteger(zoneIndex) ? !relicActiveIn(id, zoneIndex) : CONFIG.zones.some((z, i) => !relicActiveIn(id, i));
-  return quiet ? t('Im Ion-Sturm ohne Wirkung') : '';
+  const notes = quiet ? [t('Im Ion-Sturm ohne Wirkung')] : [];
+  // 2.2 C (measurement L, 09.12.2026): a relic the server does not judge – no entry in ranking.js RELIC_LIMITS (Stille:
+  // its honest runs live past 20:00, LONG_RUN) – keeps its runs on the device (main.js onlinePath), so the player is told
+  if (typeof id === 'string' && !Object.prototype.hasOwnProperty.call(RELIC_LIMITS, id)) notes.push(t('Nicht in der globalen Rangliste'));
+  return notes.join(' · ');
 }
 
 /** MenuModel.relic: null while no relic is unlocked (the field stays hidden), else what the next run wears. */
@@ -1464,7 +1600,8 @@ export function relicsModel(profile) {
   return {
     selected: sel,
     rows,
-    info: [t('Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.'), t('Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.')],
+    // 2.2 C: relic runs reach ALLZEIT over /v2 once the server knows it (a relic it does not judge says so in its row)
+    info: [t('Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.'), t('Daily und Woche spielen immer ohne Relikt.')],
   };
 }
 

@@ -4,7 +4,8 @@
 // stage 3: D +1 day, N +8 h (debug time shift), P +500 pass XP;
 // stage 4: E evolve every weapon (evolution highlight), Q combo to the next milestone, V every shop
 // upgrade on max – unlocks „Kernboost"); 2.2: Z the app's update prompt with a test answer, I a test relic
-// for the next runs (none, each relic in turn, off).
+// for the next runs (none, each relic in turn, off), F a test week for the WOCHE tab (each later week of the plan
+// in turn, off).
 // While enabled it also lists runtime errors on screen. Independently of debug mode it can show
 // a minimal FPS counter (player setting "showFps").
 //
@@ -25,6 +26,7 @@
 //     onMaxUpgrades: () => string|false,// V: every shop upgrade on max (profile); returns the toast text
 //     onUpdatePrompt: () => string|false,// Z (2.2): the app's update prompt with a test answer, Z again: forced, then closed
 //     onRelic: () => string|false,      // I (2.2): a test relic for the next runs (menu only; never saved); returns the toast text
+//     onTestWeek: () => string|false,   // F (2.2 C): a test week for the WOCHE tab (menu only; never saved); returns the toast text
 //     getLog: () => string,             // LOG button (outside a run, also on release hosts): the
 //                                       // lifecycle diagnosis as text, with KOPIEREN (clipboard)
 //   });
@@ -63,6 +65,7 @@ export function createDebug(root, opts = {}) {
   const onMaxUpgrades = opts.onMaxUpgrades || (() => false);
   const onUpdatePrompt = opts.onUpdatePrompt || (() => false);
   const onRelic = opts.onRelic || (() => false);
+  const onTestWeek = opts.onTestWeek || (() => false);
   const getLog = typeof opts.getLog === 'function' ? opts.getLog : null;
 
   let enabled = false;
@@ -211,6 +214,9 @@ export function createDebug(root, opts = {}) {
         KeyZ: ['Z', 'Update', () => sayResult(onUpdatePrompt(), 'Nur im Menü'), true],
         // 2.2: a test relic for the next runs, unlocked or not – I again: the next relic, at the end off
         KeyI: ['I', 'Relikt', () => sayResult(onRelic(), 'Nur im Menü'), true],
+        // 2.2 C: a test week for the WOCHE tab (the DEV app's phone test of every mutator) – F again: the next week,
+        // at the end off. F, not a letter of WASD: those move the runner on a keyboard
+        KeyF: ['F', 'Test-Woche', () => sayResult(onTestWeek(), 'Nur im Menü'), true],
       }
     : {};
 

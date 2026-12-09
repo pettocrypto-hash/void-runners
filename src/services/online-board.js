@@ -15,11 +15,14 @@
 //   board.rename(name) → { ok, name, error, retryAfter }
 //   board.remove() → { ok, error }                            account + every result on the server; the
 //                                                             device forgets its key and the outbox
-//   board.enqueue(run) → pending count                        a finished run (ranking.js toRun)
-//   board.flush() → { sent, pending, results: [{ runId, boards, flagged, duplicate }], error }
-//   board.top(board = 'alltime', n = 100) → { entries, error }
+//   board.enqueue(run) → pending count                        a finished run (ranking.js toRun, 2.2 C: toRunV2)
+//   board.flush() → { sent, pending, results: [{ runId, boards, flagged, duplicate, mode? }], error }
+//   board.top(board = 'alltime', n = 100) → { entries, plan, error }   entries [{ rank, name, score, characterId,
+//                                                             zoneIndex, relic }]; plan: a weekly board's plan row
+//                                                             as the server has it (else null)
 //   board.me(board = 'alltime') → { rank, best, gapUp, total, error }
-//   board.state() → { enabled, registered, pending, busy, lastError, lastSentAt }
+//   board.state() → { enabled, registered, pending, pending2, busy, lastError, lastSentAt }
+//   board.api() → 1 | 2                                       2.2 C: the server's interface (below)
 //   board.refusedVersion() → '2.2.0' | null                   the newest game version the server refused
 //                                                             (2.2, PLAN-2.2.md E: the update prompt is
 //                                                             forced for a build no newer than it)
@@ -37,15 +40,28 @@
 // version behind (REFUSED_KEY, the newest one refused); a run of that version or a newer one that the
 // server takes later clears it, so does deleting the account or losing it (the server's 401) – a
 // device without one sends nothing, and refusedVersion() is null for it whatever the storage holds.
-import { RUN_MAX_AGE_MS, checkName as rules, cmpVersion, dayOf, isBoard } from '../meta/ranking.js';
+// 2.2 C (weekly challenge, PLAN-2.2.md §3, risk R1): weekly and relic runs (ranking.js isV2Run) wait in an outbox of
+// their own ('voidrunners.lbOutbox2', the same caps and rules) and go only to POST /v2/scores – never over v1, so no
+// old or rolled-back worker ever lists them on ALLZEIT as normal runs. They are sent only once the server said it
+// knows that path: every answer of the 2.2 worker to top, me and scores carries api: 2, and api() keeps the last
+// one ('voidrunners.lbApi', 1 by default and after an answer without it). A flush sends the v1 outbox as before,
+// then the v2 outbox when api() is 2. A 404 there (an older worker) sets api() to 1: the run stays and waits for a
+// worker that knows the path (at most RUN_MAX_AGE_MS, like any run), the v1 outbox goes on; 401, 422 and 429 as for v1.
+import { RUN_MAX_AGE_MS, checkName as rules, cmpVersion, dayOf, isBoard, isV2Run, weekKeyOf } from '../meta/ranking.js';
 
 export const ID_KEY = 'voidrunners.lbId';
 export const OUTBOX_KEY = 'voidrunners.lbOutbox';
+export const OUTBOX2_KEY = 'voidrunners.lbOutbox2';
+export const API_KEY = 'voidrunners.lbApi';
 export const REFUSED_KEY = 'voidrunners.lbRefused';
+const WEEK_MS = 7 * 86400000;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const OUTBOX_MAX = 50;
 const BACKOFF_MS = 30000;
 const BACKOFF_MAX_MS = 3600000;
+// 2.2 C review L7: how often flush() asks the public top list whether the server knows /v2 yet (only while weekly or
+// relic runs wait for it)
+const API_PROBE_MS = 15 * 60000;
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 
 function safeBackend(b) {
@@ -96,11 +112,14 @@ export function createOnlineBoard(opts = {}) {
   const onResult = typeof opts.onResult === 'function' ? opts.onResult : null;
 
   let id = loadId();
-  let outbox = loadOutbox();
+  let outbox = loadOutbox(OUTBOX_KEY);
+  let outbox2 = loadOutbox(OUTBOX2_KEY); // 2.2 C: weekly and relic runs (/v2/scores)
+  let api = loadApi();
   let refused = loadRefused();
   let busy = null; // the running flush (one at a time)
   let lastError = null;
   let lastSentAt = 0;
+  let probedAt = 0; // 2.2 C review L7: flush()'s last own question for the api (memory only)
 
   function loadId() {
     const v = readJson(backend, ID_KEY);
@@ -127,13 +146,38 @@ export function createOnlineBoard(opts = {}) {
     writeJson(backend, REFUSED_KEY, null);
   }
 
-  function loadOutbox() {
-    const v = readJson(backend, OUTBOX_KEY);
+  function loadList(key) {
+    const v = readJson(backend, key);
     return Array.isArray(v) ? v.filter((e) => e && e.run && typeof e.run.runId === 'string') : [];
+  }
+
+  // 2.2 C: whatever a storage holds, a run with a v2 marker never waits in the v1 outbox (it moves to the v2 one);
+  // the v2 outbox never hands a run to v1 (one without a marker is refused there, 422 'path')
+  function loadOutbox(key) {
+    const v1 = loadList(OUTBOX_KEY);
+    return key === OUTBOX_KEY ? v1.filter((e) => !isV2Run(e.run)) : [...v1.filter((e) => isV2Run(e.run)), ...loadList(OUTBOX2_KEY)];
   }
 
   function saveOutbox() {
     writeJson(backend, OUTBOX_KEY, outbox.length ? outbox : null);
+    writeJson(backend, OUTBOX2_KEY, outbox2.length ? outbox2 : null);
+  }
+
+  /** 2.2 C: the server's interface as its last answer told it – 2 (it knows /v2/scores) or 1. */
+  function loadApi() {
+    return readJson(backend, API_KEY) === 2 ? 2 : 1;
+  }
+
+  function setApi(n) {
+    const v = n === 2 ? 2 : 1;
+    if (v === api) return;
+    api = v;
+    writeJson(backend, API_KEY, v === 2 ? 2 : null);
+  }
+
+  /** An answer of top, me or scores: api 2 from the 2.2 worker, none from an older one. */
+  function noteApi(data) {
+    setApi(data && typeof data.api === 'number' && data.api >= 2 ? 2 : 1);
   }
 
   // A 401 from the server: the account is gone (deleted on request, by moderation, a test-data wipe).
@@ -159,9 +203,11 @@ export function createOnlineBoard(opts = {}) {
   // the device has no account, so a kept „best“ never blocks the outbox for good. → true when one went.
   function dropStale() {
     const t = now();
-    const n = outbox.length;
-    outbox = outbox.filter((e) => typeof e.run.endedAt !== 'number' || e.run.endedAt >= t - RUN_MAX_AGE_MS);
-    return outbox.length !== n;
+    const n = outbox.length + outbox2.length;
+    const fresh = (e) => typeof e.run.endedAt !== 'number' || e.run.endedAt >= t - RUN_MAX_AGE_MS;
+    outbox = outbox.filter(fresh);
+    outbox2 = outbox2.filter(fresh); // 2.2 C: also a weekly or relic run that waited for /v2 that long
+    return outbox.length + outbox2.length !== n;
   }
 
   // Over OUTBOX_MAX the weakest run goes – never the best one (a record that waits for an account) nor
@@ -189,6 +235,35 @@ export function createOnlineBoard(opts = {}) {
         if (victim < 0 || score(outbox[i]) < score(outbox[victim])) victim = i;
       }
       outbox.splice(Math.max(0, victim), 1);
+    }
+  }
+
+  // 2.2 C: the v2 outbox the same way – never the best relic run (an ALLZEIT record) nor the best weekly run of this
+  // or last week (UTC; the server takes no older week)
+  function trim2() {
+    const score = (e) => (Number.isFinite(e.run.score) ? e.run.score : 0);
+    while (outbox2.length > OUTBOX_MAX) {
+      const t = now();
+      const weeks = [weekKeyOf(t), weekKeyOf(t - WEEK_MS)];
+      const keep = new Set();
+      let best = null;
+      const bestOfWeek = new Map();
+      for (const e of outbox2) {
+        if (e.run.mode === 'weekly') {
+          if (weeks.includes(e.run.week)) {
+            const b = bestOfWeek.get(e.run.week);
+            if (!b || score(e) > score(b)) bestOfWeek.set(e.run.week, e);
+          }
+        } else if (!best || score(e) > score(best)) best = e;
+      }
+      if (best) keep.add(best);
+      for (const e of bestOfWeek.values()) keep.add(e);
+      let victim = -1;
+      for (let i = 0; i < outbox2.length; i++) {
+        if (keep.has(outbox2[i])) continue;
+        if (victim < 0 || score(outbox2[i]) < score(outbox2[victim])) victim = i;
+      }
+      outbox2.splice(Math.max(0, victim), 1);
     }
   }
 
@@ -230,6 +305,78 @@ export function createOnlineBoard(opts = {}) {
     const out = await Promise.race([req, timeout]);
     clearTimeout(timer);
     return out;
+  }
+
+  /**
+   * Sends one outbox, oldest first, one run at a time (v2: 2.2 C, the weekly and relic runs to /v2/scores) until it
+   * is empty, a run waits for its backoff, or an answer stops it. → { sent, error }; results gets one entry per run sent.
+   */
+  async function drain(v2, results) {
+    const box = () => (v2 ? outbox2 : outbox); // dropStale() replaces the lists, trim() shortens them
+    let sent = 0;
+    let error = null;
+    while (box().length) {
+      if (!id || !id.playerId) {
+        error = 'auth'; // the account went meanwhile (a 401 of another call): the rest waits for the next one
+        break;
+      }
+      const e = box()[0];
+      if (e.nextAt > now()) break;
+      const sentFor = id.playerId;
+      const r = await call('POST', v2 ? '/v2/scores' : '/v1/scores', { run: e.run }, true);
+      // 2.0.1 review: the run that was sent goes, found by identity – while the POST was out, a new
+      // run can have pushed it out of a full outbox (trim), and shift() then removed the next one
+      // unsent, possibly the very record trim() keeps
+      const drop = () => {
+        const list = box();
+        const i = list.indexOf(e);
+        if (i >= 0) list.splice(i, 1);
+      };
+      if (!r.error) {
+        noteApi(r.data);
+        drop();
+        sent++;
+        lastSentAt = now();
+        noteAccepted(e.run.version);
+        const res = { runId: e.run.runId, boards: r.data.boards || {}, flagged: !!r.data.flagged, duplicate: !!r.data.duplicate };
+        if (v2) res.mode = e.run.mode;
+        results.push(res);
+        if (onResult) {
+          try {
+            onResult(res);
+          } catch {
+            // the UI's problem, never the outbox's
+          }
+        }
+        continue;
+      }
+      error = r.error;
+      if (r.status === 401 && r.error === 'auth') {
+        // the account is gone – or was, before a new registration: the run waits for the next
+        // account (or goes with the new one at the next flush), no backoff for it
+        lostAccount(r, sentFor);
+        break;
+      }
+      if (v2 && r.status === 404) {
+        // 2.2 C: a worker without /v2 (older, or rolled back): the run waits for one that has it – never over v1
+        setApi(1);
+        break;
+      }
+      if (r.status === 422 || r.error === 'banned') {
+        if (r.status === 422 && r.error === 'version') noteRefused(e.run.version); // 2.2: the update prompt
+        drop(); // can never pass: drop it, keep the rest moving
+        continue;
+      }
+      if (r.status === 429) {
+        const wait = r.data && Number(r.data.retryAfter) > 0 ? Number(r.data.retryAfter) * 1000 : BACKOFF_MS;
+        e.nextAt = now() + wait;
+      } else {
+        e.tries = (e.tries | 0) + 1;
+        e.nextAt = now() + Math.min(BACKOFF_MAX_MS, BACKOFF_MS * Math.pow(2, e.tries - 1));
+      }
+      break;
+    }
+    return { sent, error };
   }
 
   const shortCode = (playerId) => (typeof playerId === 'string' ? playerId.replace(/-/g, '').slice(0, 8).toUpperCase() : null);
@@ -286,6 +433,7 @@ export function createOnlineBoard(opts = {}) {
       if (!id || !id.playerId) {
         id = null;
         outbox = [];
+        outbox2 = [];
         writeJson(backend, ID_KEY, null);
         saveOutbox();
         refused = null;
@@ -296,6 +444,7 @@ export function createOnlineBoard(opts = {}) {
       if (r.error && r.error !== 'auth') return { ok: false, error: r.error };
       id = null;
       outbox = [];
+      outbox2 = []; // 2.2 C: the weekly and relic runs too
       writeJson(backend, ID_KEY, null);
       saveOutbox();
       refused = null; // 2.2: without an account the leaderboard demands no version
@@ -303,13 +452,19 @@ export function createOnlineBoard(opts = {}) {
       return { ok: true };
     },
     enqueue(run) {
-      if (!run || typeof run.runId !== 'string' || !run.runId) return outbox.length;
-      if (outbox.some((e) => e.run.runId === run.runId)) return outbox.length;
+      if (!run || typeof run.runId !== 'string' || !run.runId) return outbox.length + outbox2.length;
+      if (outbox.some((e) => e.run.runId === run.runId) || outbox2.some((e) => e.run.runId === run.runId)) return outbox.length + outbox2.length;
       dropStale();
-      outbox.push({ run, tries: 0, nextAt: 0, at: now() });
-      trim();
+      // 2.2 C: by its markers – a weekly or relic run (ranking.js toRunV2) only ever waits for /v2
+      if (isV2Run(run)) {
+        outbox2.push({ run, tries: 0, nextAt: 0, at: now() });
+        trim2();
+      } else {
+        outbox.push({ run, tries: 0, nextAt: 0, at: now() });
+        trim();
+      }
       saveOutbox();
-      return outbox.length;
+      return outbox.length + outbox2.length;
     },
     flush() {
       if (busy) return busy;
@@ -317,65 +472,33 @@ export function createOnlineBoard(opts = {}) {
         const results = [];
         let sent = 0;
         let error = null;
-        if (!enabled) return { sent, pending: outbox.length, results, error: 'off' };
+        const pending = () => outbox.length + outbox2.length;
+        if (!enabled) return { sent, pending: pending(), results, error: 'off' };
         if (dropStale()) saveOutbox(); // also without an account: a run older than 14 days never counts
-        if (!id || !id.playerId) return { sent, pending: outbox.length, results, error: 'auth' };
-        while (outbox.length) {
-          if (!id || !id.playerId) {
-            error = 'auth'; // the account went meanwhile (a 401 of another call): the rest waits for the next one
-            break;
-          }
-          const e = outbox[0];
-          if (e.nextAt > now()) break;
-          const sentFor = id.playerId;
-          const r = await call('POST', '/v1/scores', { run: e.run }, true);
-          // 2.0.1 review: the run that was sent goes, found by identity – while the POST was out, a new
-          // run can have pushed it out of a full outbox (trim), and shift() then removed the next one
-          // unsent, possibly the very record trim() keeps
-          const drop = () => {
-            const i = outbox.indexOf(e);
-            if (i >= 0) outbox.splice(i, 1);
-          };
-          if (!r.error) {
-            drop();
-            sent++;
-            lastSentAt = now();
-            noteAccepted(e.run.version);
-            const res = { runId: e.run.runId, boards: r.data.boards || {}, flagged: !!r.data.flagged, duplicate: !!r.data.duplicate };
-            results.push(res);
-            if (onResult) {
-              try {
-                onResult(res);
-              } catch {
-                // the UI's problem, never the outbox's
-              }
-            }
-            continue;
-          }
-          error = r.error;
-          if (r.status === 401 && r.error === 'auth') {
-            // the account is gone – or was, before a new registration: the run waits for the next
-            // account (or goes with the new one at the next flush), no backoff for it
-            lostAccount(r, sentFor);
-            break;
-          }
-          if (r.status === 422 || r.error === 'banned') {
-            if (r.status === 422 && r.error === 'version') noteRefused(e.run.version); // 2.2: the update prompt
-            drop(); // can never pass: drop it, keep the rest moving
-            continue;
-          }
-          if (r.status === 429) {
-            const wait = r.data && Number(r.data.retryAfter) > 0 ? Number(r.data.retryAfter) * 1000 : BACKOFF_MS;
-            e.nextAt = now() + wait;
-          } else {
-            e.tries = (e.tries | 0) + 1;
-            e.nextAt = now() + Math.min(BACKOFF_MAX_MS, BACKOFF_MS * Math.pow(2, e.tries - 1));
-          }
-          break;
+        if (!id || !id.playerId) return { sent, pending: pending(), results, error: 'auth' };
+        const v1 = await drain(false, results);
+        sent += v1.sent;
+        error = v1.error;
+        // 2.2 C review L7: the runs below wait for a worker that said api 2 in an answer of top, me or scores. A player
+        // who plays only weekly or relic runs after the update often asks none of them (the rank tile keeps its rank
+        // 6 h; a weekly start's date check is main.js's own request), so the runs waited for hours. The flush asks
+        // itself: the public top list, one row, at most every API_PROBE_MS (a clock that jumped asks again) – the
+        // answer of an older worker has no api and keeps 1.
+        if (api < 2 && id && id.playerId && outbox2.length && !(probedAt > 0 && Math.abs(now() - probedAt) < API_PROBE_MS)) {
+          probedAt = now();
+          const r = await call('GET', '/v1/leaderboard/top?board=alltime&n=1');
+          if (!r.error) noteApi(r.data);
+        }
+        // 2.2 C: then the weekly and relic runs – only to a worker that said it knows /v2 (its answer to the v1 runs
+        // above counts already)
+        if (api >= 2 && id && id.playerId && outbox2.length) {
+          const v2 = await drain(true, results);
+          sent += v2.sent;
+          error = error || v2.error;
         }
         saveOutbox();
         lastError = error;
-        return { sent, pending: outbox.length, results, error };
+        return { sent, pending: pending(), results, error };
       })().finally(() => {
         busy = null;
       });
@@ -383,13 +506,18 @@ export function createOnlineBoard(opts = {}) {
     },
     /** When the next try is due (ms, 0 = nothing waiting) – main.js schedules a timer for it. */
     nextTryAt() {
-      return outbox.length ? outbox[0].nextAt || 0 : 0;
+      // 2.2 C: the v2 outbox's only while the server knows /v2 – before that its runs wait for an answer, not a time
+      const heads = [outbox[0], api >= 2 ? outbox2[0] : null].map((e) => (e ? e.nextAt || 0 : 0)).filter((t) => t > 0);
+      return heads.length ? Math.min(...heads) : 0;
     },
     async top(board = 'alltime', n = 100) {
-      if (!isBoard(board)) return { entries: [], error: 'board' };
+      if (!isBoard(board)) return { entries: [], plan: null, error: 'board' };
       const r = await call('GET', `/v1/leaderboard/top?board=${encodeURIComponent(board)}&n=${Math.max(1, Math.min(100, n | 0))}`);
-      if (r.error) return { entries: [], error: r.error };
-      return { entries: Array.isArray(r.data.entries) ? r.data.entries : [], at: r.data.at || null };
+      if (r.error) return { entries: [], plan: null, error: r.error };
+      noteApi(r.data);
+      // 2.2 C: entries carry relic (null or its id); a weekly board's answer its plan row as the server has it
+      const plan = r.data.plan !== null && typeof r.data.plan === 'object' && !Array.isArray(r.data.plan) ? r.data.plan : null;
+      return { entries: Array.isArray(r.data.entries) ? r.data.entries : [], plan, at: r.data.at || null };
     },
     async me(board = 'alltime') {
       if (!isBoard(board)) return { error: 'board' };
@@ -398,11 +526,16 @@ export function createOnlineBoard(opts = {}) {
       const r = await call('GET', `/v1/leaderboard/me?board=${encodeURIComponent(board)}`, undefined, true);
       lostAccount(r, sentFor);
       if (r.error) return { error: r.error };
+      noteApi(r.data);
       const d = r.data;
       return { rank: d.rank ?? null, best: d.best ?? null, gapUp: d.gapUp ?? null, total: d.total | 0, name: d.name || null };
     },
     state() {
-      return { enabled, registered: !!(id && id.playerId), pending: outbox.length, busy: !!busy, lastError, lastSentAt };
+      return { enabled, registered: !!(id && id.playerId), pending: outbox.length + outbox2.length, pending2: outbox2.length, busy: !!busy, lastError, lastSentAt };
+    },
+    /** 2.2 C: 2 once the server said it knows /v2/scores (its last answer to top, me or scores), else 1. */
+    api() {
+      return api;
     },
     /** 2.2: the newest game version the server refused (422 'version'), null when none is – or no account. */
     refusedVersion() {

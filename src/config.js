@@ -1343,6 +1343,87 @@ export const CONFIG = {
       { credits: 150, passXp: 150 }, // 2: 4:00 survived, or extracted from the 3rd portal on
       { credits: 250, passXp: 250 }, // 3: the zone boss beaten
     ],
+    // 2.2 C (PLAN-2.2.md §3, meta/weekly.js weeklyTierOf): what the tiers ask for – tier 1 a run of at least
+    // minTime s, tier 2 surviveTime s or an extraction from portal extractPortal on, tier 3 the zone boss beaten
+    goals: { minTime: 60, surviveTime: 240, extractPortal: 3 },
+    // 2.2 C (user decision F2, 08.12.2026): false = the week starts with the release, before the server knows it
+    // (board, tiers and achievement on the device; a weekly run waits in its own outbox for /v2, never in ALLZEIT).
+    // true = the tab WOCHE only appears once the server reports api 2.
+    needServer: false,
+    // 2.2 C: the mutators – only plain rule numbers (game/rules.js buildWeekRules → world.rules, the same keys as the
+    // relics). Ids are stored (weekly boards, the server's plan check) and never change; a mutator id is never a
+    // relic id. A changed number means a new mutator id, never an edited one (a run of last week is judged by it).
+    // `order` lists them for views and checks; new ones only at the end.
+    mutators: {
+      order: ['single', 'elite', 'turbo', 'glasscannon'],
+      single: {
+        name: t('EINZELKÄMPFER'), desc: t('Nur ein Waffenplatz: deine Startwaffe'),
+        icon: 'user', color: '#ffd23f', rules: { weaponSlots: 1 },
+      },
+      elite: {
+        name: t('ELITE-JAGD'), desc: t('Dreimal so viele Elite-Gegner'),
+        icon: 'crown', color: '#ff4f6d', rules: { eliteMul: 3 },
+      },
+      turbo: {
+        name: t('TURBO-HORDE'), desc: t('Gegner und ihre Geschosse 20 % schneller'),
+        icon: 'turbo', color: '#3ef6ff', rules: { enemySpeed: 1.2 },
+      },
+      glasscannon: {
+        name: t('GLASKANONE'), desc: t('+75 % Schaden, -40 % HP'),
+        icon: 'damage', color: '#c58bff', rules: { damage: 1.75, maxHp: 0.6 },
+      },
+    },
+    // 2.2 C: the weekly plan – one row per Monday (UTC), without gaps, from the first week on. A row names the
+    // runner, the zone index and one or two mutators (never two that share a rule key, never KRAIT with
+    // EINZELKÄMPFER: its shock wave kills too slowly alone – PLAN-2.1.md §1). meta/weekplan.js weekPlan reads it;
+    // after the last row the plan starts again at row 1 (user decision F3: only with the server date check).
+    // Rules for rows (ARCHITECTURE §38, tests/weekly-plan.test.mjs freezes them):
+    //   - before the release rows may be changed (group L measures them with bots); after a release only ever append –
+    //     the server and older apps judge a week by its row, and an appended row moves every later cycle week
+    //   - a changed mutator number means a new mutator id (see mutators above)
+    //   - minVersion per row: the oldest app that knows every mutator of that row (the server's plan check)
+    //   - the worker must be deployed before the first Monday of new rows (PLAN risk R9: an old worker bundles the
+    //     old plan and judges those weeks by its cycle – a mismatch yields 'week' and a note in the board)
+    //   - a row goes in only measured (tools/balance/weekly.mjs part=weekly rows=…, seed families wk and wkb): a good
+    //     bot beats the zone boss (tier 3) in at least 8 of 32 runs, and the credits like with like stay ≤ 1.15 × the
+    //     same run without the mutators (lead decision 09.12.2026). Measured at the weekly's rules (heat 0, no shop):
+    //     a zone-4 boss fell in 0 of 32 runs for every runner without a mutator and in 1 of 32 at best with one – no
+    //     zone-4 week; with EINZELKÄMPFER beyond zone 1 no runner beat the zone boss (0 of 32), and NOVA not even in
+    //     zone 1 (0–2 of 16) – EINZELKÄMPFER only for VEX in zone 1; VEX and NOVA beat a zone-3 boss in 0–6 of 32
+    //     runs without a mutator – zone 3 only with GLASKANONE in the row
+    // The first four weeks: one mutator each in the order of the PLAN-2.1 recommendation, in zone 1 or 2 (zoneIndex 0
+    // or 1), so a newer player can reach tier 3; from then on the runners take turns, zones 1–3 about evenly (9 / 9 / 8),
+    // EINZELKÄMPFER about every sixth week, a pair about every third. Rewritten on 09.12.2026 before the release: the
+    // plan of 08.12.2026 had eleven weeks in which a bot beat the zone boss in at most 1 of 32 runs (zone 4,
+    // EINZELKÄMPFER beyond zone 1, VEX in zone 3 without GLASKANONE).
+    rotations: [
+      { week: '2026-12-07', characterId: 'vex', zoneIndex: 0, mutators: ['single'], minVersion: '2.2.0' },
+      { week: '2026-12-14', characterId: 'nova', zoneIndex: 0, mutators: ['elite'], minVersion: '2.2.0' },
+      { week: '2026-12-21', characterId: 'krait', zoneIndex: 1, mutators: ['turbo'], minVersion: '2.2.0' },
+      { week: '2026-12-28', characterId: 'vex', zoneIndex: 1, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-01-04', characterId: 'nova', zoneIndex: 2, mutators: ['elite', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-01-11', characterId: 'krait', zoneIndex: 0, mutators: ['elite'], minVersion: '2.2.0' },
+      { week: '2027-01-18', characterId: 'vex', zoneIndex: 2, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-01-25', characterId: 'nova', zoneIndex: 1, mutators: ['elite', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-02-01', characterId: 'krait', zoneIndex: 2, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-02-08', characterId: 'vex', zoneIndex: 0, mutators: ['single', 'elite'], minVersion: '2.2.0' },
+      { week: '2027-02-15', characterId: 'nova', zoneIndex: 1, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-02-22', characterId: 'vex', zoneIndex: 1, mutators: ['turbo', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-03-01', characterId: 'krait', zoneIndex: 2, mutators: ['elite'], minVersion: '2.2.0' },
+      { week: '2027-03-08', characterId: 'nova', zoneIndex: 0, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-03-15', characterId: 'vex', zoneIndex: 0, mutators: ['single'], minVersion: '2.2.0' },
+      { week: '2027-03-22', characterId: 'krait', zoneIndex: 1, mutators: ['turbo', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-03-29', characterId: 'nova', zoneIndex: 2, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-04-05', characterId: 'vex', zoneIndex: 2, mutators: ['elite', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-04-12', characterId: 'krait', zoneIndex: 0, mutators: ['turbo'], minVersion: '2.2.0' },
+      { week: '2027-04-19', characterId: 'nova', zoneIndex: 1, mutators: ['turbo', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-04-26', characterId: 'krait', zoneIndex: 2, mutators: ['elite'], minVersion: '2.2.0' },
+      { week: '2027-05-03', characterId: 'vex', zoneIndex: 0, mutators: ['single', 'glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-05-10', characterId: 'nova', zoneIndex: 0, mutators: ['turbo'], minVersion: '2.2.0' },
+      { week: '2027-05-17', characterId: 'krait', zoneIndex: 1, mutators: ['elite', 'turbo'], minVersion: '2.2.0' },
+      { week: '2027-05-24', characterId: 'vex', zoneIndex: 2, mutators: ['glasscannon'], minVersion: '2.2.0' },
+      { week: '2027-05-31', characterId: 'nova', zoneIndex: 1, mutators: ['elite'], minVersion: '2.2.0' },
+    ],
   },
 
   // 2.2 relics (PLAN-2.2.md §2, user 08.12.2026 „Ja, so bauen“): before a run the player may wear one relic or none –
@@ -1577,7 +1658,9 @@ export const CONFIG = {
       inferno: { name: t('Inferno'), desc: t('Glühendes Orange mit Funkenspur.'), color: '#ff6a2a', trail: '#ffd23f', source: 'premium' },
       void: { name: t('Void'), desc: t('Schwarzviolett, kaum zu sehen.'), color: '#9a5cff', trail: '#e8f6ff', source: 'premium' },
       prism: { name: t('Prisma'), desc: t('Die Saison-Krone: weißes Licht, bunte Spur.'), color: '#ffffff', trail: '#ff3df2', source: 'premium' },
-      veteran: { name: t('Veteran'), desc: t('Für 50 Extraktionen.'), color: '#ff9a3c', trail: '#ff2d55', source: 'achievement' },
+      // 2.2 (user decision 09.12.2026: special achievement skins that take great effort bring a bonus, sized by
+      // Claude): +10 % HP for 50 extractions – each such skin gets a stat of its own, so wearing one is a choice
+      veteran: { name: t('Veteran'), desc: t('Für 50 Extraktionen.'), color: '#ff9a3c', trail: '#ff2d55', source: 'achievement', bonus: { maxHp: 0.1 } },
       sunset: { name: t('Abendrot'), desc: t('Orange glühend mit violetter Spur.'), color: '#ff9a3c', trail: '#b388ff', source: 'shop', cost: 5000 },
       matrix: { name: t('Matrix'), desc: t('Grüner Code, der nie schläft.'), color: '#00ff9c', trail: '#00c46a', source: 'shop', cost: 5000 },
       aurora: { name: t('Polarlicht'), desc: t('Türkis mit wandernder Lila-Spur.'), color: '#7fffd4', trail: '#c77dff', source: 'shop', cost: 5000 },
@@ -1631,14 +1714,17 @@ export const CONFIG = {
       duskstorm: { name: t('Abendgewitter'), desc: t('Pinker Himmel, violette Wolken.'), color: '#da51a0', trail: '#8f7bff', source: 'premium' },
       thunder: { name: t('Donnerschlag'), desc: t('Magenta mit grellweißem Blitz.'), color: '#d007b8', trail: '#ffffff', source: 'premium' },
       hurricane: { name: t('Orkan'), desc: t('Die Saison-Krone: Königsblau mit weißem Blitz.'), color: '#1f60d4', trail: '#ffffff', source: 'premium' },
-      // 2.0: reward of the achievement „Sturmbrecher" (TEMPEST, zone 4)
-      stormrider: { name: t('Sturmreiter'), desc: t('Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.'), color: '#3699b8', trail: '#4d8dff', source: 'achievement', effect: { sparks: '#e9f1ff' } },
+      // 2.0: reward of the achievement „Sturmbrecher" (TEMPEST, zone 4); 2.2 (user decision 09.12.2026, see veteran):
+      // −10 % cooldown – Weltenbrecher (all four bosses, TEMPEST among them) keeps the damage bonus
+      stormrider: { name: t('Sturmreiter'), desc: t('Für den Sieg über TEMPEST: Sturmblau, Spur wie ein Blitz.'), color: '#3699b8', trail: '#4d8dff', source: 'achievement', effect: { sparks: '#e9f1ff' }, bonus: { cooldown: 0.1 } },
       // 2.0 effect skins (Phase 3): three in the shop, three for achievements
       heartbeat: { name: t('Herzschlag'), desc: t('Orchidee mit einer Spur, die im Takt pulsiert.'), color: '#b954cf', trail: '#f69efe', source: 'shop', cost: 10000, effect: { trail: 'pulse' } },
       ember: { name: t('Glutkern'), desc: t('Bernstein, lodernde Spur und sprühende Funken.'), color: '#f7a224', trail: '#fb0086', source: 'shop', cost: 20000, effect: { trail: 'flame', sparks: '#ffd23f' } },
       prismatic: { name: t('Prismenbruch'), desc: t('Kristall, der das Licht in alle Farben bricht.'), color: '#2cecf5', trail: '#ff6ad5', source: 'shop', cost: 35000, effect: { trail: 'prism', aura: '#ffffff' }, bonus: { damage: 0.1 } },
       glitch: { name: t('Störsignal'), desc: t('Mint und Magenta, flackernd wie ein kaputter Bildschirm.'), color: '#4ee6af', trail: '#ff3df2', source: 'achievement', effect: { trail: 'glitch' } },
-      stormrunner: { name: t('Sturmläufer'), desc: t('Elektroblau, Blitzspur, knisternde Funken.'), color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' } },
+      // 2.2 (user decision 09.12.2026, see veteran): +10 % speed for 8 minutes in the Ion-Sturm. Störsignal (500
+      // Funken) stays a look: that achievement comes along the way, it takes no great effort
+      stormrunner: { name: t('Sturmläufer'), desc: t('Elektroblau, Blitzspur, knisternde Funken.'), color: '#3480fc', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'bolt', sparks: '#c6ff4d' }, bonus: { moveSpeed: 0.1 } },
       // 2.0: exclusive skins for money (products.skinghost / skinsolar) – cosmetic only until 2.0.4; 2.1 (user
       // decision 04.12.2026): worn, each gives +20 % damage and +20 % HP (`bonus`, see above). 2.0.1 (user request
       // 03.12.2026: bought skins must stand out clearly): each has a signature effect no other skin has
@@ -1658,6 +1744,13 @@ export const CONFIG = {
       novamaster: { name: t('Sternenfeuer'), desc: t('NOVA auf Stufe 10: helles Grün, grüne Aura, weiße Funken.'), color: '#dcffd4', trail: '#7dff6a', source: 'mastery', mastery: { runner: 'nova', level: 10 }, effect: { trail: 'prism', aura: '#7dff6a', sparks: '#ffffff' }, bonus: { area: 0.15 } },
       kraitmaster: { name: t('Giftzahn'), desc: t('KRAIT auf Stufe 10: helles Pink, pinke Aura, goldene Funken.'), color: '#ffd9f4', trail: '#ff6ad5', source: 'mastery', mastery: { runner: 'krait', level: 10 }, effect: { trail: 'flame', aura: '#ff6ad5', sparks: '#ffd23f' }, bonus: { crit: 0.1 } },
       grandmaster: { name: t('Großmeister'), desc: t('Alles auf Stufe 10: Blassgold mit goldener Aura und weißen Funken.'), color: '#ffe27a', trail: '#fff6d0', source: 'mastery', mastery: { goal: 'all10' }, effect: { trail: 'prism', aura: '#ffd23f', sparks: '#ffffff' }, bonus: { damage: 0.15, maxHp: 0.15, moveSpeed: 0.1 } },
+      // 2.2 C: the skin of the achievement „Wochenheld“ (tier 3 of the weekly challenge in four weeks). F5
+      // (08.12.2026) made it a look only; the user's decision of 09.12.2026 (special achievement skins that take
+      // great effort bring a bonus, see veteran) replaces that: +5 % damage and +5 % HP – an all-round bonus for a
+      // month of weeks. Like every skin bonus it never counts in the daily or the weekly (both play without meta).
+      // Signal red (the free spot of the palette: ΔE ≥ 0.08 from every ship colour) with a lilac pulse trail and
+      // white sparks. The user confirms name and look at the phone test.
+      beacon: { name: t('Signalfeuer'), desc: t('Signalrot mit Fliederspur – vier Wochen auf Stufe 3.'), color: '#ff2200', trail: '#c6c6ff', source: 'achievement', effect: { trail: 'pulse', sparks: '#ffffff' }, bonus: { damage: 0.05, maxHp: 0.05 } },
     },
   },
 
@@ -1732,6 +1825,9 @@ export const CONFIG = {
     { id: 'relicSilence', relic: 'silence', name: t('Lautlos'), desc: t('Extrahiere mit dem Relikt „Stille“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_silence', n: 1, icon: 'mute', reward: { title: t('Stiller Jäger') } },
     { id: 'relicStormfront', relic: 'stormfront', name: t('Wetterfest'), desc: t('Extrahiere mit dem Relikt „Sturmfront“ in Zone 1–3 nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_stormfront', n: 1, icon: 'chain', reward: { title: t('Sturmrufer') } },
     { id: 'relicRush', relic: 'rush', name: t('Gegen die Uhr'), desc: t('Extrahiere mit dem Relikt „Zeitdruck“ nach dem Sieg über den Zonen-Boss.'), stat: 'relicWins_rush', n: 1, icon: 'clock', reward: { title: t('Zeitbrecher') } },
+    // 2.2 C: tier 3 of the weekly challenge in four weeks (stat weeklyTier3 = profile.weekly.tierWeeks[2]). The
+    // reward is the skin Signalfeuer and never credits: the tiers already pay, and the week adds no other income.
+    { id: 'weekly4', name: t('Wochenheld'), desc: t('Erreiche in vier Wochen Stufe 3 der Wochen-Herausforderung.'), stat: 'weeklyTier3', n: 4, icon: 'medal', reward: { skin: 'beacon' } },
   ],
 
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README). The

@@ -341,7 +341,9 @@ export const range = (a) => {
 export const workerLimit = (n) => Math.max(1, Math.min(availableParallelism() - 2, +n || 4));
 
 // Worker pool: at most `limit` workers, one worker per job (fresh module state, so patches never leak).
-export async function pool(scriptUrl, jobs, limit, Worker) {
+// map (2.2 C, tools/balance/weekly.mjs): applied to each result as it arrives – a large one (a per-second trace) is
+// reduced at once instead of kept for every job.
+export async function pool(scriptUrl, jobs, limit, Worker, map) {
   const res = new Array(jobs.length);
   let next = 0;
   let active = 0;
@@ -352,7 +354,7 @@ export async function pool(scriptUrl, jobs, limit, Worker) {
         const idx = next++;
         active++;
         const wk = new Worker(scriptUrl, { workerData: jobs[idx] });
-        wk.once('message', (r) => (res[idx] = r));
+        wk.once('message', (r) => (res[idx] = typeof map === 'function' ? map(r) : r));
         wk.once('error', reject);
         wk.once('exit', () => {
           active--;

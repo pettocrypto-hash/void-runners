@@ -25,7 +25,8 @@ deinem Gerät.
   sich bei jeder Anfrage ausweist. Der Schlüssel selbst bleibt auf dem Gerät. Der Server speichert nur einen daraus
   berechneten Hash (SHA-256), aus dem sich der Schlüssel nicht zurückrechnen lässt.
 - **Deine Ergebnisse je Run:** Punkte, Spielzeit, besiegte Gegner, Level, Bosse, Extraktion, Zone, Runner, Heat-Stufe,
-  Spielversion und der Zeitpunkt.
+  Spielversion und der Zeitpunkt. Seit Version 2.2 außerdem bei einem Run der Wochen-Herausforderung die Woche und
+  ihre Mutatoren und bei einem Relikt-Run das getragene Relikt.
 - **Technische Zugriffsdaten:**
   - Bei jeder Anfrage verarbeitet Cloudflare deine IP-Adresse, um die Verbindung herzustellen und Angriffe abzuwehren.
   - Der Ranglisten-Dienst selbst speichert keine IP-Adresse. Er zählt Anfragen gegen Missbrauch nur unter einem

@@ -24,6 +24,7 @@ import { achievementValue, achievementsView, checkAchievements, isAchievementUnl
 import { rewardText } from '../src/meta/cosmetics.js';
 import { applyRunResult } from '../src/meta/progression.js';
 import { menuModel, nextThreat, relicMarkModel, relicsModel } from '../src/meta/views.js';
+import { RELIC_LIMITS } from '../src/meta/ranking.js';
 import { hasIcon } from '../src/ui/icons.js';
 
 const NOW = Date.UTC(2026, 11, 8, 12);
@@ -36,6 +37,8 @@ const UNLOCK = { glass: 'boss1', solo: 'evolve1', silence: 'heat3', stormfront: 
 const WIN = { glass: 'relicGlass', solo: 'relicSolo', silence: 'relicSilence', stormfront: 'relicStormfront', rush: 'relicRush' };
 const TITLE = { glass: 'Glasläufer', solo: 'Spezialist', silence: 'Stiller Jäger', stormfront: 'Sturmrufer', rush: 'Zeitbrecher' };
 const STORM_ZONE = CONFIG.zones.findIndex((z) => z.id === 'storm'); // ION-STURM, zone 4
+// 2.2 C: the relics the server does not judge (no RELIC_LIMITS entry) – their runs stay on the device
+const OFF_BOARD = IDS.filter((id) => !Object.prototype.hasOwnProperty.call(RELIC_LIMITS, id));
 
 const ach = (id) => CONFIG.achievements.find((a) => a.id === id);
 
@@ -299,7 +302,8 @@ function v4(over = {}) {
 }
 
 test('relics 2.2 (step 4 → 5): a 2.1 save gets the empty block – nothing renamed, nothing re-seeded, every id kept', () => {
-  const old = CONFIG.achievements.filter((a) => !a.relic).map((a) => a.id);
+  // 2.2 C: weekly4 (the weekly challenge) is new in 2.2 as well – a 2.1 save cannot hold it
+  const old = CONFIG.achievements.filter((a) => !a.relic && a.id !== 'weekly4').map((a) => a.id);
   assert.equal(old.length, 40, 'the achievements of 2.1.4');
   const save = v4({
     credits: 4321,
@@ -548,13 +552,17 @@ test('relics 2.2 (views): relicsModel – "no relic" first, then the five relics
     assert.equal(r.lockDesc, ach(UNLOCK[r.id]).desc, r.id);
     assert.equal(r.goal, ach(WIN[r.id]).desc, r.id);
     assert.equal(r.rewardText, 'Titel „' + TITLE[r.id] + '“', r.id);
-    assert.equal(r.note, r.id === 'stormfront' ? 'Im Ion-Sturm ohne Wirkung' : '', r.id);
+    // 2.2 C (measurement L, 09.12.2026): a relic without a RELIC_LIMITS entry keeps its runs home and says so
+    const notes = [r.id === 'stormfront' ? 'Im Ion-Sturm ohne Wirkung' : '', OFF_BOARD.includes(r.id) ? 'Nicht in der globalen Rangliste' : ''];
+    assert.equal(r.note, notes.filter(Boolean).join(' · '), r.id);
   }
+  assert.deepEqual(OFF_BOARD, ['silence'], 'measurement L: only Stille stays off the global board (LONG_RUN)');
+  assert.equal(m.rows.find((r) => r.id === 'silence').note, 'Nicht in der globalen Rangliste');
   assert.equal(m.rows[1].lockText, 'Freischalten: Erfolg „Overseer offline“');
   assert.equal(m.rows[1].lockDesc, 'Besiege den OVERSEER.');
   assert.deepEqual(m.info, [
     'Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.',
-    'Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.',
+    'Daily und Woche spielen immer ohne Relikt.',
   ]);
   // unlocked, chosen, won
   const q = profileWith(['glass', 'rush']);
@@ -589,6 +597,13 @@ test('relics 2.2 (views): menuModel.relic – hidden until the first unlock, the
   assert.equal(menuModel(p, NOW).relic.note, 'Im Ion-Sturm ohne Wirkung', 'worn in ION-STURM: no effect there');
   selectRelic(p, 'glass');
   assert.equal(menuModel(p, NOW).relic.note, '', 'Glasherz acts in ION-STURM too');
+  // 2.2 C: Stille worn – the field says its runs stay off the global board, in every zone
+  const s = profileWith(['silence'], { zonesUnlocked: CONFIG.zones.length });
+  selectRelic(s, 'silence');
+  for (const zone of [0, STORM_ZONE]) {
+    s.selected.zone = zone;
+    assert.equal(menuModel(s, NOW).relic.note, 'Nicht in der globalen Rangliste', `Stille in zone ${zone + 1}`);
+  }
   // a stored choice that is not unlocked: the field says none
   p.relics.selected = 'rush';
   assert.equal(menuModel(p, NOW).relic.id, null);

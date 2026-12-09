@@ -33,6 +33,10 @@
 // → the mark 'RELIKT · Glasherz' in the kicker line (relicMarkHtml; that line then shows on short screens too, css
 // .vr-res-kicker.has-relic); reward.relicsUnlocked (RunReward: [{ id, name, icon, color }], also after a daily) → a
 // row 'Neues Relikt: …' per relic with where to put it on, after the unlock rows of zones and special attacks.
+// 2.2 C weekly challenge: a summary with summary.weekly (the week's Monday key, not a daily) is a weekly run – the
+// kicker 'WOCHEN-HERAUSFORDERUNG', no heat change (heat stays, like the daily), no relic mark, and opts.weekly
+// (views.weeklyResultModel(reward.weekly), models.normWeeklyResult) → the weekly card after the daily card's place:
+// points, place, best and each tier – paid now, 'schon erhalten' (an earlier run of the week) or open.
 // 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
@@ -72,7 +76,7 @@ import {
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, runGoal } from '../models.js';
+import { normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, normWeeklyResult, runGoal, weekKey } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { NUM, t } from '../../core/i18n.js';
 
@@ -214,6 +218,11 @@ function heatChangeHtml(before, after) {
   );
 }
 
+/** 2.2 C: a weekly run (RunSummary.weekly is its Monday key; the daily flag wins, as in meta/weekly.js). */
+function weekRun(s) {
+  return !!s && !s.daily && weekKey(s.weekly) !== null;
+}
+
 /** Daily result card: score, rank, best (+ "NEUER BESTWERT"), the day's first-run reward. */
 function dailyHtml(d) {
   if (!d) return '';
@@ -232,6 +241,37 @@ function dailyHtml(d) {
     `<div class="vr-rd-top">${icon('daily', null, { glow: false })}<span>${t('DAILY-ERGEBNIS')}</span>${d.isBest ? `<em class="vr-rd-new">${t('NEUER BESTWERT')}</em>` : ''}</div>` +
     `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(d.score)}</b><small>${t('Punkte')}</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
     rw +
+    '</div>'
+  );
+}
+
+/**
+ * 2.2 C: the weekly card (models.normWeeklyResult of views.weeklyResultModel(reward.weekly)) – the run's points,
+ * its place on the week's board, the best, and the three tiers: paid now ('+100 Credits + 100 Pass-XP'), paid by
+ * an earlier run of the week ('schon erhalten') or still open ('–').
+ */
+export function weeklyCardHtml(w) {
+  if (!w) return '';
+  const rank = w.rank > 0 ? t('Platz {0}', `<b>${w.rank}</b>`) : '';
+  const best = w.best > 0 && !w.isBest ? t('Bestwert {0}', `<b>${fmtInt(w.best)}</b>`) : '';
+  const meta = [rank, best].filter(Boolean).join('<i>·</i>');
+  const tiers = w.tiers
+    .map((x) => {
+      const state = x.paidNow ? ' is-now' : x.earlier ? ' is-earlier' : x.done ? ' is-done' : '';
+      const name = t('Stufe {tier}').replace('{tier}', x.tier);
+      return (
+        `<li class="vr-rwk-tier${state}" data-tier="${x.tier}">` +
+        `${icon(x.paidNow || x.earlier || x.done ? 'check' : 'lock', null, { glow: false })}` +
+        `<span class="vr-rwk-goal"><small>${esc(name)}</small>${esc(x.goalText)}</span>` +
+        `<b class="vr-rwk-st">${esc(x.statusText)}</b></li>`
+      );
+    })
+    .join('');
+  return (
+    `<div class="vr-rd is-week${w.isBest ? ' is-best' : ''}">` +
+    `<div class="vr-rd-top">${icon('medal', null, { glow: false })}<span>${t('WOCHEN-ERGEBNIS')}</span>${w.isBest ? `<em class="vr-rd-new">${t('NEUER BESTWERT')}</em>` : ''}</div>` +
+    `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(w.score)}</b><small>${t('Punkte')}</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
+    (tiers ? `<ol class="vr-rwk-tiers">${tiers}</ol>` : '') +
     '</div>'
   );
 }
@@ -506,7 +546,8 @@ export function createResults(layer, ctx) {
   function rewardHtml(reward, s) {
     if (!reward || typeof reward !== 'object') return '';
     const hasBal = reward.balance != null && Number.isFinite(Number(reward.balance));
-    const hasHeat = !s.daily && reward.heatBefore != null && reward.heatAfter != null;
+    // 2.2 C: heat stays in a weekly run too (like the daily) – no heat change to show
+    const hasHeat = !s.daily && !weekRun(s) && reward.heatBefore != null && reward.heatAfter != null;
     if (!hasBal && !hasHeat) return '';
     return (
       '<div class="vr-reward">' +
@@ -707,11 +748,13 @@ export function createResults(layer, ctx) {
     const menu = typeof opts.onMenu === 'function';
     const kicker = s.daily
       ? `<span class="vr-daily">${t('DAILY CHALLENGE')}</span>`
-      : extracted && zoneDone
-        ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
-        : t('RUN BEENDET');
-    // 2.2 relics: never on a daily (it is always played without a relic)
-    const relicMark = s.daily ? '' : relicMarkHtml(normRelicMark(opts.relic));
+      : weekRun(s)
+        ? `<span class="vr-weekly">${t('WOCHEN-HERAUSFORDERUNG')}</span>`
+        : extracted && zoneDone
+          ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
+          : t('RUN BEENDET');
+    // 2.2 relics: never on a daily (it is always played without a relic); 2.2 C: nor in the week
+    const relicMark = s.daily || weekRun(s) ? '' : relicMarkHtml(normRelicMark(opts.relic));
 
     root.className = 'vr-screen vr-results ' + (extracted ? 'is-extracted' : 'is-dead');
     root.setAttribute('aria-label', title);
@@ -744,6 +787,7 @@ export function createResults(layer, ctx) {
       rewardHtml(reward, s) +
       goalHtml(goalShown) +
       dailyHtml(x.daily) +
+      (weekRun(s) ? weeklyCardHtml(normWeeklyResult(opts.weekly)) : '') +
       progressHtml(x, ownedBefore, normMasteryRun(opts.mastery)) +
       '<div class="vr-stats">' +
       tile(0, t('Zeit'), fmtDur(s.time), 'time') +

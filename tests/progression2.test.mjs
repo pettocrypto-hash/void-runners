@@ -216,15 +216,19 @@ test('missions: progress, rewards, texts and icons of the new missions', () => {
 // ---------------------------------------------------------------------------------------------
 // achievements
 
-test('achievements: eight new ones appended in 2.0 (40), five relic ones in 2.2 (45), the old ids unchanged, credit rewards', () => {
+test('achievements: eight new ones appended in 2.0 (40), five relic ones and the weekly one in 2.2 (46), the old ids unchanged, credit rewards', () => {
   const ids = CONFIG.achievements.map((a) => a.id);
-  assert.equal(ids.length, 45);
+  assert.equal(ids.length, 46);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(ids.slice(0, OLD_ACHIEVEMENTS.length), OLD_ACHIEVEMENTS, 'ids never change, new ones only at the end');
   assert.deepEqual(ids.slice(OLD_ACHIEVEMENTS.length, OLD_ACHIEVEMENTS.length + NEW_ACHIEVEMENTS.length), NEW_ACHIEVEMENTS);
   // 2.2 (PLAN-2.2.md §2): one per relic, at the end, a title and never credits
   const RELIC_ACHIEVEMENTS = ['relicGlass', 'relicSolo', 'relicSilence', 'relicStormfront', 'relicRush'];
-  assert.deepEqual(ids.slice(OLD_ACHIEVEMENTS.length + NEW_ACHIEVEMENTS.length), RELIC_ACHIEVEMENTS);
+  const relicStart = OLD_ACHIEVEMENTS.length + NEW_ACHIEVEMENTS.length;
+  assert.deepEqual(ids.slice(relicStart, relicStart + RELIC_ACHIEVEMENTS.length), RELIC_ACHIEVEMENTS);
+  // 2.2 C (PLAN-2.2.md §3): the weekly challenge's one, after the relic ones – its skin, never credits
+  assert.deepEqual(ids.slice(relicStart + RELIC_ACHIEVEMENTS.length), ['weekly4']);
+  assert.deepEqual(CONFIG.achievements.find((x) => x.id === 'weekly4').reward, { skin: 'beacon' }, 'weekly4: the skin only');
   for (const id of RELIC_ACHIEVEMENTS) {
     const a = CONFIG.achievements.find((x) => x.id === id);
     assert.deepEqual(Object.keys(a.reward), ['title'], id + ': a title only');

@@ -7,6 +7,7 @@ Plan und Entscheidungen stehen in [`PLAN-LEADERBOARD.md`](../PLAN-LEADERBOARD.md
 | `src/worker.js` | der Worker: Schnittstellen `/v1/…`, Anmeldung per Geräteschlüssel, Rangvergabe, Rate-Limits, CORS |
 | `schema.sql` | die Tabellen in D1 (SQLite), Stand 2.0.0 |
 | `migrations/0002_quota.sql` | 2.0.1: Rang-Zähler je Punktebereich, Listen-Schnappschuss, Index für das Löschen (Trigger halten beides aktuell) |
+| `migrations/0003_weekly.sql` | 2.2: Tabelle `score_extra` für Wochen- und Relikt-Runs (`POST /v2/scores`), leert den Listen-Schnappschuss |
 | `wrangler.toml` | Worker-Einstellungen, **ohne Geheimnisse** |
 | `../src/meta/ranking.js` | Regeln, die Spiel und Server teilen: Namen, Sperrliste, Punkteformel, Plausibilität |
 
@@ -34,6 +35,9 @@ Kosten: keine. Der Gratis-Tarif reicht. Wähle **nie** einen Bezahltarif; über 
    ```
    ```bash
    npx wrangler d1 execute void-runners-lb --remote --file=backend/migrations/0002_quota.sql
+   ```
+   ```bash
+   npx wrangler d1 execute void-runners-lb --remote --file=backend/migrations/0003_weekly.sql
    ```
 5. `ALLOWED_ORIGINS` in `wrangler.toml` setzen: die GitHub-Pages-Adresse des Spiels und `https://localhost` für die App.
 6. Optional ein Salz für die IP-Hashes der Rate-Limits. Es steht nur bei Cloudflare, nie im Repo:
@@ -115,6 +119,34 @@ Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste od
 3. **Alte Spielversionen laufen weiter:** gleiche Schnittstelle. Anders ist nur: Die Antwort auf einen wiederholten Run enthält keine Ränge mehr (kein Build nutzt sie), Liste und eigener Rang gibt es nur noch für Allzeit und die Daily von gestern, heute und morgen (mehr fragt kein Build), und über den Tagesbudgets antwortet der Server mit 429 samt Wartezeit, auf die jeder Build wartet.
 4. **Danach das Spiel** (Web und App-Build) mit den Fixes im Client (Postausgang, 401, Version verlorener Runs, eigene Zeile bei 429).
 
+## 2.2 (Wochen-Herausforderung): Server-Update, veröffentlichen in dieser Reihenfolge
+
+**Noch nicht veröffentlicht.** Jeder Schritt nur mit dem OK des Nutzers. In der Rangliste stehen echte Spieler: nichts leeren.
+
+Neu: Wochen-Runs und Relikt-Runs kommen über einen eigenen Weg, `POST /v2/scores`, mit ihren Merkmalen (`mode`, `week`, `mutators`, `relic`) in der neuen Tabelle `score_extra`. Ein Wochen-Run zählt nur auf der Liste seiner Woche (`weekly-<Montag>`), nie auf Allzeit; ein Relikt-Run zählt auf Allzeit, die Liste zeigt sein Relikt. `POST /v1/scores` lehnt einen Run mit einem dieser Merkmale ab (422 `path`), damit ihn weder ein alter Worker noch ein alter Client als normalen Run auf Allzeit setzt. Liste und eigener Rang gibt es auch für die Woche von letzter, dieser und nächster Woche (UTC, ab Montag 0:00); die Liste einer Woche enthält ihre Zeile des Wochenplans (`plan`). Jede Antwort von `top`, `me` und `scores` trägt `api: 2`: Erst danach sendet das Spiel über `/v2`. `checkRun` und damit das Urteil über jeden v1-Run bleibt wie in 2.1.4 (`tests/fixtures/ranking-verdicts-v1.json`), `MIN_VERSION` bleibt 2.0.1.
+
+Jede Antwort von `top` trägt außerdem `now`, die Zeit der Anfrage (Prüfung M1 vom 09.12.2026). Die Datumsprüfung des Spiels für Daily und Woche las bisher `at`, den Zeitpunkt, zu dem die gespeicherte Liste gebaut wurde – bis zu einer Stunde alt. Kurz nach 00:00 UTC (01:00 Uhr bei uns) stand eine Liste von 23:30 so in einem anderen Tag als ein ehrliches Gerät, und der Start wurde bis zu einer Stunde abgelehnt („Datum oder Uhrzeit deines Geräts stimmt nicht“). Das betrifft die Daily seit 2.1.2. Das Spiel 2.2 nimmt `now` und nur bei einem älteren Worker `at`: Behoben ist es also erst, wenn dieser Worker live ist.
+
+Beurteilt werden Wochen-Runs mit der Grenze der Daily (`WEEKLY_LIMITS`, Faktor 1) und Relikt-Runs mit der normalen Grenze mal `RELIC_LIMITS` (Glasherz und Eine Waffe 1, Sturmfront Punkte 1,1, Zeitdruck Punkte 1,15; gemessen am 09.12.2026, `ARCHITECTURE.md` §38). **Stille steht nicht in `RELIC_LIMITS`:** Ein Stille-Run bekommt 422 `relic`, und das Spiel schickt ihn gar nicht erst (ehrliche Stille-Runs leben bis über 20 Minuten, das Merkmal LONG_RUN hat keinen Faktor). Die Woche kennt der Worker aus dem mitgebündelten Plan (`src/meta/weekplan.js`): Bekommt das Spiel neue Planzeilen, muss der Worker mit demselben Plan vor dem ersten Montag dieser Zeilen live sein, sonst lehnt er deren Runs mit `week` ab.
+
+1. **Zuerst eine Sicherung der Datenbank.** **Befehl vor dem Ausführen prüfen** (`npx wrangler d1 export --help`; nicht mit diesem Stand getestet). Die Datei enthält Spieler-Daten: nur lokal ablegen, nie ins Repo:
+   ```bash
+   npx wrangler d1 export void-runners-lb --remote --output=lb-backup-vor-2.2.sql
+   ```
+2. **Dann die Migration.** Sie legt nur `score_extra` und einen Index an und leert `list_cache` (die Listen bauen sich beim nächsten Lesen neu auf, dann mit dem Relikt je Eintrag); keine bestehende Zeile ändert sich, sie darf zweimal laufen. Der laufende 2.1-Worker arbeitet mit ihr weiter, er liest die neue Tabelle nicht:
+   ```bash
+   npx wrangler d1 execute void-runners-lb --remote --file=backend/migrations/0003_weekly.sql
+   ```
+   Prüfen – die Tabelle ist da und leer, die anderen sind unverändert:
+   ```sql
+   SELECT COUNT(*) FROM score_extra; SELECT COUNT(*) FROM players; SELECT COUNT(*) FROM scores; SELECT COUNT(*) FROM best_scores;
+   ```
+3. **Dann den Worker** (`npx wrangler deploy --config backend/wrangler.toml`). Nie vor der Migration: Die Liste liest `score_extra` (LEFT JOIN), ohne die Tabelle antwortet jede Liste mit Fehler 500 – für jede Version des Spiels –, und auch das Löschen eines Kontos schlägt fehl (es löscht `score_extra` mit).
+4. **Danach das Spiel** (Web und App-Build 2.2). Ältere Builds laufen weiter wie bisher: gleiche v1-Schnittstelle, gleiches Urteil; das zusätzliche `api` in den Antworten ignorieren sie.
+5. **Prüfen:** `node tools/lb-live-check.mjs` (liest nur).
+
+Zurückrollen: Ein 2.1-Worker antwortet auf `/v2` mit 404. Das Spiel 2.2 behält dann Wochen- und Relikt-Runs in seinem zweiten Postausgang und sendet sie nie über `/v1`, bis der Server wieder `api: 2` sagt. Die Tabelle `score_extra` kann bleiben.
+
 ## Gratis-Kontingent (seit 2.0.1)
 
 D1 gratis: 5 Mio. gelesene und 100.000 geschriebene Zeilen am Tag, für alle zusammen. Vorher brauchte ein einzelner Client in einer Schleife mehr als das: Der eigene Rang zählte jeden Eintrag davor (bei 1.000 Einträgen ≈ 28,8 Mio. Zeilen am Tag), und Namensprüfungen schrieben ≈ 260.000 Zähler-Zeilen.
@@ -140,14 +172,26 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
 ## Pflege
 
 - **Auffällige Ergebnisse** (`scores.flags > 0`) prüfen. Im D1-Dashboard: `SELECT * FROM scores WHERE flags <> 0`. Sie stehen in keiner Liste, bleiben aber gespeichert (beim Besitzer, bis er sein Konto löscht); nichts löscht sie von selbst.
-  - Ein Ergebnis freigeben: die Flags auf 0 setzen und den Bestwert eintragen, wie im Worker (für eine Daily `'daily-' || daily_day` statt `'alltime'`). Rang-Zähler und Listen halten die Trigger aktuell.
+  - Ein Ergebnis freigeben: die Flags auf 0 setzen und den Bestwert eintragen, wie im Worker. Rang-Zähler und Listen halten die Trigger aktuell. Seit 2.2 entscheidet `score_extra` über die Liste: Ein Wochen-Run (`mode = 'weekly'`) gehört **nie** auf Allzeit, nur auf `'weekly-' || week`; ein Relikt-Run (`mode = 'relic'`) bleibt auf Allzeit (die Liste zeigt sein Relikt); ein Daily-Run zählt auf Allzeit **und** auf seiner Tagesliste. Die drei Abfragen unten wählen die Listen darum selbst. Bei einem noch gesperrten Spieler setzen sie nur die Flags zurück: Sein Eintrag zählte sonst beim Rang der anderen mit, obwohl die Liste ihn ausblendet; auf seine Listen kommt der Run beim Entsperren. Jedes `?` ist dieselbe `score_id` (`tests/lb-backend.test.mjs` führt genau diesen Block aus):
     ```sql
+    -- Freigeben: jedes ? ist die score_id
     UPDATE scores SET flags = 0 WHERE score_id = ?;
+    -- Allzeit; ein Wochen-Run nur auf seine Woche, nie auf Allzeit
     INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
-      SELECT 'alltime', player_id, score, created_at, score_id, zone, character FROM scores WHERE score_id = ?
+      SELECT COALESCE('weekly-' || x.week, 'alltime'), s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+      FROM scores s LEFT JOIN score_extra x ON x.score_id = s.score_id WHERE s.score_id = ?
+      AND EXISTS (SELECT 1 FROM players p WHERE p.player_id = s.player_id AND p.banned = 0)
+      ON CONFLICT (board, player_id) DO UPDATE SET best_score = excluded.best_score, best_at = excluded.best_at,
+      score_id = excluded.score_id, zone = excluded.zone, character = excluded.character WHERE excluded.best_score > best_scores.best_score;
+    -- ein Daily-Run zählt dazu auf seiner Tagesliste (bei jedem anderen Run trägt das nichts ein)
+    INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
+      SELECT 'daily-' || s.daily_day, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+      FROM scores s WHERE s.score_id = ? AND s.daily_day IS NOT NULL
+      AND EXISTS (SELECT 1 FROM players p WHERE p.player_id = s.player_id AND p.banned = 0)
       ON CONFLICT (board, player_id) DO UPDATE SET best_score = excluded.best_score, best_at = excluded.best_at,
       score_id = excluded.score_id, zone = excluded.zone, character = excluded.character WHERE excluded.best_score > best_scores.best_score;
     ```
+    Welche Runs Wochen-Runs sind: `SELECT s.score_id, x.week, x.mutators FROM scores s JOIN score_extra x ON x.score_id = s.score_id WHERE x.mode = 'weekly' AND s.flags <> 0`. Die Liste einer Woche zeigt der Worker nur bis eine Woche nach ihrem Ende.
   - Die Bits stehen in `FLAG` in `src/meta/ranking.js`:
     - 1: zu viele Kills pro Minute
     - 2: Level zu hoch für die Zeit
@@ -162,27 +206,47 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
   UPDATE players SET banned = 1 WHERE username = ?;
   DELETE FROM best_scores WHERE player_id = (SELECT player_id FROM players WHERE username = ?);
   ```
-  Die Person verschwindet aus den Listen und kann nichts mehr einreichen. Entsperren: `banned = 0` und die Bestwerte aus `scores` (`flags = 0`) neu eintragen, wie oben beim Freigeben.
+  Die Person verschwindet aus den Listen und kann nichts mehr einreichen. **Entsperren:** `banned = 0` und je Liste ihr bester freigegebener Run (`flags = 0`) neu eintragen. Seit 2.2 wählt die Abfrage für Allzeit nie einen Wochen-Run (sonst stünde er auf seiner Woche, und der Allzeit-Bestwert fehlte), für jede Woche nur ihre Wochen-Runs und für jeden Tag nur seine Daily-Runs. Jedes `?` ist dieselbe `player_id` (`SELECT player_id FROM players WHERE username = '…'`; `tests/lb-backend.test.mjs` führt genau diesen Block aus):
+  ```sql
+  -- Entsperren: jedes ? ist die player_id
+  UPDATE players SET banned = 0 WHERE player_id = ?;
+  -- je Liste der beste freigegebene Run (bei Gleichstand der frühere, wie im Worker)
+  INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
+    SELECT board, player_id, score, created_at, score_id, zone, character FROM (
+      SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.board ORDER BY r.score DESC, r.created_at ASC, r.score_id ASC) AS k FROM (
+        SELECT COALESCE('weekly-' || x.week, 'alltime') AS board, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+          FROM scores s LEFT JOIN score_extra x ON x.score_id = s.score_id WHERE s.player_id = ? AND s.flags = 0
+        UNION ALL
+        SELECT 'daily-' || s.daily_day, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+          FROM scores s WHERE s.player_id = ? AND s.flags = 0 AND s.daily_day IS NOT NULL
+      ) r
+    ) WHERE k = 1
+    ON CONFLICT (board, player_id) DO NOTHING;
+  ```
 - **Umbenennen (Moderation):**
   ```sql
   UPDATE players SET username = ?, normalized_username = lower(?) WHERE player_id = ?;
   ```
-- **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse und die Zähler mit der Spieler-ID.
-- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit und Daily, mit Tag und Punkten) auch. Also nach Runs fragen, die **nie** ein Bestwert waren – auch kein früherer, der stand eine Zeit lang in der Liste: die genauen Punkte eines solchen Runs oder die genaue Dauer (auf die Sekunde) von zwei. Runner, Zone und ungefähres Datum reichen nicht, sie lassen sich raten (3 Runner × 4 Zonen; 2.0.1 Review). Das Konto zum Code finden:
+- **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse (seit 2.2 auch ihre Zeilen in `score_extra`) und die Zähler mit der Spieler-ID.
+- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit, Daily und seit 2.2 Woche, mit Tag bzw. Woche und Punkten) auch. Also nach Runs fragen, die **nie** ein Bestwert waren – auch kein früherer, der stand eine Zeit lang in der Liste: die genauen Punkte eines solchen Runs oder die genaue Dauer (auf die Sekunde) von zwei. Runner, Zone und ungefähres Datum reichen nicht, sie lassen sich raten (3 Runner × 4 Zonen; 2.0.1 Review). Das Konto zum Code finden:
   ```sql
   SELECT player_id, username, created_at FROM players WHERE upper(substr(replace(player_id, '-', ''), 1, 8)) = ?;
   ```
-  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores`: die Runs, die nie in einer Liste standen – zurückgehaltene (`flags` ≠ 0) und solche, vor denen schon ein mindestens so guter Run lag (bei einem Daily auch einer desselben Tages). Der Name wird ohne Groß- und Kleinschreibung verglichen:
+  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores`: die Runs, die nie in einer Liste standen – zurückgehaltene (`flags` ≠ 0) und solche, vor denen schon ein mindestens so guter Run lag (bei einem Daily auch einer desselben Tages). Seit 2.2: Ein Wochen-Run stand nur auf der Liste seiner Woche, also zählt dort nur ein früherer, mindestens so guter Wochen-Run derselben Woche; für Allzeit zählen Wochen-Runs nicht mit (die Spalte `week` zeigt, welcher Run einer war). Der Name wird ohne Groß- und Kleinschreibung verglichen:
   ```sql
-  SELECT s.created_at, s.score, s.time_s, s.zone, s.character FROM scores s JOIN players p ON p.player_id = s.player_id
-  WHERE p.normalized_username = lower(?) AND (s.flags <> 0 OR (
-    EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.created_at < s.created_at AND e.score >= s.score)
-    AND (s.daily_day IS NULL OR EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.daily_day = s.daily_day AND e.created_at < s.created_at AND e.score >= s.score))))
+  SELECT s.created_at, s.score, s.time_s, s.zone, s.character, x.week FROM scores s JOIN players p ON p.player_id = s.player_id
+  LEFT JOIN score_extra x ON x.score_id = s.score_id
+  WHERE p.normalized_username = lower(?) AND (s.flags <> 0 OR (CASE WHEN x.week IS NOT NULL
+    THEN EXISTS (SELECT 1 FROM scores e JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.week = x.week AND e.created_at < s.created_at AND e.score >= s.score)
+    ELSE EXISTS (SELECT 1 FROM scores e LEFT JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.week IS NULL AND e.created_at < s.created_at AND e.score >= s.score)
+      AND (s.daily_day IS NULL OR EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.daily_day = s.daily_day AND e.created_at < s.created_at AND e.score >= s.score))
+    END))
   ORDER BY s.created_at DESC LIMIT 30;
   ```
   Dann wie der Worker löschen (`?` = die `player_id`):
   ```sql
-  DELETE FROM best_scores WHERE player_id = ?; DELETE FROM scores WHERE player_id = ?;
+  DELETE FROM best_scores WHERE player_id = ?; DELETE FROM score_extra WHERE score_id IN (SELECT score_id FROM scores WHERE player_id = ?);
+  DELETE FROM scores WHERE player_id = ?;
   DELETE FROM rate_limits WHERE bucket LIKE '%:' || ? || ':%'; DELETE FROM players WHERE player_id = ?;
   ```
   Das Gerät merkt es bei seiner nächsten Anfrage (401) und bietet die Anmeldung wieder an.

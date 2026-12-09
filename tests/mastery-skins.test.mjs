@@ -34,7 +34,12 @@ const fresh = () => normalizeProfile(defaultProfile(NOW), { now: NOW });
 
 test('master skins: one per runner at level 10 and one for everything at 10 – a look with aura and sparks, nothing else', () => {
   assert.deepEqual(masterSkins(), ['vexmaster', 'novamaster', 'kraitmaster', 'grandmaster']);
-  assert.deepEqual(Object.keys(CONFIG.cosmetics.skins).slice(-4), masterSkins(), 'new skins go last (a save keeps the list in config order)');
+  // new skins go last (a save keeps the list in config order): the master skins of 2.1.4, then only the 2.2 C
+  // skin of the weekly challenge after them
+  const ids = Object.keys(CONFIG.cosmetics.skins);
+  const at = ids.indexOf('vexmaster');
+  assert.deepEqual(ids.slice(at, at + 4), masterSkins(), 'the master skins stand together, in their order');
+  assert.deepEqual(ids.slice(at + 4), ['beacon'], 'after them only skins added later (2.2 C: Signalfeuer)');
   for (const id of Object.keys(CONFIG.characters)) {
     const s = runnerMasterSkin(id);
     assert.ok(s, id + ' has a master skin');

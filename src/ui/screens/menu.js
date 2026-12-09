@@ -26,7 +26,8 @@
 // - one row of hub tiles above SHOP (DAILY with countdown, MISSIONEN "1/3", PASS with tier ring,
 //   SAMMELBUCH %, ERFOLGE n/m; badges for claimable pass rewards / news, SAMMELBUCH: entries new
 //   since the book was last opened). A tile shows only when its callback exists (a stage-2 engine
-//   keeps the stage-2 menu).
+//   keeps the stage-2 menu). 2.2 C: DAILY's dot also lights while MenuModel.weekly says this week's
+//   challenge is unplayed ({ played: false }; null = no week, the dot as before).
 // - the mining strip under the wallet (fill bar, amount, ABHOLEN when > 0, gold when full): a tap
 //   with credits waiting calls onMining(); when updateMenu brings the lower amount and the higher
 //   balance, a "+37" flies to the wallet, which counts up.
@@ -463,9 +464,13 @@ export function createMenu(layer, ctx) {
     let dot = false;
     let done = false;
     let ring = -1;
+    // 2.2 C: the dot also lights while this week's challenge is unplayed (its tab sits in the DAILY window)
+    const weekOpen = !!(x.weekly && !x.weekly.played);
     if (tile.id === 'daily' && x.daily) {
       value = x.daily.endsInText || (x.daily.played ? t('gespielt') : t('heute'));
-      dot = !x.daily.played;
+      dot = !x.daily.played || weekOpen;
+    } else if (tile.id === 'daily') {
+      dot = weekOpen;
     } else if (tile.id === 'missions' && x.missions) {
       value = x.missions.total ? `${x.missions.done}/${x.missions.total}` : '';
       done = x.missions.total > 0 && x.missions.done >= x.missions.total;

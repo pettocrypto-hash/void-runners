@@ -496,9 +496,9 @@ function adRerollCap() {
   return typeof n === 'number' && n > 0 ? Math.floor(n) : 0;
 }
 
-/** Rewarded rerolls still available in this run (0 in the daily challenge). */
+/** Rewarded rerolls still available in this run (0 in the daily challenge and, 2.2 C, the weekly one). */
 export function adRerollsLeft(world) {
-  if (world.daily) return 0;
+  if (world.daily || world.weekly) return 0;
   const left = adRerollCap() - (world.adRerolls | 0);
   return left > 0 ? left : 0;
 }

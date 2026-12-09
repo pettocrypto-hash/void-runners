@@ -19,7 +19,8 @@ Zone +10 / 20 / 30 % (Schaden halb so viel), ein Heat-Deckel je Zone (3 / 5 / 7 
 (×1 / 1,5 / 2,2 / 3, `shop.zoneReward`). Die Skins für Credits kosten nach seiner Vorgabe 5.000 bis 35.000 (auch
 Hologramm). Fünf Skins geben getragen einen Bonus im Run, nie in der Daily: Prismenbruch, Hologramm und Weltenbrecher +10 % Schaden,
 Neon-Geist und Sonnensturm +20 % Schaden und +20 % HP; Neon-Geist kostet 9,99 € (`ARCHITECTURE.md` §31,
-`tests/skin-bonus.test.mjs`). In der Play Console stehen seit dem 04.12.2026 der Preis von 9,99 € für `skinghost` und die neuen Texte beider
+`tests/skin-bonus.test.mjs`). Seit 2.2 (Wunsch des Nutzers vom 09.12.2026) geben auch die vier aufwendigen Erfolgs-Skins
+Veteran, Sturmreiter, Sturmläufer und Signalfeuer einen kleinen Bonus, Störsignal nicht (§31). In der Play Console stehen seit dem 04.12.2026 der Preis von 9,99 € für `skinghost` und die neuen Texte beider
 Skins (`store/eintrag.md`). Mit 2.1 fielen 10 Geräte aus der Unterstützung (Hinweis der Play Console). Shop und Menü zeigen die
 Skins geordnet, die mit Bonus ganz am Ende (`cosmetics.skinOrder`). Querformat ist der Standard, Hochformat die Option;
 ein Spielstand von vor 2.1 wechselt einmal ins Querformat (`settings.landscapeDefault`; vom Nutzer so entschieden,
@@ -120,6 +121,15 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
   außerhalb der Daily (`tests/pace-2.1.1.test.mjs`).
 - Ein neues Shop-Upgrade oder eine höhere Maximalstufe braucht einen Profil-Versionsschritt, damit Kernboost
   offen bleibt. Die Checkliste steht in `ARCHITECTURE.md` §29, `tests/kernboost.test.mjs` erzwingt sie.
+- Ein neues Relikt oder ein neuer Relikt-Erfolg braucht ebenso `PROFILE_VERSION` + 1 (§37, `tests/relics-meta.test.mjs`).
+- Wochen- und Relikt-Runs (2.2) gehen nur über `POST /v2/scores` und ihre eigene Outbox (`voidrunners.lbOutbox2`),
+  gesendet erst, wenn der Worker `api: 2` meldet. Den Weg wählt `onlinePath` in `src/main.js` nach den Markern der
+  Summary: Ein Relikt ohne Eintrag in `RELIC_LIMITS` und ein Wochen-Run ohne passende Planzeile bleiben auf dem Gerät.
+  Normale und Daily-Runs bleiben auf v1 genau wie vorher; `tests/ranking.test.mjs` vergleicht die v1-Urteile mit dem
+  Golden (`tools/make-ranking-verdicts.mjs --check`).
+- Den Wochenplan (`CONFIG.weekly.rotations`) nur hinten ergänzen, nie ändern; eine andere Mutator-Zahl ist eine neue
+  Id. Der Worker bündelt den Plan: Neue Zeilen brauchen vor ihrem ersten Montag den neuen Worker (Deploy nur mit OK des
+  Nutzers), sonst lehnt er die Wochen-Runs ab. Checkliste: `ARCHITECTURE.md` §38.
 
 ## Commits
 Commit-Nachrichten auf Deutsch: erste Zeile „Bereich: was sich ändert“, darunter kurz das Warum.

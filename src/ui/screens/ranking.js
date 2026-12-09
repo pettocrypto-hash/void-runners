@@ -16,9 +16,15 @@
 //           total, error? (the rank could not be read: its reason instead of a rank) } | null, code, pending,
 //           demo (the web demo's test purchases keep this profile's runs off the board – both views say so) }
 // Never waits for the network itself: main.js answers the callbacks (src/services/online-board.js).
+// 2.2 C: a third board in model.boards (the week, id 'weekly-YYYY-MM-DD', label WOCHE) adds a third tab – the tabs
+// share the row in thirds then; a board's note gets the check mark of a fair board for the daily and the week.
+// entries[i].relic (optional, from the server's v2 rows: a relic id, or { id, name, icon, color }) → a small relic
+// mark in the row's sub line, named from CONFIG.relics. model.error 'plan' (the server plays another weekly plan
+// than this app) says so instead of „not reachable".
 import { icon } from '../icons.js';
 import { esc, fmtInt } from '../dom.js';
-import { characterColor, characterName, zoneName } from '../data.js';
+import { characterColor, characterName, getConfig, zoneName } from '../data.js';
+import { normRelicMark, relicId } from '../models.js';
 import { checkName, NAME_MAX } from '../../meta/ranking.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { accentStyle, backHtml, backSquareHtml, createShell, sheetHtml } from './shell.js';
@@ -38,6 +44,8 @@ const ERROR = {
   timeout: t('Server antwortet nicht – später nochmal'),
   rate: t('Zu viele Versuche – kurz warten'),
   off: t('Rangliste ist gerade nicht verfügbar'),
+  // 2.2 C: the server's weekly plan differs from this app's (an older or newer build) – its list would be another week
+  plan: t('Der Server spielt diese Woche einen anderen Plan – nach einem Update passt es wieder.'),
 };
 const errText = (e) => ERROR[e] || (e ? t('Gerade nicht erreichbar – später nochmal') : '');
 // 2.0 review: why a web demo profile with test-purchase advantages never appears (main.js queueOnline)
@@ -47,12 +55,35 @@ function medal(rank) {
   return rank === 1 ? ' is-gold' : rank === 2 ? ' is-silver' : rank === 3 ? ' is-bronze' : '';
 }
 
+/**
+ * 2.2 C: the relic a row's run wore (the server's v2 rows carry it: an id, or a mark { id, name, icon, color }) →
+ * a normalized mark, named and coloured from CONFIG.relics where the id is known; null without one.
+ */
+export function rowRelic(v) {
+  const id = relicId(typeof v === 'string' ? v : v && typeof v === 'object' ? v.id : null);
+  if (!id || id === 'order') return null; // CONFIG.relics.order is the list, never a relic
+  const cfg = getConfig();
+  const r = cfg && cfg.relics && Object.prototype.hasOwnProperty.call(cfg.relics, id) ? cfg.relics[id] : null;
+  const given = v && typeof v === 'object' ? v : {};
+  return normRelicMark({ id, name: given.name || (r && r.name), icon: given.icon || (r && r.icon), color: given.color || (r && r.color) });
+}
+
+/** 2.2 C: the small relic mark of a row ('' without one). */
+function relicTagHtml(e) {
+  const r = rowRelic(e.relic);
+  if (!r) return '';
+  return (
+    ` · <i class="vr-rk-relic" style="--r:${r.color}" title="${esc(t('Relikt: {0}', r.name))}">${icon(r.icon, null, { glow: false })}` +
+    `<span>${esc(r.name)}</span></i>`
+  );
+}
+
 function rowHtml(e, mine) {
   const c = characterColor(e.characterId) || '#3ef6ff';
   return (
     `<li class="vr-rk-row${medal(e.rank)}${mine ? ' is-me' : ''}" style="--c:${c}">` +
     `<span class="vr-rk-rank">${e.rank <= 3 ? icon('crown', null, { glow: false }) : ''}<b>${fmtInt(e.rank)}</b></span>` +
-    `<span class="vr-rk-name"><b>${esc(e.name)}</b><small><i class="vr-rk-dot" aria-hidden="true"></i>${esc(characterName(e.characterId) || '')} · ${esc(zoneName(e.zoneIndex) || '')}</small></span>` +
+    `<span class="vr-rk-name"><b>${esc(e.name)}</b><small><i class="vr-rk-dot" aria-hidden="true"></i>${esc(characterName(e.characterId) || '')} · ${esc(zoneName(e.zoneIndex) || '')}${relicTagHtml(e)}</small></span>` +
     `<span class="vr-rk-score">${fmtInt(e.score)}</span></li>`
   );
 }
@@ -120,7 +151,7 @@ export function createRanking(layer, ctx) {
   function listHtml(m) {
     const boards = Array.isArray(m.boards) ? m.boards : [];
     const tabs = boards.length > 1
-      ? '<div class="vr-rk-tabs" role="tablist">' +
+      ? `<div class="vr-rk-tabs${boards.length > 2 ? ' is-3' : ''}" role="tablist">` +
         boards.map((b) => `<button type="button" role="tab" class="vr-rk-tab${b.id === m.board ? ' is-on' : ''}" data-board="${esc(b.id)}" aria-selected="${b.id === m.board}">${esc(b.label)}</button>`).join('') +
         '</div>'
       : '';
@@ -134,7 +165,9 @@ export function createRanking(layer, ctx) {
         // 2.0: what the board compares – the daily is the fair one
         (() => {
           const b = boards.find((x) => x.id === m.board);
-          return b && b.note ? `<p class="vr-rk-note">${icon(String(m.board).startsWith('daily') ? 'check' : 'info', null, { glow: false })}<span>${esc(b.note)}</span></p>` : '';
+          // 2.2 C: the week is a fair board like the daily (same world, no shop bonuses)
+          const fair = /^(daily|weekly-)/.test(String(m.board));
+          return b && b.note ? `<p class="vr-rk-note">${icon(fair ? 'check' : 'info', null, { glow: false })}<span>${esc(b.note)}</span></p>` : '';
         })() +
         (m.demo ? `<p class="vr-rk-note">${icon('info', null, { glow: false })}<span>${esc(demoText())}</span></p>` : '') +
         (m.error && m.entries && m.entries.length ? `<span class="vr-rk-warn">${esc(errText(m.error))}</span>` : ''),

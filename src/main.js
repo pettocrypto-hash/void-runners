@@ -115,7 +115,7 @@ import { LANG, NUM, t } from './core/i18n.js';
 import { HIDDEN, INACTIVE, bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
-import { currentBoard, dayOf, suggestName, toRun } from './meta/ranking.js';
+import { RELIC_LIMITS, currentBoard, dayOf, suggestName, toRun, toRunV2, weekKeyOf, weekPlan } from './meta/ranking.js';
 import { LEVELS as QUALITY_LEVELS, MAX as QUALITY_MAX, createQuality, levelOf } from './render/quality.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
@@ -148,6 +148,7 @@ const META_MODULES = [
   ['cosmetics', './meta/cosmetics.js'],
   ['mastery', './meta/mastery.js'], // mastery part 2: the trail style a runner wears (skinNow, openMastery)
   ['relics', './meta/relics.js'], // 2.2: the relic a run wears (startRun) and the picker's choice (pickRelic)
+  ['weekly', './meta/weekly.js'], // 2.2 C: the weekly challenge – its row of the week, its pay and its clock check
   ['rewards', './meta/rewards.js'],
   ['nearmiss', './meta/nearmiss.js'],
   ['adsService', NATIVE_APP ? './native/ads-admob.js' : './services/ads.js'],
@@ -287,6 +288,12 @@ const dprParam = DEV_HOST ? parseFloat(params.get('dpr')) : NaN;
 // keep their own caps (render/quality.js), so nothing changes for them
 const DPR_CAP = Number.isFinite(dprParam) ? clamp(dprParam, 0.5, 3) : 3;
 const botExtractAt = (CONFIG.bot && CONFIG.bot.extractAt) || 3;
+// 2.2 C (dev hosts and the DEV app only): the test week – the WOCHE tab shows and plays that week's row of the plan
+// (a Monday the plan has: weekPlan), without the date check. Such runs are marked (DEV_WEEK_RUN) and never reach a
+// board, whatever the debug switch says. Its start value is ?week=YYYY-MM-DD; the debug key F (debugTestWeek) moves
+// it on – the DEV app has neither a URL nor window.__vr. null: the real week, with its date check. Never saved.
+let devWeek = DEV_CHEATS && weekPlan(params.get('week')) ? params.get('week') : null;
+const DEV_WEEK_RUN = 'devweek-'; // runId prefix of a weekly run the dev tools started (queueOnline keeps it home)
 
 // ---------------------------------------------------------------------------------------------
 // Time: every meta call gets now(). The debug clock (D +1 day, N +8 h, __vr.timeShift) shifts it
@@ -442,6 +449,8 @@ let reviveToken = 0; // bumped whenever a pending revive offer / ad becomes stal
 let reviveHeld = false; // the revive offer's countdown waits while the focus is elsewhere (syncReviveHold)
 let adReviveUsed = false; // the rewarded revive of this run is spent
 let runIsDaily = false; // the current run is a daily challenge attempt (NOCHMAL / NEUSTART repeat it)
+let runWeekly = null; // 2.2 C: the current run is a weekly attempt – { week, dev } (NOCHMAL / NEUSTART repeat that week)
+let weeklyShownWeek = null; // 2.2 C: the week the open DAILY window's WOCHE tab shows (SPIELEN starts what is shown)
 let adBusy = false; // a rewarded reroll / double ad is in flight
 let purchaseBusy = false;
 let purchaseText = ''; // feedback of the last purchase applied (toast outside the shop / pass screens)
@@ -728,6 +737,7 @@ debug = createDebug(debugRoot, {
   onMaxUpgrades: () => debugMaxUpgrades(),
   onUpdatePrompt: () => debugUpdatePrompt(), // 2.2: Z – the update prompt's look (no Play behind it)
   onRelic: () => debugRelic(), // 2.2: I – a test relic for the next runs (never saved, no unlock needed)
+  onTestWeek: () => debugTestWeek(), // 2.2 C: F – a test week of the plan for the WOCHE tab (never saved, never online)
   // phase 1 (2.0): the lifecycle diagnosis (read-only, also in the store app)
   getLog: () => lifeReport(),
 });
@@ -2246,7 +2256,9 @@ function updateMenuAnchor() {
  * yellow with Sonnensturm on).
  */
 function menuModelNow() {
-  const mm = rankTileModel(metaCall('views', 'menuModel', profile, now(), storeProducts())); // 2.0: the offer's store price
+  let mm = rankTileModel(metaCall('views', 'menuModel', profile, now(), storeProducts())); // 2.0: the offer's store price
+  // 2.2 C: the DAILY tile's dot for the week only while the window shows the week (CONFIG.weekly.needServer)
+  if (isObj(mm) && mm.weekly && !weeklyShown()) mm = { ...mm, weekly: null };
   const skin = isObj(mm) ? skinNow() : null;
   if (!skin) return mm;
   const sel = isObj(mm.character) ? mm.character.id : profile && profile.selected && profile.selected.character;
@@ -2466,6 +2478,32 @@ function demoBoosted() {
 }
 
 /**
+ * 2.2 C: the way a finished run takes to the global board, by the markers its summary carries (game/world.js
+ * getRunSummary, fallbackSummary; ranking.js isV2Run reads the same ones):
+ *   'v1'  no marker – a normal or a daily run, exactly as before 2.2 (toRun, POST /v1/scores)
+ *   'v2'  a weekly run that plays its week's plan row (runner, zone, mutators in order, heat 0 – what the server's
+ *         checkRunV2 and recordWeekly ask), or a relic run whose relic the server judges: an entry in RELIC_LIMITS,
+ *         read at every booking (an entry taken out keeps that relic's runs home)
+ *   null  anything else: a daily with a marker, a week with a relic, a week without its row, any other relic –
+ *         such a run stays on the device (fail closed; the server would refuse it, or count it wrongly)
+ */
+function onlinePath(s) {
+  const set = (k) => s[k] !== undefined && s[k] !== null;
+  const relic = set('relic') && s.relic !== '';
+  const weekly = set('weekly') || set('mutators') || set('mode') || set('week');
+  if (!relic && !weekly) return 'v1';
+  if (s.daily === true) return null; // the daily never carries a marker of the v2 path
+  if (weekly) {
+    const plan = !relic && !set('mode') && !set('week') && typeof s.weekly === 'string' ? weekPlan(s.weekly) : null;
+    if (!plan || s.seed !== plan.seed || s.characterId !== plan.characterId || s.zoneIndex !== plan.zoneIndex || s.heat !== 0) return null;
+    const ids = Array.isArray(s.mutators) ? s.mutators : null;
+    return ids && ids.length === plan.mutators.length && ids.every((id, i) => id === plan.mutators[i]) ? 'v2' : null;
+  }
+  const limits = typeof s.relic === 'string' && isObj(RELIC_LIMITS) && Object.prototype.hasOwnProperty.call(RELIC_LIMITS, s.relic) ? RELIC_LIMITS[s.relic] : null;
+  return isObj(limits) ? 'v2' : null;
+}
+
+/**
  * A finished run → the outbox (also before registering: sent once there is an account, ≤ 14 days).
  * endedAt: when it ended (default now). version: the build that played it (default this one) – a run
  * of an older build booked only now (a snapshot of the last version) keeps its own, so the server's
@@ -2474,10 +2512,14 @@ function demoBoosted() {
  */
 function queueOnline(summary, endedAt, version) {
   if (botEnabled || (DEV_CHEATS && debugEnabled) || !isObj(summary) || summary.abandoned) return; // cheats never reach the list
-  // 2.2 relics: relic runs wait until the server knows relics (PLAN-2.2.md §2: kills and boss times are judged
-  // without them). This one guard covers every booking – commitRun, bookLostRun, creditPendingDeath – as their
-  // summaries carry the relic (getRunSummary, fallbackSummary). Fail closed: any relic value but none stays off.
-  if (summary.relic !== undefined && summary.relic !== null && summary.relic !== '') return;
+  // 2.2 C: a weekly run the dev tools started (__vr.startWeekly, ?week=: no date check) never reaches a board – on
+  // any host, with or without the debug switch (its runId keeps the mark through a snapshot and a pending death)
+  if (devWeekRun(summary.runId)) return;
+  // 2.2 C: the way by the summary's markers (onlinePath). This one guard covers every booking – commitRun,
+  // bookLostRun, creditPendingDeath – as their summaries carry the markers (getRunSummary, fallbackSummary).
+  // Fail closed: a marker that does not fit (a relic the server does not judge, a week without its plan row) stays off.
+  const path = onlinePath(summary);
+  if (path === null) return;
   if (!onlineBoard && !onlineEndpoint()) return; // the leaderboard is off
   if (demoBoosted()) return; // free demo purchases never reach the global board either
   let run;
@@ -2485,6 +2527,9 @@ function queueOnline(summary, endedAt, version) {
     const extra = { endedAt: typeof endedAt === 'number' && endedAt > 0 ? endedAt : Date.now() };
     if (typeof version === 'string' && version) extra.version = version;
     run = toRun(summary, extra);
+    // 2.2 C: a weekly or relic run – toRun plus its markers (ranking.js toRunV2): the online board keeps it in its
+    // second outbox and sends it over /v2 once the server said it knows /v2; never over v1
+    if (path === 'v2') run = toRunV2(summary, extra);
   } catch (err) {
     reportError(err, 'online.enqueue');
     return;
@@ -2608,16 +2653,50 @@ function rankTileModel(mm) {
 }
 
 function rankingBoards() {
-  return [
+  const boards = [
     // 2.0: what each board compares – the daily is the fair one (same world, no shop bonuses)
     { id: 'alltime', label: t('ALLZEIT'), note: t('Mit deinen Upgrades, Runnern und Waffen') },
     { id: 'daily-' + dayOf(Date.now()), label: t('DAILY HEUTE'), note: t('Fair: gleiche Welt für alle, ohne Shop-Boni') },
   ];
+  // 2.2 C: the week's board – only once the server said it knows /v2 (before, no weekly run reaches it) and while
+  // this week has a row in the plan
+  const week = weekKeyOf(Date.now());
+  if (onlineApi() >= 2 && week && weekPlan(week)) boards.push({ id: 'weekly-' + week, label: t('WOCHE'), note: t('Fair: die ganze Woche gleiche Welt für alle, ohne Shop-Boni') });
+  return boards;
 }
 
-/** The board to show: a daily tab of an earlier day (the sheet was left on it before 00:00 UTC) moves on to today's. */
+/**
+ * The board to show: a daily tab of an earlier day (the sheet was left on it before 00:00 UTC) moves on to today's;
+ * 2.2 C: a week's tab to this week's – and to ALLZEIT once the week's board is not offered (rankingBoards).
+ */
 function rankingBoard() {
-  return currentBoard(lbView.board, Date.now());
+  const board = currentBoard(lbView.board, Date.now());
+  return rankingBoards().some((b) => b.id === board) ? board : 'alltime';
+}
+
+/** 2.2 C: 2 once the online board heard from the server that it knows /v2 (online-board api()), else 1 – fail closed. */
+function onlineApi() {
+  if (!onlineBoard || typeof onlineBoard.api !== 'function') return 1;
+  return safe(() => onlineBoard.api(), 'online.api') === 2 ? 2 : 1;
+}
+
+/**
+ * 2.2 C: the server's plan row in a week board's answer (online-board top: { week, seed, characterId, zoneIndex,
+ * mutators, minVersion } | null) is the app's own (weekPlan) – else that board's list belongs to another plan.
+ */
+function samePlanRow(plan, board) {
+  const own = typeof board === 'string' && board.startsWith('weekly-') ? weekPlan(board.slice(7)) : null;
+  if (!own || !isObj(plan) || !Array.isArray(plan.mutators) || plan.mutators.length !== own.mutators.length) return false;
+  if (!own.mutators.every((id, i) => plan.mutators[i] === id)) return false;
+  return plan.week === own.week && plan.seed === own.seed && plan.characterId === own.characterId && plan.zoneIndex === own.zoneIndex && plan.minVersion === own.minVersion;
+}
+
+/** Results waiting to be sent – 2.2 C: the weekly and relic runs only once the server knows /v2 (before, they wait for its update, not for a connection). */
+function onlinePending() {
+  const st = onlineBoard.state();
+  const n = Number(st.pending) || 0;
+  const v2 = Number(st.pending2) || 0;
+  return Math.max(0, onlineApi() >= 2 ? n : n - v2);
 }
 
 function rankingModel() {
@@ -2635,7 +2714,7 @@ function rankingModel() {
     entries: lbView.loaded === lbView.board ? lbView.entries : [],
     me: lbView.me,
     code: idn.code,
-    pending: onlineBoard.state().pending,
+    pending: onlinePending(),
   };
 }
 
@@ -2692,7 +2771,15 @@ function loadRanking(board) {
     const idn = onlineBoard.identity();
     lbView.loading = false;
     lbView.error = top.error || null;
-    if (!top.error) {
+    if (!top.error && typeof board === 'string' && board.startsWith('weekly-') && !samePlanRow(top.plan, board)) {
+      // 2.2 C: the server plays another row this week (an older or newer worker, PLAN risk R9): its list is no
+      // list of this week's challenge – the screen says so instead (error 'plan'), and shows none
+      lbView.error = 'plan';
+      if (lbView.loaded === board) {
+        lbView.loaded = null;
+        lbView.entries = [];
+      }
+    } else if (!top.error) {
       lbView.entries = top.entries;
       lbView.loaded = board;
     }
@@ -2933,7 +3020,50 @@ function syncPopupState() {
 
 function dailyModelNow() {
   const model = metaCall('views', 'dailyModel', profile, now());
-  return isObj(model) ? model : null;
+  // 2.2 C: the DAILY window's WOCHE tab (views.weeklyModel; null hides the tab – no plan row, or not shown yet)
+  return isObj(model) ? { ...model, weekly: weeklyModelNow() } : null;
+}
+
+/**
+ * 2.2 C: the week shows (the WOCHE tab, the menu's dot) – unless CONFIG.weekly.needServer asks for a server that
+ * knows /v2 first (user decision F2: false, the week starts with the release; its runs wait in their own outbox).
+ */
+function weeklyShown() {
+  const W = isObj(CONFIG.weekly) ? CONFIG.weekly : null;
+  return !!W && !(W.needServer === true && onlineApi() < 2);
+}
+
+/** 2.2 C: the moment the week is read at – now(), or the test week (?week=, debug F: its Monday at noon, UTC). */
+function weeklyAt() {
+  return devWeek !== null ? Date.parse(devWeek + 'T12:00:00Z') : now();
+}
+
+/** 2.2 C: meta/weekly.weeklyInfo at `ms` when it is whole (a week, its seed, runner, zone and mutator ids), else null. */
+function weeklyInfoAt(ms) {
+  const info = metaCall('weekly', 'weeklyInfo', ms);
+  if (!isObj(info) || typeof info.week !== 'string' || !weekPlan(info.week) || typeof info.seed !== 'string' || !info.seed) return null;
+  if (typeof info.characterId !== 'string' || !Number.isInteger(info.zoneIndex) || !Array.isArray(info.mutators) || !info.mutators.length) return null;
+  return info.mutators.every((m) => isObj(m) && typeof m.id === 'string' && m.id) ? info : null;
+}
+
+function weeklyModelNow() {
+  if (!weeklyShown()) return null;
+  const m = metaCall('views', 'weeklyModel', profile, weeklyAt());
+  return isObj(m) && typeof m.week === 'string' ? m : null;
+}
+
+/** 2.2 C: the week the WOCHE tab would show right now (null: none) – the open window follows it (liveMenuTick). */
+function weeklyWeekNow() {
+  if (!weeklyShown() || !metaFn('views', 'weeklyModel')) return null;
+  const info = weeklyInfoAt(weeklyAt());
+  return info ? info.week : null;
+}
+
+/** 2.2 C: the week's zone song downloads ahead while its tab is open (SPIELEN then plays it at once). */
+function prefetchWeeklySong() {
+  if (audio === null || !profile || !musicOn()) return;
+  const info = weeklyInfoAt(weeklyAt());
+  if (info) prefetchSong(zoneSongOf(info.zoneIndex));
 }
 
 /** SPIELEN on the daily sheet: the challenge it shows (a new UTC day since then → the sheet shows that one first). */
@@ -2949,28 +3079,53 @@ function playDailyFromSheet() {
   startDailyRun(() => popupClosed('daily'));
 }
 
+/**
+ * 2.2 C: SPIELEN on the WOCHE tab (the window closed itself first): the week it shows – a new week since then (or
+ * none any more) → the window opens again on what is now, never a run the player did not see.
+ */
+function playWeeklyFromSheet() {
+  const info = weeklyShown() ? weeklyInfoAt(weeklyAt()) : null;
+  if (!info || weeklyShownWeek === null || info.week !== weeklyShownWeek) {
+    popupClosed('daily');
+    openDaily('weekly');
+    return;
+  }
+  startWeeklyRun(() => popupClosed('daily'), devWeek !== null ? { dev: true, week: devWeek } : { week: info.week });
+}
+
 const dailyHandlers = {
   onPlay: () => playDailyFromSheet(),
   onClose: () => popupClosed('daily'),
+  onPlayWeekly: () => playWeeklyFromSheet(), // 2.2 C: the tabs DAILY and WOCHE (screens/daily.js)
+  onTab: (id) => {
+    if (id === 'weekly') prefetchWeeklySong();
+  },
 };
 
-function openDaily() {
+/** tab (2.2 C): 'daily' | 'weekly' – the tab the window opens on (default: screens/daily.js decides). */
+function openDaily(tab) {
   if (scene !== 'menu' || !profile) return false;
   prefetchDailySong(); // (normally fetched already by the menu's second tick)
   syncProfile();
   const model = dailyModelNow();
   if (!model || !ui.has('showDaily')) return startDailyRun() !== null; // no sheet: straight into the daily
-  const shown = showPopup('daily', () => ui.showDaily(model, dailyHandlers));
-  if (shown) dailyShownDay = typeof model.day === 'string' ? model.day : null;
+  const opts = tab === 'daily' || tab === 'weekly' ? { ...dailyHandlers, tab } : dailyHandlers;
+  const shown = showPopup('daily', () => ui.showDaily(model, opts));
+  if (shown) {
+    dailyShownDay = typeof model.day === 'string' ? model.day : null;
+    weeklyShownWeek = isObj(model.weekly) ? model.weekly.week : null;
+    if (weeklyShownWeek !== null) prefetchWeeklySong();
+  }
   return shown;
 }
 
-/** The open daily sheet shows the current UTC day's challenge (after midnight UTC). */
+/** The open daily sheet shows the current UTC day's challenge (after midnight UTC) – 2.2 C: and the current week. */
 function updateDailySheet() {
   if (popup !== 'daily' || !profile) return;
   const model = dailyModelNow();
   if (!model) return;
   dailyShownDay = typeof model.day === 'string' ? model.day : null;
+  weeklyShownWeek = isObj(model.weekly) ? model.weekly.week : null;
   if (ui.has('updateDaily')) ui.call('updateDaily', model);
   else ui.showDaily(model, dailyHandlers); // showDaily while open = update
 }
@@ -3557,6 +3712,8 @@ function liveMenuTick() {
   // 2.2: an update prompt that waited for a calm menu – or one the leaderboard just made forced (also
   // the dismissible prompt on screen: maybeUpdatePrompt turns it forced in place)
   if (updateInfo) maybeUpdatePrompt();
+  // 2.2 C: the open DAILY window follows the week – Monday 00:00 UTC, or the server's api (CONFIG.weekly.needServer)
+  if (popup === 'daily' && weeklyWeekNow() !== weeklyShownWeek) updateDailySheet();
   if (shopOpen || settingsOpen || popup) return; // the menu is covered: nothing to refresh
   const mm = menuModelNow();
   if (mm) ui.updateMenu(mm);
@@ -3603,6 +3760,9 @@ function startRun(opts = {}) {
   syncProfile(); // heat, upgrades, selection and skin as saved by any window
   const sel = (profile && profile.selected) || {};
   const daily = opts.daily === true;
+  // 2.2 C: a weekly attempt (startWeeklyRun) – fair like the daily: heat 0, no shop bonuses, every special ability
+  // at level 1 for everyone, no relic; the daily wins when both are asked (as in createWorld)
+  const weekly = !daily && isObj(opts.weekly) ? opts.weekly : null;
   const seed = opts.seed != null ? opts.seed : urlSeed != null ? urlSeed : randomSeed();
   const wopts = {
     seed,
@@ -3615,7 +3775,7 @@ function startRun(opts = {}) {
     skin: skinNow(), // the look only (also in the daily); 2.1: a worn skin's bonus travels in meta.mul – never in the daily
     // 2.0: abilities unlock through progress; 2.0.1: the daily gives everyone all three at level 1
     // (the same start for all – user decision 03.12.2026; shop.runLockedAbilities)
-    lockedAbilities: profile ? metaCall('shop', 'runLockedAbilities', profile, daily) || [] : [],
+    lockedAbilities: profile ? metaCall('shop', 'runLockedAbilities', profile, daily || weekly !== null) || [] : [],
     // 2.0: the run's fixed frame turns with "Ausrichtung: Querformat" (world.frame; set in the menu only)
     landscape: landscapeOn(),
   };
@@ -3626,12 +3786,20 @@ function startRun(opts = {}) {
     wopts.heat = 0; // fair daily: same run for everyone, no shop bonuses, no arsenal weapons
     wopts.meta = null;
   }
+  if (weekly !== null && !wopts.daily) {
+    // 2.2 C: what createWorld keeps of it (week, mutator ids, the pay of user decision F1 and, QA, the zone whose boss
+    // caps the week's zone boss); fair whatever opts said
+    wopts.weekly = { week: weekly.week, mutators: Array.isArray(weekly.mutators) ? weekly.mutators.slice() : [], pay: weekly.pay, payZone: weekly.payZone };
+    wopts.heat = 0;
+    wopts.meta = null;
+  }
   // 2.2 relics (PLAN-2.2.md §2): the relic the player wears – relics.runRelic: the saved choice while it is known
   // and unlocked, else none (a late meta layer: none). Never in the daily (wopts.daily, as createWorld reads it:
-  // game/rules.js drops it there too), never for the bot, never without the menu that shows the choice. Dev hosts:
-  // opts.relic or the debug key I (devRelic) pick one for the run, unlocked or not (never saved).
+  // game/rules.js drops it there too), 2.2 C never in a weekly run (its rules are the week's mutators), never for
+  // the bot, never without the menu that shows the choice. Dev hosts: opts.relic or the debug key I (devRelic) pick
+  // one for the run, unlocked or not (never saved).
   let relic = null;
-  if (!wopts.daily && !botEnabled) {
+  if (!wopts.daily && !wopts.weekly && !botEnabled) {
     if (DEV_CHEATS && opts.relic !== undefined) relic = opts.relic;
     else if (DEV_CHEATS && devRelic !== undefined) relic = devRelic;
     else if (profile && menuAvailable()) relic = metaCall('relics', 'runRelic', profile) || null;
@@ -3664,6 +3832,8 @@ function enterRun(w) {
   world = w;
   ended = null;
   runIsDaily = w.daily === true;
+  // 2.2 C: a weekly attempt – also one continued from its snapshot (restoreWorld keeps world.weekly)
+  runWeekly = !runIsDaily && isObj(w.weekly) && typeof w.weekly.week === 'string' ? { week: w.weekly.week, dev: devWeekRun(w.runId) } : null;
   reviveOffer = false;
   reviveToken++;
   adReviveUsed = false;
@@ -3931,7 +4101,12 @@ function dailyClockEndpoint() {
   return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
 }
 
-/** The server's clock in ms, or null (offline, an error, no answer within 6 s). */
+/**
+ * The server's clock in ms, or null (offline, an error, no answer within 6 s). 2.2 C review M1: the worker's `now`
+ * (the time of the request) – `at` is when its kept top list was built, up to an hour old: right after 00:00 UTC
+ * that stood in another day or week than an honest device, and the daily's and the week's date check turned it
+ * down. `at` only for a worker from before 2.2, which sends no `now` (the old behaviour until the update is live).
+ */
 async function serverNow(endpoint) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => ctl && ctl.abort(), 6000);
@@ -3939,8 +4114,8 @@ async function serverNow(endpoint) {
     const r = await fetch(endpoint + '/v1/leaderboard/top?board=alltime&n=1', ctl ? { signal: ctl.signal } : undefined);
     if (!r.ok) return null;
     const j = await r.json();
-    const at = Number(j && j.at);
-    return Number.isFinite(at) && at > 0 ? at : null;
+    const pick = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+    return pick(j && j.now) ?? pick(j && j.at);
   } catch {
     return null;
   } finally {
@@ -3994,10 +4169,150 @@ function startDailyRun(onFail) {
   return true;
 }
 
-/** NOCHMAL / NEUSTART: the same kind of run again (a daily attempt repeats today's daily – if one is left). */
+// 2.2 C (user decision F3): the weekly challenge pays its tiers once a week and the plan cycles after its last row,
+// so the device clock must not pick the week. Before a weekly run starts, the server's clock is asked (serverNow, as
+// for the daily) once per app session – and again after every return from the background; in between the session
+// trusts its check while the device clock runs with performance.now() (a jump of more than CONFIG.daily.clockSlackMs,
+// or a week that turned on one clock only, asks again). No answer: no start (also without an endpoint – fail closed).
+// Dev hosts and the bot count on the device clock, as for the daily; the dev tools' runs skip it and stay home.
+let weeklyGate = false; // a weekly start is waiting for the server's clock
+let weeklyClock = null; // { server, perf, device }: this session's check (null: ask the server before the next start)
+let weeklyEpoch = 0; // + 1 on every leave of and return to the app: an answer from before never counts after it
+// 2.2 C (the user's phone test): serverNow waits up to 6 s – a start still waiting after WEEKLY_HINT_MS says so
+// („Datum wird geprüft …"), so the frozen run of a NEUSTART never looks like a hang. The answer usually comes first.
+const WEEKLY_HINT_MS = 700;
+let weeklyHintTimer = 0;
+
+function clearWeeklyHint() {
+  clearTimer(weeklyHintTimer);
+  weeklyHintTimer = 0;
+}
+
+function weeklyClockEndpoint() {
+  if (DEV_HOST || botEnabled) return '';
+  return CONFIG.online && typeof CONFIG.online.endpoint === 'string' ? CONFIG.online.endpoint : '';
+}
+
+/** 2.2 C: the session's last check still holds – the device clock moved with performance.now() and the week is the server's. */
+function weeklyClockTrusted() {
+  const c = weeklyClock;
+  if (c === null) return false;
+  const ran = performance.now() - c.perf;
+  const slack = Number(isObj(CONFIG.daily) ? CONFIG.daily.clockSlackMs : NaN);
+  if (!(ran >= 0) || !(Math.abs(now() - c.device - ran) <= (Number.isFinite(slack) && slack >= 0 ? slack : 0))) return false;
+  return metaCall('weekly', 'weeklyClockOk', now(), c.server + ran) === true;
+}
+
+/** 2.2 C: the app was left or is back – the next weekly start asks the server again (F3); a waiting hint is dropped. */
+function forgetWeeklyClock() {
+  weeklyClock = null;
+  weeklyEpoch++;
+  clearWeeklyHint();
+}
+
+/** 2.2 C: the runId of a weekly run the dev tools started (__vr.startWeekly, ?week=, debug F) – never online. */
+function devWeekRun(runId) {
+  return typeof runId === 'string' && runId.startsWith(DEV_WEEK_RUN);
+}
+
+/**
+ * 2.2 C: the weekly challenge (PLAN-2.2.md C) – this week's row of the plan: its seed, runner, zone and mutators, heat 0,
+ * no shop bonuses, no relic, credits × weeklyPay (user decision F1). opts.week: the week the player saw (NOCHMAL /
+ * the WOCHE tab) – another one now (Monday 00:00 UTC passed) opens the window on it instead. opts.dev (DEV_CHEATS):
+ * that week's row without the date check, a run marked to stay home. From a run (the pause's NEUSTART): opts.still()
+ * says whether the start is still wanted when the server answers, opts.before() runs right before the new run starts.
+ * Returns null when it cannot start (onFail() is called, also when the server's answer turns it down later), else a
+ * truthy value (the world when it started at once).
+ */
+function startWeeklyRun(onFail, opts) {
+  const o = isObj(opts) ? opts : {};
+  const dev = DEV_CHEATS && o.dev === true && typeof o.week === 'string' && weekPlan(o.week) !== null;
+  const still = typeof o.still === 'function' ? o.still : null;
+  const fail = (msg) => {
+    if (msg) ui.toast(msg, 'warn');
+    if (typeof onFail === 'function') onFail();
+    return null;
+  };
+  // the week moved on (or went away) since the player saw it: the window again, on what is now – from a run, a note
+  // (the window is the menu's; the run in front of the player stays)
+  const moved = () => {
+    if (typeof onFail === 'function') onFail();
+    if (scene === 'menu') openDaily('weekly');
+    else if (still) ui.toast(t('Neue Woche – starte sie im Menü'), 'warn');
+    return null;
+  };
+  const NONE = t('Wochen-Herausforderung gerade nicht verfügbar');
+  const at = () => (dev ? Date.parse(o.week + 'T12:00:00Z') : now());
+  if (!dev && !weeklyShown()) return fail(NONE);
+  const first = weeklyInfoAt(at());
+  if (!first) return fail(NONE);
+  if (typeof o.week === 'string' && first.week !== o.week) return moved();
+  const go = () => {
+    const info = weeklyInfoAt(at());
+    if (!info || info.week !== first.week) return moved(); // the week turned while the server was asked
+    syncProfile();
+    const pay = Number(metaCall('weekly', 'weeklyPay', profile, info.zoneIndex));
+    if (!(pay > 0 && pay <= 1)) return fail(NONE);
+    // 2.2 C QA: the zone boss of a week above the highest open zone pays at most that zone's boss (createWorld)
+    const payZone = Number(metaCall('weekly', 'weeklyPayZone', profile, info.zoneIndex));
+    if (!Number.isInteger(payZone)) return fail(NONE);
+    if (typeof o.before === 'function') o.before();
+    return startRun({
+      seed: info.seed,
+      runId: dev ? DEV_WEEK_RUN + newRunId() : undefined,
+      weekly: { week: info.week, mutators: info.mutators.map((m) => m.id), pay, payZone },
+      characterId: info.characterId,
+      zoneIndex: info.zoneIndex,
+      heat: 0,
+      meta: null,
+    });
+  };
+  if (dev || DEV_HOST || botEnabled) return go(); // the device clock (dev hosts, the bot) – the dev tools' runs stay home
+  const endpoint = weeklyClockEndpoint();
+  if (!endpoint) return fail(t('Woche braucht Internet – das Datum wird geprüft')); // no server: no week (fail closed)
+  if (weeklyClockTrusted()) return go();
+  if (weeklyGate) return true;
+  weeklyGate = true;
+  const from = scene;
+  const epoch = weeklyEpoch;
+  // the server is asked for real (not a trusted check): the hint only if its answer takes a moment – never after the
+  // answer, never once the app was left (forgetWeeklyClock clears it, the epoch tells a late timer)
+  clearWeeklyHint();
+  weeklyHintTimer = setTimer(() => {
+    weeklyHintTimer = 0;
+    if (weeklyGate && epoch === weeklyEpoch) ui.toast(t('Datum wird geprüft …'));
+  }, WEEKLY_HINT_MS);
+  serverNow(endpoint).then((server) => {
+    weeklyGate = false;
+    clearWeeklyHint();
+    if (still ? !still() : scene !== from) return; // the player went on meanwhile
+    if (epoch !== weeklyEpoch) return fail(null); // the app was left meanwhile: that answer counts no more (F3)
+    if (server === null) return fail(t('Woche braucht Internet – das Datum wird geprüft'));
+    if (metaCall('weekly', 'weeklyClockOk', now(), server) !== true) return fail(t('Datum oder Uhrzeit deines Geräts stimmt nicht'));
+    weeklyClock = { server, perf: performance.now(), device: now() };
+    go();
+  });
+  return true;
+}
+
+/** 2.2 C (__vr.startWeekly, DEV_CHEATS): a weekly run of `week` (default: this one) – no date check, never online. */
+function devStartWeekly(week) {
+  const w = typeof week === 'string' ? week : weekKeyOf(now());
+  if (!DEV_CHEATS || !w || !weekPlan(w)) return null;
+  return startWeeklyRun(null, { dev: true, week: w });
+}
+
+/**
+ * NOCHMAL / NEUSTART: the same kind of run again (a daily attempt repeats today's daily – if one is left; 2.2 C: a
+ * weekly attempt the same week, with its date check – a week that ended meanwhile opens the window on the new one).
+ */
 function restartRun() {
   if (runIsDaily) {
     startDailyRun(() => openMenu());
+    return;
+  }
+  if (runWeekly !== null) {
+    startWeeklyRun(() => openMenu(), { week: runWeekly.week, dev: runWeekly.dev });
     return;
   }
   startRun();
@@ -4038,12 +4353,15 @@ function requestSlowMo(scale, seconds) {
 
 // --- stage 4: live daily score (HUD chip) and the pause's best of the day -----------------------
 
-/** ≤ 2×/s in a daily run: dailyScore(getRunSummary(world)) → ui.hud.setDailyScore (null outside the daily). */
+/**
+ * ≤ 2×/s in a daily run: dailyScore(getRunSummary(world)) → ui.hud.setDailyScore (null outside the daily). 2.2 C: in a
+ * weekly run as well – the week counts the daily's points (meta/weekly.js recordWeekly).
+ */
 function updateDailyScore() {
   const set = ui.hud.setDailyScore;
   if (!set) return;
   let n = null;
-  if (world && world.daily) {
+  if (world && (world.daily || isObj(world.weekly))) {
     const f = metaFn('daily', 'dailyScore');
     if (f) {
       try {
@@ -4073,6 +4391,13 @@ function dailyBestNow() {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : null;
 }
 
+/** 2.2 C: the week's best score (pause „Bestwert der Woche"); null outside a weekly run or before a first attempt. */
+function weeklyBestNow() {
+  if (!world || !isObj(world.weekly) || !profile) return null;
+  const v = Number(metaCall('weekly', 'weeklyBest', profile, world.weekly.week));
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : null;
+}
+
 function updateSlowMo(dt) {
   if (slowT <= 0) return;
   slowT -= dt;
@@ -4086,9 +4411,9 @@ function updateSlowMo(dt) {
 
 // --- level-up / chest cards --------------------------------------------------------------------
 
-/** „GRATIS NEU MISCHEN ▶": no reroll left, a rewarded reroll left (never daily), the offer can change. */
+/** „GRATIS NEU MISCHEN ▶": no reroll left, a rewarded reroll left (never daily, 2.2 C never weekly), the offer can change. */
 function adRerollOffered() {
-  if (!world || world.daily || !rewardedAvailable('reroll') || typeof sim.canAdReroll !== 'function' || typeof sim.grantRerolls !== 'function') return false;
+  if (!world || world.daily || isObj(world.weekly) || !rewardedAvailable('reroll') || typeof sim.canAdReroll !== 'function' || typeof sim.grantRerolls !== 'function') return false;
   return safe(() => sim.canAdReroll(world), 'canAdReroll') === true;
 }
 
@@ -4247,8 +4572,19 @@ function showPortalScreen() {
     if (!botEnabled) decidePortal(false);
     return;
   }
-  const model = metaCall('views', 'portalModel', world, profile) || fallbackPortalModel(world);
+  const model = weeklyPortalModel(metaCall('views', 'portalModel', world, profile) || fallbackPortalModel(world), world);
   ui.showPortal(model, { onExtract: () => decidePortal(true), onContinue: () => decidePortal(false) });
+}
+
+/**
+ * 2.2 C: a weekly run leaves heat as it is, like the daily – views.portalModel knows only the daily (outside it, it
+ * reads the profile's heat and its next step), so the week's stake is set here: the run's heat (0) before and after
+ * either way, no step and no cap note, and the mark WOCHE (screens/portal.js model.weekly).
+ */
+function weeklyPortalModel(m, w) {
+  if (!isObj(m) || !w || w.daily || !isObj(w.weekly)) return m;
+  const heat = w.heat | 0;
+  return { ...m, daily: false, weekly: true, heat, heatAfterExtract: heat, heatAfterDeath: heat, heatStep: null, capText: null };
 }
 
 function decidePortal(extract) {
@@ -4307,7 +4643,8 @@ function reviveSeconds() {
 }
 
 function canOfferRevive(w) {
-  if (!w || w.daily || w.abandoned || adReviveUsed || !ui.has('showRevive') || typeof sim.revivePlayer !== 'function') return false;
+  // 2.2 C: never in a weekly run either – the same fair start and end for everyone, like the daily
+  if (!w || w.daily || isObj(w.weekly) || w.abandoned || adReviveUsed || !ui.has('showRevive') || typeof sim.revivePlayer !== 'function') return false;
   // The very first run of a profile (the instant run of the first start) stays exactly as before:
   // its death explains the 30 % rule, no ad offer comes in between (§14.1 „Erster Start …").
   if (statRuns() === 0) return false;
@@ -4523,9 +4860,13 @@ function fallbackSummary(w) {
     miniBossKills: 0,
     bossKilled: false,
   };
-  // 2.2 relics: the relic stays with the run, as getRunSummary has it (last key, only when worn) – the results
-  // mark it and queueOnline keeps it off the global board
-  if (w.rules && typeof w.rules.id === 'string' && w.rules.id) s.relic = w.rules.id;
+  // 2.2 C: a weekly run names its week and mutators, as getRunSummary does – and never a relic: its rules are the
+  // mutators' (rules.id 'week:…'). 2.2 relics: any other run keeps its relic (last key, only when worn) – the results
+  // mark it and queueOnline picks the way to the global board by these keys (onlinePath)
+  if (isObj(w.weekly)) {
+    s.weekly = typeof w.weekly.week === 'string' ? w.weekly.week : '';
+    s.mutators = Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : [];
+  } else if (w.rules && typeof w.rules.id === 'string' && w.rules.id) s.relic = w.rules.id;
   return s;
 }
 
@@ -4556,7 +4897,9 @@ function buildNotes(summary, reward) {
     });
   }
   const explained = notes.some((n) => n.kind === 'explain');
-  if (!explained && summary && summary.outcome !== 'extracted' && !summary.daily && profile && profile.hints && !profile.hints.death && !botEnabled) {
+  // 2.2 C: not after a weekly run either (as progression.applyRunResult): the first death of a normal run explains it
+  const weekRun = !!summary && summary.weekly !== undefined && summary.weekly !== null;
+  if (!explained && summary && summary.outcome !== 'extracted' && !summary.daily && !weekRun && profile && profile.hints && !profile.hints.death && !botEnabled) {
     const share = Number.isFinite(summary.retention) && summary.retention > 0 ? summary.retention : (CONFIG.run && CONFIG.run.deathRetention) || 0.3;
     const pct = Math.round(clamp(share, 0, 1) * 100);
     notes.push({ text: t('Nur {0} % behalten – extrahiere für 100 %', pct), kind: 'explain', icon: 'portal' });
@@ -4708,6 +5051,10 @@ function finishRun() {
   // 2.2 relics: the relic the run wore, as a mark in the kicker line (views.relicMarkModel: null without one, never for a daily)
   const relicMark = metaCall('views', 'relicMarkModel', r.summary);
   if (relicMark) o.relic = relicMark;
+  // 2.2 C: the week's card – the run's points, the week's best, the tiers reached and paid (views.weeklyResultModel:
+  // null outside a weekly run; a run booked before has no reward.weekly, so no card twice)
+  const weekCard = r.reward ? metaCall('views', 'weeklyResultModel', r.reward.weekly) : null;
+  if (weekCard) o.weekly = weekCard;
   if (menuAvailable()) o.onMenu = menuFromResults;
   // stage 3: CREDITS VERDOPPELN (rewarded, once per runId; with Werbefrei without a video)
   o.noAds = isNoAds();
@@ -4822,6 +5169,11 @@ function pauseOptions() {
     // stage 4: „Bestwert heute 23.456" (null before the first finished attempt of the day) + the live score
     o.dailyBest = dailyBestNow();
     if (typeof lastDailyScore === 'number') o.dailyScore = lastDailyScore;
+  } else if (world && isObj(world.weekly)) {
+    // 2.2 C: „Bestwert der Woche 23.456" + the live score (the week counts the daily's points); NEUSTART stays –
+    // a weekly run has no counted attempts
+    o.weeklyBest = weeklyBestNow();
+    if (typeof lastDailyScore === 'number') o.dailyScore = lastDailyScore;
   }
   return o;
 }
@@ -4933,6 +5285,19 @@ function resume() {
 /** NEUSTART: throws the run away (no result, no heat change) and starts a new one (daily: a new attempt). */
 function restartFromPause() {
   if (!paused) return;
+  if (runWeekly !== null) {
+    // 2.2 C (F3): a weekly NEUSTART may ask the server's clock first. The run stays frozen meanwhile (the pause
+    // screen closed itself before calling back) – never played on unseen, never left for the menu unbooked – and a
+    // start that is turned down (offline, a wrong clock, a week that ended) brings the pause back over it
+    const w = world;
+    const still = () => scene === 'run' && paused && world === w;
+    const back = () => {
+      if (!still() || !profile) return;
+      if (!(typeof ui.raw.isOpen === 'function' && safe(() => ui.raw.isOpen('pause'), 'ui.isOpen') === true)) ui.showPause(profile.settings, pauseOptions());
+    };
+    startWeeklyRun(back, { week: runWeekly.week, dev: runWeekly.dev, still, before: closePause });
+    return;
+  }
   closePause();
   restartRun();
 }
@@ -5532,7 +5897,8 @@ function frame(realDt, alpha) {
     renderer.draw(world, fx, phase === 'play' && !paused ? input.joystick : null, live ? alpha : 0, pdt);
   }
   ui.hud.update(world);
-  if (world.daily && world.state === 'playing' && phase === 'play' && !paused && !held) {
+  // the HUD's points chip (2.2 C: in a weekly run too – the daily's points)
+  if ((world.daily || world.weekly) && world.state === 'playing' && phase === 'play' && !paused && !held) {
     dailyScoreAcc += realDt;
     if (dailyScoreAcc >= DAILY_SCORE_EVERY) {
       dailyScoreAcc = 0;
@@ -5645,6 +6011,7 @@ function onLifeExpire() {
 // pending revive offer ends as a death, see commitOnLeave). Audio sleeps meanwhile (battery).
 function leaveApp(pageGone) {
   softHold = false;
+  forgetWeeklyClock(); // 2.2 C (F3): back in the app, the next weekly start asks the server's clock again
   autoPause();
   commitOnLeave(pageGone);
   saveRunSnapshot(); // a run still going on (an ended one was just credited)
@@ -5656,6 +6023,7 @@ function leaveApp(pageGone) {
 /** Visible again: one frame on its way without a time debt, then the usual return bookkeeping. */
 function onLifeShow() {
   loop.kick();
+  forgetWeeklyClock(); // 2.2 C (F3): an answer that came in the background counts no more either
   // the app was not killed: the run is still here. Not during the boot, though: a kept run then is
   // the last session's, and resumeSavedRun() has not taken it over yet (2.0 audit: a page booting
   // hidden – Android recreated it in the background – and shown before the meta layer was loaded
@@ -5868,6 +6236,51 @@ function debugRelic() {
   return t('Test-Relikt: {0}', name);
 }
 
+const WEEK_MS = 7 * 86400000;
+
+/**
+ * 2.2 C: the weeks debug F steps through – every Monday after the real week (now(): with the debug clock) up to the
+ * last row of CONFIG.weekly.rotations. Once the real week is that row or later (the plan cycles from there): the
+ * next round of the plan instead, one week for each other row.
+ */
+function testWeeks() {
+  const rows = isObj(CONFIG.weekly) && Array.isArray(CONFIG.weekly.rotations) ? CONFIG.weekly.rotations : [];
+  const real = weekKeyOf(now());
+  if (real === null) return [];
+  // week keys are 'YYYY-MM-DD': their string order is their order in time
+  const later = rows.map((r) => (isObj(r) ? r.week : null)).filter((w) => typeof w === 'string' && w > real && weekPlan(w) !== null);
+  if (later.length) return later;
+  const round = [];
+  for (let i = 1; i < rows.length; i++) {
+    const w = weekKeyOf(Date.parse(real + 'T12:00:00Z') + i * WEEK_MS);
+    if (w !== null && weekPlan(w) !== null) round.push(w);
+  }
+  return round;
+}
+
+/**
+ * F (2.2 C, the user's phone test of the weekly challenge): the WOCHE tab shows and plays a test week – each press the
+ * next of testWeeks(), after the last one off again (the real week, with its date check). The DEV app has neither
+ * ?week= nor window.__vr, and its real week is a single row. A test week plays as the dev tools' runs do
+ * (startWeeklyRun opts.dev: runId devweek-…, no date check, never online); an open DAILY window shows it at once.
+ * Menu only, never saved – its runs are booked on this save like any week's (meta/weekly.js recordWeekly).
+ */
+function debugTestWeek() {
+  if (!DEV_CHEATS || scene !== 'menu') return false;
+  const cycle = [...testWeeks(), null];
+  devWeek = cycle[(cycle.indexOf(devWeek) + 1) % cycle.length];
+  const row = devWeek !== null ? weekPlan(devWeek) : null;
+  if (row === null) devWeek = null;
+  updateDailySheet(); // the open window on the week it now plays (SPIELEN starts what it shows)
+  if (row === null) return t('Test-Woche aus');
+  const c = CONFIG.characters[row.characterId];
+  const M = isObj(CONFIG.weekly) && isObj(CONFIG.weekly.mutators) ? CONFIG.weekly.mutators : {};
+  const names = row.mutators.map((id) => (isObj(M[id]) && M[id].name ? String(M[id].name) : id));
+  const monday = `${row.week.slice(8, 10)}.${row.week.slice(5, 7)}.`; // TT.MM.
+  const runner = isObj(c) && c.name ? String(c.name) : row.characterId;
+  return t('Test-Woche: {0}', [monday, runner, t('Zone {0}', row.zoneIndex + 1), names.join(' + ')].join(' · '));
+}
+
 // ---------------------------------------------------------------------------------------------
 // test hook (ARCHITECTURE.md §9, §14.8) – development hosts only, cheap
 
@@ -5932,7 +6345,10 @@ function report() {
     noAds: isNoAds(),
     skin: profile && isObj(profile.cosmetics) && typeof profile.cosmetics.selected === 'string' ? profile.cosmetics.selected : 'default',
     daily: !!(w && w.daily),
-    relic: w && w.rules && typeof w.rules.id === 'string' ? w.rules.id : null, // 2.2: the relic the run wears (world.rules)
+    // 2.2: the relic the run wears (world.rules) – 2.2 C: none in a weekly run, whose rules are its mutators'
+    relic: w && !isObj(w.weekly) && w.rules && typeof w.rules.id === 'string' ? w.rules.id : null,
+    weekly: w && isObj(w.weekly) ? w.weekly.week : null, // 2.2 C: the week of a weekly run, and its mutator ids
+    mutators: w && isObj(w.weekly) && Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : null,
     popup,
     overlay: overlayDepth,
     runs: statRuns(),
@@ -6004,6 +6420,21 @@ if (DEV_HOST) {
     adLog,
     startDaily: startDailyRun,
     openDaily,
+    /** 2.2 C: a weekly run of `week` (a Monday of the plan; default this one) – no date check, never online. */
+    startWeekly: (week) => devStartWeekly(week),
+    /** 2.2 C: the week as the app sees it – the WOCHE tab's week, its row and model, this session's clock check, the api. */
+    weekly: () => {
+      const at = weeklyAt();
+      return {
+        week: weeklyWeekNow(),
+        dev: devWeek,
+        info: weeklyInfoAt(at),
+        model: profile ? weeklyModelNow() : null,
+        status: profile ? metaCall('weekly', 'weeklyStatus', profile, at) || null : null,
+        clockTrusted: weeklyClockTrusted(),
+        api: onlineApi(),
+      };
+    },
     openMissions,
     openLogin,
     openPass,

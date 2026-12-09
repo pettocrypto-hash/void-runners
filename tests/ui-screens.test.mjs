@@ -18,7 +18,10 @@
 // - the canvas label follows the language, the install texts speak both;
 // - 2.2 relics: the RELIKT field in its own slot after .vr-zones (landscape: the left half under the runner card,
 //   34 / 28 px), the picker in two columns in landscape, the results mark whose kicker line shows on short screens
-//   (behaviour: relics-ui.test.mjs).
+//   (behaviour: relics-ui.test.mjs);
+// - 2.2 C weekly challenge: the DAILY window's tabs sit in the sheet's sub line, outside the scrolling body – SPIELEN
+//   in the footer is seen without scrolling at 640 / 740 / 800 × 360 on both tabs; WOCHE in two columns in landscape
+//   (behaviour: weekly-ui.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -113,6 +116,11 @@ const RELIC_PROFILE = P.defaultProfile();
 RELIC_PROFILE.achievements = { ...RELIC_PROFILE.achievements, boss1: NOW - 500, evolve1: NOW - 400 };
 RELIC_PROFILE.relics = { selected: 'glass', wins: {} };
 const RELIC_SUMMARY = { ...SUMMARY, relic: 'glass' };
+// 2.2 C weekly challenge: the plan's first week (2026-12-07) – the DAILY window with its WOCHE tab, a weekly result
+const WEEK_NOW = Date.UTC(2026, 11, 8, 12);
+const weeklyDaily = (tab) => ({ model: { ...V.dailyModel(PROFILE, WEEK_NOW), weekly: V.weeklyModel(PROFILE, WEEK_NOW) }, tab });
+const WEEK_SUMMARY = { ...SUMMARY, heat: 0, seed: 'weekly-2026-12-07', weekly: '2026-12-07', mutators: ['single'] };
+const WEEK_RESULT = { week: '2026-12-07', score: 4200, best: 4200, isBest: true, rank: 1, tierBefore: 1, tier: 2, paid: [{ tier: 2, credits: 150, passXp: 150 }], reward: { credits: 150, passXp: 150 } };
 const relicResults = (ui) =>
   ui.showResults(RELIC_SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: { ...REWARD, relicsUnlocked: [V.relicMarkModel({ relic: 'solo' })] }, relic: V.relicMarkModel(RELIC_SUMMARY) });
 
@@ -147,6 +155,8 @@ function renderAll(landscape) {
   }
   add((ui) => ui.showShop({ ...V.shopModel(PROFILE, undefined, NOW), weapons: [] }, handlers([], { tab: 'weapons' })));
   add((ui) => ui.showDaily(V.dailyModel(PROFILE, NOW), handlers()));
+  for (const tab of ['daily', 'weekly']) add((ui) => ui.showDaily(weeklyDaily(tab).model, handlers([], { tab }))); // 2.2 C: the tabs
+  add((ui) => ui.showResults(WEEK_SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: REWARD, weekly: V.weeklyResultModel(WEEK_RESULT) })); // 2.2 C
   add((ui) => ui.showMissions(V.missionsModel(PROFILE, NOW), handlers()));
   add((ui) => ui.showLogin(V.loginModel(PROFILE, NOW), handlers()));
   add((ui) => ui.showCollection(CO.collectionView(PROFILE), handlers()));
@@ -771,6 +781,89 @@ test('results (2.2 relics): the kicker line with the relic mark shows on short s
   const land = page(true);
   relicResults(land.ui);
   checkGrid(land.doc.querySelector('.vr-res'), LAND, 'results with a relic');
+});
+
+// --- 2.2 C weekly challenge: the DAILY window's tabs and SPIELEN in landscape --------------------------
+
+test('DAILY window (2.2 C): landscape 640 / 740 / 800 × 360 – the tabs in the sub line, the body scrolls, SPIELEN in the footer without scrolling, on both tabs', () => {
+  for (const w of [640, 740, 800]) {
+    const env = { w, h: 360 };
+    for (const tab of ['daily', 'weekly']) {
+      const { doc, ui } = page(true);
+      ui.showDaily(weeklyDaily(tab).model, handlers([], { tab }));
+      const label = `${w}×360 ${tab}`;
+      const inner = doc.querySelector('.vr-sheet-in');
+      const head = doc.querySelector('.vr-sheet-head');
+      const sub = doc.querySelector('.vr-sheet-sub');
+      const tabs = doc.querySelector('.vr-dl-tabs');
+      const body = doc.querySelector('.vr-sheet-body');
+      const foot = doc.querySelector('.vr-sheet-foot');
+      const play = doc.querySelector('[data-act="play"]');
+      assert.ok(tabs && play, `${label}: tabs and SPIELEN`);
+      assert.equal(tabs.parentNode, sub, `${label}: the tabs in the sub line`);
+      assert.equal(play.parentNode, foot, `${label}: SPIELEN in the footer`);
+      assert.deepEqual([head, sub, body].map((el) => el.parentNode), [inner, inner, inner]);
+      assert.equal(foot.parentNode, inner);
+      assert.ok(body.contains(tabs) === false && body.contains(play) === false, `${label}: neither scrolls with the body`);
+      // the sheet: a full-height column; only the body grows, shrinks and scrolls
+      assert.equal(valueOf(CSS, inner, 'position', env), 'absolute');
+      assert.equal(valueOf(CSS, inner, 'inset', env), '0');
+      assert.equal(valueOf(CSS, inner, 'display', env), 'flex');
+      assert.equal(valueOf(CSS, inner, 'flex-direction', env), 'column');
+      for (const el of [head, sub, foot]) assert.equal(valueOf(CSS, el, 'flex', env), 'none', `${label}: <${el.className}> keeps its height`);
+      assert.equal(valueOf(CSS, body, 'flex', env), '1 1 auto');
+      assert.equal(valueOf(CSS, body, 'min-height', env), '0');
+      assert.equal(valueOf(CSS, body, 'overflow-y', env), 'auto');
+      // what the fixed parts take of the 360 px, from the declared sizes (no layout engine): enough body is left
+      const px = (el, prop) => toPx(valueOf(CSS, el, prop, env), env) ?? 0;
+      const tab0 = tabs.querySelector('.vr-dl-tab');
+      const tabsH = px(tab0, 'min-height') + px(tabs, 'padding-top') + px(tabs, 'padding-bottom');
+      const footH = px(foot, 'padding-top') + Math.max(...[...foot.querySelectorAll('.vr-btn')].map((b) => px(b, 'min-height')));
+      const fixed = px(inner, 'padding-top') + px(inner, 'padding-bottom') + px(head, 'min-height') + px(sub, 'margin-top') + tabsH + px(body, 'margin-top') + footH;
+      assert.ok(px(tab0, 'min-height') >= 32 && tabsH <= 40, `${label}: a slim tab row (${tabsH} px)`);
+      assert.ok(fixed + 140 <= env.h, `${label}: head, tabs and footer take ${fixed} px – at least 140 px of body left`);
+      if (tab === 'weekly') {
+        assert.equal(valueOf(CSS, body, 'display', env), 'grid', `${label}: WOCHE in two columns`);
+        assert.equal(valueOf(CSS, body, 'grid-template-columns', env), 'repeat(2, minmax(0, 1fr))');
+        // lead's browser check (09.12.2026, 740 × 360): rows as tall as their content – the scrolling body leaves the
+        // grid no free space, and an auto row kept the runner card (overflow hidden) at the mutators' height, over the
+        // countdown below it
+        assert.equal(valueOf(CSS, body, 'grid-auto-rows', env), 'max-content', `${label}: rows as tall as their content`);
+        assert.equal(valueOf(CSS, doc.querySelector('.vr-dl-score-rules'), 'grid-column', env), '1 / -1');
+      } else assert.equal(valueOf(CSS, body, 'display', env), 'flex', `${label}: the daily tab as before`);
+    }
+  }
+  // portrait: the same column, the tabs over the whole width
+  const p = page(false);
+  p.ui.showDaily(weeklyDaily('weekly').model, handlers([], { tab: 'weekly' }));
+  const P0 = { w: 360, h: 640 };
+  assert.equal(valueOf(CSS, p.doc.querySelector('.vr-dl-tabs'), 'width', P0), '100%');
+  assert.equal(valueOf(CSS, p.doc.querySelector('.vr-sheet-body'), 'display', P0), 'flex');
+  assert.equal(p.doc.querySelector('[data-act="play"]').parentNode, p.doc.querySelector('.vr-sheet-foot'));
+});
+
+test('DAILY tabs and ranking tabs (2.2 C): the labels fit their tab in German and English at 360 px', () => {
+  // two tabs share 360 − 2 × 12 (sheet) − 2 × 4 (padding) − 4 (gap); three ranking tabs the same row in thirds
+  const row = 360 - 24 - 8;
+  for (const [label, n, size, spacing, pad, extra] of [
+    ['DAILY', 2, 14, 0.1, 16, 15 + 6], [t('WOCHE'), 2, 14, 0.1, 16, 15 + 6], ['WEEK', 2, 14, 0.1, 16, 21],
+    ['ALLZEIT', 3, 12, 0.04, 8, 0], ['DAILY HEUTE', 3, 12, 0.04, 8, 0], ['WOCHE', 3, 12, 0.04, 8, 0], ['ALL-TIME', 3, 12, 0.04, 8, 0], ['DAILY TODAY', 3, 12, 0.04, 8, 0],
+  ]) {
+    const room = (row - (n - 1) * 4) / n;
+    const need = textWidth(label, { size, weight: 800, spacing: spacing * size }) + pad + extra;
+    assert.ok(need <= room, `${label} in ${n} tabs: ${need.toFixed(1)} px of ${room.toFixed(1)} px`);
+  }
+  // the declared sizes the numbers above assume
+  const { doc, ui } = page(false);
+  ui.showDaily(weeklyDaily('weekly').model, handlers([], { tab: 'weekly' }));
+  const P0 = { w: 360, h: 640 };
+  const tab = doc.querySelector('.vr-dl-tab');
+  assert.deepEqual([valueOf(CSS, tab, 'font-size', P0), valueOf(CSS, tab, 'letter-spacing', P0), valueOf(CSS, tab, 'padding', P0)], ['14px', '0.1em', '0 8px']);
+  const rk = page(false);
+  rk.ui.showRanking({ view: 'list', board: 'alltime', boards: [{ id: 'alltime', label: 'ALLZEIT' }, { id: 'daily-2026-12-08', label: 'DAILY HEUTE' }, { id: 'weekly-2026-12-07', label: 'WOCHE' }], entries: [] }, handlers());
+  const rkTab = rk.doc.querySelector('.vr-rk-tab');
+  assert.equal(valueOf(CSS, rk.doc.querySelector('.vr-rk-tabs'), 'grid-template-columns', P0), 'repeat(3, minmax(0, 1fr))');
+  assert.deepEqual([valueOf(CSS, rkTab, 'font-size', P0), valueOf(CSS, rkTab, 'letter-spacing', P0), valueOf(CSS, rkTab, 'padding', P0)], ['12px', '0.04em', '0 4px']);
 });
 
 // --- results ribbon (texts-i18n #4), sheet titles (ui-screens #6) ----------------------------------

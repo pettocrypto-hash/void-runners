@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { handle } from '../backend/src/worker.js';
-import { ID_KEY, OUTBOX_KEY, REFUSED_KEY, createOnlineBoard } from '../src/services/online-board.js';
-import { checkRun, runScore, toRun } from '../src/meta/ranking.js';
+import { API_KEY, ID_KEY, OUTBOX2_KEY, OUTBOX_KEY, REFUSED_KEY, createOnlineBoard } from '../src/services/online-board.js';
+import { checkRun, runScore, toRun, weekPlan } from '../src/meta/ranking.js';
 
 const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -507,4 +507,256 @@ test('2.2 review: a lost account (the worker\'s 401) clears the refused version 
   b.enqueue(run({ version: '2.1.4' }));
   await b.flush();
   assert.equal(b.refusedVersion(), '2.1.4');
+});
+
+// --- 2.2 C: weekly and relic runs – their own outbox, only to /v2/scores, only once the server says api 2 ---------
+// (PLAN-2.2.md §3, risk R1: no old or rolled-back worker may ever list them on ALLZEIT as normal runs)
+
+const TW = Date.UTC(2026, 11, 23, 12, 0, 0); // a Wednesday: this week is 2026-12-21
+const WEEK = '2026-12-21';
+
+/** A weekly run as main.js sends it (toRunV2 of a summary that plays the week's plan row). */
+function weeklyRun(week = WEEK, over = {}) {
+  const p = weekPlan(week);
+  const r = { ...run({ version: '2.2.0', endedAt: TW, heat: 0, characterId: p.characterId, zoneIndex: p.zoneIndex }), mode: 'weekly', week, mutators: p.mutators.slice(), relic: null, ...over };
+  r.score = runScore(r);
+  return r;
+}
+const relicRun = (relic = 'glass', over = {}) => {
+  const r = { ...run({ version: '2.2.0', endedAt: TW }), mode: 'relic', week: null, mutators: null, relic, ...over };
+  r.score = runScore(r);
+  return r;
+};
+
+/**
+ * The network of net() with a log of every request path, and `old`: a worker of 2.1 – no /v2 (404) and no api in its
+ * answers (the real worker's answers with api taken out).
+ */
+function net2() {
+  const n = net();
+  n.now = TW;
+  n.paths = [];
+  n.bodies = [];
+  n.old = false;
+  const inner = n.fetch;
+  n.fetch = async (url, init = {}) => {
+    const path = new URL(url).pathname;
+    n.paths.push(path);
+    if (init.body) n.bodies.push({ path, body: JSON.parse(init.body) });
+    if (n.old && path.startsWith('/v2/')) return new Response(JSON.stringify({ error: 'notFound' }), { status: 404 });
+    const res = await inner(url, init);
+    if (!n.old) return res;
+    const data = await res.json().catch(() => null);
+    if (data && typeof data === 'object') delete data.api;
+    return new Response(JSON.stringify(data), { status: res.status });
+  };
+  return n;
+}
+
+const storedIds = (be, key) => (be.getItem(key) ? JSON.parse(be.getItem(key)).map((e) => e.run.runId) : []);
+
+test('2.2 C: the keys – voidrunners.lbOutbox unchanged, the new outbox and the api of their own', () => {
+  assert.equal(OUTBOX_KEY, 'voidrunners.lbOutbox');
+  assert.equal(OUTBOX2_KEY, 'voidrunners.lbOutbox2');
+  assert.equal(API_KEY, 'voidrunners.lbApi');
+  // an outbox a 2.1 build left behind: the same entries, still sent over v1
+  const be = memBackend();
+  const old = run({ kills: 333 });
+  be.setItem(OUTBOX_KEY, JSON.stringify([{ run: old, tries: 0, nextAt: 0, at: T0 }]));
+  const b = client(net2(), be);
+  assert.equal(b.state().pending, 1);
+  assert.deepEqual(storedIds(be, OUTBOX_KEY), [old.runId]);
+  assert.equal(b.api(), 1, 'api 1 until the server says otherwise');
+  // a run with a v2 marker in the v1 outbox (a storage no build of ours writes): it moves to the v2 one, never over v1
+  const be2 = memBackend();
+  const odd = weeklyRun();
+  be2.setItem(OUTBOX_KEY, JSON.stringify([{ run: old, tries: 0, nextAt: 0, at: T0 }, { run: odd, tries: 0, nextAt: 0, at: T0 }]));
+  const c = client(net2(), be2);
+  assert.deepEqual([c.state().pending, c.state().pending2], [2, 1]);
+  c.enqueue(run());
+  assert.deepEqual(storedIds(be2, OUTBOX_KEY).includes(odd.runId), false);
+  assert.deepEqual(storedIds(be2, OUTBOX2_KEY), [odd.runId]);
+});
+
+test('2.2 C: api 1 – weekly and relic runs wait in their own outbox and nothing goes to /v2; once the server says api 2 they go there, with their markers', async () => {
+  const n = net2();
+  const be = memBackend();
+  const results = [];
+  const b = client(n, be, { onResult: (r) => results.push(r) });
+  assert.equal((await b.register('Wochen_Spieler')).ok, true);
+  const w = weeklyRun(WEEK, { kills: 800 });
+  const rl = relicRun('glass');
+  assert.equal(b.enqueue(w), 1);
+  assert.equal(b.enqueue(rl), 2);
+  assert.deepEqual(storedIds(be, OUTBOX2_KEY), [w.runId, rl.runId]);
+  assert.deepEqual(storedIds(be, OUTBOX_KEY), [], 'never in the v1 outbox');
+  n.old = true; // review L7: the flush asks the top list itself – a 2.1 worker's answer has no api, so they wait
+  const f = await b.flush();
+  assert.deepEqual([f.sent, f.pending, f.error], [0, 2, null]);
+  assert.ok(!n.paths.some((p) => p.includes('scores')), 'api 1: nothing sent at all');
+  assert.equal(b.nextTryAt(), 0, 'no timer: they wait for an answer, not a time');
+  n.old = false;
+  // the list of the week (any answer of top, me or scores) says api 2
+  const top = await b.top('weekly-' + WEEK);
+  assert.equal(top.error, undefined);
+  assert.equal(b.api(), 2);
+  assert.equal(be.getItem(API_KEY), '2', 'kept for the next start');
+  assert.equal(client(n, be).api(), 2);
+  const g = await b.flush();
+  assert.deepEqual([g.sent, g.error], [1, 'rate'], 'the first goes, the second waits for the server’s 20 s');
+  assert.deepEqual(n.paths.filter((p) => p.includes('scores')), ['/v2/scores', '/v2/scores']);
+  assert.deepEqual(n.bodies.find((x) => x.path === '/v2/scores').body, { run: w }, 'the run with its markers');
+  assert.deepEqual(g.results[0].boards['weekly-' + WEEK].rank, 1);
+  assert.equal(g.results[0].mode, 'weekly');
+  assert.ok(b.nextTryAt() > n.now, 'a 429 waits for retryAfter');
+  n.now += 21000;
+  const h = await b.flush();
+  assert.deepEqual([h.sent, h.pending, h.results[0].mode, Object.keys(h.results[0].boards)], [1, 0, 'relic', ['alltime']]);
+  assert.equal(results.length, 2, 'onResult for each');
+  assert.equal(be.getItem(OUTBOX2_KEY), null);
+  const all = await b.top('alltime');
+  assert.deepEqual(all.entries.map((e) => [e.name, e.relic]), [['Wochen_Spieler', 'glass']], 'the relic in the row; no weekly run on ALLZEIT');
+  assert.equal(all.plan, null);
+  const wk = await b.top('weekly-' + WEEK);
+  assert.deepEqual(wk.plan.mutators, weekPlan(WEEK).mutators, 'the week’s plan row as the server has it');
+  assert.equal(wk.entries[0].relic, null);
+  assert.equal(n.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM best_scores WHERE board = 'alltime'").get().n, 1, 'only the relic run on ALLZEIT');
+});
+
+test('2.2 C: an old worker (404 on /v2): api goes to 1, the run stays and never goes over v1, the v1 outbox keeps running', async () => {
+  const n = net2();
+  const be = memBackend();
+  const b = client(n, be);
+  assert.equal((await b.register('Alter_Server')).ok, true);
+  await b.top(); // the 2.2 worker: api 2
+  assert.equal(b.api(), 2);
+  n.old = true; // rolled back to 2.1
+  const w = weeklyRun();
+  b.enqueue(w);
+  const f = await b.flush();
+  assert.deepEqual([f.sent, f.pending], [0, 1]);
+  assert.equal(b.api(), 1, 'a 404 on /v2: the worker does not know it');
+  assert.equal(be.getItem(API_KEY), null);
+  assert.deepEqual(storedIds(be, OUTBOX2_KEY), [w.runId], 'the run stays');
+  assert.equal(b.nextTryAt(), 0, 'and waits for an answer with api 2, not for a time');
+  // the v1 outbox keeps running; its answer has no api, so /v2 is not asked again
+  n.now += 21000;
+  const v1 = run({ endedAt: n.now });
+  b.enqueue(v1);
+  const g = await b.flush();
+  assert.deepEqual([g.sent, g.pending], [1, 1]);
+  assert.deepEqual(n.paths.filter((p) => p.includes('scores')), ['/v2/scores', '/v1/scores'], 'one try at /v2, never again while api is 1');
+  for (const x of n.bodies) if (x.path === '/v1/scores') assert.notEqual(x.body.run.runId, w.runId, 'the weekly run never over v1');
+  assert.equal(n.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores WHERE run_id = ?').get(w.runId).n, 0);
+  // the 2.2 worker again: its answer says api 2, the next flush sends the run
+  n.old = false;
+  await b.me('alltime');
+  assert.equal(b.api(), 2);
+  n.now += 21000;
+  const h = await b.flush();
+  assert.deepEqual([h.sent, h.pending], [1, 0]);
+  assert.deepEqual(Object.keys(h.results[0].boards), ['weekly-' + WEEK]);
+});
+
+test('2.2 C review L7: only weekly or relic runs after the update – the flush asks the public top list itself (at most every 15 minutes) and sends them as soon as the server says api 2', async () => {
+  const n = net2();
+  n.old = true; // before the server update: a 2.1 worker – its answers have no api
+  const be = memBackend();
+  const b = client(n, be);
+  assert.equal((await b.register('Nur_Relikte')).ok, true);
+  const probes = () => n.paths.filter((p) => p === '/v1/leaderboard/top').length;
+  // nothing waiting for /v2: no question
+  n.now += 21000;
+  b.enqueue(run({ endedAt: n.now }));
+  assert.equal((await b.flush()).sent, 1);
+  assert.deepEqual([probes(), b.api()], [0, 1], 'a normal run only: never asked');
+  // a relic run: asked once, the answer has no api – the run waits
+  const rl = relicRun('glass');
+  b.enqueue(rl);
+  const f = await b.flush();
+  assert.deepEqual([f.sent, f.pending, b.api(), probes()], [0, 1, 1, 1]);
+  n.now += 60000;
+  await b.flush();
+  assert.equal(probes(), 1, 'a minute later: not again');
+  n.now += 15 * 60000;
+  await b.flush();
+  assert.equal(probes(), 2, 'after 15 minutes: again');
+  assert.ok(!n.paths.some((p) => p.startsWith('/v2/')), 'never /v2 while the answer says nothing');
+  // the update is live: the next flush learns it and sends the run in the same go
+  n.old = false;
+  n.now += 15 * 60000;
+  const g = await b.flush();
+  assert.deepEqual([g.sent, g.pending, b.api(), probes()], [1, 0, 2, 3]);
+  assert.deepEqual(n.paths.filter((p) => p.startsWith('/v2/')), ['/v2/scores']);
+  assert.deepEqual(Object.keys(g.results[0].boards), ['alltime']);
+  // api 2 known (and kept): never asked again
+  n.now += 21000;
+  b.enqueue(relicRun('solo'));
+  assert.equal((await b.flush()).sent, 1);
+  assert.equal(probes(), 3);
+  // without an account nothing is asked
+  const lone = client(net2(), memBackend());
+  lone.enqueue(relicRun('glass'));
+  const l = await lone.flush();
+  assert.equal(l.error, 'auth');
+});
+
+test('2.2 C: the v2 outbox – 401, 422, 429 as in v1; over 50 runs never the best relic run nor the best weekly run of this and last week; remove() empties both', async () => {
+  const n = net2();
+  const be = memBackend();
+  const b = client(n, be);
+  assert.equal((await b.register('Viele_Runs')).ok, true);
+  await b.top();
+  // 422: dropped (it can never pass), the next one still goes; 'version' leaves the update prompt like v1
+  n.env.MIN_VERSION = '2.2.0';
+  const bad = weeklyRun(WEEK, { heat: 2 });
+  bad.score = runScore(bad);
+  const tooOld = relicRun('glass', { version: '2.1.9' });
+  const good = relicRun('solo');
+  b.enqueue(bad);
+  b.enqueue(tooOld);
+  const e = await b.flush();
+  assert.deepEqual([e.sent, e.pending, e.error], [0, 0, 'version'], '„week“ and „version“ dropped');
+  assert.equal(b.refusedVersion(), '2.1.9', 'a refused version from /v2 counts like one from /v1');
+  b.enqueue(bad);
+  b.enqueue(good);
+  const f = await b.flush();
+  assert.deepEqual([f.sent, f.pending], [1, 0], 'a rejected run costs no rate limit: the good one goes right after it');
+  assert.equal(b.refusedVersion(), null, 'a newer version passed: history, as in v1');
+  // 401: the account is gone – the run waits for the next one, no backoff
+  n.env.DB.raw.exec('DELETE FROM score_extra; DELETE FROM best_scores; DELETE FROM scores; DELETE FROM players;');
+  n.now += 21000;
+  const waits = relicRun('rush', { time: 250, bossKilled: true, extracted: true, miniBossKills: 2, kills: 2000 });
+  waits.score = runScore(waits);
+  b.enqueue(waits);
+  const g = await b.flush();
+  assert.deepEqual([g.error, g.pending, b.identity().registered, b.nextTryAt()], ['auth', 1, false, 0]);
+  assert.equal((await b.register('Viele_Runs')).ok, true);
+  const h = await b.flush();
+  assert.deepEqual([h.sent, h.results[0].runId, h.results[0].flagged], [1, waits.runId, false]);
+  // the cap: 60 runs – the record relic run and the best weekly run of this and of last week stay
+  const be3 = memBackend();
+  const c = client(n, be3);
+  const runs = [];
+  for (let i = 0; i < 60; i++) {
+    // run 3 the record, 5 a weak weekly run of this week, 8 of last week, 9 of the week before last; the rest rises
+    const r = i === 3 ? relicRun('glass', { kills: 9000, time: 600 }) : i === 5 ? weeklyRun(WEEK, { kills: 10 }) : i === 8 ? weeklyRun('2026-12-14', { kills: 5 }) : i === 9 ? weeklyRun('2026-12-07', { kills: 6 }) : relicRun('glass', { kills: 100 + i });
+    runs.push(r);
+    c.enqueue(r);
+  }
+  const ids = storedIds(be3, OUTBOX2_KEY);
+  assert.equal(ids.length, 50);
+  assert.equal(c.state().pending2, 50);
+  for (const i of [3, 5, 8]) assert.ok(ids.includes(runs[i].runId), `run ${i} stays`);
+  assert.ok(!ids.includes(runs[9].runId), 'a weak run of the week before last goes (the server takes it no more)');
+  assert.deepEqual(ids, runs.filter((r) => ids.includes(r.runId)).map((r) => r.runId), 'the order stays: oldest first');
+  assert.deepEqual(storedIds(be3, OUTBOX_KEY), [], 'the v1 outbox is not touched');
+  // remove(): both outboxes go with the account
+  c.enqueue(run());
+  assert.equal(c.state().pending, 51);
+  assert.equal((await c.remove()).ok, true);
+  assert.deepEqual([be3.getItem(OUTBOX_KEY), be3.getItem(OUTBOX2_KEY), c.state().pending], [null, null, 0]);
+  b.enqueue(weeklyRun());
+  assert.equal((await b.remove()).ok, true);
+  assert.deepEqual([be.getItem(OUTBOX_KEY), be.getItem(OUTBOX2_KEY), b.state().pending], [null, null, 0]);
 });

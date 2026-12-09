@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { BUDGETS, SQL, handle, netOf } from '../backend/src/worker.js';
-import { dayOf, runScore } from '../src/meta/ranking.js';
+import { FLAG, checkRun, dayOf, runScore, weekPlan } from '../src/meta/ranking.js';
+import { CONFIG } from '../src/config.js';
 
 const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -82,6 +83,8 @@ function rowsRead(raw, s) {
       return 4; // three unique checks and the row
     case SQL.insertScore:
       return 3; // the unique check, the player (foreign key), the row
+    case SQL.insertExtra:
+      return 5; // 2.2 C: the score row by (player_id, run_id), its primary key check, the foreign key, the row
     case SQL.rename:
       return 4 + lists(); // the row, the name's index, the trigger's snapshots
     case SQL.upsertBest:
@@ -100,7 +103,9 @@ function rowsRead(raw, s) {
       return ranges + r.near + r.ties + 12; // the ranges, the entries counted, the ends of each range, here, up, total
     }
     case SQL.top:
-      return 4 * s.rows.length + 2; // index entry, row, the player's index entry and row
+      return 6 * s.rows.length + 2; // index entry, row, the player's index entry and row; 2.2 C: score_extra's (LEFT JOIN by its key)
+    case SQL.deleteExtra: // 2.2 C: the player's score ids (the index of UNIQUE (player_id, run_id)), then each row of score_extra
+      return 2 + 3 * s.changed + 2 * raw.prepare('SELECT COUNT(*) AS n FROM scores WHERE player_id = ?').get(p[0]).n;
     case SQL.deleteBest:
     case SQL.deleteScores:
     case SQL.deleteCounters:
@@ -365,7 +370,7 @@ test('quotas: an own rank is counted once a minute and up to a daily budget; rep
   h.resetCost();
   for (let i = 0; i < 10; i++) {
     const again = await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } });
-    assert.deepEqual(again.body, { duplicate: true, flagged: false, boards: {} }, `repeat ${i + 1}`);
+    assert.deepEqual(again.body, { duplicate: true, flagged: false, boards: {}, api: 2 }, `repeat ${i + 1}`); // 2.2 C: every answer of scores carries api
   }
   assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).status, 429, 'at most 10 answers to a repeated run per minute');
   assert.equal(h.cost().written, 0, 'repeats write nothing');
@@ -822,4 +827,393 @@ test('quotas: looping clients stay far below the free D1 quota for a whole day �
   assert.ok(e.read < FREE.read * 0.1 && e.written < FREE.written * 0.1, `E: ${share(e)}`);
   assert.ok(extreme.read < FREE.read * 0.25 && extreme.written < FREE.written * 0.1, `extreme: ${share(extreme)}`);
   assert.ok(rankCost.read < 200, `a rank at the bottom of 100.000 entries: ${rankCost.read} rows`);
+});
+
+// --- 2.2 C: the v2 path – weekly and relic runs (PLAN-2.2.md §3, risks R1, R7, R8, R10, R12) -----------------------
+// The weeks come from the plan (meta/weekplan.js), never from rows written here: the lead may still swap rows.
+
+const TW = Date.UTC(2026, 11, 23, 12, 0, 0); // a Wednesday: this week is 2026-12-21
+const WEEK = '2026-12-21';
+const LAST = '2026-12-14';
+const BEFORE = '2026-12-07'; // the week before last – it has a plan row, so only its age refuses it
+const NEXT = '2026-12-28';
+
+/** A weekly run that plays its week's plan row (runner, zone, mutators), as main.js sends it (ranking.js toRunV2). */
+function weeklyRun(week, over = {}) {
+  const p = weekPlan(week);
+  assert.ok(p, 'a plan row for ' + week);
+  return run({ version: '2.2.0', endedAt: TW, heat: 0, characterId: p.characterId, zoneIndex: p.zoneIndex, mode: 'weekly', week, mutators: p.mutators.slice(), relic: null, ...over });
+}
+
+function relicRun(relic, over = {}) {
+  return run({ version: '2.2.0', endedAt: TW, mode: 'relic', week: null, mutators: null, relic, ...over });
+}
+
+function setupWeek(opts) {
+  const h = setup(opts);
+  h.tick((TW - T0) / 1000);
+  return h;
+}
+
+const extraOf = (h, playerId) =>
+  h.env.DB.raw.prepare('SELECT e.mode, e.week, e.mutators, e.relic FROM score_extra e JOIN scores s ON s.score_id = e.score_id WHERE s.player_id = ? ORDER BY e.score_id').all(playerId).map((r) => ({ ...r }));
+const boardsOf = (h, playerId) => h.env.DB.raw.prepare('SELECT board FROM best_scores WHERE player_id = ? ORDER BY board').all(playerId).map((r) => r.board);
+
+test('2.2 C: a weekly run over /v2 counts only on its week – ALLZEIT stays as it was; a relic run counts on ALLZEIT with its relic in the row; the answers carry api 2', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const other = await register(h, 'Allzeit_Eins');
+  await h.call('POST', '/v1/scores', { key: other.key, body: { run: run({ kills: 300, endedAt: TW }) } });
+  const allBefore = JSON.stringify(raw.prepare("SELECT * FROM best_scores WHERE board = 'alltime' ORDER BY player_id").all());
+  const a = await register(h, 'Wochen_Fan');
+  const plan = weekPlan(WEEK);
+  const wr = weeklyRun(WEEK, { kills: 900 });
+  const w = await h.call('POST', '/v2/scores', { key: a.key, body: { run: wr } });
+  assert.equal(w.status, 200);
+  assert.equal(w.body.api, 2, 'the answer says the worker knows /v2');
+  assert.deepEqual(Object.keys(w.body.boards), ['weekly-' + WEEK], 'only its week');
+  assert.equal(w.body.boards['weekly-' + WEEK].rank, 1);
+  assert.deepEqual(boardsOf(h, a.body.playerId), ['weekly-' + WEEK], 'no ALLZEIT best for a weekly run');
+  assert.equal(JSON.stringify(raw.prepare("SELECT * FROM best_scores WHERE board = 'alltime' ORDER BY player_id").all()), allBefore, 'ALLZEIT unchanged');
+  assert.deepEqual(extraOf(h, a.body.playerId), [{ mode: 'weekly', week: WEEK, mutators: JSON.stringify(plan.mutators), relic: null }], 'its markers, in the batch of its row');
+  // the week's list: the entry (no relic) and the plan row the server bundles
+  const top = await h.call('GET', '/v1/leaderboard/top?board=weekly-' + WEEK);
+  assert.equal(top.status, 200);
+  assert.equal(top.body.api, 2);
+  assert.deepEqual(top.body.entries, [{ rank: 1, name: 'Wochen_Fan', score: wr.score, characterId: plan.characterId, zoneIndex: plan.zoneIndex, relic: null }]);
+  assert.deepEqual(top.body.plan, { week: WEEK, seed: 'weekly-' + WEEK, characterId: plan.characterId, zoneIndex: plan.zoneIndex, mutators: plan.mutators, minVersion: plan.minVersion });
+  const all = await h.call('GET', '/v1/leaderboard/top?board=alltime');
+  assert.deepEqual(all.body.entries.map((e) => e.name), ['Allzeit_Eins'], 'ALLZEIT lists no weekly run');
+  assert.equal(all.body.entries[0].relic, null);
+  assert.equal(all.body.plan, undefined, 'no plan for another board');
+  assert.equal(all.body.api, 2);
+  const meW = await h.call('GET', '/v1/leaderboard/me?board=weekly-' + WEEK, { key: a.key });
+  assert.deepEqual([meW.status, meW.body.rank, meW.body.total, meW.body.api], [200, 1, 1, 2]);
+  const meA = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.deepEqual([meA.body.rank, meA.body.best, meA.body.api], [null, null, 2]);
+  // the same run again: answered, never a second row (nor a second marker row)
+  const again = await h.call('POST', '/v2/scores', { key: a.key, body: { run: wr } });
+  assert.deepEqual(again.body, { duplicate: true, flagged: false, boards: {}, api: 2 });
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM score_extra').get().n, 1);
+  // a relic run (Zeitdruck: the zone boss at 4:00, the second mini-boss at 3:00) counts on ALLZEIT with its relic
+  h.tick(21);
+  const rr = relicRun('rush', { time: 250, bossKilled: true, extracted: true, miniBossKills: 2, kills: 2000, heat: 2 });
+  const { mode, week, mutators, relic, ...asV1 } = rr;
+  assert.ok(checkRun(asV1, { now: h.now }).flags & FLAG.BOSS_TIME, 'judged like a normal run its zone boss came too early');
+  const r = await h.call('POST', '/v2/scores', { key: a.key, body: { run: rr } });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.flagged, Object.keys(r.body.boards), r.body.api], [false, ['alltime'], 2], 'its own schedule: not flagged');
+  const all2 = await h.call('GET', '/v1/leaderboard/top?board=alltime');
+  assert.deepEqual(all2.body.entries.map((e) => [e.name, e.relic]), [['Wochen_Fan', 'rush'], ['Allzeit_Eins', null]], 'the relic in the row');
+  assert.deepEqual(boardsOf(h, a.body.playerId), ['alltime', 'weekly-' + WEEK]);
+  assert.deepEqual(extraOf(h, a.body.playerId)[1], { mode: 'relic', week: null, mutators: null, relic: 'rush' });
+  // the stored list (list_cache) keeps no api and no plan: they are added to each answer
+  for (const row of raw.prepare('SELECT body FROM list_cache').all()) assert.ok(!/"api"|"plan"/.test(row.body), row.body);
+});
+
+test('2.2 C: a run with a marker of the v2 path gets 422 „path“ over v1 (never a normal run, never „version“), and a normal run gets it over v2', async () => {
+  const h = setupWeek();
+  const a = await register(h, 'Falscher_Weg');
+  for (const over of [{ mode: 'weekly' }, { week: WEEK }, { mutators: ['single'] }, { relic: 'rush' }, { mode: 'relic', relic: 'glass' }]) {
+    const res = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ endedAt: TW, ...over }) } });
+    assert.deepEqual([res.status, res.body.error, res.body.api], [422, 'path', 2], JSON.stringify(over));
+  }
+  for (const r of [weeklyRun(WEEK), relicRun('glass')]) assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: r } })).body.error, 'path', r.mode);
+  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores').get().n, 0, 'nothing written');
+  // null markers are no markers: a v1 run of another client that sends them empty is a normal run
+  const plain = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ endedAt: TW, mode: null, week: null, mutators: null, relic: null }) } });
+  assert.equal(plain.status, 200);
+  assert.deepEqual(Object.keys(plain.body.boards), ['alltime']);
+  assert.deepEqual(extraOf(h, a.body.playerId), [], 'a v1 run has no marker row');
+  h.tick(21);
+  for (const r of [run({ endedAt: TW }), run({ endedAt: TW, heat: 0, daily: true, day: dayOf(TW) }), run({ endedAt: TW, mode: 'normal' })]) {
+    const res = await h.call('POST', '/v2/scores', { key: a.key, body: { run: r } });
+    assert.deepEqual([res.status, res.body.error], [422, 'path'], JSON.stringify(r));
+  }
+  // MIN_VERSION still answers 'version' on both paths (2.2 E's forced update), nothing else does
+  h.env.MIN_VERSION = '2.3.0';
+  for (const p of ['/v1/scores', '/v2/scores']) {
+    const res = await h.call('POST', p, { key: a.key, body: { run: p === '/v1/scores' ? run({ endedAt: TW, version: '2.2.0' }) : weeklyRun(WEEK) } });
+    assert.deepEqual([res.status, res.body.error], [422, 'version'], p);
+  }
+});
+
+test('2.2 C: a weekly run off its plan row, with heat, as a daily, with a relic, below its row’s minVersion or of the week before last gets 422 „week“; a relic run that is not one gets „relic“', async () => {
+  const h = setupWeek();
+  const a = await register(h, 'Pruefling');
+  const plan = weekPlan(WEEK);
+  assert.ok(weekPlan(BEFORE), 'the week before last has a plan row: only its age refuses it');
+  const otherChar = Object.keys((await import('../src/config.js')).CONFIG.characters).find((c) => c !== plan.characterId);
+  const otherMut = ['single', 'elite', 'turbo', 'glasscannon'].find((m) => !plan.mutators.includes(m));
+  const cases = [
+    [{ characterId: otherChar }, 'another runner'],
+    [{ zoneIndex: (plan.zoneIndex + 1) % 4 }, 'another zone'],
+    [{ mutators: [otherMut] }, 'another mutator'],
+    [{ mutators: [...plan.mutators, otherMut] }, 'a mutator more'],
+    [{ mutators: [] }, 'no mutator'],
+    [{ mutators: null }, 'no list'],
+    [{ heat: 1 }, 'heat'],
+    [{ daily: true, day: dayOf(TW) }, 'as a daily'],
+    [{ relic: 'rush' }, 'with a relic'],
+    [{ version: '2.1.4' }, 'below the row’s minVersion (the worker’s MIN_VERSION allows it)'],
+    [{ week: BEFORE, ...(() => { const p = weekPlan(BEFORE); return { characterId: p.characterId, zoneIndex: p.zoneIndex, mutators: p.mutators }; })() }, 'the week before last'],
+    [{ week: NEXT, ...(() => { const p = weekPlan(NEXT); return { characterId: p.characterId, zoneIndex: p.zoneIndex, mutators: p.mutators }; })() }, 'next week'],
+    [{ week: '2026-12-22' }, 'no Monday'],
+    [{ week: null }, 'no week'],
+  ];
+  for (const [over, label] of cases) {
+    const r = weeklyRun(WEEK, over);
+    r.score = runScore(r);
+    const res = await h.call('POST', '/v2/scores', { key: a.key, body: { run: r } });
+    assert.deepEqual([res.status, res.body.error], [422, 'week'], label);
+  }
+  // last week still counts (a run ended late on Sunday, sent on Monday)
+  const late = await h.call('POST', '/v2/scores', { key: a.key, body: { run: weeklyRun(LAST) } });
+  assert.deepEqual(Object.keys(late.body.boards), ['weekly-' + LAST]);
+  h.tick(21);
+  for (const [over, label] of [
+    [{ relic: 'ghost' }, 'an unknown relic'],
+    [{ relic: 'single' }, 'a mutator id'],
+    [{ relic: '__proto__' }, 'no relic'],
+    [{ relic: null }, 'none'],
+    [{ week: WEEK }, 'with a week'],
+    [{ mutators: ['single'] }, 'with mutators'],
+    [{ heat: 0, daily: true, day: dayOf(TW) }, 'as a daily'],
+  ]) {
+    const res = await h.call('POST', '/v2/scores', { key: a.key, body: { run: relicRun('glass', over) } });
+    assert.deepEqual([res.status, res.body.error], [422, 'relic'], label);
+  }
+  assert.equal(h.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM scores').get().n, 1, 'only last week’s run');
+});
+
+test('2.2 C: the week’s lists and own rank for last, this and next week (UTC) – not the week before last', async () => {
+  const h = setupWeek();
+  const a = await register(h, 'Wochen_Leser');
+  for (const week of [LAST, WEEK, NEXT]) {
+    assert.equal((await h.call('GET', '/v1/leaderboard/top?board=weekly-' + week)).status, 200, week);
+    assert.equal((await h.call('GET', '/v1/leaderboard/me?board=weekly-' + week, { key: a.key })).status, 200, week);
+  }
+  for (const board of ['weekly-' + BEFORE, 'weekly-2026-12-22', 'weekly-', 'weekly']) {
+    const top = await h.call('GET', '/v1/leaderboard/top?board=' + board);
+    assert.deepEqual([top.status, top.body.error], [400, 'board'], board);
+    assert.equal((await h.call('GET', '/v1/leaderboard/me?board=' + board, { key: a.key })).status, 400, board);
+  }
+  // Monday 00:00 UTC: the new week begins, the one before last is gone
+  h.tick((Date.UTC(2026, 11, 28) - TW) / 1000);
+  assert.equal((await h.call('GET', '/v1/leaderboard/top?board=weekly-' + LAST)).status, 400, 'now the week before last');
+  assert.equal((await h.call('GET', '/v1/leaderboard/top?board=weekly-' + NEXT)).status, 200, 'now this week');
+});
+
+test('2.2 C: deleting the account leaves no row in score_extra – other players keep theirs', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const a = await register(h, 'Geht_Bald');
+  const b = await register(h, 'Bleibt_Hier');
+  await h.call('POST', '/v2/scores', { key: a.key, body: { run: weeklyRun(WEEK) } });
+  h.tick(21);
+  await h.call('POST', '/v2/scores', { key: a.key, body: { run: relicRun('glass') } });
+  h.tick(21);
+  await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ endedAt: h.now }) } });
+  await h.call('POST', '/v2/scores', { key: b.key, body: { run: relicRun('solo') } });
+  assert.equal(extraOf(h, a.body.playerId).length, 2);
+  assert.equal((await h.call('DELETE', '/v1/players/me', { key: a.key })).status, 200);
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM score_extra WHERE score_id NOT IN (SELECT score_id FROM scores)').get().n, 0, 'no marker row without its run');
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM scores WHERE player_id = ?').get(a.body.playerId).n, 0);
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM score_extra').get().n, 1, 'the other player’s stays');
+  assert.deepEqual(extraOf(h, b.body.playerId), [{ mode: 'relic', week: null, mutators: null, relic: 'solo' }]);
+});
+
+test('2.2 C: migration 0003 twice on a filled 2.1 database – players, scores, best_scores and rank_buckets stay exactly as they were', () => {
+  const live = readFileSync(new URL('../backend/schema.sql', import.meta.url), 'utf8') + '\n' + readFileSync(new URL('../backend/migrations/0002_quota.sql', import.meta.url), 'utf8');
+  const db = createD1(live); // the live database of 2.1: schema.sql and 0002
+  const raw = db.raw;
+  fill(raw, 400, (i) => (i * 7919) % 150000);
+  fill(raw, 60, (i) => i * 37, { board: 'daily-2026-12-22', prefix: 'd' });
+  const score = raw.prepare('INSERT INTO scores (player_id, run_id, score, zone, character, heat, time_s, kills, level, mini_bosses, boss, extracted, daily_day, version, flags, ended_at, created_at) VALUES (?, ?, ?, 0, ?, 0, 200, 400, 18, 1, 0, 0, NULL, ?, ?, ?, ?)');
+  for (let i = 0; i < 400; i += 3) score.run(`f-${String(i).padStart(6, '0')}`, 'run-' + i, 7100 + i, 'vex', '2.1.4', i % 7 === 0 ? 64 : 0, T0, T0);
+  raw.prepare("INSERT INTO list_cache (board, body, floor, at, gen) VALUES ('alltime', '{}', 5, ?, 3)").run(T0);
+  const dump = () => ['players', 'scores', 'best_scores', 'rank_buckets'].map((t) => JSON.stringify(raw.prepare(`SELECT * FROM ${t} ORDER BY 1, 2, 3`).all()));
+  const before = dump();
+  const migration = readFileSync(new URL('../backend/migrations/0003_weekly.sql', import.meta.url), 'utf8');
+  assert.ok(!/\bALTER\b|\bDROP\b|\bUPDATE\b|\bINSERT\b/i.test(migration.replace(/--.*$/gm, '')), 'only CREATE … IF NOT EXISTS and the emptied list cache');
+  raw.exec(migration);
+  assert.deepEqual(dump(), before, 'the first run changes no row');
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM list_cache').get().n, 0, 'the stored lists are rebuilt (with the relic per entry)');
+  raw.prepare("INSERT INTO score_extra (score_id, mode, week, mutators, relic) VALUES ((SELECT MIN(score_id) FROM scores), 'relic', NULL, NULL, 'glass')").run();
+  raw.exec(migration);
+  assert.deepEqual(dump(), before, 'a second run changes no row either');
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM score_extra').get().n, 1, 'and keeps the markers already there');
+  assert.equal(bucketDrift(raw), 0);
+  assert.ok(raw.prepare("SELECT 1 FROM pragma_index_list('score_extra') WHERE name = 'score_extra_week'").get(), 'the index for moderation by week');
+});
+
+test('2.2 C: the hourly sweep clears the lists of weeks before last week (and of dailies before yesterday), never this week’s or last week’s', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const put = raw.prepare("INSERT INTO list_cache (board, body, floor, at, gen) VALUES (?, '{}', 0, 1, 0)");
+  for (const board of ['alltime', 'weekly-2026-11-30', 'weekly-' + BEFORE, 'weekly-' + LAST, 'weekly-' + WEEK, 'weekly-' + NEXT, 'daily-' + dayOf(TW - 2 * 86400000), 'daily-' + dayOf(TW - 86400000), 'daily-' + dayOf(TW)]) put.run(board);
+  const worker = (await import('../backend/src/worker.js')).default;
+  await worker.scheduled({ scheduledTime: TW }, h.env, null);
+  const left = raw.prepare('SELECT board FROM list_cache ORDER BY board').all().map((r) => r.board);
+  assert.deepEqual(left, ['alltime', 'daily-' + dayOf(TW - 86400000), 'daily-' + dayOf(TW), 'weekly-' + LAST, 'weekly-' + WEEK, 'weekly-' + NEXT].sort());
+});
+
+test('2.2 C: quotas – a weekly or relic run writes no more rows than a daily run and reads about as many; a refused one writes nothing', async () => {
+  const h = setupWeek({ meter: true });
+  const cost = async (fn, best = false) => {
+    h.resetCost();
+    const res = await fn();
+    if (best) {
+      // each a new best on its board (ranked: the daily run counts on ALLZEIT too, so the relic run may be second) – a
+      // refusal (or a 404 of a worker without /v2) would cost nothing and prove nothing
+      assert.equal(res.status, 200);
+      assert.ok(Object.values(res.body.boards).every((b) => b.improved && b.rank >= 1), JSON.stringify(res.body));
+    }
+    return h.cost();
+  };
+  const d = await register(h, 'Daily_Lauf');
+  const w = await register(h, 'Wochen_Lauf');
+  const r = await register(h, 'Relikt_Lauf');
+  // each a first result: a new best on each of its boards, each with its rank (the dearest case)
+  const daily = await cost(() => h.call('POST', '/v1/scores', { key: d.key, body: { run: run({ endedAt: TW, heat: 0, daily: true, day: dayOf(TW) }) } }), true);
+  const weekly = await cost(() => h.call('POST', '/v2/scores', { key: w.key, body: { run: weeklyRun(WEEK) } }), true);
+  const relic = await cost(() => h.call('POST', '/v2/scores', { key: r.key, body: { run: relicRun('glass') } }), true);
+  assert.ok(weekly.written <= daily.written, `weekly ${JSON.stringify(weekly)} vs daily ${JSON.stringify(daily)}`);
+  assert.ok(relic.written <= daily.written, `relic ${JSON.stringify(relic)} vs daily ${JSON.stringify(daily)}`);
+  assert.ok(weekly.read <= daily.read + 10 && relic.read <= daily.read + 10, `reads: weekly ${weekly.read}, relic ${relic.read}, daily ${daily.read}`);
+  // a refused v2 run (422) costs no write; a list of the week from memory costs nothing
+  h.tick(21);
+  const refused = await cost(() => h.call('POST', '/v2/scores', { key: w.key, body: { run: weeklyRun(WEEK, { heat: 3 }) } }));
+  assert.equal(refused.written, 0);
+  await h.call('GET', '/v1/leaderboard/top?board=weekly-' + WEEK);
+  const again = await cost(() => h.call('GET', '/v1/leaderboard/top?board=weekly-' + WEEK));
+  assert.deepEqual(again, { read: 0, written: 0, statements: 0 }, 'the week’s list from memory');
+});
+
+test('2.2 C review M1: every top answer carries the time of its request (`now`) beside its list’s `at` – a list kept since Sunday 23:30 answers at Monday 00:10 with `now` 00:10', async () => {
+  const h = setup();
+  const SUN = Date.UTC(2026, 11, 13, 23, 30, 0); // a Sunday, 23:30 UTC
+  h.tick((SUN - h.now) / 1000);
+  const built = await h.call('GET', '/v1/leaderboard/top?board=alltime&n=1');
+  assert.equal(built.status, 200);
+  assert.deepEqual([built.body.at, built.body.now], [SUN, SUN]);
+  h.tick(10); // inside the isolate's memory (30 s)
+  const kept = await h.call('GET', '/v1/leaderboard/top?board=alltime&n=1');
+  assert.deepEqual([kept.body.at, kept.body.now], [SUN, SUN + 10000], 'from memory: the list of 23:30, the time of this request');
+  h.tick(40 * 60 - 10); // Monday 00:10 – the snapshot in list_cache is 40 minutes old and nothing changed: kept
+  const other = await h.call('GET', '/v1/leaderboard/top?board=alltime&n=1', { db: h.isolate() });
+  assert.deepEqual([other.body.at, other.body.now], [SUN, SUN + 40 * 60000], 'from list_cache: the list of 23:30, the time of this request');
+  assert.equal(new Date(other.body.now).getUTCDay(), 1, 'a Monday – the date check of the game (main.js serverNow) reads this');
+  // never stored: list_cache keeps the list as it was built
+  const row = h.env.DB.raw.prepare("SELECT body FROM list_cache WHERE board = 'alltime'").get();
+  assert.equal(JSON.parse(row.body).now, undefined);
+  assert.equal(JSON.parse(row.body).at, SUN);
+});
+
+test('2.2 C review L6: the moderation SQL of backend/README.md, run as written – releasing a normal, a daily, a weekly and a relic run puts each on its boards; unbanning puts back each board’s best and never a weekly run on ALLZEIT; a banned player’s released run stays off the boards until the unban (re-review N2)', async () => {
+  const h = setup();
+  const raw = h.env.DB.raw;
+  const blocks = [...readFileSync(new URL('../backend/README.md', import.meta.url), 'utf8').matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
+  /** The README's block that starts with the comment `marker`, each statement with `id` for every `?`. */
+  const runBlock = (marker, id) => {
+    const found = blocks.filter((b) => b.trim().startsWith(marker));
+    assert.equal(found.length, 1, 'one block ' + marker);
+    for (const part of found[0].split(/;\s*(?:\n|$)/)) {
+      const sql = part
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('--'))
+        .join('\n')
+        .trim();
+      if (sql) raw.prepare(sql).run(...Array((sql.match(/\?/g) || []).length).fill(id));
+    }
+  };
+  let seq = 0;
+  const T = h.now;
+  /** A judged run as the worker stores it (scores, and score_extra for a weekly or relic run). */
+  const add = (playerId, score, { day = null, flags = 64, extra = null, at = T + ++seq * 1000 } = {}) => {
+    const r = raw
+      .prepare('INSERT INTO scores (player_id, run_id, score, zone, character, heat, time_s, kills, level, mini_bosses, boss, extracted, daily_day, version, flags, ended_at, created_at) VALUES (?, ?, ?, 0, \'vex\', 0, 300, 100, 10, 1, 0, 0, ?, \'2.2.0\', ?, ?, ?)')
+      .run(playerId, 'run-' + seq, score, day, flags, at, at);
+    const id = Number(r.lastInsertRowid);
+    if (extra) raw.prepare('INSERT INTO score_extra (score_id, mode, week, mutators, relic) VALUES (?, ?, ?, ?, ?)').run(id, extra.mode, extra.week || null, extra.mutators || null, extra.relic || null);
+    return id;
+  };
+  const bests = (playerId) =>
+    Object.fromEntries(raw.prepare('SELECT board, best_score, score_id FROM best_scores WHERE player_id = ? ORDER BY board').all(playerId).map((r) => [r.board, [r.best_score, r.score_id]]));
+  const DAY = '2026-12-02';
+  const WK = '2026-11-30';
+  const weekly = { mode: 'weekly', week: WK, mutators: JSON.stringify(['single']) };
+  // releasing, one run after the other (every one held back: flags 64, on no board)
+  const a = (await register(h, 'Freigabe')).body.playerId;
+  const n = add(a, 1000);
+  const d = add(a, 2000, { day: DAY });
+  const w = add(a, 5000, { extra: weekly });
+  const r = add(a, 3000, { extra: { mode: 'relic', relic: 'glass' } });
+  assert.deepEqual(bests(a), {});
+  for (const id of [n, d, w, r]) runBlock('-- Freigeben', id);
+  assert.deepEqual(bests(a), { alltime: [3000, r], ['daily-' + DAY]: [2000, d], ['weekly-' + WK]: [5000, w] }, 'each run on its boards – the weekly one only on its week');
+  assert.equal(raw.prepare('SELECT COUNT(*) AS c FROM scores WHERE player_id = ? AND flags <> 0').get(a).c, 0);
+  // unbanning: the bests from the released runs – a held-back run never, a weekly run never on ALLZEIT, on a tie the
+  // earlier run (the worker keeps the first record)
+  const b = (await register(h, 'Gesperrt')).body.playerId;
+  const bd = add(b, 1500, { day: DAY, flags: 0 });
+  add(b, 1500, { flags: 0 }); // the same score, later: not the best
+  add(b, 1200, { flags: 0 });
+  add(b, 1400, { day: DAY, flags: 0 });
+  const bw = add(b, 9000, { extra: weekly, flags: 0 });
+  add(b, 1300, { extra: { mode: 'relic', relic: 'solo' }, flags: 0 });
+  add(b, 99999); // still held back
+  raw.prepare('UPDATE players SET banned = 1 WHERE player_id = ?').run(b);
+  raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run(b);
+  runBlock('-- Entsperren', b);
+  assert.equal(raw.prepare('SELECT banned FROM players WHERE player_id = ?').get(b).banned, 0);
+  assert.deepEqual(bests(b), { alltime: [1500, bd], ['daily-' + DAY]: [1500, bd], ['weekly-' + WK]: [9000, bw] });
+  // the lists follow by themselves (the triggers mark the snapshots)
+  h.tick(61);
+  const top = await h.call('GET', '/v1/leaderboard/top');
+  assert.deepEqual(top.body.entries.map((e) => [e.name, e.score]), [['Freigabe', 3000], ['Gesperrt', 1500]]);
+  // re-review N2: releasing a run of a player who is still banned only clears its flags – a board row would count in
+  // everyone’s rank and total while the list hides the player; the unban puts the run on its boards
+  const c = (await register(h, 'Noch_Gesperrt')).body.playerId;
+  raw.prepare('UPDATE players SET banned = 1 WHERE player_id = ?').run(c);
+  const cr = add(c, 2500, { day: DAY });
+  runBlock('-- Freigeben', cr);
+  assert.equal(raw.prepare('SELECT flags FROM scores WHERE score_id = ?').get(cr).flags, 0, 'released');
+  assert.deepEqual(bests(c), {}, 'on no board while banned');
+  runBlock('-- Entsperren', c);
+  assert.deepEqual(bests(c), { alltime: [2500, cr], ['daily-' + DAY]: [2500, cr] }, 'on its boards after the unban');
+});
+
+test('2.2 C review L1/L2: a week’s run is taken from the clock slack before its Monday (a device a few minutes fast plays it); a weekly run that ended before its Monday (minus that slack) is refused', async () => {
+  const SLACK = CONFIG.daily.clockSlackMs;
+  const NEXT = '2026-12-28'; // the Monday after WEEK
+  const monday = Date.parse(NEXT + 'T00:00:00Z');
+  assert.ok(weekPlan(NEXT), 'a plan row for ' + NEXT);
+  const h = setup();
+  const a = await register(h, 'Uhr_Vor');
+  // L1: Sunday, 3 minutes before the Monday – a device 4 minutes fast has started next week's row already
+  h.tick((monday - 3 * 60000 - h.now) / 1000);
+  const early = weeklyRun(NEXT, { endedAt: h.now + 4 * 60000 - 1000 });
+  const ok = await h.call('POST', '/v2/scores', { key: a.key, body: { run: early } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(Object.keys(ok.body.boards), ['weekly-' + NEXT]);
+  // earlier than the slack: still refused (never a week ahead of the server)
+  const b = await register(h, 'Uhr_Weit_Vor');
+  h.tick(-(SLACK / 1000));
+  const tooEarly = await h.call('POST', '/v2/scores', { key: b.key, body: { run: weeklyRun(NEXT, { endedAt: h.now }) } });
+  assert.deepEqual([tooEarly.status, tooEarly.body.error], [422, 'week']);
+  // L2: this week's run that ended before its Monday – no honest client sends that
+  const c = await register(h, 'Uhr_Zurueck');
+  h.tick((monday + 86400000 - h.now) / 1000); // Tuesday of NEXT
+  const before = await h.call('POST', '/v2/scores', { key: c.key, body: { run: weeklyRun(NEXT, { endedAt: monday - SLACK - 60000 }) } });
+  assert.deepEqual([before.status, before.body.error], [422, 'week'], 'ended before its week began');
+  h.tick(21); // the next run of the same player after its 20 s
+  const justBefore = await h.call('POST', '/v2/scores', { key: c.key, body: { run: weeklyRun(NEXT, { endedAt: monday - SLACK + 60000 }) } });
+  assert.equal(justBefore.status, 200, 'inside the slack (a clock set back by the network time during the run)');
+  // a run resumed after its week ended still counts for it while the server takes last week (no upper bound)
+  const d = await register(h, 'Fortgesetzt');
+  h.tick((monday + 8 * 86400000 - h.now) / 1000); // Tuesday of the week after NEXT
+  const resumed = await h.call('POST', '/v2/scores', { key: d.key, body: { run: weeklyRun(NEXT, { endedAt: h.now - 60000 }) } });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  assert.deepEqual(Object.keys(resumed.body.boards), ['weekly-' + NEXT]);
 });

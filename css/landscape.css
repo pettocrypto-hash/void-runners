@@ -799,6 +799,34 @@ html.vr-landscape .vr-rl-info {
   max-width: none;
 }
 
+/* 2.2 C weekly challenge: the DAILY window's tabs a slim row in the middle (the body keeps the height, SPIELEN stays
+   in the footer); the WOCHE tab in two columns – runner card beside the mutators, countdown beside the rules, the
+   tiers beside the board – so the tiers are seen without a long scroll at 360 px height */
+html.vr-landscape .vr-dl-tabs {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 3px;
+}
+
+html.vr-landscape .vr-dl-tab {
+  min-height: 32px;
+}
+
+html.vr-landscape .vr-dailys.is-week .vr-sheet-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* lead's browser check (09.12.2026, 740 × 360): rows as tall as their content – the body scrolls, so the grid has no
+     free space to grow auto rows, and the runner card (overflow hidden, a minimum of 0) reached over the countdown */
+  grid-auto-rows: max-content;
+  align-content: start;
+  align-items: start;
+  gap: 8px 12px;
+}
+
+html.vr-landscape .vr-dailys.is-week .vr-sheet-body > .vr-dl-score-rules {
+  grid-column: 1 / -1;
+}
+
 /* Battle pass: the status (level, XP, premium) on the left, the tier track scrolls on the right */
 html.vr-landscape .vr-pass .vr-sheet-body.is-flat {
   display: grid;

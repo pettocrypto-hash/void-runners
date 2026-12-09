@@ -312,11 +312,12 @@ test('2.1 skin order: every skin once – Werkslack first, the bonus skins at th
   assert.equal(order.length, SKIN_IDS.length);
   assert.deepEqual([...order].sort(), [...SKIN_IDS].sort(), 'every id exactly once');
   assert.equal(order[0], 'default');
-  // the end of the list, by what the bonus adds in total: the 10 % skins (three for damage, Plasmakern, Giftzahn),
+  // the end of the list, by what the bonus adds in total: the 10 % skins (three for damage, Plasmakern, Giftzahn and,
+  // since 2.2 – user decision 09.12.2026 – Veteran, Sturmreiter, Sturmläufer and Signalfeuer; ties in config order),
   // Sternenfeuer (15 %), then the 40 % skins – the two for money and, last of all, Großmeister
-  assert.deepEqual(order.slice(-9), ['holo', 'prismatic', 'worldbreaker', 'vexmaster', 'kraitmaster', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']);
+  assert.deepEqual(order.slice(-13), ['veteran', 'holo', 'stormrider', 'prismatic', 'stormrunner', 'worldbreaker', 'vexmaster', 'kraitmaster', 'beacon', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']);
   const firstBonus = order.findIndex((id) => bonusSum(id) > 0);
-  assert.equal(firstBonus, order.length - 9, 'no bonus skin before the last nine');
+  assert.equal(firstBonus, order.length - 13, 'no bonus skin before the last thirteen');
   for (let i = 0; i < firstBonus; i++) assert.equal(skinBonus(order[i]), null, order[i] + ' is a look only');
   for (let i = firstBonus + 1; i < order.length; i++) assert.ok(bonusSum(order[i]) >= bonusSum(order[i - 1]), order[i] + ' is not weaker than the one before');
   assert.ok(bonusSum(order[order.length - 1]) > bonusSum(order[firstBonus]), 'the strongest bonus is the last one');
@@ -337,7 +338,9 @@ test('2.1 skin order: credits by price, then the Battle Pass season by season, a
   const pass = plain.filter((id) => S[id].source === 'pass' || S[id].source === 'premium');
   assert.deepEqual(pass, SKIN_IDS.filter((id) => S[id].source === 'pass' || S[id].source === 'premium'));
   assert.deepEqual(pass.slice(0, 7), CONFIG.pass.themes[0].skins, 'season 1 first');
-  assert.deepEqual(plain.filter((id) => S[id].source === 'achievement'), ['veteran', 'stormrider', 'glitch', 'stormrunner']);
+  // 2.2 (user decision 09.12.2026): Veteran, Sturmreiter, Sturmläufer and Signalfeuer bring a bonus – among the
+  // looks only Störsignal is left of the achievement skins
+  assert.deepEqual(plain.filter((id) => S[id].source === 'achievement'), ['glitch']);
   assert.equal(plain[plain.length - 1], 'starter');
   // display only: the save and the id list keep the config order
   assert.deepEqual(SKIN_IDS, Object.keys(S));
@@ -353,12 +356,12 @@ test('2.1 skin order: the shop list and the menu bar follow it – also with pas
   assert.deepEqual(view, order.filter((id) => view.includes(id)), 'the shop list is a part of the order, in order');
   assert.ok(view.length < order.length, 'later pass seasons are left out');
   assert.equal(view[0], 'default');
-  assert.deepEqual(view.slice(-9), ['holo', 'prismatic', 'worldbreaker', 'vexmaster', 'kraitmaster', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']);
+  assert.deepEqual(view.slice(-13), ['veteran', 'holo', 'stormrider', 'prismatic', 'stormrunner', 'worldbreaker', 'vexmaster', 'kraitmaster', 'beacon', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']);
   // the menu bar: what the player owns, the best at the right end
   p.cosmetics.owned.push('solarflare', 'holo', 'veteran', 'synth', 'volt', 'starter', 'worldbreaker', 'sunset');
   selectSkin(p, 'holo');
   const m = menuModel(p, NOW);
-  assert.deepEqual(m.skins.map((k) => k.id), ['default', 'sunset', 'volt', 'synth', 'veteran', 'starter', 'holo', 'worldbreaker', 'solarflare']);
+  assert.deepEqual(m.skins.map((k) => k.id), ['default', 'sunset', 'volt', 'synth', 'starter', 'veteran', 'holo', 'worldbreaker', 'solarflare']); // 2.2: Veteran has a bonus
   assert.equal(m.skins.find((k) => k.selected).id, 'holo');
   // an owned pass skin of a later season stays listed, in its place
   const q = fresh();
@@ -366,7 +369,7 @@ test('2.1 skin order: the shop list and the menu bar follow it – also with pas
   q.cosmetics.owned.push(laterSkin, 'neonghost');
   const ids = skinsView(q, NOW).map((k) => k.id);
   assert.ok(ids.includes(laterSkin));
-  assert.ok(ids.indexOf(laterSkin) > ids.indexOf('ember') && ids.indexOf(laterSkin) < ids.indexOf('veteran'));
+  assert.ok(ids.indexOf(laterSkin) > ids.indexOf('ember') && ids.indexOf(laterSkin) < ids.indexOf('glitch')); // 2.2: the look-only achievement skin
 });
 
 test('2.1 skin order: read from CONFIG – a look-only skin that gets the strongest bonus moves to the very end', () => {
@@ -377,7 +380,7 @@ test('2.1 skin order: read from CONFIG – a look-only skin that gets the strong
     S.sunset.bonus = { damage: 0.5, maxHp: 0.5 };
     assert.equal(skinOrder()[SKIN_IDS.length - 1], 'sunset');
     S.sunset.bonus = { damage: 0.05 };
-    assert.deepEqual(skinOrder().slice(-10), ['sunset', ...['holo', 'prismatic', 'worldbreaker', 'vexmaster', 'kraitmaster', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']], 'the weakest bonus opens the group');
+    assert.deepEqual(skinOrder().slice(-14), ['sunset', ...['veteran', 'holo', 'stormrider', 'prismatic', 'stormrunner', 'worldbreaker', 'vexmaster', 'kraitmaster', 'beacon', 'novamaster', 'neonghost', 'solarflare', 'grandmaster']], 'the weakest bonus opens the group');
     S.sunset.bonus = { damage: 'viel' };
     assert.equal(skinOrder()[1], 'sunset', 'a broken bonus is no bonus');
   } finally {

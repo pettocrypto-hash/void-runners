@@ -5,8 +5,10 @@
 // relic stronger than its range. world.rules is null for a normal run, for the daily (older versions post to the
 // same daily boards) and for an unknown id – the simulation checks no unlock (meta/relics.js does). Every consumer
 // tests world.rules first, so a run without a relic takes exactly the paths of 2.1.4 (tests/run-golden.test.mjs).
-// The weekly challenge will build on the same keys. Imports only the config: world.js, stats.js, upgrades.js,
-// hazards.js, extraction.js, bosses.js and snapshot.js use it without an import cycle.
+// 2.2 C: the weekly challenge plays on the same keys – buildWeekRules merges the rules of a week's mutators
+// (CONFIG.weekly.mutators) into one such object, with id 'week:' + the mutator ids. Imports only the config:
+// world.js, stats.js, upgrades.js, hazards.js, extraction.js, bosses.js, spawner.js, enemies.js, pickups.js and
+// snapshot.js use it without an import cycle.
 //
 //   maxHp, damage   factors on the final stat, before the clamp (stats.js; CONFIG.stats.min still holds)
 //   cooldown        weapon cooldown factor after the clamp, like a skin's (stats.js)
@@ -18,6 +20,9 @@
 //   portalLife      s a normal portal stays open, 0 = CONFIG.portal.life (extraction.js; the golden one keeps finalLife)
 //   bossAt          s of the zone boss, 0 = CONFIG.bosses.zoneAt (zoneBossAt: bosses.js, extraction.js)
 //   miniFirstAt     s of the first mini-boss, 0 = CONFIG.bosses.miniFirstAt (world.js)
+//   eliteMul        2.2 C: the director's elite chance × this, after its cap (spawner.js), whole 1–4; the elite's
+//                   credit bonus roll ÷ this (pickups.js), so more elites never pay more
+//   enemySpeed      2.2 C: normal enemies and their shots × this, 1–1.5 (enemies.js); bosses keep mods.speed
 import { CONFIG } from '../config.js';
 
 // the neutral rules, in world.rules key order (after `id`)
@@ -33,6 +38,8 @@ const NEUTRAL = Object.freeze({
   portalLife: 0,
   bossAt: 0,
   miniFirstAt: 0,
+  eliteMul: 1, // 2.2 C (ELITE-JAGD)
+  enemySpeed: 1, // 2.2 C (TURBO-HORDE)
 });
 const KEYS = Object.freeze(Object.keys(NEUTRAL));
 
@@ -82,6 +89,10 @@ function accept(k, v) {
       return int(v) && v >= P.firstAt && v < B.zoneAt && (v - P.firstAt) % P.interval === 0 ? v : undefined;
     case 'miniFirstAt':
       return num(v) && v > 0 && v <= B.miniFirstAt ? v : undefined;
+    case 'eliteMul':
+      return int(v) && v >= 1 && v <= 4 ? v : undefined;
+    case 'enemySpeed':
+      return inRange(v, 1, 1.5) ? v : undefined;
     default:
       return undefined;
   }
@@ -104,6 +115,62 @@ export function buildRules(id, opts) {
     out[k] = v === undefined ? NEUTRAL[k] : v;
   }
   return out;
+}
+
+// 2.2 C (user decision F1): the lowest share of its credits a weekly run banks (world.mods.pay). The shell passes
+// meta/weekly.weeklyPay (a ratio of two zone credit factors, at least about 0.67, so never near it); this only
+// bounds a broken value – a weekly run never banks more than a normal run there, and never nothing.
+export const WEEK_PAY_MIN = 0.05;
+const WEEK_FORM = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 2.2 C: world.rules of a weekly run with the mutators `ids` (1 or 2 ids of CONFIG.weekly.mutators.order, in the
+ * order of the week's plan row) – a fresh object { id: 'week:' + ids.join('+'), ...every rule key, creditFill: false }.
+ * Each mutator's rules go through the same checks as a relic's (a bad value is the neutral one). creditFill is false
+ * in every week, whatever the mutators: a complete build gets the heal card alone, so no mutator pays a filler more
+ * than another (PLAN-2.2.md C, risk R5). Null for anything but such a list: empty, more than 2 ids, a non-string,
+ * an unknown or a repeated id, a relic id, a mutator without a rules object, two mutators that set the same key.
+ */
+export function buildWeekRules(ids) {
+  const M = CONFIG.weekly ? CONFIG.weekly.mutators : null;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 2 || M === null || typeof M !== 'object' || !Array.isArray(M.order)) return null;
+  const set = {};
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (typeof id !== 'string' || !M.order.includes(id) || !own(M, id) || own(CONFIG.relics, id) || ids.indexOf(id) !== i) return null;
+    const def = M[id];
+    const src = def !== null && typeof def === 'object' ? def.rules : null;
+    if (src === null || typeof src !== 'object' || Array.isArray(src)) return null;
+    for (const k of Object.keys(src)) {
+      if (own(set, k)) return null; // two mutators on one rule: which one wins would be a guess
+      set[k] = src[k];
+    }
+  }
+  const out = { id: `week:${ids.join('+')}` };
+  for (let i = 0; i < KEYS.length; i++) {
+    const k = KEYS[i];
+    const v = own(set, k) ? accept(k, set[k]) : undefined;
+    out[k] = v === undefined ? NEUTRAL[k] : v;
+  }
+  out.creditFill = false;
+  return out;
+}
+
+/**
+ * 2.2 C: what createWorld keeps of opts.weekly – { week, mutators } (a fresh copy, no other key) or null when it
+ * is no weekly run: not an object, a week that is not of the form 'YYYY-MM-DD' (meta/weekplan.js checks it is a
+ * Monday of the plan; the simulation knows no calendar) or mutators buildWeekRules refuses.
+ */
+export function weekOf(o) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o)) return null;
+  if (typeof o.week !== 'string' || !WEEK_FORM.test(o.week)) return null;
+  if (buildWeekRules(o.mutators) === null) return null;
+  return { week: o.week, mutators: o.mutators.slice() };
+}
+
+/** 2.2 C: world.mods.pay of a weekly run – `v` within [WEEK_PAY_MIN, 1]; anything but a finite number is 1. */
+export function weekPay(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(WEEK_PAY_MIN, v)) : 1;
 }
 
 /** s of the zone boss in this run: the relic's bossAt (Zeitdruck), else CONFIG.bosses.zoneAt. */

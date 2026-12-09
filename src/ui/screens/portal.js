@@ -11,6 +11,8 @@
 // model.final (portal left by the zone boss) switches to the gold "ZONE GESCHAFFT" variant.
 // model.daily: heat stays, so instead of the heat note the screen names the extraction's daily
 // points (CONFIG.daily.score.extract, "Extrahieren: +3.000 Punkte").
+// 2.2 C: model.weekly (truthy: a weekly run, never together with daily – the daily wins) – the mark WOCHE in the
+// kicker; heat stays there too, and the week's points are the daily's, so the same "Heat bleibt" and points note.
 
 import { hasIcon, icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtHeat, fmtInt, fmtPct, h, isPrimaryPress, nbsp, now, pointInside } from '../dom.js';
@@ -114,13 +116,15 @@ export function createPortal(layer, ctx) {
   /** Fields the screen shows: an identical re-send (e.g. every frame) keeps the open screen as is. */
   function sigOf(m) {
     const t = m.nextThreat && typeof m.nextThreat === 'object' ? m.nextThreat : null;
-    return [m.credits, m.keepExtract, m.keepDeath, m.retentionPct, m.heat, m.heatAfterExtract, m.heatAfterDeath, m.final ? 1 : 0, m.index, m.daily ? 1 : 0, Math.floor(Number(m.time) || 0),
+    return [m.credits, m.keepExtract, m.keepDeath, m.retentionPct, m.heat, m.heatAfterExtract, m.heatAfterDeath, m.final ? 1 : 0, m.index, m.daily ? 1 : m.weekly ? 2 : 0, Math.floor(Number(m.time) || 0),
       t ? t.kind + ':' + t.name + ':' + Math.ceil(Number(t.inSeconds) || 0) : '', typeof m.capText === 'string' ? m.capText : ''].join('|');
   }
 
   function render(m) {
     const final = !!m.final;
-    const daily = !!m.daily;
+    // 2.2 C: a weekly run plays like the daily here (heat stays, points), with its own mark
+    const week = !m.daily && !!m.weekly;
+    const daily = !!m.daily || week;
     const credits = Math.max(0, Math.floor(num(m.credits)));
     const keepExtract = Math.max(0, Math.floor(num(m.keepExtract, credits)));
     let pct = num(m.retentionPct, NaN);
@@ -142,7 +146,7 @@ export function createPortal(layer, ctx) {
       '<div class="vr-backdrop" aria-hidden="true"><span class="vr-portal-swirl"></span></div>' +
       '<div class="vr-portal-in">' +
       '<header class="vr-portal-head">' +
-      `<div class="vr-portal-kicker">${kicker}${daily ? `<i class="vr-daily-tag">${t('DAILY CHALLENGE')}</i>` : ''}</div>` +
+      `<div class="vr-portal-kicker">${kicker}${week ? `<i class="vr-daily-tag is-week">${t('WOCHE')}</i>` : daily ? `<i class="vr-daily-tag">${t('DAILY CHALLENGE')}</i>` : ''}</div>` +
       `<h2 class="vr-portal-title">${t('NOCH EINE MINUTE?')}</h2>` +
       `<p class="vr-portal-sub">${sub}</p>` +
       '</header>' +

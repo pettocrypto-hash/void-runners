@@ -63,6 +63,15 @@ export default {
   'MORGEN WIEDER': 'BACK TOMORROW',
   'Versuch': 'attempt',
   'Versuche': 'attempts',
+  // 2.2 C weekly challenge: the WOCHE tab of the DAILY window (also the portal's mark)
+  'WOCHE': 'WEEK',
+  'Diese Woche für alle': 'This week for everyone',
+  'Mutatoren der Woche': 'This week\'s mutators',
+  'Stufen der Woche': 'This week\'s tiers',
+  'erreicht': 'reached',
+  'Jede Stufe zahlt einmal pro Woche.': 'Each tier pays once a week.',
+  'Bestenliste der Woche': 'This week\'s leaderboard',
+  'Noch kein Versuch diese Woche.': 'No attempt this week yet.',
 
   // missions (screens/missions.js)
   'Missionen': 'Missions',
@@ -139,6 +148,8 @@ export default {
   'Zu viele Versuche – kurz warten': 'Too many tries – wait a moment',
   'Zu viele Anmeldungen aus deinem Netz – in {0} Min. nochmal': 'Too many sign-ups from your network – try again in {0} min',
   'Rangliste ist gerade nicht verfügbar': 'Leaderboard unavailable right now',
+  // 2.2 C: the server's weekly plan differs from the app's
+  'Der Server spielt diese Woche einen anderen Plan – nach einem Update passt es wieder.': 'The server plays a different plan this week – an update brings them back in line.',
   'Gerade nicht erreichbar – später nochmal': 'Can\'t connect right now – try again later',
   'Weltweite Bestenliste – wähle deinen öffentlichen Namen.': 'Worldwide leaderboard – choose your public name.',
   'Dein Online-Profil gibt es auf dem Server nicht mehr. Wähle einen Namen – deine wartenden Ergebnisse kommen dann ins neue Profil.': 'Your online profile no longer exists on the server. Choose a name – your waiting results then go to the new profile.',

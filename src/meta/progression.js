@@ -19,6 +19,8 @@
 //                 passSeason: null | { endedSeason, season, granted }   (a season ended meanwhile:
 //                                                     its open rewards were paid automatically),
 //                 daily: recordDaily(…) | null       (daily runs: score, best, rank, board, reward),
+//                 weekly: recordWeekly(…) | null     (2.2 C, weekly runs: score, best, rank, board, tiers, reward –
+//                                                     the tier credits are in bonusCredits, never in credits),
 //                 notes: [{ text, kind, icon }]      the first-death explanation (kind 'explain', only
 //                                                     with opts.hints) + nearMissNotes (≤ 3),
 //                 adDouble: { available, credits, done },   "CREDITS VERDOPPELN": available when the
@@ -96,6 +98,11 @@
 //   when it extracted after the zone boss fell and the relic acts in that zone (relics.relicActiveIn: Sturmfront not
 //   in ION-STURM); a death, a given-up run or an extraction before the boss wins nothing. Otherwise a relic run counts
 //   like any run: credits, heat, records, missions, mastery and achievements as without it – no bonus.
+// - 2.2 C weekly challenge (meta/weekly.js): a run with summary.weekly (a week key, never with daily) keeps heat like
+//   the daily (heatCap null, no heat notes), shows no first-death explanation and is no daily run (stats.dailyRuns);
+//   records, missions, mastery, pass, achievements and the zone unlock count as for the daily. Its tiers are paid by
+//   recordWeekly before the achievements (reward.weekly, booked in bonusCredits); CREDITS VERDOPPELN and the booster
+//   act on reward.credits only – the run's own credits, never the tier reward.
 // - lastRunId = summary.runId (2.0: also the newest entry of recentRunIds), updatedAt = now, lastSeenAt
 //   follows.
 import { CONFIG } from '../config.js';
@@ -112,6 +119,8 @@ import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { addRelicWin, relicActiveIn, relicMark, runRelicOf, unlockedRelics } from './relics.js';
 import { grantReward } from './rewards.js';
+import { recordWeekly } from './weekly.js';
+import { isWeekKey } from './weekplan.js';
 import { abilityIds, abilityUnlocked, creditsOf, deathRetention, zoneHeatMax, zonesUnlockedOf } from './shop.js';
 
 export const RECORD_KEYS = Object.freeze(['time', 'kills', 'level', 'combo', 'credits']);
@@ -305,6 +314,7 @@ export function applyRunResult(profile, summary, opts) {
     passTier: 0,
     passSeason: null,
     daily: null,
+    weekly: null, // 2.2 C: recordWeekly's result for a weekly run
     notes: [],
     adDouble: { available: false, credits: 0, done: false },
     relic: null, // 2.2: the relic the run wore (results mark) | null
@@ -331,6 +341,8 @@ export function applyRunResult(profile, summary, opts) {
 
   const extracted = summary.outcome === 'extracted';
   const daily = summary.daily === true;
+  // 2.2 C: a weekly run – the daily flag wins (a run is never both); heat, notes and dailyRuns as below
+  const weekly = !daily && isWeekKey(summary.weekly);
   const kept = keptCredits(summary);
   const time = seconds(summary.time);
   const bossKilled = summary.bossKilled === true || summary.zoneCleared === true;
@@ -353,8 +365,9 @@ export function applyRunResult(profile, summary, opts) {
 
   // heat
   const bossDone = summary.zoneCleared === true || summary.bossKilled === true; // 2.1.3: heat needs the zone boss
-  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily, zoneIndex, bossDone);
-  reward.heatCap = daily || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
+  // 2.2 C: a weekly run plays at heat 0 like the daily and keeps the profile's heat like it
+  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily || weekly, zoneIndex, bossDone);
+  reward.heatCap = daily || weekly || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
   profile.heat = reward.heatAfter;
   profile.bestHeat = Math.max(clampHeat(profile.bestHeat), reward.heatAfter);
 
@@ -421,6 +434,8 @@ export function applyRunResult(profile, summary, opts) {
   // stage 3: missions, daily, collection, pass, achievements (after stats, records and collection)
   reward.missions = applyRunToMissions(profile, summary, t);
   if (daily) reward.daily = recordDaily(profile, summary, t);
+  // 2.2 C: board and tiers of the week, before the achievements (Wochenheld counts tierWeeks)
+  if (weekly) reward.weekly = recordWeekly(profile, summary, t);
   reward.collectionNew = updateCollection(profile, summary);
   // 2.1: mastery XP for the run's runner and the weapons held at its end – once per run (a booked run id
   // never gets here again), from the summary alone: no ad, booster or purchase adds to it
@@ -473,13 +488,15 @@ export function applyRunResult(profile, summary, opts) {
   // 2.1: an extraction that the zone's heat cap kept from raising heat says why – the next zone is the way up.
   // 2.1 review: so does a death above the cap – the results show the run's heat and „Heat bleibt 8“, and
   // without the reason that read like a bug (heatCapText is null wherever a death costs heat as ever)
-  if (!daily && reward.heatAfter === heatBefore) {
+  if (!daily && !weekly && reward.heatAfter === heatBefore) {
     // 2.1.3: the cap's reason first (beating the boss would not help there), else the missing boss
     const capText = heatCapText(heatBefore, zoneIndex) || (extracted ? heatBossText(bossDone) : null);
     if (capText) reward.notes.push({ text: capText, kind: 'info', icon: 'heat' });
   }
 
-  const explain = o.hints === true ? deathExplanation(profile, summary) : null;
+  // 2.2 C: not after a weekly run (plan C §4, like the daily): the one-time explanation belongs to the first death in
+  // a normal run, where the player chose runner, zone and heat himself
+  const explain = o.hints === true && !weekly ? deathExplanation(profile, summary) : null;
   if (explain) reward.notes.push(explain);
   for (const n of nearMissNotes(profile, summary, reward)) reward.notes.push(n);
   return reward;

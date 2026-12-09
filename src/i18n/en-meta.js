@@ -196,5 +196,12 @@ export default {
   'Freischalten: Erfolg „{0}“': 'Unlock: achievement “{0}”',
   'Im Ion-Sturm ohne Wirkung': 'No effect in the Ion Storm',
   'Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.': 'No credit bonus: heat, mastery and credits as in any run.',
-  'Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.': 'Relic runs do not go on the global leaderboard. The daily is always played without a relic.',
+  'Daily und Woche spielen immer ohne Relikt.': 'The daily and the weekly challenge are always played without a relic.', // 2.2 C
+  'Nicht in der globalen Rangliste': 'Not on the global leaderboard', // 2.2 C: a relic without RELIC_LIMITS (Stille)
+  // meta/weekly.js, meta/views.js – 2.2 C weekly challenge ({0} day, {1} month of the week's Monday)
+  'WOCHE {0}.{1}.': 'WEEK {1}/{0}',
+  'Ein Run von mindestens {0}': 'A run of at least {0}',
+  'Überlebe {0} oder extrahiere ab Portal {1}': 'Survive {0} or extract from portal {1} on',
+  'beliebig viele Versuche': 'unlimited attempts',
+  'schon erhalten': 'already received',
 };

@@ -491,4 +491,17 @@ export default {
   'Stiller Jäger': 'Silent Hunter',
   'Sturmrufer': 'Stormcaller',
   'Zeitbrecher': 'Timebreaker',
+  // 2.2 C: weekly challenge – mutators, the achievement and its skin
+  'EINZELKÄMPFER': 'LONE FIGHTER',
+  'Nur ein Waffenplatz: deine Startwaffe': 'One weapon slot only: your start weapon',
+  'ELITE-JAGD': 'ELITE HUNT',
+  'Dreimal so viele Elite-Gegner': 'Three times as many elite enemies',
+  'TURBO-HORDE': 'TURBO HORDE',
+  'Gegner und ihre Geschosse 20 % schneller': 'Enemies and their shots 20% faster',
+  'GLASKANONE': 'GLASS CANNON',
+  '+75 % Schaden, -40 % HP': '+75% damage, -40% HP',
+  'Wochenheld': 'Hero of the Week',
+  'Erreiche in vier Wochen Stufe 3 der Wochen-Herausforderung.': 'Reach tier 3 of the weekly challenge in four weeks.',
+  'Signalfeuer': 'Signal Fire',
+  'Signalrot mit Fliederspur – vier Wochen auf Stufe 3.': 'Signal red with a lilac trail – four weeks at tier 3.',
 };

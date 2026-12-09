@@ -193,6 +193,7 @@ export default {
   'Pause': 'Pause',
   'Punkte {0}': 'Points {0}',
   'Bestwert heute {0}': 'Best today {0}',
+  'Bestwert der Woche {0}': 'Best this week {0}', // 2.2 C: the pause in a weekly run
   'PAUSE': 'PAUSED',
   'Du behältst nur {0} deiner Credits': 'You keep only {0} of your Credits',
   'WEITER': 'CONTINUE',
@@ -241,6 +242,8 @@ export default {
   'Tagesbelohnung': 'Daily reward',
   '+{0} Pass-XP': '+{0} Pass XP',
   'DAILY-ERGEBNIS': 'DAILY RESULT',
+  'WOCHEN-ERGEBNIS': 'WEEKLY RESULT', // 2.2 C: the results' weekly card
+  'WOCHEN-HERAUSFORDERUNG': 'WEEKLY CHALLENGE', // 2.2 C: the results' kicker in a weekly run
   'NEUER BESTWERT': 'NEW BEST',
   'Punkte': 'Points',
   '+{0} XP': '+{0} XP',

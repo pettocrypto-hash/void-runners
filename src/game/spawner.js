@@ -78,6 +78,10 @@ export function updateDirectorValues(world) {
   }
   const ec = CONFIG.elite;
   d.eliteChance = t < ec.minTime ? 0 : Math.min(ec.maxChance, ec.baseChance + (ec.chancePerMin * t) / 60);
+  // 2.2 C (ELITE-JAGD): × rules.eliteMul after the cap – only the threshold moves; rollElite still draws once per
+  // group, so the same groups of the same types come, just more of them elite
+  const R = world.rules;
+  if (R && R.eliteMul > 1) d.eliteChance *= R.eliteMul;
 }
 
 /**

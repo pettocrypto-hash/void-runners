@@ -15,7 +15,7 @@ import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
 import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
-import { buildRules } from './rules.js';
+import { buildRules, buildWeekRules, weekOf, weekPay } from './rules.js';
 
 /**
  * 2.1: the highest heat a run in `zone` plays at (zone.heatMax, never above CONFIG.heat.max; a zone without one:
@@ -77,19 +77,45 @@ function heatMods(zone, zoneIndex, heat, daily) {
     }),
     // 2.1.2: what a credit source pays (kill drops: pickups.dropCredit, boss caches and chests, credit cards). 1
     // outside the daily; the daily rolls its drops as in 2.1.0 and pays what a normal run in that zone pays
-    // (CONFIG.daily.runPay) – in whole credits, so nothing picked up ever shows „+0"
+    // (CONFIG.daily.runPay) – in whole credits, so nothing picked up ever shows „+0"; 2.2 C: createWorld sets a
+    // weekly run's own pay over this 1 (opts.weekly.pay, user decision F1)
     pay: daily ? (CONFIG.daily.runPay ?? 1) * ((zone.creditMul ?? 1) / (zone.dailyCreditMul ?? zone.creditMul ?? 1)) : 1,
   };
 }
 
 /**
+ * 2.2 C QA (user decision C1: a week pays at most what the player's highest open zone pays): the zone boss's cache
+ * and chest pay by its toughness (mods.bossPay, 2.1.2), not by the zone's creditMul – so mods.pay alone let a week
+ * above the highest open zone pay more for its boss than the boss of that zone (zone 2: 108 instead of 80 credits).
+ * The boss's mods.bossPay of a weekly run: what makes its cache and chest (× mods.credits × mods.pay) at most what the
+ * zone boss of `payZone` pays in a normal run at heat 0; never more than its own. No cap without a payZone below
+ * the week's zone (the zone is open: pay is 1 there anyway).
+ */
+function weekBossPay(mods, zoneIndex, payZone) {
+  const own = mods.bossPay ?? 1;
+  if (!Number.isInteger(payZone) || payZone < 0 || payZone >= zoneIndex) return own;
+  const top = heatMods(CONFIG.zones[payZone], payZone, 0, false);
+  const cap = (top.credits * (top.bossPay ?? 1)) / (mods.credits * (mods.pay ?? 1));
+  return Number.isFinite(cap) && cap > 0 && cap < own ? cap : own;
+}
+
+/**
  * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
- *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null, relic = null }
+ *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null, relic = null, weekly = null }
  * heat (2.1): a run plays at most at its zone's heat cap (CONFIG.zones[i].heatMax); world.heat, the run summary
  *   and everything derived from them carry that heat, not the heat passed in.
  * relic (2.2, PLAN-2.2.md §2): a CONFIG.relics id → world.rules (game/rules.js buildRules: plain numbers, a fresh
  *   object) and summary.relic. Ignored in the daily and for anything that is not a relic id (world.rules null, the
  *   run as without it); the simulation checks no unlock (meta/relics.js runRelic does).
+ * weekly (2.2 C, PLAN-2.2.md C): { week: 'YYYY-MM-DD', mutators: [1–2 CONFIG.weekly.mutators ids], pay, payZone } – the
+ *   weekly challenge. Fair like the daily (heat 0, no meta bonuses, no relic: world.rules = buildWeekRules(mutators)), but
+ *   in the world of a normal run (zone step, CONFIG.xp, credit flow, bossScale) – world.daily stays false, so no
+ *   daily path changes. mods.pay = pay within [WEEK_PAY_MIN, 1] (user decision F1: the shell's meta/weekly.weeklyPay
+ *   – a week in a zone above the player's best pays what that best zone pays), 1 when pay is not a number. payZone
+ *   (2.2 C QA): the player's highest open zone (meta/weekly.weeklyPayZone) – the zone boss of a week above it pays
+ *   at most what that zone's boss pays (weekBossPay); no cap when it is missing or not below the week's zone.
+ *   Ignored in the daily; garbage (another week form, refused mutators) is no weekly run: world.weekly null and
+ *   the run plays as without the option (main.js never starts such a run).
  * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
  *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id],
  *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1),
@@ -147,14 +173,22 @@ export function createWorld(opts = {}) {
   const characterId = CONFIG.characters[opts.characterId] ? opts.characterId : 'vex';
   const zoneIndex = Math.max(0, Math.min(CONFIG.zones.length - 1, opts.zoneIndex | 0));
   const daily = !!opts.daily;
+  // 2.2 C: the weekly challenge – never together with the daily (the daily keeps every rule of its own)
+  const weekly = daily ? null : weekOf(opts.weekly);
   const zone = CONFIG.zones[zoneIndex];
   // 2.1: at most the zone's heat cap, whatever heat the profile carries (world.heat is what the run plays at)
   // (2.1 review: whole and finite like the meta layer's runHeat – 2.5 played as 2.5 and Infinity as the cap)
   const rawHeat = Math.floor(Number(opts.heat));
-  const heat = daily || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
-  const meta = daily ? null : opts.meta || null;
-  // 2.2 relics: the run's rules – null for a normal run, the daily and a garbage id (every consumer tests for it)
-  const rules = buildRules(opts.relic, { daily });
+  const heat = daily || weekly !== null || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
+  const meta = daily || weekly !== null ? null : opts.meta || null;
+  // 2.2 relics: the run's rules – null for a normal run, the daily and a garbage id (every consumer tests for it);
+  // 2.2 C: a weekly run plays its mutators' rules and never a relic
+  const rules = weekly !== null ? buildWeekRules(weekly.mutators) : buildRules(opts.relic, { daily });
+  const mods = heatMods(zone, zoneIndex, heat, daily);
+  if (weekly !== null) {
+    mods.pay = weekPay(opts.weekly.pay); // 2.2 C (F1): × every credit as it is banked
+    mods.bossPay = weekBossPay(mods, zoneIndex, opts.weekly.payZone); // 2.2 C QA: … and its zone boss as well
+  }
   const rng = new RNG(seed);
   const pools = createEnemyPools();
   const enemyKills = {};
@@ -189,11 +223,12 @@ export function createWorld(opts = {}) {
     zone,
     heat,
     daily,
+    weekly, // 2.2 C: null or { week: 'YYYY-MM-DD', mutators: [ids] } – the weekly challenge (rules: its mutators)
     characterId,
     character: CONFIG.characters[characterId],
     meta,
     rules, // 2.2 relics (game/rules.js): null or { id, maxHp, damage, cooldown, weaponSlots, … } – never in world.mods
-    mods: heatMods(zone, zoneIndex, heat, daily),
+    mods,
     player: createPlayer(characterId, opts.skin),
     enemies: pools.enemies,
     bullets: createBulletPool(),
@@ -383,6 +418,8 @@ function deathContext(world) {
 /**
  * RunSummary (§5.8 + §13.2 + §14.3). A run that has not ended yet reports outcome 'dead'.
  * 2.2 relics: + relic (the CONFIG.relics id) – only when one was worn: the daily replay compares the whole summary.
+ * 2.2 C: + weekly (the week, 'YYYY-MM-DD') and mutators (their ids, a copy) – only in a weekly run, which has no relic
+ *   (its world.rules are the mutators' – summary.relic would name 'week:…').
  */
 export function getRunSummary(world) {
   const outcome = world.state === 'extracted' ? 'extracted' : 'dead';
@@ -431,7 +468,10 @@ export function getRunSummary(world) {
     abilitiesUsed: { ...world.abilities.used }, // 2.0 Phase 5: { nova, dash, storm } uses this run
     deathContext: outcome === 'dead' ? deathContext(world) : null, // stage 3 (near-miss notes)
   };
-  if (world.rules) out.relic = world.rules.id;
+  if (world.weekly) {
+    out.weekly = world.weekly.week;
+    out.mutators = world.weekly.mutators.slice();
+  } else if (world.rules) out.relic = world.rules.id;
   return out;
 }
 

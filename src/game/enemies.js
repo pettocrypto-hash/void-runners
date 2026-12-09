@@ -134,6 +134,10 @@ export function spawnEnemy(world, type, x, y, elite = false, child = false, pare
   let hp = c.hp * d.hpMul * m.hp;
   let r = c.radius;
   let speed = c.speed * m.speed;
+  // 2.2 C (TURBO-HORDE): normal enemies (splitter children and boss summons too) × rules.enemySpeed; the bosses
+  // (spawnBossEntity, bosses.js mods.speed) keep their pace
+  const es = world.rules ? world.rules.enemySpeed : 1;
+  if (es > 1) speed *= es;
   let dmg = c.damage * d.dmgMul * m.damage;
   let xp = c.xp * m.xp; // zone.xpMul (world.mods.xp); fractional XP is fine (crystals store floats)
   let credit = c.credit;
@@ -472,7 +476,8 @@ export function updateEnemies(world, dt) {
         e.teleAngle = Math.atan2(ny, nx);
         e.teleLen = 46;
         if (e.cdT <= 0) {
-          const bs = c.bulletSpeed * world.mods.speed;
+          let bs = c.bulletSpeed * world.mods.speed;
+          if (world.rules && world.rules.enemySpeed > 1) bs *= world.rules.enemySpeed; // 2.2 C (TURBO-HORDE): their shots too
           const bdmg = c.bulletDmg * world.director.dmgMul * world.mods.damage * (e.elite ? CONFIG.elite.damageMul : 1);
           spawnEnemyBullet(world, e.x + nx * e.r, e.y + ny * e.r, nx * bs, ny * bs, c.bulletRadius, bdmg, c.bulletLife);
           if (e.elite) {

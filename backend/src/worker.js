@@ -14,6 +14,16 @@
 //                                            board: alltime, or the daily of yesterday, today or tomorrow (UTC)
 //   GET    /v1/leaderboard/me?board=     → { board, rank, best, gapUp, total }   auth, the same boards
 //
+// 2.2 C (weekly challenge, PLAN-2.2.md §3; backend/migrations/0003_weekly.sql first):
+//   POST   /v2/scores    { run }         → as /v1/scores, for weekly and relic runs only (ranking.js toRunV2 /
+//                                            checkRunV2): a weekly run counts on 'weekly-<Monday>' alone, never on
+//                                            ALLZEIT; a relic run on 'alltime'. Its markers (mode, week, mutators,
+//                                            relic) go into score_extra, in the same batch as its row in scores.
+//   POST   /v1/scores with a marker      → 422 { error: 'path' }: such a run never counts as a normal one
+//   top, me and both scores answer api: 2 – the game sends /v2 only to a worker that says so (online-board.js)
+//   boards: also the week of last week, this week and next week (UTC, from Monday); a week's top list carries its
+//   plan row ({ week, seed, characterId, zoneIndex, mutators, minVersion } | null), every entry its relic (or null)
+//
 // Auth: "Authorization: Bearer <device key>" (43-character base64url, 256 bit, made on the device);
 // the server stores only its SHA-256. Errors: { error } with 400 (format), 401 (auth: also a key the
 // server no longer knows – a deleted account; the game then offers the registration again), 403
@@ -35,10 +45,13 @@
 // tests), MIN_VERSION (oldest accepted game version, optional; the client declares it, so it only
 // keeps honest old builds out), RATE_SALT (secret, optional: salts the IP hash of the rate limits).
 // Cron Trigger (wrangler.toml, hourly): deletes expired rate-limit rows and old list snapshots.
-import { NAME_MAX, boardsFor, checkName, checkRun, dayOf, isBoard, normalizeName } from '../../src/meta/ranking.js';
+import { NAME_MAX, boardsFor, checkName, checkRun, checkRunV2, dayOf, isBoard, isV2Run, normalizeName, weekKeyOf, weekPlan } from '../../src/meta/ranking.js';
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 const DAY_MS = 86400000;
+const WEEK_MS = 7 * DAY_MS;
+// 2.2 C: the interface this worker serves, in every answer of top, me and scores – 2: it knows /v2/scores
+export const API_VERSION = 2;
 const RENAME_EVERY_MS = 30 * DAY_MS;
 const TOP_MAX = 100;
 const TOP_TTL_MS = 30000; // a top list in the isolate's memory and the edge cache: 30 s
@@ -76,6 +89,9 @@ export const SQL = Object.freeze({
   auth: 'SELECT player_id, username, renamed_at, banned FROM players WHERE key_hash = ?',
   rename: 'UPDATE players SET username = ?, normalized_username = ?, renamed_at = ? WHERE player_id = ?',
   deleteBest: 'DELETE FROM best_scores WHERE player_id = ?',
+  // 2.2 C: a run's markers go with the account, before its rows in scores (found through them: the index of UNIQUE
+  // (player_id, run_id))
+  deleteExtra: 'DELETE FROM score_extra WHERE score_id IN (SELECT score_id FROM scores WHERE player_id = ?)',
   deleteScores: 'DELETE FROM scores WHERE player_id = ?',
   deleteCounters: 'DELETE FROM rate_limits WHERE bucket >= ? AND bucket < ?',
   deletePlayer: 'DELETE FROM players WHERE player_id = ?',
@@ -83,6 +99,11 @@ export const SQL = Object.freeze({
   insertScore:
     'INSERT OR IGNORE INTO scores (player_id, run_id, score, zone, character, heat, time_s, kills, level, mini_bosses, boss, extracted, daily_day, version, flags, ended_at, created_at) ' +
     'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  // 2.2 C: the markers of a /v2 run, in the batch of its insertScore – only for the row this request wrote (its
+  // created_at), never for an older one of the same run id
+  insertExtra:
+    'INSERT OR IGNORE INTO score_extra (score_id, mode, week, mutators, relic) ' +
+    'SELECT score_id, ?, ?, ?, ? FROM scores WHERE player_id = ? AND run_id = ? AND created_at = ?',
   best: 'SELECT best_score, best_at FROM best_scores WHERE board = ? AND player_id = ?',
   // the best only ever rises; on an equal score the earlier record keeps its place
   upsertBest:
@@ -108,10 +129,11 @@ export const SQL = Object.freeze({
     '(SELECT best_score FROM best_scores WHERE board = ?1 AND best_score > ?2 ORDER BY best_score ASC LIMIT 1) AS up, ' +
     '(SELECT n FROM rank_buckets WHERE board = ?1 AND w = 0 AND b = 0) AS total',
   total: 'SELECT n FROM rank_buckets WHERE board = ? AND w = 0 AND b = 0',
-  // the join keeps a banned player out even if the ban left a best_scores row (backend/README.md)
+  // the join keeps a banned player out even if the ban left a best_scores row (backend/README.md); 2.2 C: the
+  // relic of the entry's run (score_extra by its primary key, null for every other run)
   top:
-    'SELECT p.username AS name, b.best_score AS score, b.character AS characterId, b.zone AS zoneIndex FROM best_scores b ' +
-    'JOIN players p ON p.player_id = b.player_id WHERE b.board = ? AND p.banned = 0 ' +
+    'SELECT p.username AS name, b.best_score AS score, b.character AS characterId, b.zone AS zoneIndex, e.relic AS relic FROM best_scores b ' +
+    'JOIN players p ON p.player_id = b.player_id LEFT JOIN score_extra e ON e.score_id = b.score_id WHERE b.board = ? AND p.banned = 0 ' +
     'ORDER BY b.best_score DESC, b.best_at ASC, b.player_id ASC LIMIT ?',
   listGet: 'SELECT body, at, gen FROM list_cache WHERE board = ?',
   listNew: "INSERT INTO list_cache (board, body, floor, at, gen) VALUES (?, '', 0, 0, 0) ON CONFLICT (board) DO NOTHING",
@@ -120,7 +142,8 @@ export const SQL = Object.freeze({
   allow: 'INSERT INTO rate_limits (bucket, count, expires) VALUES (?, 1, ?) ON CONFLICT (bucket) DO UPDATE SET count = count + 1 WHERE count < ? RETURNING count',
   counts: 'SELECT bucket, count FROM rate_limits WHERE bucket IN (?, ?)', // allowAll: the two budgets of one request
   sweep: 'DELETE FROM rate_limits WHERE expires < ?',
-  sweepLists: "DELETE FROM list_cache WHERE board LIKE 'daily-%' AND board < ?",
+  // the dailies before yesterday and (2.2 C) the weeks before last week
+  sweepLists: "DELETE FROM list_cache WHERE (board LIKE 'daily-%' AND board < ?1) OR (board LIKE 'weekly-%' AND board < ?2)",
 });
 
 export default {
@@ -207,6 +230,7 @@ export async function handle(request, env, ctx, opts) {
       // konto-loeschen.html lists it; before, the counters kept the id up to a day)
       await db.batch([
         db.prepare(SQL.deleteBest).bind(me.player_id),
+        db.prepare(SQL.deleteExtra).bind(me.player_id), // 2.2 C: before scores – it finds them through scores
         db.prepare(SQL.deleteScores).bind(me.player_id),
         ...PLAYER_KINDS.map((kind) => db.prepare(SQL.deleteCounters).bind(`${kind}:${me.player_id}:`, `${kind}:${me.player_id};`)),
         db.prepare(SQL.deletePlayer).bind(me.player_id),
@@ -238,17 +262,23 @@ export async function handle(request, env, ctx, opts) {
     return json(405, { error: 'method' }, head);
   }
 
-  // POST /v1/scores
-  if (path === '/v1/scores' && request.method === 'POST') {
+  // POST /v1/scores · POST /v2/scores (2.2 C: weekly and relic runs – the same auth, windows, budgets and duplicate
+  // rule; every answer carries api)
+  if ((path === '/v1/scores' || path === '/v2/scores') && request.method === 'POST') {
+    const v2 = path === '/v2/scores';
+    const reply = (status, body) => json(status, { ...body, api: API_VERSION }, head);
     let me = await auth(request, db, mem, now, false);
-    if (!me) return json(401, { error: 'auth' }, head);
-    if (me.banned) return json(403, { error: 'banned' }, head);
+    if (!me) return reply(401, { error: 'auth' });
+    if (me.banned) return reply(403, { error: 'banned' });
     let over = hit(mem, 'post', me.player_id, WINDOWS.post, now);
-    if (over) return limited(head, over, now);
+    if (over) return limited(head, over, now, true);
     const body = await readJson(request);
     const run = body && body.run;
-    const verdict = checkRun(run, { now, minVersion: typeof env.MIN_VERSION === 'string' ? env.MIN_VERSION : undefined });
-    if (!verdict.ok) return json(422, { error: verdict.error }, head);
+    const minVersion = typeof env.MIN_VERSION === 'string' ? env.MIN_VERSION : undefined;
+    // 2.2 C: a run with a marker of the v2 path never counts as a normal run (risk R1) – never 'version' (2.2 E)
+    if (!v2 && isV2Run(run)) return reply(422, { error: 'path' });
+    const verdict = v2 ? checkRunV2(run, { now, minVersion }) : checkRun(run, { now, minVersion });
+    if (!verdict.ok) return reply(422, { error: verdict.error });
     // a run that is already there (a lost answer is sent again now and then): answered, never a
     // second entry – and without the standings, which the first answer had (before, a loop of
     // repeats counted both boards on every call); known for a minute, a repeat costs no row
@@ -260,29 +290,41 @@ export async function handle(request, env, ctx, opts) {
     }
     if (dup) {
       over = hit(mem, 'dup', me.player_id, WINDOWS.dup, now);
-      if (over) return limited(head, over, now);
-      return json(200, { duplicate: true, flagged: false, boards: {} }, head);
+      if (over) return limited(head, over, now, true);
+      return reply(200, { duplicate: true, flagged: false, boards: {} });
     }
     over = hit(mem, 'submit', me.player_id, WINDOWS.submit, now);
-    if (over) return limited(head, over, now);
+    if (over) return limited(head, over, now, true);
     // a write: the account as it is now (a ban or a deletion counts at once, not after AUTH_TTL_MS)
     me = await auth(request, db, mem, now, true);
-    if (!me) return json(401, { error: 'auth' }, head);
-    if (me.banned) return json(403, { error: 'banned' }, head);
+    if (!me) return reply(401, { error: 'auth' });
+    if (me.banned) return reply(403, { error: 'banned' });
     const refused = await allowAll(db, mem, [['submitDay', me.player_id, BUDGETS.submitDay], ['submitNet', await ipKey(request, env), BUDGETS.submitNet]], now);
-    if (refused) return limited(head, refused, now);
-    const ins = await db
+    if (refused) return limited(head, refused, now, true);
+    const insert = db
       .prepare(SQL.insertScore)
       .bind(
         me.player_id, run.runId, verdict.score, run.zoneIndex, run.characterId, run.heat, run.time, run.kills, run.level,
         run.miniBossKills, run.bossKilled ? 1 : 0, run.extracted ? 1 : 0, run.daily ? run.day : null, run.version, verdict.flags,
         Math.floor(run.endedAt), now,
-      )
-      .run();
-    if (!ins.meta || !ins.meta.changes) return json(200, { duplicate: true, flagged: false, boards: {} }, head);
+      );
+    // 2.2 C: a /v2 run's markers in the same batch – its row in scores never stands without them (moderation tells
+    // a weekly run from an ALLZEIT one by them, backend/README.md „Pflege“)
+    const weekly = v2 && run.mode === 'weekly';
+    const ins = v2
+      ? (
+          await db.batch([
+            insert,
+            db
+              .prepare(SQL.insertExtra)
+              .bind(run.mode, weekly ? run.week : null, weekly ? JSON.stringify(run.mutators) : null, weekly ? null : run.relic, me.player_id, run.runId, now),
+          ])
+        )[0]
+      : await insert.run();
+    if (!ins || !ins.meta || !ins.meta.changes) return reply(200, { duplicate: true, flagged: false, boards: {} });
     const scoreId = ins.meta.last_row_id;
     const boards = {};
-    for (const board of boardsFor(run, now)) {
+    for (const board of v2 ? verdict.boards : boardsFor(run, now)) {
       const old = await db.prepare(SQL.best).bind(board, me.player_id).first();
       const previous = old ? old.best_score : null;
       // a flagged run stays out of the lists (stored in scores for its owner and a review)
@@ -302,7 +344,7 @@ export async function handle(request, env, ctx, opts) {
       const s = await rankOf(db, board, verdict.score, now, me.player_id);
       boards[board] = { rank: s.rank, best: verdict.score, improved: true, previous, gapUp: s.gapUp };
     }
-    return json(200, { duplicate: false, flagged: verdict.flags !== 0, boards }, head);
+    return reply(200, { duplicate: false, flagged: verdict.flags !== 0, boards });
   }
 
   // GET /v1/leaderboard/top
@@ -310,35 +352,42 @@ export async function handle(request, env, ctx, opts) {
     const board = url.searchParams.get('board') || 'alltime';
     // the boards the game shows (a device clock may be a day off): a list of any other day would
     // cost a full read every time – and older daily lists are no public archive
-    if (!servedBoard(board, now)) return json(400, { error: 'board' }, head);
+    if (!servedBoard(board, now)) return json(400, { error: 'board', api: API_VERSION }, head);
     const n = Math.max(1, Math.min(TOP_MAX, parseInt(url.searchParams.get('n') || '100', 10) || 100));
     const top = { ...head, 'Cache-Control': 'public, max-age=30' };
+    // 2.2 C: api, and a week's plan row (from the bundled plan, no row read) – added to the answer, never stored
+    // in the list (memory, list_cache). 2.2 C review M1: `now`, the time of this request, too – `at` is when the
+    // kept list was built (up to LIST_MAX_AGE_MS old), and the game's date check (main.js serverNow) read it as the
+    // server's clock: right after 00:00 UTC an honest device stood in another day or week than a list of 23:30 and
+    // was turned down for up to an hour. The edge cache keeps an answer for 30 s, far inside the check's slack.
+    const answer = (list) => json(200, { ...firstOf(list, n), ...planOf(board), now, api: API_VERSION }, top);
     // one list per board, whatever n (before, every n was its own cache entry and its own query)
     const kept = memoGet(mem, 'top:' + board, now, TOP_TTL_MS);
-    if (kept) return json(200, firstOf(kept, n), top);
+    if (kept) return answer(kept);
     const cached = await cacheGet(request);
     if (cached) return withHeaders(cached, head);
     const over = hit(mem, 'read', await ipKey(request, env), WINDOWS.read, now);
-    if (over) return limited(head, over, now);
+    if (over) return limited(head, over, now, true);
     const list = await topList(db, board, now);
     memoSet(mem, 'top:' + board, now, list);
-    const res = json(200, firstOf(list, n), top);
+    const res = answer(list);
     cachePut(request, res, ctx);
     return res;
   }
 
   // GET /v1/leaderboard/me
   if (path === '/v1/leaderboard/me' && request.method === 'GET') {
+    const reply = (status, body) => json(status, { ...body, api: API_VERSION }, head); // 2.2 C
     const me = await auth(request, db, mem, now, false);
-    if (!me) return json(401, { error: 'auth' }, head);
+    if (!me) return reply(401, { error: 'auth' });
     const board = url.searchParams.get('board') || 'alltime';
-    if (!servedBoard(board, now)) return json(400, { error: 'board' }, head); // as for the lists
+    if (!servedBoard(board, now)) return reply(400, { error: 'board' }); // as for the lists
     // the same answer for a minute (tabs switched back and forth, AKTUALISIEREN, the hub tile)
     const memoKey = 'me:' + board + ':' + me.player_id;
     const kept = memoGet(mem, memoKey, now, ME_TTL_MS);
-    if (kept) return json(200, kept, head);
+    if (kept) return reply(200, kept);
     const over = hit(mem, 'me', me.player_id, WINDOWS.me, now);
-    if (over) return limited(head, over, now);
+    if (over) return limited(head, over, now, true);
     const row = await db.prepare(SQL.best).bind(board, me.player_id).first();
     let s;
     if (!row) {
@@ -346,12 +395,12 @@ export async function handle(request, env, ctx, opts) {
       s = { rank: null, best: null, gapUp: null, total: t ? Math.max(0, t.n) : 0 };
     } else {
       const refused = await allowAll(db, mem, [['rankDay', me.player_id, BUDGETS.rankDay], ['rankNet', await ipKey(request, env), BUDGETS.rankNet]], now);
-      if (refused) return limited(head, refused, now);
+      if (refused) return limited(head, refused, now, true);
       s = { ...(await rankOf(db, board, row.best_score, row.best_at, me.player_id)), best: row.best_score };
     }
     const body = { board, name: me.username, rank: s.rank, best: s.best, gapUp: s.gapUp, total: Math.max(s.total, s.rank || 0) };
     memoSet(mem, memoKey, now, body);
-    return json(200, body, head);
+    return reply(200, body);
   }
 
   return json(404, { error: 'notFound' }, head);
@@ -397,7 +446,7 @@ async function topList(db, board, now) {
     gen = g ? g.gen : 0;
   }
   const { results } = await db.prepare(SQL.top).bind(board, TOP_MAX).all();
-  const entries = (results || []).map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, characterId: r.characterId, zoneIndex: r.zoneIndex }));
+  const entries = (results || []).map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, characterId: r.characterId, zoneIndex: r.zoneIndex, relic: r.relic ?? null }));
   const list = { board, entries, at: now };
   const floor = entries.length >= TOP_MAX ? entries[entries.length - 1].score : 0;
   // kept only if nothing changed meanwhile (gen): else the next read builds it again
@@ -405,12 +454,28 @@ async function topList(db, board, now) {
   return list;
 }
 
+const WEEK_BOARD = 'weekly-';
+
+/** 2.2 C: { plan } for a week's board – its row of the plan this worker bundles (null when that week has none); {} for any other board. */
+function planOf(board) {
+  if (!board.startsWith(WEEK_BOARD)) return {};
+  const p = weekPlan(board.slice(WEEK_BOARD.length));
+  return { plan: p ? { week: p.week, seed: p.seed, characterId: p.characterId, zoneIndex: p.zoneIndex, mutators: p.mutators, minVersion: p.minVersion } : null };
+}
+
 const firstOf = (list, n) => (list.entries.length > n ? { ...list, entries: list.entries.slice(0, n) } : list);
 
-/** alltime, or the daily of yesterday, today or tomorrow (UTC) – the boards the game asks for. */
+/**
+ * alltime, or the daily of yesterday, today or tomorrow (UTC) – the boards the game asks for. 2.2 C: or the week of
+ * last week, this week or next week (a device clock a few days off; older weeks are no public archive either).
+ */
 function servedBoard(board, now) {
   if (board === 'alltime') return true;
   if (!isBoard(board)) return false;
+  if (board.startsWith(WEEK_BOARD)) {
+    const week = board.slice(WEEK_BOARD.length);
+    return week === weekKeyOf(now) || week === weekKeyOf(now - WEEK_MS) || week === weekKeyOf(now + WEEK_MS);
+  }
   const day = board.slice('daily-'.length);
   return day === dayOf(now) || day === dayOf(now - DAY_MS) || day === dayOf(now + DAY_MS);
 }
@@ -488,11 +553,15 @@ async function allowAll(db, mem, checks, now) {
   return null;
 }
 
-/** Deletes the expired rate-limit rows and the snapshots of dailies before yesterday (the hourly cron); resolves either way. */
+/**
+ * Deletes the expired rate-limit rows and the snapshots of dailies before yesterday and (2.2 C) of weeks before last
+ * week (the hourly cron); resolves either way.
+ */
 async function sweep(db, now) {
   try {
     await db.prepare(SQL.sweep).bind(now).run();
-    await db.prepare(SQL.sweepLists).bind('daily-' + dayOf(now - DAY_MS)).run();
+    const week = weekKeyOf(now - WEEK_MS); // a clock with no week deletes no week's list ('weekly-' sorts first)
+    await db.prepare(SQL.sweepLists).bind('daily-' + dayOf(now - DAY_MS), WEEK_BOARD + (week || '')).run();
   } catch {
     // best effort: the next sweep tries again
   }
@@ -625,10 +694,11 @@ function json(status, body, headers) {
 }
 
 /** 429 with the seconds until the rule's fixed window ends (not the whole window: a register limit hit late in its hour waits minutes, not an hour). */
-function limited(headers, rule, now) {
+function limited(headers, rule, now, withApi) {
   const ms = rule.s * 1000;
   const retryAfter = Math.max(1, Math.ceil(((Math.floor(now / ms) + 1) * ms - now) / 1000));
-  return json(429, { error: 'rate', retryAfter }, { ...headers, 'Retry-After': String(retryAfter) });
+  const body = withApi ? { error: 'rate', retryAfter, api: API_VERSION } : { error: 'rate', retryAfter }; // 2.2 C: top, me, scores
+  return json(429, body, { ...headers, 'Retry-After': String(retryAfter) });
 }
 
 function withHeaders(res, headers) {

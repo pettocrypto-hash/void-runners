@@ -1,7 +1,8 @@
 # VOID RUNNERS – Plan für 2.2 (das nächste größere Update)
 
-Stand: 08.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut (noch nicht committet): E und G, dazu B
-(Relikte, Abschnitt 2). Es folgen C und dann A.
+Stand: 09.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut und lokal committet: E und G, B (Relikte,
+Abschnitt 2) und C (Wochen-Herausforderung, Abschnitt 3, geprüft; was beim Bau festgelegt wurde, steht dort unter
+„Gebaut“). Danach folgt A. Der Server-Teil von B und C geht erst mit deinem OK online.
 
 ## Auf einen Blick
 
@@ -96,7 +97,7 @@ entscheiden. Die Technik dahinter (Sonderregeln für einen Run) braucht die Woch
 - **Eigene Erfolge:** je Relikt einer für eine Extraktion mit besiegtem Zonen-Boss; Belohnung Titel oder Rahmen,
   keine Credits.
 
-### Gebaut (08.12.2026, noch nicht committet)
+### Gebaut (08.12.2026, Commit `36054d3`)
 
 So wie oben angenommen. Technik und Tests: `ARCHITECTURE.md` §37; Handy-Test: `TESTANLEITUNG-2.2.md`, Abschnitt B.
 Wo die Vorlage keine Zahl oder kein Wort festlegte, habe ich entschieden. Die 10 Sekunden bei Zeitdruck und die
@@ -126,6 +127,61 @@ Sonderregeln, Belohnungsstufen und eigener Wochen-Rangliste. Neu wäre nur: Die 
 Bausteine wie die Relikte aus Abschnitt 2, also wird beides zusammen gebaut.
 
 **Aufwand:** groß (Server-Teil für die Wochen-Rangliste, nur mit deinem OK online).
+
+### Bauplan (08.12.2026)
+
+Der Bauplan folgt `PLAN-2.1.md`, Abschnitt 1: Jeden Montag um 00:00 UTC beginnt ein fester Run mit einem oder zwei
+der vier Mutatoren EINZELKÄMPFER, ELITE-JAGD, TURBO-HORDE und GLASKANONE. Dazu kommen drei Stufen (100 / 150 / 250
+Credits, höchstens 500 je Woche) und ein Erfolg mit Skin. Zwei Planer und ein Schiedsrichter haben ihn gegen den Code
+geprüft. Gebaut ist er seit dem 09.12.2026 (unten unter „Gebaut“).
+
+Zwei Abweichungen von PLAN-2.1, beide technisch und sicherer für die Live-Rangliste:
+
+- Die Migration `0003` legt eine eigene Tabelle an, statt der Tabelle `scores` eine Spalte hinzuzufügen. Sie lässt
+  sich gefahrlos wiederholen und ändert keinen bestehenden Eintrag.
+- Wochen- und Relikt-Runs gehen an eine eigene Adresse des Servers, und erst, wenn der Server meldet, dass er sie
+  kennt. So landet auch bei einem alten Server kein Wochen- oder Relikt-Run in ALLZEIT. Normale Runs und die Daily
+  laufen unverändert über den bisherigen Weg.
+
+Fragen, je mit meiner Empfehlung. Du hast am 08.12.2026 alle fünf Empfehlungen angenommen („Ja, alle annehmen“):
+
+| Nr. | Frage | Empfehlung (von dir angenommen) |
+|---|---|---|
+| C1 | Die Woche spielt in einer festen Zone. Was zahlt ein Run in einer Zone, die der Spieler noch nicht offen hat? | Höchstens so viel wie seine höchste offene Zone: Wer nur Zone 1 hat, bekommt in Zone 4 das 0,67-Fache. Das folgt aus deinem Grundsatz „nicht mehr als ein normaler Run“ |
+| C2 | Startet die Woche mit dem Release, auch wenn der Server-Teil später kommt? | Ja. Bis dahin gibt es Stufen, Erfolg und eine Bestenliste auf dem Gerät, und in ALLZEIT kann nichts landen. Bisher geplant war: erst, wenn beides live ist |
+| C3 | Prüft die Woche das Datum am Server? | Ja, einmal je App-Sitzung (die Daily prüft vor jedem Start). Offline startet die Woche dann nicht. Ohne Prüfung könnte eine vorgestellte Uhr alle geplanten Wochen auf einmal holen, etwa 13 × 500 Credits |
+| C4 | Zwischenwerbung nach einem Tod in der Woche? | Ja, wie nach einem normalen Run (höchstens nach jedem dritten Run). Ohne sie wären unbegrenzte Wochen-Runs ein kostenloses Werbefrei. Im Run bleibt es ohne Werbung |
+| C5 | Bekommt der Skin für „Stufe 3 in vier Wochen“ einen Bonus? | Nein, rein kosmetisch: Die Woche soll keine Run-Stärke verteilen. Name und Look schlage ich beim Bau vor, du bestätigst sie beim Handy-Test. **Am 09.12.2026 von dir geändert:** Erfolgs-Skins, die viel Aufwand kosten, bekommen einen Bonus (siehe Abschnitt 6) |
+
+### Gebaut (09.12.2026)
+
+So wie oben angenommen. Technik und Tests: `ARCHITECTURE.md` §38; Handy-Test: `TESTANLEITUNG-2.2.md`, Abschnitt C.
+Wo der Bauplan keine Zahl festlegte, habe ich entschieden (deine Freigabe „empfohlenes automatisch anwenden“):
+
+- **Planzeilen neu gesetzt:** 26 Wochen vom 07.12.2026 bis 31.05.2027, danach läuft der Plan im Kreis. Eine Messung
+  mit dem Bot zeigte, dass in 11 der ersten 26 Zeilen niemand den Zonen-Boss (Stufe 3) schafft, darunter jede Woche
+  in Zone 4. Die neuen Zeilen haben keine Zone 4 und EINZELKÄMPFER nur in Zone 1; in jeder schafft ein guter Bot
+  Stufe 3 in 11 bis 32 von 32 Runs. Im Bot-Vergleich bankt ein Wochen-Run höchstens 11 % mehr als derselbe Run ohne
+  Mutator (die Grenze im Test liegt bei 15 %), und nie mehr als in der höchsten offenen Zone (C1).
+- **Signalfeuer** heißt der Wochen-Skin (Stufe 3 in vier Wochen). Er gibt +5 % Schaden und +5 % HP, wie jeder
+  Skin-Bonus nie in der Daily und nie in der Woche (Abschnitt 6).
+- **Datumsprüfung:** einmal je App-Sitzung und nach jeder Rückkehr in die App. Dauert sie länger als 0,7 Sekunden,
+  steht „Datum wird geprüft …“ da.
+- **Stille** bleibt von der globalen Rangliste weg: Ehrliche Stille-Runs dauern so lange, dass der Server sie
+  markieren würde. Sie zählen auf dem Gerät, und das Relikt-Fenster sagt es.
+- **Unabhängige Sicherheitsprüfung** (nichts Kritisches oder Hohes, alle Befunde behoben oder als Abwägung
+  festgehalten). Ein Befund betraf auch die Daily: Kurz nach 00:00 UTC konnte die Datumsprüfung ehrliche Spieler
+  bis zu eine Stunde lang ablehnen, weil sie die Zeit einer gespeicherten Liste las. Behoben, wirksam erst mit dem
+  neuen Server; die Regeln der Daily bleiben, wie sie sind. Dazu: Wochen-Runs gehen raus, sobald der Server sie
+  kennt, und eine Geräte-Uhr, die ein paar Minuten vorgeht, darf die neue Woche schon kurz vor Montag spielen.
+- **Unabhängige QA-Prüfung** (bestanden mit kleinen Lücken, nichts Kritisches, Hohes oder Mittleres): Der Zonen-Boss
+  einer Woche über deiner höchsten offenen Zone zahlte etwa 35 % mehr als der Boss dieser Zone (Zone 2: 108 statt 80
+  Credits); ein gewonnener Run bankte damit etwa 10 % mehr. Behoben: Er zahlt jetzt höchstens so viel, wie C1 es sagt
+  (die Nachprüfung der QA hat das bestätigt). Dazu kamen Tests für den Wochenwechsel während eines Runs.
+- **Für den Handy-Test** hat die DEV-APK die Debug-Taste „F Test-Woche“: Sie spielt die nächsten Wochen des Plans
+  und geht nie online.
+- Der Server-Teil (Migration `0003`, Worker) ist gebaut und getestet, aber nicht online. Er geht nur mit deinem OK
+  online, in der Reihenfolge aus `backend/README.md`: Sicherung, Migration, Worker, Spiel.
 
 ## 4. Vierter Runner (D)
 
@@ -211,6 +267,18 @@ Die rechte Spalte gilt damit als Entscheidung. Die nächste Sitzung beginnt mit 
 **Entschieden am 08.12.2026:** Relikte so bauen, wie in Abschnitt 2 unter „Umsetzung“ vorgeschlagen („Ja, so bauen“).
 Am selben Abend bestätigt: Zeitdruck schließt Portale nach 10 Sekunden („Ja, 10 Sekunden“), und die Namen und
 Titel der Relikt-Erfolge bleiben so („Ja, so lassen“; Abschnitt 2, „Gebaut“).
+
+**Entschieden am 08.12.2026 (nachts):** Wochen-Herausforderung: Du hast alle fünf Empfehlungen C1–C5 angenommen
+(„Ja, alle annehmen“; Abschnitt 3, „Bauplan“). Run-Credits höchstens wie die höchste offene Zone; die Woche startet
+mit dem Release, auch vor dem Server-Teil; Datumsprüfung am Server einmal je App-Sitzung; Zwischenwerbung nach einem
+Tod wie nach einem normalen Run; der Wochen-Skin ist rein kosmetisch.
+
+**Geändert am 09.12.2026:** „bei besonderen durch erfolg freigeschaltete skins, die mit großem aufwand erreicht wurden
+sollten bonus besitzen … nach deinem ermässen“. Festgelegt habe ich: Veteran (50 Extraktionen) +10 % HP, Sturmreiter
+(TEMPEST) −10 % Abklingzeit, Sturmläufer (8 Minuten im Ion-Sturm) +10 % Tempo, Signalfeuer (der Wochen-Skin, vier
+Wochen Stufe 3) +5 % Schaden und +5 % HP. Störsignal (500 Funken) bleibt ohne Bonus, der Erfolg kommt nebenbei.
+Keiner ist stärker als Weltenbrecher (+10 % Schaden), alle bleiben weit unter den Kauf-Skins, und wie jeder Skin-Bonus
+zählen sie nie in der Daily und nie in der Woche.
 
 ## 7. Empfehlung für 2.3 (das Update danach)
 

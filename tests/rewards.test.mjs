@@ -320,6 +320,7 @@ test('achievements: every stat maps to the profile value of ARCHITECTURE §14.4'
     relicWins_silence: 0,
     relicWins_stormfront: 0,
     relicWins_rush: 0,
+    weeklyTier3: 0, // 2.2 C: profile.weekly.tierWeeks[2] – this profile has played no weekly challenge
   };
   for (const stat in expected) assert.equal(achievementValue(p, stat), expected[stat], stat);
   // stage 4: 'Volle Kraft' at Kernboost level 10 (read like the shop: clamped to the max level)

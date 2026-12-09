@@ -59,8 +59,9 @@ function setAimBox(world) {
     aimHY = Infinity;
     return;
   }
-  if (world.daily && t.dailyView) {
-    // the fixed daily box, turned with the run's frame in landscape (world.frame.aimW × aimH)
+  if ((world.daily || world.weekly) && t.dailyView) {
+    // the fixed daily box, turned with the run's frame in landscape (world.frame.aimW × aimH); 2.2 C: the weekly
+    // challenge has a board of its own as well, so it aims the same on every screen
     aimHX = world.frame.aimW * 0.5 - inset;
     aimHY = world.frame.aimH * 0.5 - inset;
     return;

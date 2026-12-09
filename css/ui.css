@@ -14298,3 +14298,334 @@ button.vr-char-mastery:active {
   background: rgba(var(--c-rgb, 62, 246, 255), 0.18);
   color: #fff;
 }
+
+/* --- 2.2 C weekly challenge (PLAN-2.2.md §3 C) ---------------------------------------------------
+   The DAILY window's tabs DAILY | WOCHE sit in the sheet's sub line – outside the scrolling body, so SPIELEN stays
+   in the footer on every screen; the WOCHE tab wears the neon pink of the zone bosses. */
+
+.vr-dl-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.vr-dl-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-family: var(--vr-font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: var(--vr-dim);
+}
+
+.vr-dl-tab .vr-icon {
+  font-size: 15px;
+}
+
+.vr-dl-tab.is-on {
+  color: #1a0d00;
+  background: var(--vr-orange);
+  box-shadow: 0 0 14px rgba(var(--vr-orange-rgb), 0.45);
+}
+
+.vr-dailys.is-week .vr-dl-tab.is-on {
+  color: #1a0017;
+  background: var(--vr-pink);
+  box-shadow: 0 0 14px rgba(var(--vr-pink-rgb), 0.45);
+}
+
+/* a challenge still unplayed (like the hub tile's dot) */
+.vr-dl-tab-dot {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vr-gold);
+  box-shadow: 0 0 8px var(--vr-gold);
+}
+
+.vr-dl-tab.is-on .vr-dl-tab-dot {
+  background: #fff;
+  box-shadow: 0 0 6px #fff;
+}
+
+/* the week's mutators: icon and colour, name and what it does */
+.vr-wk-muts {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-wk-mut {
+  --m: var(--vr-cyan);
+  --m-rgb: var(--vr-cyan-rgb);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: linear-gradient(100deg, rgba(var(--m-rgb), 0.16), rgba(var(--m-rgb), 0.03) 70%), var(--vr-panel);
+  border: 1px solid rgba(var(--m-rgb), 0.55);
+  box-shadow: 0 0 14px rgba(var(--m-rgb), 0.12);
+}
+
+.vr-wk-mut > .vr-icon {
+  flex: none;
+  font-size: 24px;
+  color: var(--m);
+}
+
+.vr-wk-mut > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vr-wk-mut b {
+  font-family: var(--vr-font-head);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--m);
+}
+
+.vr-wk-mut small {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #d4daf2;
+}
+
+/* the three tiers: goal, reward, a check mark once paid this week */
+.vr-wk-tiers {
+  flex: none;
+  padding: 10px 8px 8px;
+  border-radius: 16px;
+  background: var(--vr-panel);
+  border: 1px solid rgba(var(--vr-pink-rgb), 0.4);
+}
+
+.vr-wk-tiers .vr-dl-board-head .vr-icon {
+  color: var(--vr-pink);
+}
+
+.vr-wk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-wk-tier {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 5px 10px 5px 6px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vr-wk-n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-family: var(--vr-font-head);
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--vr-dim);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.vr-wk-goal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #e8ecff;
+}
+
+.vr-wk-goal small {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--vr-dim);
+}
+
+.vr-wk-rw {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+  color: #fff3c4;
+}
+
+.vr-wk-tier.is-done {
+  background: rgba(var(--vr-green-rgb), 0.08);
+  border-color: rgba(var(--vr-green-rgb), 0.45);
+}
+
+.vr-wk-tier.is-done .vr-wk-n {
+  color: #04140a;
+  background: var(--vr-green);
+  border-color: var(--vr-green);
+  box-shadow: 0 0 10px rgba(var(--vr-green-rgb), 0.45);
+}
+
+.vr-wk-tier.is-done .vr-wk-rw {
+  color: var(--vr-green);
+}
+
+.vr-wk-once {
+  margin: 7px 4px 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--vr-faint);
+}
+
+/* results: the weekly card (in the daily card's look, pink) and its tiers – now, 'schon erhalten', open */
+.vr-weekly {
+  color: var(--vr-pink);
+}
+
+.vr-rd.is-week {
+  background: linear-gradient(100deg, rgba(var(--vr-pink-rgb), 0.16), rgba(var(--vr-pink-rgb), 0.03) 70%), var(--vr-panel);
+  border-color: rgba(var(--vr-pink-rgb), 0.5);
+}
+
+.vr-rd.is-week.is-best {
+  border-color: var(--vr-gold);
+}
+
+.vr-rd.is-week .vr-rd-top {
+  color: #ffc2f8;
+}
+
+.vr-rd.is-week .vr-rd-top .vr-icon {
+  color: var(--vr-pink);
+}
+
+.vr-rwk-tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-rwk-tier {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--vr-dim);
+}
+
+.vr-rwk-tier > .vr-icon {
+  font-size: 13px;
+  color: var(--vr-faint);
+}
+
+.vr-rwk-goal {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vr-rwk-goal small {
+  margin-right: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.vr-rwk-st {
+  white-space: nowrap;
+  color: var(--vr-faint);
+}
+
+.vr-rwk-tier.is-now {
+  color: #fff;
+}
+
+.vr-rwk-tier.is-now > .vr-icon,
+.vr-rwk-tier.is-now .vr-rwk-st {
+  color: var(--vr-green);
+}
+
+.vr-rwk-tier.is-earlier > .vr-icon {
+  color: rgba(var(--vr-green-rgb), 0.6);
+}
+
+/* portal and pause: the week's mark */
+.vr-daily-tag.is-week {
+  color: var(--vr-pink);
+}
+
+.vr-pause-daily.is-week {
+  color: #ffc2f8;
+  background: rgba(var(--vr-pink-rgb), 0.1);
+  border-color: rgba(var(--vr-pink-rgb), 0.45);
+}
+
+/* ranking: three tabs (ALLZEIT, DAILY HEUTE, WOCHE) share the row in thirds; a run's relic in its row */
+.vr-rk-tabs.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.vr-rk-tabs.is-3 .vr-rk-tab {
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.vr-rk-relic {
+  --r: var(--vr-violet);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--r);
+}
+
+.vr-rk-relic .vr-icon {
+  font-size: 11px;
+}

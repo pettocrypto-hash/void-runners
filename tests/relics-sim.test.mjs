@@ -18,7 +18,7 @@ const DT = 1 / 60;
 const IDLE = { mx: 0, my: 0, ab: 0 };
 const RELICS = CONFIG.relics.order;
 // what a normal run plays with – every key a relic may set (0 / -1: use CONFIG)
-const NEUTRAL = { maxHp: 1, damage: 1, cooldown: 1, weaponSlots: 0, weaponSteps: 1, creditFill: true, noAbilities: false, stormZone: -1, portalLife: 0, bossAt: 0, miniFirstAt: 0 };
+const NEUTRAL = { maxHp: 1, damage: 1, cooldown: 1, weaponSlots: 0, weaponSteps: 1, creditFill: true, noAbilities: false, stormZone: -1, portalLife: 0, bossAt: 0, miniFirstAt: 0, eliteMul: 1, enemySpeed: 1 };
 // a mid-level shop as meta/shop.computeMetaBonuses gives it; MUL / PLUS / MUL_CD add a worn skin's bonus
 const META = {
   add: { armor: 1, regen: 0.2, crit: 0.06 },

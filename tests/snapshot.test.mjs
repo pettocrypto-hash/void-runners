@@ -3,9 +3,10 @@
 // uninterrupted run, over thousands of steps, for many states (seeds, all zones and characters,
 // level-up / chest offer, portal open / decision, JÄGER, zone boss, crowded late game, evolved
 // arsenal, death + revive, daily, endless; 2.0: ION-STURM hazards, TEMPEST, a VOID STORM and a PHANTOM
-// DASH in flight; 2.2: a run with each relic). Plus: CONFIG and entity identity, a just-killed
-// entity that is still referenced, exotic numbers, value-kind coverage (unknown kinds fail loudly), robustness
-// against bad data, size and speed; 2.2: world.rules only as the game builds it (never changed, never in a daily).
+// DASH in flight; 2.2: a run with each relic; 2.2 C: a weekly run with each mutator). Plus: CONFIG and entity
+// identity, a just-killed entity that is still referenced, exotic numbers, value-kind coverage (unknown kinds fail
+// loudly), robustness against bad data, size and speed; 2.2: world.rules only as the game builds it (never changed,
+// never in a daily); 2.2 C: world.weekly only as createWorld builds it (fair, its mutators' rules, pay in bounds).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -267,6 +268,44 @@ const SCENARIOS = [
     },
     expect: (w) => bossAlive(w, 2) && w.time < 290 && w.nextPortalAt === 300,
     n: 4200, // ≈ 70 s: through the 5:00 portal (10 s) and the mini-boss there
+  },
+  // 2.2 C (world.weekly, game/rules.js buildWeekRules): each mutator at a moment where it acts after the interruption
+  {
+    name: '2.2 C weekly EINZELKÄMPFER: a level-up offer of the only weapon (vex, neon)',
+    opts: { seed: 'weekly-2026-12-07', characterId: 'vex', zoneIndex: 0, weekly: { week: '2026-12-07', mutators: ['single'], pay: 1 } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      run(6000, () => w.state === 'levelup');
+    },
+    expect: (w) => w.state === 'levelup' && w.weekly !== null && w.rules.weaponSlots === 1 && w.weapons.length === 1,
+  },
+  {
+    name: '2.2 C weekly ELITE-JAGD: elites in the field at three times the chance (nova, desert)',
+    opts: { seed: 'weekly-2026-12-14', characterId: 'nova', zoneIndex: 1, weekly: { week: '2026-12-14', mutators: ['elite'], pay: 0.9 } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      sim.cheats.skipTime(w, 170);
+      run(6000, () => w.state === 'playing' && w.enemies.items.some((e, i) => i < w.enemies.count && e.alive && e.elite && e.boss === 0));
+    },
+    expect: (w) => w.rules.eliteMul === 3 && w.director.eliteChance > 0 && w.enemies.items.some((e, i) => i < w.enemies.count && e.alive && e.elite && e.boss === 0),
+  },
+  {
+    name: '2.2 C weekly TURBO-HORDE: fast enemies and their shots in flight (krait, core)',
+    opts: { seed: 'weekly-2026-12-21', characterId: 'krait', zoneIndex: 2, weekly: { week: '2026-12-21', mutators: ['turbo'], pay: 0.7692307692307692 } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      run(9000, () => w.state === 'playing' && w.time > 40 && w.enemyBullets.count > 0);
+    },
+    expect: (w) => w.rules.enemySpeed === 1.2 && w.enemyBullets.count > 0,
+  },
+  {
+    name: '2.2 C weekly GLASKANONE + ELITE-JAGD: 0.6 × HP, coins of a pay below 1 (vex, storm)',
+    opts: { seed: 'weekly-2027-01-25', characterId: 'vex', zoneIndex: 3, weekly: { week: '2027-01-25', mutators: ['elite', 'glasscannon'], pay: 0.6666666666666666 } },
+    reach: (w, run) => {
+      w.debug.god = true;
+      run(4000);
+    },
+    expect: (w) => w.rules.maxHp === 0.6 && w.rules.eliteMul === 3 && w.mods.pay < 1 && w.time > 30,
   },
 ];
 
@@ -586,13 +625,26 @@ test('snapshot: a snapshot of an earlier 2.0.0 build (no world.damageOutput yet)
 
 test('snapshot: 2.2 relics – the rules come back as a fresh plain copy; a snapshot from before world.rules continues without a relic', () => {
   for (const p of prepare()) {
-    const want = p.sc.opts.relic === undefined ? null : sim.buildRules(p.sc.opts.relic, { daily: p.sc.opts.daily === true });
+    const wk = p.sc.opts.weekly; // 2.2 C: a weekly run's rules are its mutators'
+    const want = wk !== undefined ? sim.buildWeekRules(wk.mutators) : p.sc.opts.relic === undefined ? null : sim.buildRules(p.sc.opts.relic, { daily: p.sc.opts.daily === true });
     assert.deepEqual(p.back.rules, want, p.sc.name);
+    // 2.2 C: world.weekly comes back as a fresh copy of the week – null in every other run
+    if (wk === undefined) assert.equal(p.back.weekly, null, `${p.sc.name}: no week`);
+    else {
+      assert.deepEqual(p.back.weekly, { week: wk.week, mutators: wk.mutators }, `${p.sc.name}: the week`);
+      assert.notEqual(p.back.weekly, p.world.weekly, `${p.sc.name}: its own week object`);
+      assert.notEqual(p.back.weekly.mutators, p.world.weekly.mutators, `${p.sc.name}: its own mutator list`);
+      assert.equal(p.back.mods.pay, wk.pay, `${p.sc.name}: pay`);
+      const sum = sim.getRunSummary(p.back);
+      assert.equal(sum.weekly, wk.week);
+      assert.deepEqual(sum.mutators, wk.mutators);
+      assert.equal('relic' in sum, false);
+    }
     if (want === null) continue;
     assert.notEqual(p.back.rules, p.world.rules, `${p.sc.name}: its own object`);
     assert.equal(Object.getPrototypeOf(p.back.rules), Object.prototype);
     assert.equal(configSet().has(p.back.rules), false, `${p.sc.name}: never a CONFIG object`);
-    assert.equal(sim.getRunSummary(p.back).relic, p.sc.opts.relic);
+    if (wk === undefined) assert.equal(sim.getRunSummary(p.back).relic, p.sc.opts.relic);
   }
   // a 2.2 build's snapshot of a run, saved before the field existed
   const w = sim.createWorld({ seed: 'pre-rules', characterId: 'nova', view: VIEW });
@@ -655,6 +707,99 @@ test('snapshot: 2.2 relics – changed or unknown rules, and rules in a daily, a
   const nd = fresh();
   nd.objs[nd.root[0]].daily = true;
   assert.equal(sim.restoreWorld(nd), null, 'a relic run marked as a daily');
+});
+
+test('snapshot: 2.2 C weekly – only as createWorld builds it: tampered mutators, a weekly daily or relic, heat, meta or pay are not restored', () => {
+  const W = { week: '2026-12-07', mutators: ['single'], pay: 0.8 };
+  const w = sim.createWorld({ seed: 'week-snap', characterId: 'vex', view: VIEW, weekly: W });
+  runner(w)(300);
+  const text = JSON.stringify(sim.snapshotWorld(w));
+  const fresh = () => JSON.parse(text);
+  const root = (d) => d.objs[d.root[0]];
+  const entry = (d, o, k) => d.objs[o[k][0]];
+  const weeklyOf = (d) => entry(d, root(d), 'weekly');
+  const push = (d, v) => {
+    d.objs.push(v);
+    return [d.objs.length - 1];
+  };
+  const back = sim.restoreWorld(fresh());
+  assert.ok(back !== null, 'the snapshot as it is');
+  assert.deepEqual(back.weekly, { week: W.week, mutators: W.mutators });
+  assert.deepEqual(back.rules, sim.buildWeekRules(['single']));
+  assert.equal(back.mods.pay, 0.8);
+  assert.deepEqual(weeklyOf(fresh()), { week: W.week, mutators: weeklyOf(fresh()).mutators }, 'stored as a plain object');
+  const edits = [
+    // the mutators (an array entry ['A', …]) and the week
+    ['another mutator', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A', 'elite'])],
+    ['an unknown mutator', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A', 'zz'])],
+    ['a relic as mutator', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A', 'glass'])],
+    ['a mutator added', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A', 'single', 'elite'])],
+    ['the mutator twice', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A', 'single', 'single'])],
+    ['no mutator', (d) => (d.objs[weeklyOf(d).mutators[0]] = ['A'])],
+    ['mutators not a list', (d) => (weeklyOf(d).mutators = 'single')],
+    ['mutators missing', (d) => delete weeklyOf(d).mutators],
+    ['a week of another form', (d) => (weeklyOf(d).week = '2026-12-7')],
+    ['a week as a number', (d) => (weeklyOf(d).week = 20261207)],
+    ['the week missing', (d) => delete weeklyOf(d).week],
+    ['the week not an object', (d) => (root(d).weekly = '2026-12-07')],
+    // the fair world
+    ['a weekly daily', (d) => (root(d).daily = true)],
+    ['heat 1', (d) => (root(d).heat = 1)],
+    ['meta bonuses', (d) => (root(d).meta = push(d, { rerolls: 2 }))],
+    ['pay 0', (d) => (entry(d, root(d), 'mods').pay = 0)],
+    ['pay below its floor', (d) => (entry(d, root(d), 'mods').pay = 0.04)],
+    ['pay above 1', (d) => (entry(d, root(d), 'mods').pay = 1.5)],
+    ['pay a string', (d) => (entry(d, root(d), 'mods').pay = '0.8')],
+    ['pay missing', (d) => delete entry(d, root(d), 'mods').pay],
+    // the rules: only the mutators'
+    ['a relic\'s rules', (d) => (root(d).rules = push(d, sim.buildRules('glass', {})))],
+    ['no rules', (d) => (root(d).rules = null)],
+    ['another mutator\'s rules', (d) => (root(d).rules = push(d, sim.buildWeekRules(['elite'])))],
+    ['a rule changed', (d) => (entry(d, root(d), 'rules').weaponSlots = 2)],
+    ['the filler on', (d) => (entry(d, root(d), 'rules').creditFill = true)],
+    ['eliteMul raised', (d) => (entry(d, root(d), 'rules').eliteMul = 3)],
+    // the week taken away: its rules alone are no relic
+    ['the week null', (d) => (root(d).weekly = null)],
+    ['the week deleted', (d) => delete root(d).weekly],
+  ];
+  for (const [name, edit] of edits) {
+    const d = fresh();
+    edit(d);
+    assert.equal(sim.restoreWorld(d), null, name);
+  }
+  // a key that is no part of the week changes nothing: restored as a fresh { week, mutators }
+  const extra = fresh();
+  weeklyOf(extra).extra = 1;
+  const x = sim.restoreWorld(extra);
+  assert.ok(x !== null);
+  assert.deepEqual(x.weekly, { week: W.week, mutators: W.mutators });
+  // a relic run with a week added, and a daily with one, never continue
+  const relic = sim.createWorld({ seed: 'week-snap-r', characterId: 'vex', view: VIEW, relic: 'glass' });
+  runner(relic)(300);
+  const rd = JSON.parse(JSON.stringify(sim.snapshotWorld(relic)));
+  assert.ok(sim.restoreWorld(JSON.parse(JSON.stringify(rd))) !== null, 'the relic run as it is');
+  root(rd).weekly = push(rd, { week: W.week, mutators: push(rd, ['A', 'single']) });
+  assert.equal(sim.restoreWorld(rd), null, 'a relic run with a week');
+  const day = sim.createWorld({ seed: 'daily-2026-12-08', characterId: 'vex', daily: true, view: VIEW });
+  runner(day)(300);
+  const dd = JSON.parse(JSON.stringify(sim.snapshotWorld(day)));
+  root(dd).weekly = push(dd, { week: W.week, mutators: push(dd, ['A', 'single']) });
+  root(dd).rules = push(dd, sim.buildWeekRules(['single']));
+  assert.equal(sim.restoreWorld(dd), null, 'a daily with a week');
+  // a normal run's snapshot from before world.weekly existed continues as a normal run
+  const n = sim.createWorld({ seed: 'pre-weekly', characterId: 'nova', view: VIEW });
+  runner(n)(600);
+  const nd = JSON.parse(JSON.stringify(sim.snapshotWorld(n)));
+  const same = sim.restoreWorld(JSON.parse(JSON.stringify(nd))); // with the key (world.bot comes back null in both)
+  assert.ok('weekly' in root(nd) && root(nd).weekly === null, 'a normal run stores weekly: null');
+  delete root(nd).weekly;
+  const r = sim.restoreWorld(nd);
+  assert.ok(r !== null, 'restored');
+  assert.equal(r.weekly, null);
+  // the same run on as the snapshot with the key (the digest differs: the restored world lists weekly last)
+  runner(r)(600);
+  runner(same)(600);
+  assert.deepEqual(sim.getRunSummary(r), sim.getRunSummary(same), 'the same run');
 });
 
 test('snapshot: snapshotWorld does not change the world', () => {

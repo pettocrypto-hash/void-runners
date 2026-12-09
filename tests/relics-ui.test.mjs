@@ -230,15 +230,17 @@ test('relics sheet 2.2: the rows – "Kein Relikt" first, then each relic select
   assert.equal(silence.querySelector('.vr-rl-goal'), null, 'no goal while locked – the lock line says how to get it');
   assert.ok(silence.querySelector('.vr-rl-bad') && silence.querySelector('.vr-rl-good'), 'a locked relic shows what it does');
 
-  // Sturmfront: its note (no effect in the ION-STURM zone)
+  // Sturmfront: its note (no effect in the ION-STURM zone); 2.2 C: Stille's – its runs stay off the global board
+  // (no RELIC_LIMITS entry, measurement L), shown on its row also while it is locked
   assert.match(row('stormfront').querySelector('.vr-rl-note').textContent, /Im Ion-Sturm ohne Wirkung/);
-  assert.equal(pg.$$('.vr-rl-note').length, 1);
+  assert.match(silence.querySelector('.vr-rl-note').textContent, /Nicht in der globalen Rangliste/);
+  assert.equal(pg.$$('.vr-rl-note').length, 2);
 
   // the footer: the two rules lines, then ZURÜCK
   const foot = pg.$('.vr-sheet-foot');
   assert.deepEqual(foot.querySelectorAll('.vr-rl-info p').map((x) => x.textContent), [
     'Kein Credit-Bonus: Heat, Meisterschaft und Credits wie in jedem Run.',
-    'Relikt-Runs kommen nicht auf die globale Rangliste. Die Daily spielt immer ohne Relikt.',
+    'Daily und Woche spielen immer ohne Relikt.',
   ]);
   assert.equal(foot.lastElementChild.getAttribute('data-act'), 'close');
 

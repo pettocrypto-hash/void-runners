@@ -44,7 +44,7 @@ import { EventQueue } from '../core/events.js';
 import { createWorld } from './world.js';
 import { getPortalSeq, ensurePortalSeq } from './extraction.js';
 import { creditFlow } from './pickups.js';
-import { buildRules, rulesEqual } from './rules.js';
+import { buildRules, buildWeekRules, rulesEqual, weekOf, WEEK_PAY_MIN } from './rules.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -569,11 +569,25 @@ export function restoreWorld(data) {
     if (!('creditFlowPaid' in world) && typeof world.time === 'number') world.creditFlowPaid = creditFlow(world.time) ?? 0;
     // 2.2 relics: a run saved before world.rules existed wore no relic
     if (!('rules' in world)) world.rules = null;
+    // 2.2 C: … and before world.weekly existed it was no weekly run
+    if (!('weekly' in world)) world.weekly = null;
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
     // 2.2 relics: a relic run continues only with exactly the rules this game builds for its relic – changed or
     // unknown rules, or rules in a daily, would change the run without a word (the shell books it from its saved
     // summary instead). It goes on with a fresh copy, never an object the data could share or extend.
-    if (world.rules !== null) {
+    if (world.weekly !== null) {
+      // 2.2 C: a weekly run continues only as createWorld builds one – never a daily, heat 0, no meta bonuses, a pay
+      // within its bounds and exactly the rules of its mutators (no relic, nothing edited); otherwise the shell books
+      // it from its saved summary. It goes on with fresh copies of the week and of the rules.
+      const wk = weekOf(world.weekly);
+      if (wk === null || world.daily !== false || world.heat !== 0 || world.meta !== null) return null;
+      const pay = world.mods !== null && typeof world.mods === 'object' ? world.mods.pay : undefined;
+      if (!(typeof pay === 'number' && pay >= WEEK_PAY_MIN && pay <= 1)) return null;
+      const fresh = buildWeekRules(wk.mutators);
+      if (!rulesEqual(world.rules, fresh)) return null;
+      world.weekly = wk;
+      world.rules = fresh;
+    } else if (world.rules !== null) {
       const fresh = buildRules(world.rules && world.rules.id, { daily: world.daily === true });
       if (!rulesEqual(world.rules, fresh)) return null;
       world.rules = fresh;

@@ -5,8 +5,13 @@
 // the best points by minute, the longest run and the best result, and fits nothing itself: the
 // numbers in ranking.js are read from this table (and re-checked by tests/ranking.test.mjs).
 //   node tools/ranking-envelope.mjs [--seeds 3] [--daily-seeds 8] [--prefix env] [--policies] [--json out.json]
+//                                   [--workers N] [--relic <id>]
 //     --prefix    another seed family (a second, independent measurement)
 //     --policies  also extracting runs (portal 2 or 4, the golden portal) besides runs to the death
+//     --workers   at most N worker threads (default: all cores but one) – 2.2 C: half of them while other tests run
+//     --relic     2.2 C: every ALLZEIT run wears this relic (CONFIG.relics; judged by checkRunV2 like main.js sends it),
+//                 no daily runs (a relic never plays the daily) – the envelope of one relic, for its RELIC_LIMITS entry
+//                 (tools/balance/weekly.mjs measures every relic and the weekly plan at once)
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { writeFileSync } from 'node:fs';
@@ -17,9 +22,12 @@ const arg = (name, def) => {
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : def;
 };
 const SEEDS = Number(arg('--seeds', 3));
-const DAILY_SEEDS = Number(arg('--daily-seeds', 8));
+const RELIC = arg('--relic', '');
+if (RELIC && !(CONFIG.relics && CONFIG.relics.order.includes(RELIC))) throw new Error(`unknown relic ${RELIC}`);
+const DAILY_SEEDS = RELIC ? 0 : Number(arg('--daily-seeds', 8));
 const OUT = arg('--json', '');
 const PREFIX = arg('--prefix', 'env');
+const WORKERS = Math.max(1, Math.min(availableParallelism() - 1, Number(arg('--workers', 0)) || availableParallelism() - 1));
 const POLICIES = process.argv.includes('--policies')
   ? [{ extractAt: 0, extractFinal: false }, { extractAt: 2, extractFinal: true }, { extractAt: 4, extractFinal: true }, { extractAt: 0, extractFinal: true }]
   : [{ extractAt: 0, extractFinal: false }];
@@ -31,7 +39,8 @@ for (const characterId of Object.keys(CONFIG.characters)) {
     for (let heat = 0; heat <= CONFIG.heat.max; heat++) {
       for (let s = 0; s < SEEDS; s++) {
         const policy = POLICIES[(s + heat + zoneIndex) % POLICIES.length];
-        jobs.push({ kind: 'alltime', seed: `${PREFIX}-${characterId}-${zoneIndex}-${heat}-${s}`, characterId, zoneIndex, heat, meta: true, adRevive: true, ...policy, maxTime: 1500, trace: true });
+        const seed = RELIC ? `${PREFIX}-${RELIC}-${characterId}-${zoneIndex}-${heat}-${s}` : `${PREFIX}-${characterId}-${zoneIndex}-${heat}-${s}`;
+        jobs.push({ kind: 'alltime', seed, characterId, zoneIndex, heat, meta: true, adRevive: true, ...(RELIC ? { relic: RELIC } : {}), ...policy, maxTime: 1500, trace: true });
       }
     }
     for (let s = 0; s < DAILY_SEEDS; s++) {
@@ -45,7 +54,7 @@ for (const characterId of Object.keys(CONFIG.characters)) {
 
 function runAll(list) {
   const file = new URL('../tests/ranking-bot.mjs', import.meta.url);
-  const limit = Math.max(1, availableParallelism() - 1);
+  const limit = WORKERS;
   const out = [];
   let next = 0;
   let active = 0;
@@ -91,10 +100,11 @@ for (const r of results) {
   g.zoneTop[r.job.zoneIndex] = Math.max(g.zoneTop[r.job.zoneIndex] || 0, final);
   for (const row of r.trace || []) g.best[row[0]] = Math.max(g.best[row[0]] || 0, pointsAt(row));
   if (r.verdict.flags) console.log(`flagged honest run ${r.job.seed}: ${r.verdict.flags}`);
+  if (!r.verdict.ok) console.log(`refused honest run ${r.job.seed}: ${r.verdict.error}`); // 2.2 C: a relic without RELIC_LIMITS
 }
 const keys = [...groups.keys()].sort((a, b) => (a === 'daily' ? 1 : b === 'daily' ? -1 : Number(a.split(':')[1]) - Number(b.split(':')[1])));
 const minutes = Array.from({ length: 16 }, (_, m) => m * 60);
-console.log(`${results.length} runs in ${Math.round((Date.now() - t0) / 1000)} s (${SEEDS} seeds per runner × zone × heat, ${DAILY_SEEDS} daily seeds per runner × zone)`);
+console.log(`${results.length} runs in ${Math.round((Date.now() - t0) / 1000)} s (${SEEDS} seeds per runner × zone × heat, ${DAILY_SEEDS} daily seeds per runner × zone${RELIC ? `, relic ${RELIC}` : ''}, ${WORKERS} workers)`);
 console.log('board       runs longest   best  ' + minutes.slice(1).map((s) => String(s / 60).padStart(7)).join(''));
 const json = {};
 for (const k of keys) {

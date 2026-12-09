@@ -10,14 +10,30 @@
 //                                     hide the run from the lists until it is reviewed (PLAN §4)
 //   scoreLimit(t, heat, daily) → the most points a run gets without a flag (ENVELOPE: 1.25 × honest bots)
 //   boardsFor(run, now) → ['alltime'] (+ 'daily-YYYY-MM-DD' for a daily run of today or yesterday, UTC)
-//   currentBoard(board, now) → the board to show (an earlier day's daily → today's)
+//   currentBoard(board, now) → the board to show (an earlier day's daily → today's, 2.2 C: an earlier week → this one)
 //   isBoard(board) · toRun(summary, extra) (game side: getRunSummary → the submitted run)
 //
 // Run (what the game submits, all numbers finite):
 //   { runId, version, endedAt (ms), time (s), kills, level, miniBossKills, bossKilled, extracted,
 //     zoneIndex, characterId, heat, daily, day: 'YYYY-MM-DD' | null, score }
+//
+// 2.2 C (weekly challenge, PLAN-2.2.md §3): weekly and relic runs have their own path, POST /v2/scores – never v1,
+// so neither an old worker nor a stale client can put them on ALLZEIT as a normal run (risk R1). checkRun, toRun and
+// boardsFor stay exactly as in 2.1.4: the worker of 2.2 judges every v1 run of every older build the same way
+// (tests/fixtures/ranking-verdicts-v1.json, risk R2).
+//   toRunV2(summary, extra) → toRun(…) + { mode: 'weekly' | 'relic', week, mutators, relic }
+//   checkRunV2(run, { now, minVersion }) → { ok, error?, flags, score, boards } – checkRun first, then the mode
+//   isV2Run(run) → true when a run carries a marker of the v2 path (mode, week, mutators or relic)
+//   WEEKLY_LIMITS[mutator] / RELIC_LIMITS[relic] → { kills, level, score }: factors on LIMITS and the envelope
+// Its errors are 'path', 'week' and 'relic' – never 'version': a 422 'version' forces the app update (2.2 E,
+// src/services/online-board.js refusedVersion), so only MIN_VERSION may answer it (risk R10).
 import { CONFIG } from '../config.js';
-import { dayKey } from '../core/time.js';
+import { dayIndex, dayKey } from '../core/time.js';
+import { buildRules, buildWeekRules, zoneBossAt } from '../game/rules.js';
+import { isWeekKey, weekKeyOf, weekPlan } from './weekplan.js';
+
+// the worker bundles this file; it reads the weekly plan through it
+export { weekKeyOf, weekPlan };
 
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
@@ -210,12 +226,26 @@ export function dayOf(ms) {
   return dayKey(ms, { utc: true });
 }
 
+const WEEK_BOARD = 'weekly-';
+
+/** 'alltime', 'daily-YYYY-MM-DD' or (2.2 C) 'weekly-<Monday>' (meta/weekplan.js isWeekKey). */
 export function isBoard(board) {
-  return board === 'alltime' || (typeof board === 'string' && /^daily-\d{4}-\d{2}-\d{2}$/.test(board));
+  return board === 'alltime' || (typeof board === 'string' && (/^daily-\d{4}-\d{2}-\d{2}$/.test(board) || isWeekBoard(board)));
 }
 
-/** The board to show at `now`: a daily board of an earlier day (UTC) moves on to today's, any other stays. */
+function isWeekBoard(board) {
+  return typeof board === 'string' && board.startsWith(WEEK_BOARD) && isWeekKey(board.slice(WEEK_BOARD.length));
+}
+
+/**
+ * The board to show at `now`: a daily board of an earlier day (UTC) moves on to today's, any other stays. 2.2 C: a
+ * weekly board of another week moves on to this week's (a clock so broken that it has no week keeps it).
+ */
 export function currentBoard(board, now) {
+  if (isWeekBoard(board)) {
+    const week = weekKeyOf(now);
+    return week ? WEEK_BOARD + week : board;
+  }
   const today = 'daily-' + dayOf(now);
   return isBoard(board) && board !== 'alltime' && board !== today ? today : board;
 }
@@ -306,11 +336,12 @@ export function scoreLimit(t, heat, daily) {
   return Math.floor(E.factor * best);
 }
 
-function portalOpenAt(t) {
+// lifeS: 2.2 C, a relic's portalLife (Zeitdruck: 10 s); checkRun passes none and keeps CONFIG's
+function portalOpenAt(t, lifeS) {
   const P = CONFIG.portal || {};
   const first = P.firstAt || 60;
   const every = P.interval || 60;
-  const life = (P.life || 20) + LIMITS.portalSlack;
+  const life = (lifeS > 0 ? lifeS : P.life || 20) + LIMITS.portalSlack;
   if (t < first - LIMITS.portalSlack) return false;
   const into = (t - first) % every;
   return into <= life || every - into <= LIMITS.portalSlack;
@@ -393,4 +424,159 @@ export function toRun(summary, extra) {
   };
   run.score = runScore(run);
   return run;
+}
+
+// --- 2.2 C: the v2 path – weekly and relic runs ----------------------------------------------------
+// The limits for a run the v1 envelopes were not measured for: factors on LIMITS.killsAt / levelAt and on
+// scoreLimit (≥ 1: a mutator or a relic may let an honest run kill, level or score faster). A weekly run is judged
+// like the daily – heat 0, no shop, abilities at level 1 (meta/weekly.js, main.js) – so by the daily's envelope,
+// times the product of its mutators' factors. A relic run is a normal run with the shop: the normal envelope at its
+// heat, times its relic's factor.
+// MEASURED (2.2 C, group L, 09.12.2026) with honest bot runs (tools/balance/weekly.mjs; every second a run lived
+// judged as a death then and, with a portal open, as an extraction) – the highest share of the line at factor 1:
+//   weekly: the 26 plan rows × to the death / for the zone boss / out at the 4th / at the 2nd portal × 15 seeds
+//     (heat 0, no shop, no revive): points ≤ 0.874, kills ≤ 0.60, level ≤ 0.46 for every mutator and pair – the
+//     daily's envelope fits as it is (1 is the floor: a factor under 1 refuses the run)
+//   relic: each relic × runner × zone × heat 0 / middle / cap × the same four ways × 5–8 seeds, the shop at its
+//     maximum, Phönix-Protokoll and the ad revive (as tools/ranking-envelope.mjs) – a normal run reaches points 0.93,
+//     kills 0.77, level 0.66 there. Glasherz 0.90 and Eine Waffe 0.90: 1, as v1 judges a normal run (the provisional
+//     1.1 let a Glasherz run 10 % over the line through); Sturmfront 0.99 – its lightning thins the horde in long
+//     runs: 1.1 (0.90 of its line); Zeitdruck 1.03 – its zone boss comes a minute before the envelope expects one:
+//     1.15 (0.90). Kills ≤ 0.79 and level ≤ 0.67 for every relic: 1.
+// Stille has no entry: with −20 % cooldown and the two revives honest runs lived up to 21:55, and a run over
+// LIMITS.longRun (20:00) is flagged whatever its factors – the time has none. A relic without an entry is not judged
+// at all: its runs stay on the device (main.js queueOnline sends only the relics listed here; the worker answers 422
+// 'relic'). A new relic or mutator, or a changed rule number, gets its entry only from a new measurement.
+export const WEEKLY_LIMITS = Object.freeze({
+  single: Object.freeze({ kills: 1, level: 1, score: 1 }),
+  elite: Object.freeze({ kills: 1, level: 1, score: 1 }),
+  turbo: Object.freeze({ kills: 1, level: 1, score: 1 }),
+  glasscannon: Object.freeze({ kills: 1, level: 1, score: 1 }),
+});
+export const RELIC_LIMITS = Object.freeze({
+  glass: Object.freeze({ kills: 1, level: 1, score: 1 }),
+  solo: Object.freeze({ kills: 1, level: 1, score: 1 }),
+  stormfront: Object.freeze({ kills: 1, level: 1, score: 1.1 }),
+  rush: Object.freeze({ kills: 1, level: 1, score: 1.15 }),
+});
+const V2_MARKERS = ['mode', 'week', 'mutators', 'relic'];
+const WEEK_MS = 7 * DAY_MS;
+const NEUTRAL_LIMITS = Object.freeze({ kills: 1, level: 1, score: 1 });
+
+/** True when `run` carries a marker of the v2 path (mode, week, mutators or relic, not null): it never goes over v1. */
+export function isV2Run(run) {
+  return isObj(run) && V2_MARKERS.some((k) => run[k] !== undefined && run[k] !== null);
+}
+
+/**
+ * Game side: the run to submit over /v2 for an ended weekly or relic run – toRun plus its markers. A summary with a
+ * week (meta: summary.weekly) is a weekly run, any other one a relic run; never a v1 run, whatever the summary holds
+ * (a broken one is refused by the server, it never lands on ALLZEIT as a normal run). Contradictions are kept, not
+ * cleaned: a weekly summary with a relic keeps it, and the server refuses the run ('week').
+ */
+export function toRunV2(summary, extra) {
+  const s = isObj(summary) ? summary : {};
+  const run = toRun(summary, extra);
+  const weekly = s.weekly !== undefined && s.weekly !== null;
+  run.mode = weekly ? 'weekly' : 'relic';
+  run.week = weekly ? (typeof s.weekly === 'string' ? s.weekly : '') : null;
+  run.mutators = weekly ? (Array.isArray(s.mutators) ? s.mutators.slice() : []) : null;
+  run.relic = typeof s.relic === 'string' ? s.relic : null;
+  return run;
+}
+
+const absent = (v) => v === undefined || v === null;
+const sameIds = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
+
+/** The factors of a list of keys in a limits table (each key's own, multiplied) – null when one has none. */
+function limitsOf(table, ids) {
+  const out = { ...NEUTRAL_LIMITS };
+  for (const id of ids) {
+    const l = hasOwn(table, id) ? table[id] : null;
+    if (!isObj(l)) return null;
+    for (const k of Object.keys(NEUTRAL_LIMITS)) {
+      const f = l[k];
+      if (typeof f !== 'number' || !Number.isFinite(f) || f < 1) return null;
+      out[k] *= f;
+    }
+  }
+  return out;
+}
+
+/**
+ * Judges a run of the v2 path (POST /v2/scores). First everything checkRun does (its hard errors come back as they
+ * are – 'version' only for MIN_VERSION); then:
+ *   weekly: its week is this one or last one by the server's clock, it has a plan row (meta/weekplan.js) and plays
+ *           it – runner, zone, mutators in their order –, its version is at least the row's minVersion, heat 0, no
+ *           daily, no relic → boards ['weekly-' + week]; else error 'week'
+ *   relic:  a relic listed in RELIC_LIMITS, no daily, no week, no mutators → boards ['alltime']; else error 'relic'
+ *   anything else: error 'path' (a normal or daily run goes over v1)
+ * The flags are checkRun's, with the run's own schedule (buildRules / buildWeekRules: Zeitdruck's zone boss at 4:00,
+ * its first mini-boss at 1:00, its portals open 10 s) and the limits above. → { ok, error?, flags, score, boards }
+ */
+export function checkRunV2(run, opts) {
+  const v = checkRun(run, opts);
+  if (!v.ok) return { ok: false, error: v.error };
+  const now = opts && typeof opts.now === 'number' ? opts.now : 0;
+  const r = run;
+  let rules;
+  let limits;
+  let boards;
+  let daily;
+  if (r.mode === 'weekly') {
+    const fail = { ok: false, error: 'week' };
+    // 2.2 C review L1: the client starts a week's row on a device clock up to the daily's slack ahead of the
+    // server's (weekly.weeklyClockOk), so that week's run counts from the slack before its Monday on. L2: a week's
+    // run never ended before its Monday, minus the same slack (the network time may set a clock back during the run).
+    // No bound after the week: a run resumed from its snapshot ends later and counts while last week's runs do.
+    const slack = clockSlackMs();
+    if (!isWeekKey(r.week)) return fail;
+    if (r.week !== weekKeyOf(now) && r.week !== weekKeyOf(now - WEEK_MS) && r.week !== weekKeyOf(now + slack)) return fail;
+    if (r.endedAt < dayIndex(r.week) * DAY_MS - slack) return fail;
+    const plan = weekPlan(r.week);
+    if (!plan || r.characterId !== plan.characterId || r.zoneIndex !== plan.zoneIndex || !sameIds(r.mutators, plan.mutators)) return fail;
+    if (cmpVersion(r.version, plan.minVersion) < 0) return fail; // never 'version': this is the row's rule, not MIN_VERSION
+    if (r.heat !== 0 || r.daily !== false || !absent(r.relic)) return fail;
+    rules = buildWeekRules(plan.mutators);
+    limits = limitsOf(WEEKLY_LIMITS, plan.mutators);
+    if (!rules || !limits) return fail;
+    boards = [WEEK_BOARD + r.week];
+    daily = true; // the daily's envelope: heat 0, no shop
+  } else if (r.mode === 'relic') {
+    const fail = { ok: false, error: 'relic' };
+    if (typeof r.relic !== 'string' || r.daily !== false || !absent(r.week) || !absent(r.mutators)) return fail;
+    rules = buildRules(r.relic);
+    limits = limitsOf(RELIC_LIMITS, [r.relic]);
+    if (!rules || !limits) return fail;
+    boards = ['alltime'];
+    daily = false;
+  } else {
+    return { ok: false, error: 'path' };
+  }
+  return { ok: true, flags: flagsV2(r, now, v.score, rules, limits, daily), score: v.score, boards };
+}
+
+/** 2.2 C review L1/L2: the slack the client grants a device clock at the week's boundary (CONFIG.daily.clockSlackMs). */
+function clockSlackMs() {
+  const s = Number(isObj(CONFIG.daily) ? CONFIG.daily.clockSlackMs : NaN);
+  return Number.isFinite(s) && s >= 0 ? s : 0;
+}
+
+/** checkRun's flags (the same checks, the same order) with a run's own schedule and limits. */
+function flagsV2(r, now, score, rules, limits, daily) {
+  const B = CONFIG.bosses || {};
+  const zoneAt = zoneBossAt({ rules }) || B.zoneAt || 300;
+  const miniFirst = rules.miniFirstAt > 0 ? rules.miniFirstAt : B.miniFirstAt || 120;
+  const miniEvery = B.miniEvery || 120;
+  let flags = 0;
+  if (now > 0 && r.endedAt > now + DAY_MS) flags |= FLAG.CLOCK;
+  if (r.kills > LIMITS.killsAt(r.time, r.heat) * limits.kills) flags |= FLAG.KILL_RATE;
+  if (r.level > LIMITS.levelAt(r.time) * limits.level) flags |= FLAG.LEVEL_RATE;
+  if (r.time > LIMITS.longRun) flags |= FLAG.LONG_RUN;
+  const minisSpawned = r.time + 1 < miniFirst ? 0 : 1 + Math.floor((r.time + 1 - miniFirst) / miniEvery);
+  if (r.miniBossKills > minisSpawned) flags |= FLAG.BOSS_TIME;
+  if (r.bossKilled && r.time + 1 < zoneAt) flags |= FLAG.BOSS_TIME;
+  if (r.extracted && !r.bossKilled && !portalOpenAt(r.time, rules.portalLife)) flags |= FLAG.EXTRACT_TIME;
+  if (score > Math.floor(scoreLimit(r.time, r.heat, daily) * limits.score)) flags |= FLAG.SCORE_RATE;
+  return flags;
 }

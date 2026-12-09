@@ -257,6 +257,8 @@ export function normMenuExtras(m) {
     offer: of ? { id: str(of.id, 'starter'), name: str(of.name, t('Starterpaket')), desc: nbsp(str(of.desc)), price: str(of.price) } : null,
     // 2.2 relics: the RELIKT field under the zones – null (hidden) until the first relic is unlocked
     relic: normRelicField(src.relic),
+    // 2.2 C: this week's challenge (MenuModel.weekly) – null without a plan row; the DAILY tile's dot lights while unplayed
+    weekly: normWeeklyMenu(src.weekly),
   };
 }
 
@@ -1109,4 +1111,115 @@ export function normRelics(v) {
     .slice(0, 4)
     .map(nbsp);
   return { selected, rows, info };
+}
+
+// --- 2.2 C weekly challenge ---------------------------------------------------------------------
+// PLAN-2.2.md §3 C: the WOCHE tab of the DAILY window (screens/daily.js), the weekly card of the results, the DAILY
+// tile's dot. The meta layer builds the models (views.weeklyModel / weeklyResultModel / menuModel().weekly); a week
+// key and a mutator id end up in attributes, so only plain ones pass.
+
+const WEEK_TIERS = 3; // CONFIG.weekly.tiers – positional, the profile stores the highest tier paid (0–3)
+
+/** A Monday key 'YYYY-MM-DD' (meta/weekplan.js isWeekKey checks the weekday; the UI only needs the form) or null. */
+export function weekKey(v) {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+const tier0 = (v) => Math.min(WEEK_TIERS, int0(v));
+
+/** MenuModel.weekly → null | { played, tier }. */
+export function normWeeklyMenu(v) {
+  const src = obj(v);
+  return src ? { played: src.played === true, tier: tier0(src.tier) } : null;
+}
+
+/** WeeklyModel.mutators[i] → null | { id, name, desc, icon, color }. */
+function normMutator(v) {
+  const src = obj(v);
+  const id = src ? relicId(src.id) : null; // the same plain-id rule as the relics
+  if (!id) return null;
+  return { id, name: str(src.name, id.toUpperCase()), desc: nbsp(str(src.desc)), icon: icon0(src.icon, 'star'), color: safeColor(src.color) || '#3ef6ff' };
+}
+
+/**
+ * views.weeklyModel → null | the DAILY window's WOCHE tab: everything normDaily reads (runner, zone, countdown, the
+ * week's own board, best, played) plus { week, title, mutators: [Mutator] (1–2, each id once), tiers: [{ tier,
+ * goalText, rewardText, credits, passXp, done }], runs, tier (paid this week, 0–3), rulesText }. null without a week
+ * key: the window then shows the daily alone, exactly as before 2.2.
+ */
+export function normWeekly(m, lookups) {
+  const src = obj(m);
+  const week = src ? weekKey(src.week) : null;
+  if (!week) return null;
+  const base = normDaily({ ...src, day: week, rewardAvailable: false, tries: null }, lookups);
+  const mutators = arr(src.mutators)
+    .slice(0, 4)
+    .map(normMutator)
+    .filter((x, i, all) => x && all.findIndex((y) => y && y.id === x.id) === i);
+  const tier = tier0(src.tier);
+  const tiers = arr(src.tiers)
+    .slice(0, WEEK_TIERS)
+    .map((x, i) => {
+      const o = obj(x) || {};
+      const n = i + 1;
+      return {
+        tier: n,
+        goalText: nbsp(str(o.goalText)),
+        credits: int0(o.credits),
+        passXp: int0(o.passXp),
+        rewardText: nbsp(str(o.rewardText)),
+        done: o.done === true || n <= tier,
+      };
+    });
+  return {
+    ...base,
+    week,
+    title: str(src.title, t('WOCHE')),
+    mutators,
+    tiers,
+    runs: int0(src.runs),
+    tier,
+    rulesText: nbsp(str(src.rulesText)),
+    reward: null,
+  };
+}
+
+/**
+ * views.weeklyResultModel(reward.weekly) → null | the results' weekly card: { week, score, best, isBest, rank,
+ * tierBefore, tier, tiers: [{ tier, goalText, statusText, done, paidNow, earlier }], reward: null | { credits, passXp,
+ * text } }. A tier paid by an earlier run of the week says „schon erhalten" (the model's statusText).
+ */
+export function normWeeklyResult(v) {
+  const src = obj(v);
+  const week = src ? weekKey(src.week) : null;
+  if (!week) return null;
+  const before = tier0(src.tierBefore);
+  const tier = Math.max(before, tier0(src.tier));
+  const tiers = arr(src.tiers)
+    .slice(0, WEEK_TIERS)
+    .map((x, i) => {
+      const o = obj(x) || {};
+      const n = i + 1;
+      const paidNow = o.paidNow === true && n > before;
+      return {
+        tier: n,
+        goalText: nbsp(str(o.goalText)),
+        statusText: nbsp(str(o.statusText, '–')),
+        done: o.done === true || n <= tier,
+        paidNow,
+        earlier: !paidNow && (o.earlier === true || n <= before),
+      };
+    });
+  const rw = obj(src.reward);
+  return {
+    week,
+    score: int0(src.score),
+    best: int0(src.best),
+    isBest: src.isBest === true,
+    rank: int0(src.rank),
+    tierBefore: before,
+    tier,
+    tiers,
+    reward: rw && (int0(rw.credits) > 0 || int0(rw.passXp) > 0) ? { credits: int0(rw.credits), passXp: int0(rw.passXp), text: nbsp(str(rw.text)) } : null,
+  };
 }

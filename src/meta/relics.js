@@ -17,7 +17,7 @@
 //        whose storm (rules.stormZone) the zone already has of its own (Sturmfront in ION-STURM), for an unknown
 //        zone of such a relic and for an unknown relic; true otherwise
 //   runRelicOf(summary) → id | null                          the known relic a finished run wore (summary.relic,
-//        set by the simulation only when one was worn); always null for a daily
+//        set by the simulation only when one was worn); always null for a daily and (2.2 C) a weekly run
 //   relicMark(id) → { id, name, icon, color } | null         the small mark of a relic (results, RunReward.relicsUnlocked)
 //   addRelicWin(profile, id) → n                             one more win (whole, capped), the new count; 0 for an
 //        unknown relic or a broken profile (progression.applyRunResult: an extraction after the zone boss)
@@ -91,7 +91,9 @@ export function relicActiveIn(id, zoneIndex) {
 }
 
 export function runRelicOf(summary) {
-  if (!isObj(summary) || summary.daily === true) return null;
+  // 2.2 C: never a weekly run either (game/world.js sets summary.relic only without a week; a summary that carries
+  // both is read as having no relic, so it wins no relic title)
+  if (!isObj(summary) || summary.daily === true || (summary.weekly !== undefined && summary.weekly !== null)) return null;
   return relicDef(summary.relic) !== null ? summary.relic : null;
 }
 

@@ -2396,7 +2396,9 @@ test('views: menuModel shape and content', () => {
     'credits', 'creditsText', 'heat', 'runHeat', 'heatCap', 'heatCapText', 'bestHeat', 'heatInfo', 'character', 'characters', 'skins', 'zone', 'zones', 'shopBadge', 'boost', 'version',
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
     'relic', // 2.2: the RELIKT field
+    'weekly', // 2.2 C: this week's challenge (played, tier) | null
   ]);
+  assert.equal(m.weekly, null, '2.2 C: November 2026 lies before the first week of the plan');
   assert.equal(m.credits, 1234);
   assert.equal(m.creditsText, '1.234');
   assert.deepEqual(m.heatInfo, { ...heatInfo(3), label: heatLabel(3), detail: heatDetail(3) });

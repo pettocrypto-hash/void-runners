@@ -194,7 +194,8 @@ function takeFlow(world, max) {
 
 /**
  * 2.1.2: a credit drop of the daily. The daily rolls its drops as in 2.1.0 but pays what a normal run pays
- * (world.mods.pay < 1). Every coin on the field is worth whole credits: the worth of the drops adds up in
+ * (world.mods.pay < 1). 2.2 C: the weekly's drops too (mods.pay = meta/weekly.weeklyPay, user decision F1) – pay
+ * changes what a coin banks, never whether it drops or a draw; with pay 1 this is spawnPickup itself. Every coin on the field is worth whole credits: the worth of the drops adds up in
  * world.payCarry, a coin carries the whole credits that are due, and a drop that brings none yet is a coin of
  * value 0: the renderer does not draw it and collecting it does nothing (user, 05.12.2026: a coin picked up showed
  * „+0"). It stays in the pool, so the run itself – pool, loot rolls, everything the score comes from – is as before.
@@ -223,16 +224,20 @@ export function dropLoot(world, e) {
   // 2.1.1: outside the daily the credits come by time (creditFlow) – a kill drops what is ready, no chance roll
   if (!world.daily && creditFlow(0) !== null) {
     const n = e.elite || e.credit > 0 ? takeFlow(world, e.elite ? pc.creditFlowElite || 5 : pc.creditFlowDrop || 2) : 0;
+    // 2.2 C: through dropCredit, so the weekly's mods.pay applies (pay 1: the very spawnPickup of before)
     if (n > 0) {
       const v = creditValue(world, n);
-      if (v > 0) spawnPickup(world, 'credit', e.x, e.y, v);
+      if (v > 0) dropCredit(world, e.x, e.y, v);
     }
     if (e.elite) {
       const ec = CONFIG.elite;
+      // 2.2 C (ELITE-JAGD): eliteMul × the elites, ÷ eliteMul their bonus chance – the same roll, a lower bar, so
+      // more elites never pay more (their flow share is bounded by creditFlow anyway)
+      const em = world.rules && world.rules.eliteMul > 1 ? world.rules.eliteMul : 1;
       // the roll comes first and always, so a higher luck only ever adds a drop (same rolls at every level)
-      if (rng.next() < (pc.creditFlowEliteBonus || 0) * luck) {
+      if (rng.next() < ((pc.creditFlowEliteBonus || 0) * luck) / em) {
         const b = creditValue(world, 1);
-        if (b > 0) spawnPickup(world, 'credit', e.x, e.y, b);
+        if (b > 0) dropCredit(world, e.x, e.y, b);
       }
       if (rng.next() < ec.healChance * luck) spawnPickup(world, 'heal', e.x, e.y, 0);
       if (rng.next() < ec.magnetChance * luck) spawnPickup(world, 'magnet', e.x, e.y, 0);

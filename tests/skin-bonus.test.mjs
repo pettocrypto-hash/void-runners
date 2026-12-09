@@ -60,14 +60,26 @@ function withBonus(id, bonus, fn) {
   }
 }
 
-test('config: nine skins bring a bonus (the four master skins: tests/mastery-skin-bonus.test.mjs) – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP', () => {
+test('config: thirteen skins bring a bonus (the four master skins: tests/mastery-skin-bonus.test.mjs) – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP, four achievement skins one stat each (2.2)', () => {
   const withBonusIds = Object.keys(S).filter((id) => S[id].bonus !== undefined);
-  assert.deepEqual(withBonusIds.sort(), ['grandmaster', 'holo', 'kraitmaster', 'neonghost', 'novamaster', 'prismatic', 'solarflare', 'vexmaster', 'worldbreaker']);
+  assert.deepEqual(withBonusIds.sort(), ['beacon', 'grandmaster', 'holo', 'kraitmaster', 'neonghost', 'novamaster', 'prismatic', 'solarflare', 'stormrider', 'stormrunner', 'veteran', 'vexmaster', 'worldbreaker']);
   assert.deepEqual(S.prismatic.bonus, { damage: 0.1 });
   assert.deepEqual(S.holo.bonus, { damage: 0.1 });
   assert.deepEqual(S.worldbreaker.bonus, { damage: 0.1 }, 'Weltenbrecher: the user\'s third message that evening');
   assert.deepEqual(S.neonghost.bonus, { damage: 0.2, maxHp: 0.2 });
   assert.deepEqual(S.solarflare.bonus, { damage: 0.2, maxHp: 0.2 });
+  // 2.2 (user decision 09.12.2026: special achievement skins that take great effort bring a bonus; sized by Claude):
+  // each a stat of its own, never above Weltenbrecher's weight (0.1) and far below the skins for money (0.4)
+  assert.deepEqual(S.veteran.bonus, { maxHp: 0.1 }, 'Veteran: 50 extractions');
+  assert.deepEqual(S.stormrider.bonus, { cooldown: 0.1 }, 'Sturmreiter: TEMPEST');
+  assert.deepEqual(S.stormrunner.bonus, { moveSpeed: 0.1 }, 'Sturmläufer: 8 minutes in the Ion-Sturm');
+  assert.deepEqual(S.beacon.bonus, { damage: 0.05, maxHp: 0.05 }, 'Signalfeuer: tier 3 of the weekly in four weeks');
+  assert.equal(S.glitch.bonus, undefined, 'Störsignal (500 Funken) stays a look');
+  for (const id of ['veteran', 'stormrider', 'stormrunner', 'beacon']) {
+    assert.equal(S[id].source, 'achievement', id);
+    const w = Object.values(S[id].bonus).reduce((a, v) => a + v, 0);
+    assert.ok(w > 0 && w <= 0.1 + 1e-9, `${id}: weight ${w}`);
+  }
   // the user's prices: Hologramm 35.000 like Prismenbruch (was 200.000); both still bought with credits
   assert.deepEqual([S.holo.source, S.holo.cost, S.prismatic.source, S.prismatic.cost], ['shop', 35000, 'shop', 35000]);
   // the two for money: sold as products, never for credits
@@ -108,7 +120,8 @@ test('skinBonus: validated – known stats with a positive share only, nothing f
   assert.deepEqual(skinBonus('prismatic'), { damage: 0.1 });
   assert.deepEqual(skinBonus('neonghost'), { damage: 0.2, maxHp: 0.2 });
   assert.deepEqual(skinBonus('worldbreaker'), { damage: 0.1 });
-  for (const id of ['default', 'stormrunner', 'glitch', 'sunset', 'starter', 'ember', 'veteran', 'nope', '', null, undefined, 7, {}, '__proto__', 'constructor']) {
+  assert.deepEqual(skinBonus('stormrunner'), { moveSpeed: 0.1 }); // 2.2: an achievement skin with a bonus
+  for (const id of ['default', 'glitch', 'sunset', 'starter', 'ember', 'nope', '', null, undefined, 7, {}, '__proto__', 'constructor']) {
     assert.equal(skinBonus(id), null, String(id));
   }
   const bad = [null, 0, 'x', [], {}, { damage: 0 }, { damage: -0.5 }, { damage: NaN }, { damage: Infinity }, { damage: '0.2' }, { luck: 1 }, { xpGain: 0.5, creditGain: 2 }];

@@ -27,7 +27,8 @@
 // zoneBest[i].extractHeat, skinsOwned = owned skins without the standard one (cosmetics.ownedSkins). 2.2:
 // relicWins_<relic id> = profile.relics.wins[id] (extractions after the zone boss while wearing that relic, counted by
 // progression.applyRunResult; Sturmfront only where it acts). A reward { title } pays nothing (rewards.grantReward
-// ignores it) – it is shown (cosmetics.rewardText).
+// ignores it) – it is shown (cosmetics.rewardText). 2.2 C: weeklyTier3 = profile.weekly.tierWeeks[2] (weeks in which
+// tier 3 of the weekly challenge was paid, counted by meta/weekly.js recordWeekly).
 import { CONFIG } from '../config.js';
 import { NUM } from '../core/i18n.js';
 import { collectionCount, collectionPct } from './collection.js';
@@ -141,6 +142,11 @@ export function achievementValue(profile, stat) {
       return Math.floor(num(sub(profile, 'login').claims));
     case 'overclock':
       return overclockLevel(profile);
+    case 'weeklyTier3': {
+      // 2.2 C: weeks in which tier 3 of the weekly challenge was reached (it outlives the kept week history)
+      const tw = sub(profile, 'weekly').tierWeeks;
+      return Array.isArray(tw) ? Math.floor(num(tw[2])) : 0;
+    }
     case 'zonesCleared': {
       const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest : [];
       let n = 0;

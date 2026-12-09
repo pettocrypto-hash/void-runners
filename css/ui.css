@@ -6224,6 +6224,17 @@
   color: var(--vr-dim);
 }
 
+/* 2.2.1 (PLAN-2.3 E): the heading over a section of the SKINS list, like the settings' group labels */
+.vr-shop-sec {
+  flex: none;
+  margin: 10px 4px -2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--vr-dim);
+}
+
 .vr-srow {
   --c: var(--vr-cyan);
   --c-rgb: var(--vr-cyan-rgb);

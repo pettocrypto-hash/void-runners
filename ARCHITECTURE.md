@@ -3256,10 +3256,12 @@ Anlass: Späte Runs brachten etwa siebenmal so viel wie alle täglichen Belohnun
   `LIMITS` und `ENVELOPE` bleiben, es braucht keinen Deploy. Der längste Bot-Run dauerte 17:50 min (ohne Skin,
   markiert ab 20:00): vor dem Release mit `tools/ranking-envelope.mjs` ganz nachmessen.
 
-**Reihenfolge der Skins** (Wunsch des Nutzers vom 04.12.2026, abends: geordnet, die besten ganz zum Schluss):
+**Reihenfolge der Skins** (Wunsch des Nutzers vom 04.12.2026, abends: geordnet, die besten ganz zum Schluss; seit
+2.2.1 in Abschnitten, §40):
 - `cosmetics.skinOrder()` liefert jede Id aus `SKIN_IDS` genau einmal: Werkslack, die Skins für Credits nach Preis, die
   Pass-Skins Saison für Saison, die Erfolgs-Skins, Starter-Chrom, Kauf-Skins ohne Bonus; ganz am Ende die Skins mit
-  Bonus, sortiert nach der Summe ihrer Anteile (der stärkste zuletzt). Bei Gleichstand gilt die Reihenfolge aus `CONFIG`.
+  Bonus, sortiert nach der Summe ihrer Anteile (der stärkste zuletzt). Bei Gleichstand gilt die Reihenfolge aus `CONFIG`
+  (bis 2.2.0; die Regeln von 2.2.1 stehen in §40).
 - `skinsView` listet in dieser Reihenfolge, die Skin-Leiste im Menü (`views.menuSkins`) folgt ihr damit.
 - Nur Anzeige: `SKIN_IDS`, `ownedSkins` und der Spielstand bleiben in der Reihenfolge aus `CONFIG`. Die Reihenfolge
   wird bei jedem Aufruf aus `CONFIG` gelesen, nichts davon wird gespeichert.
@@ -4210,3 +4212,47 @@ Rangliste.
 - App: `tests/abyss-app.test.mjs` (20, die echte App im Kindprozess: auch ein fortgesetzter Test-Run und sein NEUSTART
   bleiben Test-Runs, die Pause am Tor, kein Rang-Toast ohne Verbesserung), `tests/app-flow.test.mjs`.
 - Bildschirme: `tests/abyss-ui.test.mjs` (24, auch der Kicker des Banners escaped und die Lebensleiste des Wächters).
+
+## 40. 2.2.1 – Skins in fester Ordnung
+
+Gebaut am 09.12.2026 nach `PLAN-2.3.md` E (vom Nutzer am selben Abend angenommen, §8 Nr. 6). Bis 2.2.0 standen im Pass
+erst die freien Skins (Stufe 10, 20, 30), dann die Premium-Skins (5, 15, 25, 30); darum kam Stufe 5 hinter Stufe 30.
+Unter den Bonus-Skins waren Shop, Erfolg und Meisterschaft gemischt. Nur Anzeige: `SKIN_IDS`, `ownedSkins` und der
+Spielstand bleiben in der Reihenfolge aus `CONFIG`, nichts wird gespeichert, kein Profil-Schritt.
+
+**Abschnitte** (`cosmetics.SKIN_SECTIONS`, `skinSection(id)`):
+
+| Abschnitt | Überschrift | Wer | Ordnung darin |
+|---|---|---|---|
+| `default` | keine | Werkslack, immer oben | – |
+| `shop` | Shop | Skins für Credits | Preis, dann `CONFIG` |
+| `pass` | Battle Pass | freie und Premium-Skins zusammen | Saison-Thema, Stufe, bei gleicher Stufe frei zuerst |
+| `achievement` | Erfolge | Erfolgs-Skins | Reihenfolge der Liste ERFOLGE (`CONFIG.achievements`) |
+| `mastery` | Meisterschaft | Meister-Skins | Runner für Runner (VEX, NOVA, KRAIT), dann die Ziele für alles |
+| `exclusive` | Exklusiv | Starter-Chrom und die Skins für Geld | Starter-Chrom zuerst, dann `CONFIG` |
+| `other` | Spezial | eine Quelle, die die Tabelle nicht kennt | `CONFIG` |
+| `bonus` | Mit Bonus | jeder Skin mit Bonus | Summe der Anteile, auf sechs Stellen gerundet (der stärkste zuletzt), bei Gleichstand nach dem Abschnitt seiner Quelle und dessen Ordnung |
+
+Heute haben alle vier Meister-Skins und beide Skins für Geld einen Bonus; Meisterschaft ist darum leer und fehlt in der
+Liste, Exklusiv enthält nur Starter-Chrom. Am Ende der Liste stehen Großmeister, Neon-Geist und Sonnensturm (je 40 %).
+
+**Anzeige:**
+- `skinsView` liefert dazu `section` und `sectionText`, `normSkin` (`src/ui/models.js`) prüft beides.
+- Der Shop (`src/ui/screens/shop.js`) setzt im Tab SKINS eine Überschrift `.vr-shop-sec` (`role="heading"`), wo der
+  Abschnitt wechselt. Ein Modell ohne Abschnitte zeigt keine.
+- Aussehen wie die Gruppen-Titel der Einstellungen; im Querformat über beide Spalten (`css/landscape.css`).
+- Die Skin-Leiste im Menü (`views.menuSkins`) folgt derselben Ordnung, ohne Überschriften.
+
+**Englisch:** Der Schlüssel `'Großmeister'` stand in `src/i18n/en-config.js` zweimal („Grand Master“ und „Grandmaster“);
+im Objekt gilt der letzte. Der erste ist weg, das Spiel zeigt also weiter „Grandmaster“. Ein Test liest die Quelltexte
+der Wörterbücher und lässt keinen doppelten Schlüssel mehr zu (`tests/i18n.test.mjs`).
+
+**Tests:** `tests/skins-2.2.1.test.mjs` (Pass nach Stufe, Abschnitte, Ordnung je Abschnitt, Mit Bonus, Gleichstand
+trotz Kommazahlen, Menü-Leiste, `normSkin`, Bildschirm im Fake-DOM, Kaufen und WÄHLEN mit Überschriften, CSS), angepasst
+`tests/skins.test.mjs`. Gegenprobe: Alle elf neuen Tests (zehn dort, einer in `tests/i18n.test.mjs`) schlagen auf dem
+Stand von 2.2.0 fehl; der Test zum Gleichstand auch auf 2.2.1 ohne die Rundung.
+
+**Prüfung:** Die unabhängige Prüfung (09.12.2026) fand keinen Fehler im Code. Nach ihren Hinweisen ist die Bonus-Summe
+gerundet (sonst sortiert 0,1 + 0,2 hinter 0,3), der Store-Text nennt den leeren Abschnitt Meisterschaft nicht mehr, und
+die Käufe im Tab SKINS sind mit Überschriften getestet. Für den Handy-Test bleibt: Im Querformat lässt ein Abschnitt mit
+ungerader Zahl von Skins neben seinem letzten Skin eine Lücke, zum Beispiel neben Werkslack ganz oben.

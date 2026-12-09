@@ -15,7 +15,9 @@
 // or a boolean): ok === false shows "Fehlen …" ('credits') or a short message instead.
 // Not affordable: the price is dimmed and a tap shows "Fehlen 120". MAX levels show "MAX".
 // SKINS: swatch (ship + trail colour), source text ("Battle Pass Stufe 10"); shop skins are bought
-// with credits like everything else, owned ones are chosen with WÄHLEN → onSelectSkin(id).
+// with credits like everything else, owned ones are chosen with WÄHLEN → onSelectSkin(id). 2.2.1: in the model's
+// order, a heading (sectionText) where its section changes: Shop · Battle Pass · Erfolge · Meisterschaft · Exklusiv
+// · Mit Bonus.
 // PREMIUM: real-money products (Werbefrei, Starterpaket, Premium-Pass) → onBuyProduct(id) on one
 // tap (the store / demo dialog is the confirmation); a returned Promise keeps the button busy (in the
 // SKINS tab too). A failed result's note ({ text, kind, icon }, main.js: pending, already owned, no
@@ -190,6 +192,11 @@ export function swatchHtml(color, trail, cls = '') {
 function skinProductPrice(d, pid) {
   const p = (d.premium || []).find((x) => x.id === pid);
   return p && !p.owned && !p.blocked ? p.price : '';
+}
+
+/** 2.2.1: the heading over a section of the SKINS list (escaped; the list scrolls, the heading with it). */
+export function skinSectionHtml(text) {
+  return `<div class="vr-shop-sec" role="heading" aria-level="3">${esc(text)}</div>`;
 }
 
 export function skinRow(s, fallbackColor, productPrice = '', busy = false, appOnly = false) {
@@ -411,7 +418,8 @@ export function createShop(layer, ctx) {
     else if (t === 'skins') {
       s += runnerColor() + '|';
       // 2.0: with a real-money skin's store price – the row gets its buy button when Play answers late
-      for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}:${k.product ? skinProductPrice(d, k.product) : ''}|`;
+      // 2.2.1: with its section and heading (a new heading redraws the list)
+      for (const k of d.skins || []) s += `${k.id}:${k.owned ? 1 : 0}${k.selected ? 1 : 0}${k.affordable ? 1 : 0}:${k.cost}:${k.sourceText}:${k.color}:${k.trail}:${k.section}:${k.sectionText}:${k.product ? skinProductPrice(d, k.product) : ''}|`;
     } else for (const p of d.premium || []) s += `${p.id}:${p.owned ? 1 : 0}:${p.price}:${p.ownedText}:${p.validText}:${p.lateText}:${p.blocked ? 1 : 0}:${p.blockedText}:${busyProducts.has(p.id) ? 1 : 0}|`;
     return s;
   }
@@ -463,7 +471,16 @@ export function createShop(layer, ctx) {
       // 2.0: real-money skins show the store's price (the PREMIUM entry), bought from here too; 2.0.4: the
       // web demo's app-only ones say so instead
       const appOnly = Array.isArray(opts.appOnly) ? opts.appOnly : [];
-      for (const s of data.skins || []) html += skinRow(s, runnerColor(), s.product ? skinProductPrice(data, s.product) : '', !!s.product && busyProducts.has(s.product), !!s.product && appOnly.includes(s.product));
+      // 2.2.1 (PLAN-2.3 E): a heading where a section begins – Shop · Battle Pass · Erfolge · Meisterschaft ·
+      // Exklusiv · Mit Bonus (Werkslack on top has none; neither has a model without sections)
+      let section = null;
+      for (const s of data.skins || []) {
+        if (s.section !== section) {
+          section = s.section;
+          if (s.sectionText) html += skinSectionHtml(s.sectionText);
+        }
+        html += skinRow(s, runnerColor(), s.product ? skinProductPrice(data, s.product) : '', !!s.product && busyProducts.has(s.product), !!s.product && appOnly.includes(s.product));
+      }
     }
     else {
       const appOnly = Array.isArray(opts.appOnly) ? opts.appOnly : [];

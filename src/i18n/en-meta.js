@@ -150,6 +150,11 @@ export default {
   'Skin „{0}“': 'Skin “{0}”',
   'Skin „{0}“ – besitzt du (+{1} Credits)': 'Skin “{0}” – owned (+{1} Credits)',
   'Skin „{0}“ – besitzt du': 'Skin “{0}” – owned',
+  // 2.2.1: the headings of the sections in the shop's SKINS list (shown in capitals; 'Shop', 'Battle Pass',
+  // 'Meisterschaft' and 'Spezial' are above)
+  'Erfolge': 'Achievements',
+  'Exklusiv': 'Exclusive',
+  'Mit Bonus': 'With a bonus',
   // meta/battlepass.js – a season theme that runs again
   'Wiederholung – Skins, die du hast, werden zu +{0} Credits': 'Rerun – skins you own turn into +{0} Credits',
   'Wiederholung – Skins, die du hast, gibt es nicht doppelt': 'Rerun – no duplicates of skins you own',

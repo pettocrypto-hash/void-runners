@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.2.0',
+  version: '2.2.1',
 
   sim: {
     dt: 1 / 60,

@@ -57,6 +57,13 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.2.1 (max. 500 Zeichen, Entwurf vom 09.12.2026, noch nicht in der Play Console)
+
+Neu in 2.2.1:
+• Skins in fester Ordnung: Der Shop zeigt sie in Abschnitten – Shop, Battle Pass, Erfolge, Exklusiv und Mit Bonus.
+• Battle Pass nach Stufe: freie und Premium-Skins zusammen, von Stufe 5 bis 30.
+• Die Skin-Leiste im Menü folgt derselben Ordnung.
+
 ## Neuigkeiten in Version 2.2.0 (max. 500 Zeichen, so am 09.12.2026 in der Play Console)
 
 Neu in 2.2:

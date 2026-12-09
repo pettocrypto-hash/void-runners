@@ -358,11 +358,12 @@ test('skin beacon: appended at the very end, for the achievement, +5 % damage an
     assert.ok(ship >= 0.08, `beacon vs ${o.id}: ship colours ΔE ${ship.toFixed(3)} < 0.08`);
     assert.ok(ship + dE(s.trail, o.trail) >= 0.2, `beacon vs ${o.id}: ship + trail`);
   }
-  // shown among the bonus skins of weight 0.1 (ties in config order: the last of them), before Sternenfeuer
+  // shown among the bonus skins of weight 0.1, before Sternenfeuer; 2.2.1 (PLAN-2.3 E): at the same strength in the
+  // order of the sections – the achievement skins in the order of the ERFOLGE list, then the master skins
   const order = skinOrder();
-  assert.equal(order.indexOf('beacon'), order.indexOf('kraitmaster') + 1);
-  // 2.2 A: between it and Sternenfeuer only Tiefenrausch (+10 % area as well, later in config order)
-  assert.deepEqual(order.slice(order.indexOf('beacon') + 1, order.indexOf('novamaster')), ['abyssal']);
+  assert.equal(order.indexOf('beacon'), order.indexOf('worldbreaker') + 1);
+  // 2.2 A: Tiefenrausch (+10 % area, the next achievement) follows, then Plasmakern and Giftzahn
+  assert.deepEqual(order.slice(order.indexOf('beacon') + 1, order.indexOf('novamaster')), ['abyssal', 'vexmaster', 'kraitmaster']);
   assert.ok(order.indexOf('beacon') > order.indexOf('starter'));
 });
 

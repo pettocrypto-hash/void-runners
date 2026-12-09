@@ -320,7 +320,6 @@ export default {
   'NOVA auf Stufe 10: helles Grün, grüne Aura, weiße Funken.': 'NOVA at level 10: bright green, green aura, white sparks.',
   'Giftzahn': 'Venom Fang',
   'KRAIT auf Stufe 10: helles Pink, pinke Aura, goldene Funken.': 'KRAIT at level 10: bright pink, pink aura, golden sparks.',
-  'Großmeister': 'Grand Master',
   'Alles auf Stufe 10: Blassgold mit goldener Aura und weißen Funken.': 'Everything at level 10: pale gold with a golden aura and white sparks.',
   'Gold mit violetter Aura – für alle vier Zonen-Bosse.': 'Gold with a violet aura – for all four zone bosses.',
   // achievements

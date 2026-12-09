@@ -53,6 +53,13 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.2.1 (max. 500 characters, draft of 09.12.2026, not in the Play Console yet)
+
+New in 2.2.1:
+• Skins in a fixed order: the shop lists them in sections – Shop, Battle Pass, Achievements, Exclusive and With a bonus.
+• Battle Pass by tier: free and premium skins together, from tier 5 to 30.
+• The skin bar in the menu follows the same order.
+
 ## What's new in version 2.2.0 (max. 500 characters, in the Play Console since 09.12.2026)
 
 New in 2.2:

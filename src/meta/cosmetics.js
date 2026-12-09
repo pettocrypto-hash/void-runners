@@ -31,11 +31,17 @@
 //   effectText(effect) → 'Flammen-Spur · Funken' ('' for none); a signature comes first and stands for
 //        the aura ('Nachbilder & Irrlichter · Puls-Spur')
 //   skinOrder() → every id of SKIN_IDS once, in the order the game shows the skins (2.1, shop tab SKINS and the
-//        menu's skin bar): Werkslack, the skins for credits by price, the Battle Pass skins season by season, the
-//        achievement skins, Starter-Chrom, the real-money skins – and at the very end the skins with a bonus, the
-//        strongest last. Display only: SKIN_IDS, ownedSkins and the save keep the config order
-//   skinsView(profile, now?) → [{ id, name, desc, color, trail, effect, effectText, bonus, bonusText, owned, selected, source, sourceText,
-//                          cost, costText, affordable, missing, missingText }]   (ShopModel.skins)
+//        menu's skin bar; 2.2.1 in sections): Werkslack, the skins for credits by price, the Battle Pass skins season
+//        by season and by tier (free and premium mixed, the free one first at the same tier), the achievement skins
+//        in the order of the ERFOLGE list, the master skins, Starter-Chrom and the real-money skins – and at the very
+//        end the skins with a bonus, the strongest last. Display only: SKIN_IDS, ownedSkins and the save keep the
+//        config order
+//   skinSection(id) → 'default' | 'shop' | 'pass' | 'achievement' | 'mastery' | 'exclusive' | 'other' | 'bonus'
+//        (SKIN_SECTIONS, 2.2.1): the shop list's section; every skin with a bonus is in 'bonus'
+//   skinsView(profile, now?) → [{ id, section, sectionText, name, desc, color, trail, effect, effectText, bonus, bonusText, owned,
+//                          selected, source, sourceText, cost, costText, affordable, missing, missingText }]   (ShopModel.skins)
+//        sectionText: the section's heading ('Shop', 'Battle Pass', 'Erfolge', 'Meisterschaft', 'Exklusiv',
+//                    'Mit Bonus'; '' for Werkslack, which stands on top without one)
 //        sourceText: 'Standard' | 'Starterpaket' | 'Battle Pass · Stufe 10' |
 //                    'Premium-Pass · Stufe 5' | 'Erfolg „Phantom“' | 'Shop'; a pass skin of another
 //                    season theme names that theme instead of the tier: 'Battle Pass „Tiefsee“'
@@ -361,41 +367,104 @@ function notYetInPass(id, season) {
   return slot !== null && slot.index + 1 > season;
 }
 
-// 2.1 (user wish 04.12.2026: the skins in an ordered sequence, the best at the very end): where a skin without a
-// bonus stands, by its source. Pass and premium skins share a rank – they stay season by season, as listed in
-// CONFIG. A source this table does not know comes after all of these, still before the bonus skins.
-const SOURCE_RANK = Object.freeze({ default: 0, shop: 1, pass: 2, premium: 2, achievement: 3, mastery: 3.5, starter: 4, product: 5 });
-const SOURCE_RANK_OTHER = 6;
+// 2.1 (user wish 04.12.2026: the skins in an ordered sequence, the best at the very end) and 2.2.1 (PLAN-2.3 E, user
+// decision 09.12.2026: sections with a heading, the Battle Pass by tier): Werkslack on top without a heading, then
+// Shop · Battle Pass · Erfolge · Meisterschaft · Exklusiv, and every skin with a bonus in the last section, Mit
+// Bonus. Until 2.2.0 the pass listed its free skins (tiers 10, 20, 30) before the premium ones (5, 15, 25, 30), so
+// tier 5 stood behind tier 30. A source this table does not know gets a section of its own ('other', „Spezial“),
+// still before the bonus skins.
+export const SKIN_SECTIONS = Object.freeze(['default', 'shop', 'pass', 'achievement', 'mastery', 'exclusive', 'other', 'bonus']);
+const SECTION_OF_SOURCE = Object.freeze({ default: 'default', shop: 'shop', pass: 'pass', premium: 'pass', achievement: 'achievement', mastery: 'mastery', starter: 'exclusive', product: 'exclusive' });
+const SECTION_TEXT = Object.freeze({
+  default: '', // Werkslack: the first row, no heading
+  shop: t('Shop'),
+  pass: t('Battle Pass'),
+  achievement: t('Erfolge'),
+  mastery: t('Meisterschaft'),
+  exclusive: t('Exklusiv'),
+  other: t('Spezial'),
+  bonus: t('Mit Bonus'),
+});
 
-/** What a skin's bonus adds in total (its shares summed): 0 for a look only. Orders the bonus skins. */
+/**
+ * What a skin's bonus adds in total (its shares summed): 0 for a look only. Orders the bonus skins. 2.2.1 review:
+ * rounded, so that 0.1 + 0.2 ties with 0.3 (a float sum alone would put such a skin after the other in any section).
+ */
 function bonusWeight(id) {
   const b = skinBonus(id);
   let sum = 0;
   if (b) for (const k in b) sum += b[k];
-  return sum;
+  return Math.round(sum * 1e6) / 1e6;
+}
+
+/** The section of a skin's source, ignoring its bonus. */
+function sourceSection(id) {
+  const def = skinDef(id);
+  const source = def && typeof def.source === 'string' ? def.source : '';
+  return hasOwn(SECTION_OF_SOURCE, source) ? SECTION_OF_SOURCE[source] : 'other';
+}
+
+/** 2.2.1: the section skin `id` is listed in (SKIN_SECTIONS) – every skin with a bonus in 'bonus'. */
+export function skinSection(id) {
+  return bonusWeight(id) > 0 ? 'bonus' : sourceSection(id);
 }
 
 /**
- * 2.1: the order the skins are shown in – every id of SKIN_IDS exactly once. Skins without a bonus first, by
- * source (SOURCE_RANK), the skins for credits by price; then the skins with a bonus, the stronger one later.
- * Ties keep the config order. Read from CONFIG on every call (a test may change a skin), never stored.
+ * Where a skin stands inside the section of its source, compared part by part (Infinity: not found, at the end):
+ * the shop by price; the pass season by season, then by tier, the free skin first at the same tier; the achievements
+ * in the order of the ERFOLGE list; the master skins runner by runner, then the goals for everything; Starter-Chrom
+ * before the skins for money.
+ */
+function placeInSection(id, section) {
+  if (section === 'shop') {
+    const cost = skinCost(id);
+    return [cost === null ? Infinity : cost, 0, 0];
+  }
+  if (section === 'pass') {
+    const slot = themeOfSkin(id);
+    return slot ? [slot.index, slot.tier, slot.track === 'premium' ? 1 : 0] : [Infinity, 0, 0];
+  }
+  if (section === 'achievement') {
+    const list = Array.isArray(CONFIG.achievements) ? CONFIG.achievements : [];
+    const i = list.findIndex((a) => isObj(a) && isObj(a.reward) && a.reward.skin === id);
+    return [i < 0 ? Infinity : i, 0, 0];
+  }
+  if (section === 'mastery') {
+    const need = masterSkinNeed(id);
+    if (need && need.runner) return [0, Object.keys(CONFIG.characters).indexOf(need.runner), need.level];
+    const goals = isObj(CONFIG.mastery) && Array.isArray(CONFIG.mastery.overall) ? CONFIG.mastery.overall : [];
+    const i = need && need.goal ? goals.findIndex((g) => isObj(g) && g.id === need.goal) : -1;
+    return [i < 0 ? Infinity : 1, i, 0];
+  }
+  if (section === 'exclusive') {
+    const def = skinDef(id);
+    return [def && def.source === 'starter' ? 0 : 1, 0, 0];
+  }
+  return [0, 0, 0];
+}
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * 2.1 / 2.2.1: the order the skins are shown in – every id of SKIN_IDS exactly once. Section by section
+ * (SKIN_SECTIONS), each in its fixed order (placeInSection); the skins with a bonus last, the stronger one later, and
+ * at the same strength in the order of their source's section. Ties keep the config order. Read from CONFIG on
+ * every call (a test may change a skin), never stored.
  */
 export function skinOrder() {
   const rows = SKIN_IDS.map((id, index) => {
-    const def = skinDef(id);
+    const own = sourceSection(id);
     const weight = bonusWeight(id);
-    const source = def && typeof def.source === 'string' ? def.source : '';
-    const cost = skinCost(id);
-    return {
-      id,
-      index,
-      weight,
-      rank: hasOwn(SOURCE_RANK, source) ? SOURCE_RANK[source] : SOURCE_RANK_OTHER,
-      // only the skins for credits are ordered by price (a bonus skin by its bonus alone)
-      cost: weight === 0 && source === 'shop' && cost !== null ? cost : 0,
-    };
+    const section = weight > 0 ? 'bonus' : own;
+    return { id, key: [SKIN_SECTIONS.indexOf(section), weight, SKIN_SECTIONS.indexOf(own), ...placeInSection(id, own), index] };
   });
-  rows.sort((a, b) => (a.weight > 0) - (b.weight > 0) || (a.weight > 0 ? a.weight - b.weight : a.rank - b.rank) || a.cost - b.cost || a.index - b.index);
+  rows.sort((a, b) => {
+    for (let i = 0; i < a.key.length; i++) {
+      const d = cmp(a.key[i], b.key[i]);
+      if (d) return d;
+    }
+    return 0;
+  });
   return rows.map((r) => r.id);
 }
 
@@ -411,8 +480,11 @@ export function skinsView(profile, now) {
     const missing = !owned && cost !== null && credits < cost ? cost - credits : 0;
     const effect = skinEffect(id);
     const bonus = skinBonus(id);
+    const section = skinSection(id);
     return {
       id,
+      section, // 2.2.1: the shop list's section (SKIN_SECTIONS) and its heading ('' for Werkslack's)
+      sectionText: SECTION_TEXT[section],
       name: def.name,
       desc: def.desc,
       color: def.color || null,

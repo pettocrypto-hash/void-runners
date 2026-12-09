@@ -736,7 +736,8 @@ html.vr-landscape .vr-shop-list {
 }
 
 html.vr-landscape .vr-shop-list > .vr-shop-hint,
-html.vr-landscape .vr-shop-list > .vr-shop-empty {
+html.vr-landscape .vr-shop-list > .vr-shop-empty,
+html.vr-landscape .vr-shop-list > .vr-shop-sec {
   grid-column: 1 / -1;
 }
 

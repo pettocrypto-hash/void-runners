@@ -654,6 +654,9 @@ export function normSkin(s, i = 0) {
     // 2.0.1: the exclusive skins' signature effect ('ghost' | 'corona') and their EXKLUSIV look
     sig: obj(src.effect) && typeof src.effect.signature === 'string' && /^[a-z]{1,12}$/.test(src.effect.signature) ? src.effect.signature : '',
     exclusive: str(src.source) === 'product',
+    // 2.2.1: the shop list's section (cosmetics.skinSection) and its heading – '' for none (Werkslack, older models)
+    section: typeof src.section === 'string' && /^[a-z]{1,16}$/.test(src.section) ? src.section : '',
+    sectionText: nbsp(str(src.sectionText)),
   };
 }
 

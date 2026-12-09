@@ -59,6 +59,28 @@ test('i18n: the dictionary parts – strings only, no German left, placeholders 
   assert.ok(total > 0);
 });
 
+test('2.2.1: no dictionary part names a key twice – an object literal keeps only the last one, silently', async () => {
+  // until 2.2.0 en-config.js had 'Großmeister' twice ('Grand Master' for the skin, 'Grandmaster' for the title);
+  // the second won. Read from the source: the imported object cannot show a duplicate.
+  const KEY = /^\s*('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|[A-Za-z_$][\w$]*)\s*:/;
+  for (const part of PARTS) {
+    const src = readFileSync(`${ROOT}src/i18n/en-${part}.js`, 'utf8');
+    const seen = new Map();
+    const dup = [];
+    src.split('\n').forEach((line, i) => {
+      const m = KEY.exec(line);
+      if (!m) return;
+      const key = /^['"]/.test(m[1]) ? Function(`"use strict"; return (${m[1]});`)() : m[1];
+      if (seen.has(key)) dup.push(`${JSON.stringify(key)} on lines ${seen.get(key)} and ${i + 1}`);
+      else seen.set(key, i + 1);
+    });
+    assert.deepEqual(dup, [], `en-${part}.js: a key twice`);
+    // the scan sees every key of the part (or the check above would prove nothing)
+    const d = (await import(`../src/i18n/en-${part}.js`)).default;
+    assert.equal(seen.size, Object.keys(d).length, `en-${part}.js: keys found in the source`);
+  }
+});
+
 test('i18n: every t() key in the game has its English text; no template with ${} as a key', () => {
   const missing = [];
   for (const f of sourceFiles()) {

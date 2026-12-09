@@ -138,10 +138,12 @@ test('skin abyssal (Tiefenrausch): appended at the very end, for depth 25, +10 %
   assert.ok(weight(b) <= weight(skinBonus('worldbreaker')) + 1e-9, 'weight ≤ Weltenbrecher');
   assert.ok(!(b.damage > 0.1), 'never more damage than Weltenbrecher');
   assert.deepEqual(skinEffect('abyssal'), { trail: 'pulse', aura: '', sparks: '#c6ff4d' });
-  // shown among the bonus skins of weight 0.1 (ties in config order: the last of them), before Sternenfeuer
+  // shown among the bonus skins of weight 0.1; 2.2.1 (PLAN-2.3 E): at the same strength in the order of the sections,
+  // so it is the last achievement skin (the ERFOLGE list ends with Grundberührung) and the master skins follow
   const order = skinOrder();
   assert.equal(order.indexOf('abyssal'), order.indexOf('beacon') + 1);
-  assert.equal(order.indexOf('abyssal') + 1, order.indexOf('novamaster'));
+  assert.equal(order.indexOf('abyssal') + 1, order.indexOf('vexmaster'));
+  assert.ok(order.indexOf('abyssal') < order.indexOf('novamaster'), 'before Sternenfeuer (+15 % area)');
   // the palette rule of every new skin (tests/rewards.test.mjs): text, brightness, ship vs trail, far from every look
   assert.match(s.color, /^#[0-9a-f]{6}$/);
   assert.match(s.trail, /^#[0-9a-f]{6}$/);

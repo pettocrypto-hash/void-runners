@@ -158,9 +158,25 @@ Keine eigene Migration und kein eigener Schritt: Der Abgrund kommt mit dem Worke
 - Passt der Wert nicht zu Tiefe und Zeit: 422 `score`. `version` kommt wie immer nur von `MIN_VERSION`.
 - Flags nach `ABYSS_LIMITS`: Kills und Level über die Zeit, länger als 80 Minuten, tiefer als 34 (Flag 128). Gemessen am 09.12.2026 mit 300 ehrlichen Bot-Runs (`tools/balance/abyss.mjs`): Keiner kam über 0,8 einer Linie, keiner über 3.658 s oder Tiefe 30. Ein Flag liegt also gut ein Viertel über dem besten Bot; ein echter Ausnahmespieler kann trotzdem darüber kommen, darum zurückgehaltene Abgrund-Runs wie die anderen ansehen. Umgekehrt vertraut der Server dem Spiel wie bei den anderen Listen: Ein erfundener Run bei Tiefe 30–34 mit passenden Zahlen bekommt kein Flag (Prüfung R3-L1, 09.12.2026). Darum auch einen neuen Spitzenreiter im Abgrund ansehen: Die Abfrage „Zurückgehaltene Abgrund-Runs“ unten zeigt ohne `AND s.flags <> 0` die Spitze mit Tiefe und Zeit.
 
-**An den Server gekoppelt:** `CONFIG.abyss.every` und `block` und `ABYSS_LIMITS` gehören zum Urteil, der Worker bündelt sie. Bis zum ersten Deploy dieses Workers dürfen sie sich frei ändern, danach nur noch lockerer: Sonst lehnt der Worker ehrliche Runs älterer Spielversionen ab. Eine Änderung wirkt erst mit einem neuen Worker (Deploy nur mit dem OK des Nutzers).
+**An den Server gekoppelt:** `CONFIG.abyss.every`, `block`, `fast` (seit 2.3) und `ABYSS_LIMITS` gehören zum Urteil, der Worker bündelt sie. Bis zum ersten Deploy dieses Workers dürfen sie sich frei ändern, danach nur noch lockerer: Sonst lehnt der Worker ehrliche Runs älterer Spielversionen ab. Eine Änderung wirkt erst mit einem neuen Worker (Deploy nur mit dem OK des Nutzers).
 
 **Rückweg (Risiko R3):** 2.1.x kennt den Abgrund nicht. Findet es einen von 2.2 gespeicherten Abgrund-Run (Snapshot oder wartender Tod), bucht es ihn als Zone-4-Run: eine Zonen-Bestzeit von 40 Minuten und damit „Auge des Sturms“ samt Skin, dazu ein normaler Run über v1. Ein Notfall-Rollback-Build muss darum `abyss` wie `relic` und `weekly` in `queueOnline` sperren und Abgrund-Snapshots und -Tode verwerfen.
+
+## 2.3 (der verbesserte Abgrund): Server-Update, veröffentlichen in dieser Reihenfolge
+
+**Stand 09.12.2026: gebaut, noch nicht veröffentlicht.** Deploy nur mit dem OK des Nutzers. Entschieden in `PLAN-2.3.md` §8, Nr. 3: Der verbesserte Abgrund ersetzt den alten auf derselben Liste `abyss`, es gibt keine eigene Liste und keine Migration.
+
+- **Abgrund-Runs erst ab 2.3.0** (`ABYSS_MIN_VERSION` in `src/meta/ranking.js`). Ein Abgrund-Run einer älteren Version (2.2.x, dort der leichtere Abgrund) bekommt 422 `abyss`, **nie** `version`. Ein 2.2-Spiel wirft jede 422 still weg (Prüfung R10, 09.12.2026); nur `version` würde dort bei jedem Run das Update erzwingen. Seine beste Tiefe bleibt auf dem Gerät, und Einträge aus 2.2 bleiben auf der Liste stehen. Die Liste nie pauschal leeren.
+- **Die Uhr:** je Tiefe 120 s bis Tiefe 10, ab Tiefe 11 100 s (`CONFIG.abyss.fast`; `abyssMinTime` im Urteil). Das ist lockerer als in 2.2.
+- **`ABYSS_LIMITS`** sind für 2.3 neu gemessen (Kills, Level, lange Runs, Tiefen-Flag; Messung in `ARCHITECTURE.md` §41).
+- **Alles andere bleibt:** Normale, Daily-, Wochen- und Relikt-Runs jeder Version werden geurteilt wie bisher (`tests/fixtures/ranking-verdicts-v1.json` unverändert). `MIN_VERSION` bleibt 2.0.1.
+
+1. **Zuerst eine Sicherung** wie bei 2.2 (`npx wrangler d1 export void-runners-lb --remote --output=lb-backup-vor-2.3.sql`, nur lokal, nie ins Repo).
+2. **Dann den Worker** (`npx wrangler deploy --config backend/wrangler.toml`). Keine Migration.
+3. **Prüfen:** `node tools/lb-live-check.mjs` (legt einen Wegwerf-Spieler an und löscht ihn wieder; nicht zweimal hintereinander).
+4. **Erst danach das Spiel 2.3** (Web-Demo und App). Kommt das Spiel vor dem Worker, urteilt der alte Worker mit 120 s je Tiefe. Dann lehnt er viele ehrliche 2.3-Runs ab Tiefe 12 mit `abyss` ab, je tiefer, desto mehr, und das Spiel verwirft sie still.
+
+Zwischen dem Worker und dem Update auf 2.3 zählen die Abgrund-Runs von 2.2 nicht, alle anderen Runs schon. **Zurückrollen** auf den Worker von 2.2: Er nimmt 2.2-Abgrund-Runs wieder an, lehnt aber viele ehrliche 2.3-Runs ab Tiefe 12 ab, aus demselben Grund wie in Schritt 4.
 
 ## Gratis-Kontingent (seit 2.0.1)
 

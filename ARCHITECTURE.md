@@ -4256,3 +4256,41 @@ Stand von 2.2.0 fehl; der Test zum Gleichstand auch auf 2.2.1 ohne die Rundung.
 gerundet (sonst sortiert 0,1 + 0,2 hinter 0,3), der Store-Text nennt den leeren Abschnitt Meisterschaft nicht mehr, und
 die Käufe im Tab SKINS sind mit Überschriften getestet. Für den Handy-Test bleibt: Im Querformat lässt ein Abschnitt mit
 ungerader Zahl von Skins neben seinem letzten Skin eine Lücke, zum Beispiel neben Werkslack ganz oben.
+
+## 41. 2.3 – Der Abgrund, neu gedacht
+
+Plan und Entscheidungen: `PLAN-2.3.md` (vom Nutzer am 09.12.2026 angenommen, §8). Gebaut im Zweig
+`claude/mystifying-bardeen-8dff58` in Stufen: A (Look und Klang, `c63cf35`), S1 (Server-Regeln, `74483e7`), dann B/D/C
+(Lasten, Pakte, Lohn). Der verbesserte Abgrund ersetzt den alten auf derselben Liste ABGRUND.
+
+**A – eigene Stimmung (nur Darstellung und Ton; die Vorschau hat der Nutzer abgenommen):**
+- **Musik:** eigene Suno-Songs `abyss1` (Tiefe 1–10), `abyss2` (11–20), `abyss3` (ab 21) und `warden` für jeden
+  Wächter. Die Songs stehen in `CONFIG.abyss.music`, `musicDepths` 10 und `wardenMusic`; die Herkunft und die Befehle in
+  `assets/music/TRACKS.md`.
+  - Kann eine Datei nicht spielen, nimmt `main.js` (`abyssSongOf`) die Songs von 2.2 (`fallbackMusic`).
+  - Nachgeladen wird nur das nächste Stück. Mit der Tiefe öffnet sich die Musik: Tiefpass und Bass
+    (`audio.setMusicDepth`).
+- **Look** (`CONFIG.abyss.look`, nur Darstellung):
+  - Rissboden mit Leere statt des Neon-Gitters, jeder Block in eigener Farbe;
+  - Fallstreifen, Dunkelheit ab Tiefe 6;
+  - der Sturz in jede neue Tiefe mit Zeitlupe und Beben;
+  - der Auftritt des Wächters: Alarm 3 s vorher, Licht aus, roter Puls, Brüllen;
+  - Herzschlag unter 30 % HP und ein Sog-Ton.
+
+  Simulation, Meta, Urteil und Spielstand lesen `look` nie (`tests/abyss-look.test.mjs`). Über der Dunkelheit bleiben
+  Bosse, Telegraphen, Gefahren, Portal, alle Geschosse und die Randmarken; normale Gegner und Pickups versinken darin.
+- **Anzeige:** die Tiefen-Leiste im HUD, die Menü-Kachel und die Ergebnis-Karte in der Farbe des Blocks (`flex-shrink: 0`,
+  sonst quetscht die Ergebnis-Spalte sie im Querformat auf eine Zeile).
+- **Für den Handy-Test:**
+  - Laut sind die neuen Klänge nur nach Gehör gesetzt.
+  - Beim Blockwechsel baut der Renderer Boden und Tiefe neu: Ruckelt es dort?
+  - Synthetische Klänge klingen wie bisher über eine Pause nach.
+
+**S1 – Server-Regeln (`src/meta/ranking.js`, `backend/README.md` „2.3“):**
+- `ABYSS_MIN_VERSION` 2.3.0: Ein Abgrund-Run einer älteren Version bekommt 422 `'abyss'`, nie `'version'`. Ein
+  2.2-Client verwirft ihn still; nur `'version'` würde dort das Update erzwingen (Prüfung R10).
+- `CONFIG.abyss.fast` `{ from: 11, every: 100 }`: ab Tiefe 11 dauert eine Tiefe 100 statt 120 s. **An den Server
+  gekoppelt** wie `every` / `block`. Das Urteil rechnet mit `abyssMinTime(d)`, die Simulation mit ihrem eigenen
+  Helfer; ein Test vergleicht beide. Ein kaputtes `fast` schließt das Urteil (jeder Run `'abyss'`).
+- Reihenfolge beim Veröffentlichen: erst der Worker, dann das Spiel. Ein alter Worker urteilt mit 120 s je Tiefe und
+  lehnt ehrliche 2.3-Runs ab Tiefe 12 ab.

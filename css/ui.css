@@ -14760,6 +14760,83 @@ button.vr-char-mastery:active {
   animation-play-state: paused;
 }
 
+/* 2.3 A: the abyss moves (menu.js .vr-abyss-fx, under the tile's text – the tile isolates, so the layer at z-index -1
+   stays above its background): streaks falling past on the right (::before – thin dashes in repeating layers that
+   slide one period down, transform only) and a dark ring breathing at the right end (::after – scale and opacity).
+   Endless: they rest in battery idle and under a sheet, and stand still with reduced motion (end of this file). */
+.vr-abyss {
+  isolation: isolate;
+}
+
+.vr-abyss-fx {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.vr-abyss-fx::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -64px;
+  height: calc(100% + 64px);
+  background-image:
+    linear-gradient(transparent 38px, rgba(var(--z-rgb), 0.6) 58px, transparent 64px),
+    linear-gradient(transparent 18px, rgba(var(--z-rgb), 0.45) 29px, transparent 32px),
+    linear-gradient(transparent 42px, rgba(var(--z2-rgb), 0.4) 60px, transparent 64px),
+    linear-gradient(transparent 8px, rgba(var(--z-rgb), 0.5) 26px, transparent 32px),
+    linear-gradient(transparent 28px, rgba(var(--z-rgb), 0.35) 52px, transparent 64px);
+  background-size: 1px 64px, 1px 32px, 1px 64px, 1px 32px, 2px 64px;
+  background-position: 57% 0, 67% 10px, 77% 22px, 86% 4px, 94% 40px;
+  background-repeat: repeat-y;
+  opacity: 0.75;
+  animation: vrAbyssFall 2.6s linear infinite;
+}
+
+.vr-abyss-fx::after {
+  content: '';
+  position: absolute;
+  right: -20px;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  margin-top: -48px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.82) 50%, rgba(var(--z-rgb), 0.42) 68%, rgba(var(--z-rgb), 0.12) 82%, rgba(var(--z-rgb), 0));
+  animation: vrAbyssBreath 3.6s ease-in-out infinite alternate;
+}
+
+.vr-menu.is-covered .vr-abyss-fx::before,
+.vr-menu.is-covered .vr-abyss-fx::after,
+#app.vr-idle .vr-abyss-fx::before,
+#app.vr-idle .vr-abyss-fx::after {
+  animation-play-state: paused;
+}
+
+@keyframes vrAbyssFall {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(64px);
+  }
+}
+
+@keyframes vrAbyssBreath {
+  from {
+    opacity: 0.5;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
 .vr-abyss-top,
 .vr-abyss-sub {
   display: flex;
@@ -14955,10 +15032,43 @@ html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
   color: #b06bff;
 }
 
+/* 2.3 A: in the abyss's look – cracked dark ground in the colour of the depth's block (results.js sets --blk), a glow
+   from the deep on the right and the depth big behind the text (.vr-rd-deep: under the content, the card isolates) */
 .vr-rd.is-abyss {
-  background: linear-gradient(100deg, rgba(176, 107, 255, 0.18), rgba(198, 255, 77, 0.04) 70%), var(--vr-panel);
-  border-color: rgba(176, 107, 255, 0.5);
+  --blk: #b06bff;
+  --blk-rgb: 176, 107, 255;
+  position: relative;
+  overflow: hidden;
+  /* lead (browser check, 2.3 A preview): overflow hidden drops a flex item's automatic minimum height – the landscape
+     results column squeezed the card to one line (22 px), the depth and the title cut off */
+  flex-shrink: 0;
+  isolation: isolate;
+  background:
+    linear-gradient(118deg, transparent 31%, rgba(var(--blk-rgb), 0.36) 31.4%, rgba(var(--blk-rgb), 0.36) 31.8%, transparent 32.2%),
+    linear-gradient(64deg, transparent 55.6%, rgba(var(--blk-rgb), 0.26) 55.9%, rgba(var(--blk-rgb), 0.26) 56.2%, transparent 56.5%),
+    linear-gradient(97deg, transparent 73.8%, rgba(var(--blk-rgb), 0.3) 74.1%, rgba(var(--blk-rgb), 0.3) 74.4%, transparent 74.7%),
+    linear-gradient(152deg, transparent 44%, rgba(var(--blk-rgb), 0.2) 44.2%, rgba(var(--blk-rgb), 0.2) 44.4%, transparent 44.6%),
+    radial-gradient(110% 150% at 88% 50%, rgba(var(--blk-rgb), 0.22), transparent 62%),
+    linear-gradient(100deg, rgba(var(--blk-rgb), 0.14), rgba(3, 2, 10, 0.4) 70%),
+    #060411;
+  border-color: rgba(var(--blk-rgb), 0.5);
   box-shadow: var(--ab-ring, 0 0 0 0 transparent), var(--ab-glow, 0 0 0 0 transparent);
+}
+
+.vr-rd-deep {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  z-index: -1;
+  transform: translateY(-50%);
+  font-family: var(--vr-font-head);
+  font-size: 84px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: rgba(var(--blk-rgb), 0.2);
+  text-shadow: 0 0 22px rgba(var(--blk-rgb), 0.35);
+  pointer-events: none;
 }
 
 .vr-rd.is-abyss.is-best {
@@ -14979,7 +15089,7 @@ html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
 }
 
 .vr-rd.is-abyss .vr-rd-top .vr-icon {
-  color: #b06bff;
+  color: var(--blk);
 }
 
 .vr-rd.is-abyss .vr-rd-meta {
@@ -15158,9 +15268,105 @@ html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
   color: #fff;
 }
 
+/* 2.3 A: the depth gauge of an abyss run (hud.js .vr-dgauge, decoration – the chip says it in words): a slim column at
+   the left edge under the HUD (and its boss bar), the block's depths top to bottom in the block's colour (--g), the
+   one being played filling with the clock, the warden's mark at the foot – pulsing from the alarm on (is-near), red
+   while the warden is due or alive (is-gate). Fixed: never a part of the HUD's grid. Landscape: css/landscape.css. */
+.vr-dgauge {
+  --g: #b06bff;
+  --g-rgb: 176, 107, 255;
+  position: fixed;
+  left: calc(var(--vr-sal) + 7px);
+  top: calc(var(--vr-sat) + 176px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 16px;
+  pointer-events: none;
+}
+
+.vr-dgauge[hidden] {
+  display: none;
+}
+
+.vr-dg-segs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 6px;
+  height: 128px;
+}
+
+.vr-dg-seg {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(3, 2, 10, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(var(--g-rgb), 0.3);
+}
+
+.vr-dg-seg > i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(var(--g-rgb), 0.45), var(--g));
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+}
+
+.vr-dg-seg.is-done > i {
+  opacity: 0.55;
+}
+
+.vr-dg-seg.is-cur {
+  box-shadow: inset 0 0 0 1px rgba(var(--g-rgb), 0.75), 0 0 8px rgba(var(--g-rgb), 0.55);
+}
+
+.vr-dg-warden {
+  font-size: 15px;
+  color: rgba(var(--g-rgb), 0.7);
+  filter: drop-shadow(0 0 3px rgba(var(--g-rgb), 0.6));
+}
+
+.vr-dgauge.is-near .vr-dg-warden {
+  color: var(--g);
+  animation: vrWarnPulse 0.5s ease-in-out infinite alternate;
+}
+
+.vr-dgauge.is-gate .vr-dg-warden {
+  color: #ff5f7d;
+  filter: drop-shadow(0 0 5px rgba(var(--vr-red-rgb), 0.85));
+  animation: vrWarnPulse 0.5s ease-in-out infinite alternate;
+}
+
+.vr-dgauge.is-gate .vr-dg-seg.is-cur {
+  box-shadow: inset 0 0 0 1px rgba(var(--vr-red-rgb), 0.8), 0 0 10px rgba(var(--vr-red-rgb), 0.6);
+}
+
+/* the hidden HUD keeps the last frame's classes (see .vr-hud.is-hidden above), and the idle screen rests */
+.vr-hud.is-hidden .vr-dgauge.is-near .vr-dg-warden,
+.vr-hud.is-hidden .vr-dgauge.is-gate .vr-dg-warden {
+  animation: none;
+}
+
+#app.vr-idle .vr-dgauge.is-near .vr-dg-warden,
+#app.vr-idle .vr-dgauge.is-gate .vr-dg-warden {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vr-abyss.fr-master::after {
     animation: none;
     opacity: 0.8;
+  }
+
+  /* 2.3 A: the tile's streaks and ring stand still, the gauge's mark lights without pulsing */
+  .vr-abyss-fx::before,
+  .vr-abyss-fx::after,
+  .vr-dgauge.is-near .vr-dg-warden,
+  .vr-dgauge.is-gate .vr-dg-warden {
+    animation: none;
   }
 }

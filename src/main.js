@@ -71,7 +71,8 @@
 //            the kind in a – §5.4) → its zone's bossMusic ('boss4' in zone 4) or 'boss' from its
 //            start, 2.0: a mini-boss → 'mini', the golden final portal → 'extract' (each from its
 //            start; without the file the zone song plays on), boss gone → the zone song resumes, a
-//            revive keeps the music; intensity (synth fallback) ≤ 4×/s; duck while an overlay
+//            revive keeps the music; 2.3 A: the abyss plays its own songs by depth (CONFIG.abyss.music)
+//            and 'warden' for each warden – the 2.2 zone songs and 'boss' while a file cannot play; intensity (synth fallback) ≤ 4×/s; duck while an overlay
 //            covers the run or the results; suspend while hidden (also a page that boots hidden: the
 //            lifecycle reports changes only). UI sounds: createUI(…, { onSfx })
 //            → audio.ui(name, arg) (+ haptics.pulse for the tactile ones); the engine adds 'reward'
@@ -107,7 +108,7 @@ import * as uiModule from './ui/ui.js';
 import { createLoop } from './core/loop.js';
 import { CONTROL_MODES, createInput } from './core/input.js';
 import { clamp, easeInCubic } from './core/math.js';
-import { createRenderer } from './render/renderer.js';
+import { abyssLight, createRenderer } from './render/renderer.js';
 import { createFx } from './render/fx.js';
 import { createDebug } from './debug/debug.js';
 import { isDevHost } from './core/host.js';
@@ -473,6 +474,9 @@ let intensityAcc = 0;
 let musicPrimed = false; // menu + selected zone song prefetched (only once music is on)
 let bossSongReady = false; // this run already asked audio to decode the boss song ahead (prepare)
 let abyssSongGate = 0; // 2.2 A: the depth boss (its block) whose song this abyss run decoded ahead
+let abyssAlarmGate = 0; // 2.3 A: the block whose warden alarm sounded in this run (syncAbyssAudio)
+let heartT = 0; // 2.3 A: s to the next heartbeat while the HP are low in the abyss
+let musicDepthSent = -1; // 2.3 A: the depth audio.setMusicDepth was told last (-1: none – the music open)
 let nativeSoundOn = false; // 2.0.1: the app unlocked its sound without a gesture (startAppSound)
 let dailySongDay = null; // UTC day whose daily challenge song was prefetched
 let dailyScoreAcc = 0;
@@ -933,27 +937,52 @@ function zoneSongOf(index) {
 }
 
 function zoneSong(w) {
-  if (w && isObj(w.abyss)) return abyssSongOf(w.abyss.depth); // 2.2 A: the block's song
+  if (w && isObj(w.abyss)) return abyssSongOf(w.abyss.depth); // 2.2 A: the depth's song (2.3 A: its own)
   const z = w && w.zone;
   return z && typeof z.music === 'string' && z.music ? z.music : zoneSongOf(w ? w.zoneIndex : 0);
 }
 
 /**
- * 2.2 A: the abyss plays one zone song per block of depths, in turn (CONFIG.abyss.music; depths 1–5 the first, 6–10 the
- * second, …) – its own zone's song (CONFIG.abyss.zone.music) when the list is missing.
+ * 2.3 A: the abyss's own song at `depth` as configured – CONFIG.abyss.music[i] from depth i × musicDepths + 1 on, the
+ * last one stays (depths 1–10, 11–20, from 21) – for downloads; abyssSongOf says what plays. Without the list the 2.2
+ * songs (abyssFallbackSong).
  */
-function abyssSongOf(depth) {
+function abyssSongName(depth) {
   const A = isObj(CONFIG.abyss) ? CONFIG.abyss : {};
   const list = Array.isArray(A.music) ? A.music.filter((m) => typeof m === 'string' && m) : [];
+  if (!list.length) return abyssFallbackSong(depth);
+  const per = Number(A.musicDepths) > 0 ? Number(A.musicDepths) : 10;
+  return list[Math.min(list.length - 1, Math.floor((Math.max(1, depth | 0) - 1) / per))];
+}
+
+/** 2.3 A: the abyss song that plays at `depth` – its own when audio can play it, else the 2.2 song of the block. */
+function abyssSongOf(depth) {
+  const t = abyssSongName(depth);
+  return songAvailable(t) ? t : abyssFallbackSong(depth);
+}
+
+/**
+ * 2.2 A, since 2.3 A the stand-in: one zone song per block of depths, in turn (CONFIG.abyss.fallbackMusic; depths 1–5 the
+ * first, 6–10 the second, …) – its own zone's song (CONFIG.abyss.zone.music) when the list is missing. The zone songs
+ * always play (a synth song stands in for a missing file).
+ */
+function abyssFallbackSong(depth) {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : {};
+  const list = Array.isArray(A.fallbackMusic) ? A.fallbackMusic.filter((m) => typeof m === 'string' && m) : [];
   const block = Number(A.block) > 0 ? Number(A.block) : 5;
   const b = Math.max(0, Math.ceil(Math.max(1, depth | 0) / block) - 1);
   if (list.length) return list[b % list.length];
   return isObj(A.zone) && typeof A.zone.music === 'string' && A.zone.music ? A.zone.music : zoneSongOf(3);
 }
 
-/** 2.2 A: the song of block `gate`'s depth boss as configured – the boss song of the zone whose boss it is (TEMPEST's 'boss4'), else 'boss'. */
+/**
+ * The song of block `gate`'s depth boss as configured – 2.3 A: the warden song (CONFIG.abyss.wardenMusic; zoneBossSong
+ * plays the shared 'boss' song while it cannot play); without it, as in 2.2, the boss song of the zone whose boss it is
+ * (TEMPEST's 'boss4'), else 'boss'.
+ */
 function abyssBossSongName(gate) {
   const A = isObj(CONFIG.abyss) ? CONFIG.abyss : {};
+  if (typeof A.wardenMusic === 'string' && A.wardenMusic) return A.wardenMusic;
   const list = Array.isArray(A.bosses) ? A.bosses : [];
   const type = list.length && gate >= 1 ? list[(gate - 1) % list.length] : null;
   const zones = Array.isArray(CONFIG.zones) ? CONFIG.zones : [];
@@ -1001,11 +1030,14 @@ function prefetchRunSongs(w) {
   if (w && isObj(w.abyss)) prefetchAbyssBlock(w); // 2.2 A: and the next block's song
 }
 
-/** 2.2 A: the song of the block after the current one (it starts with the depth boss's kill) – at the run's start and each new block. */
+/**
+ * 2.2 A: the song of the block after the current one (it starts with the depth boss's kill) – at the run's start and
+ * each new block; 2.3 A: the configured song (abyssSongName), mostly the one playing already.
+ */
 function prefetchAbyssBlock(w) {
   const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
   const ab = w.abyss;
-  prefetchSong(abyssSongOf(abyssGateOf(ab) * block + 1));
+  prefetchSong(abyssSongName(abyssGateOf(ab) * block + 1));
   prefetchSong(abyssBossSongName(abyssGateOf(ab)));
 }
 
@@ -1134,6 +1166,58 @@ function zoneBossTime(w) {
   return typeof sim.zoneBossAt === 'function' ? sim.zoneBossAt(w) : ZONE_BOSS_AT;
 }
 
+const MUSIC_DEPTH_STEP = 0.02; // 2.3 A: audio.setMusicDepth hears of a change this big (≈ every 12 s of a block)
+const ABYSS_SUCK_DELAY = 0.6; // 2.3 A: s after the fall's rumble starts, the darkness breathes in
+
+/**
+ * 2.3 A: DER ABGRUND's sound from the run's state, once per frame (cheap compares – audio is called only when something
+ * changes): the music's depth through the block (audio.setMusicDepth: 1 while the warden is due or alive; null outside
+ * an abyss run, the music opens again), the warden's alarm once per block CONFIG.abyss.look.warden.alarm s before its
+ * gate, and the heartbeat while the HP are under look.heart.below – only while the run is played, so it stops with the
+ * pause, an overlay, the death and the menu. Reads the world, never writes it.
+ */
+function syncAbyssAudio(dt) {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : null;
+  const look = A !== null && isObj(A.look) ? A.look : null;
+  const ab = look !== null && scene === 'run' && world !== null && isObj(world.abyss) ? world.abyss : null;
+  const block = A !== null && Number(A.block) > 0 ? Number(A.block) : 5;
+  const every = A !== null && Number(A.every) > 0 ? Number(A.every) : 120;
+  let x = -1;
+  if (ab !== null) x = ab.gate > 0 ? 1 : clamp(((+ab.clock || 0) - every * block * (abyssGateOf(ab) - 1)) / (every * block), 0, 1);
+  if (x < 0 ? musicDepthSent >= 0 : musicDepthSent < 0 || Math.abs(x - musicDepthSent) >= MUSIC_DEPTH_STEP || (x === 1) !== (musicDepthSent === 1)) {
+    musicDepthSent = x;
+    audioCall('setMusicDepth', x < 0 ? null : x);
+  }
+  if (ab === null) {
+    heartT = 0;
+    return;
+  }
+  const depth = ab.depth | 0;
+  const warden = isObj(look.warden) ? look.warden : null;
+  const lead = warden !== null && Number(warden.alarm) > 0 ? Number(warden.alarm) : 0;
+  if (lead > 0 && !(ab.gate > 0) && depth > 0 && depth % block === 0 && world.state === 'playing') {
+    const g = Math.ceil(depth / block);
+    if (g !== abyssAlarmGate && every * depth - (+ab.clock || 0) <= lead) {
+      abyssAlarmGate = g;
+      audioCall('cue', 'abyssAlarm');
+    }
+  }
+  const heart = isObj(look.heart) ? look.heart : null;
+  const below = heart !== null && Number(heart.below) > 0 ? Number(heart.below) : 0;
+  const p = world.player;
+  const f = p && p.maxHp > 0 ? p.hp / p.maxHp : 1;
+  if (below > 0 && f > 0 && f < below && phase === 'play' && !paused && overlayDepth === 0 && !softHold && world.state === 'playing') {
+    heartT -= dt;
+    if (heartT <= 0) {
+      const u = 1 - f / below; // 0 at the threshold … 1 at 0 HP: faster and a little louder
+      const slow = Number(heart.slow) > 0 ? Number(heart.slow) : 1;
+      const fast = Number(heart.fast) > 0 ? Number(heart.fast) : 0.45;
+      heartT = slow - (slow - fast) * u;
+      audioCall('cue', 'heartbeat', u);
+    }
+  } else heartT = 0; // the next low moment starts with a beat at once
+}
+
 /** Once per frame (cheap compares, no allocation): song, ducking, intensity, the boss song ahead. */
 function syncAudio(dt) {
   if (audio === null) return;
@@ -1153,6 +1237,7 @@ function syncAudio(dt) {
     bossSongReady = true;
     audioCall('prepare', zoneBossSong(world)); // once per run (a rest argument allocates – fine at this rate)
   }
+  syncAbyssAudio(dt); // 2.3 A
   // about once a second: a context the system stopped behind our back (a call, another app's
   // sound, a WebView hiccup) is started again – audio.heal() does nothing while all is well
   audioHealAcc += dt;
@@ -3027,7 +3112,7 @@ function selectAbyssNow(on) {
     chosen = on;
   }
   refreshMenus();
-  if (chosen) prefetchSong(abyssSongOf(1)); // the first block's song downloads now (music on)
+  if (chosen) prefetchSong(abyssSongName(1)); // the first song downloads now (music on)
   return chosen;
 }
 
@@ -4009,6 +4094,8 @@ function enterRun(w) {
   // 2.2 A: an abyss run – also one continued from its snapshot (restoreWorld keeps world.abyss)
   runAbyss = isObj(w.abyss) ? { dev: w.abyss.dev === true } : null;
   abyssSongGate = 0;
+  abyssAlarmGate = 0; // 2.3 A
+  heartT = 0;
   reviveOffer = false;
   reviveToken++;
   adReviveUsed = false;
@@ -5865,6 +5952,14 @@ function onAbyssDepth(depth) {
   ui.toast(t('Tiefe {0} – die Gegner werden stärker', depth), 'warn', { icon: 'down' });
   const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
   if (world && isObj(world.abyss) && (depth - 1) % block === 0) prefetchAbyssBlock(world);
+  // 2.3 A: the darkness closes in by a step (CONFIG.abyss.look.dark, the renderer's rule): the dark breathes in, just
+  // after the fall's rumble
+  const look = isObj(CONFIG.abyss) && isObj(CONFIG.abyss.look) ? CONFIG.abyss.look : null;
+  if (look !== null) {
+    const light = abyssLight(depth, look);
+    const before = abyssLight(depth - 1, look);
+    if (light > 0 && (before === 0 || light < before)) audioCall('cue', 'abyssSuck', null, ABYSS_SUCK_DELAY);
+  }
 }
 
 /**
@@ -6763,6 +6858,47 @@ if (DEV_HOST) {
     idleShift(ms = IDLE_AFTER_MS) {
       lastInputAt -= Number.isFinite(ms) ? ms : IDLE_AFTER_MS;
       return Math.round(performance.now() - lastInputAt);
+    },
+    /**
+     * 2.3 A (the abyss's look as a preview, for screenshots and clips): a test abyss run (abyss.dev – never online) at
+     * depth `depth` (1 … 200), dropped in with its fall – the depths on the way jumped (cheats.abyssDepth, like the
+     * debug key 0), their wardens killed with their loot; the jump's own events are dropped. → the depth, or null.
+     */
+    abyssPreview(depth = 6) {
+      const want = Math.max(1, Math.min(200, Math.floor(Number(depth)) || 1));
+      const w = startRun({ abyss: true });
+      if (!w || !isObj(w.abyss)) return null;
+      for (let guard = 0; guard < 400 && w.abyss.depth < want && w.state === 'playing'; guard++) {
+        const gate = w.abyss.gate;
+        if (gate > 0) {
+          cheatsModule.killAll(w);
+          if (w.abyss.gate === gate) break; // its warden did not come (no free boss slot): stop here
+        } else if (cheatsModule.abyssDepth(w, want - w.abyss.depth) === false) break;
+      }
+      w.events.clear();
+      if (w.abyss.depth > 1) w.events.emit('abyssDepth', w.player.x, w.player.y, 0, w.abyss.depth, 0, null);
+      return w.abyss.depth;
+    },
+    /**
+     * 2.3 A: the warden of the current abyss run comes soon – the block's last depth (jumped to), its clock set to the
+     * alarm's lead + 1.5 s before the gate: the alarm, then the lights go out and it roars in. A test run from then on
+     * (cheats). → the depth, or null outside an abyss run.
+     */
+    abyssWarden() {
+      if (scene !== 'run' || !world || !isObj(world.abyss) || world.state !== 'playing') return null;
+      const ab = world.abyss;
+      if (ab.gate > 0) return ab.depth;
+      const A = CONFIG.abyss;
+      const last = Math.ceil(ab.depth / A.block) * A.block;
+      if (ab.depth < last && cheatsModule.abyssDepth(world, last - ab.depth) === false) return null;
+      if (ab.gate > 0) return ab.depth;
+      const warden = isObj(A.look) && isObj(A.look.warden) ? A.look.warden : {};
+      const skip = A.every * ab.depth - ab.clock - ((Number(warden.alarm) || 0) + 1.5);
+      if (skip > 0) {
+        cheatsModule.skipTime(world, skip); // marks the test run; the director follows the time
+        ab.clock += skip; // and the abyss clock with it (still ≤ world.time): the gate is a few seconds away
+      }
+      return ab.depth;
     },
   };
 }

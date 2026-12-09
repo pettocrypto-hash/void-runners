@@ -4,7 +4,7 @@
 
 import { fmtDec, fmtDur, nbsp, safeColor } from './dom.js';
 import { NUM, t } from '../core/i18n.js';
-import { itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
+import { getConfig, itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
 
 export const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 export const str = (v, d = '') => (typeof v === 'string' && v ? v : d);
@@ -1269,11 +1269,29 @@ export function normAbyssMenu(v) {
   };
 }
 
+const ABYSS_VIOLET = '#b06bff'; // CONFIG.abyss.zone's accent
+
+/**
+ * 2.3 A: the colour of depth `depth`'s block – CONFIG.abyss.look.blocks, one per block of CONFIG.abyss.block depths, the
+ * last for every deeper one (the abyss violet without a config). The HUD's depth gauge and the results card; the
+ * renderer has the same rule (render/renderer.js abyssBlockColor – tests/abyss-look.test.mjs compares them). Only a
+ * plain colour passes: it goes into a style attribute.
+ */
+export function abyssDepthColor(depth) {
+  const cfg = getConfig();
+  const A = obj(cfg && cfg.abyss);
+  const list = A && obj(A.look) && Array.isArray(A.look.blocks) ? A.look.blocks : null;
+  if (!list || list.length === 0) return ABYSS_VIOLET;
+  const size = Number.isInteger(A.block) && A.block >= 1 ? A.block : 5;
+  const d = Number.isInteger(depth) && depth >= 1 ? depth : 1;
+  return safeColor(list[Math.min(Math.ceil(d / size), list.length) - 1]) || ABYSS_VIOLET;
+}
+
 /**
  * views.abyssResultModel(reward.abyss) → null (no card: no model, no valid depth – reward.abyss is null for a marked run
- * with a broken depth and for a run booked before) | the card: { depth, depthText, time, timeText, exited, headline, best
- * (≥ depth), bestText, prevBest, isBest, isBestText, frame, frameText, title, titleText, next (> best | null), nextText,
- * capHit, cap, capText }.
+ * with a broken depth and for a run booked before) | the card: { depth, color (2.3 A: its block's, abyssDepthColor),
+ * depthText, time, timeText, exited, headline, best (≥ depth), bestText, prevBest, isBest, isBestText, frame, frameText,
+ * title, titleText, next (> best | null), nextText, capHit, cap, capText }.
  */
 export function normAbyssResult(v) {
   const src = obj(v);
@@ -1286,6 +1304,7 @@ export function normAbyssResult(v) {
   const capHit = src.capHit === true;
   return {
     depth,
+    color: abyssDepthColor(depth), // 2.3 A: the card in its block's colour
     depthText: str(src.depthText),
     time: abyssTime0(src.time),
     timeText: str(src.timeText),

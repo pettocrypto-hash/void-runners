@@ -80,6 +80,7 @@ import {
   nbsp,
   now,
   prefersReducedMotion,
+  safeColor,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
 import { normAbyssResult, normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, normWeeklyResult, runGoal, weekKey } from '../models.js';
@@ -299,8 +300,12 @@ export function abyssCardHtml(a) {
     (a.frameText ? `<li class="vr-rab-frame${a.frame ? ' fr-' + a.frame : ''}"><i class="vr-rab-sw" aria-hidden="true"></i><span>${esc(a.frameText)}</span></li>` : '') +
     line('next', 'down', a.nextText) +
     line('cap', 'credits', a.capText);
+  // 2.3 A: the card in the abyss's look – cracked dark ground in the colour of the depth's block (a.color: a plain colour
+  // from the normaliser), the depth big behind it (decoration: the score line says it)
+  const blk = safeColor(a.color) || '#b06bff'; // a plain colour only: it goes into a style attribute
   return (
-    `<div class="vr-rd is-abyss${a.isBest ? ' is-best' : ''}${a.frame ? ' fr-' + a.frame : ''}${a.exited ? ' is-exit' : ''}" data-depth="${a.depth}">` +
+    `<div class="vr-rd is-abyss${a.isBest ? ' is-best' : ''}${a.frame ? ' fr-' + a.frame : ''}${a.exited ? ' is-exit' : ''}" data-depth="${esc(String(a.depth))}" style="--blk:${esc(blk)};--blk-rgb:${esc(hexToRgb(blk, '176, 107, 255'))}">` +
+    `<span class="vr-rd-deep" aria-hidden="true">${esc(String(a.depth))}</span>` +
     `<div class="vr-rd-top">${icon(a.exited ? 'portal' : 'down', null, { glow: false })}<span>${esc(a.headline)}</span>` +
     (a.isBest && a.isBestText ? `<em class="vr-rd-new">${esc(a.isBestText)}</em>` : '') +
     '</div>' +

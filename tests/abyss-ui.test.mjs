@@ -907,7 +907,7 @@ test('css 2.2 A: the colours – the tile, card, pause line, ranking depth and H
   assert.equal(valueOf(CSS, rk.$('.vr-rk-depth'), '--fr', E), 'var(--vr-gold)', 'master: gold');
 });
 
-test('css 2.2 A: the master frame\'s breath is the abyss screens\' one endless loop – resting in battery idle and under a sheet, still with reduced motion', () => {
+test('css 2.2 A: the master frame\'s breath (2.3 A: and the tile\'s streaks and ring) are the abyss screens\' endless loops – resting in battery idle and under a sheet, still with reduced motion', () => {
   const rules = parseCss(readFileSync(new URL('../css/ui.css', import.meta.url), 'utf8'), 'css/ui.css');
   const ours = (s) => /\.vr-(abyss|rab-|rk-depth|pause-abyss)|\.vr-rd\.is-abyss|\.vr-pchip\.is-abyss|\.is-warden/.test(s);
   const endless = [];
@@ -916,7 +916,8 @@ test('css 2.2 A: the master frame\'s breath is the abyss screens\' one endless l
     if (!r.decls.some((d) => (d.prop === 'animation' || d.prop === 'animation-iteration-count') && /\binfinite\b/.test(d.value))) continue;
     for (const s of r.selectors) if (ours(s)) endless.push(s);
   }
-  assert.deepEqual(endless, ['.vr-abyss.fr-master::after']);
+  // 2.3 A: the tile's streaks and breathing ring (tests/abyss-look.test.mjs) are the other two – on purpose
+  assert.deepEqual(endless, ['.vr-abyss.fr-master::after', '.vr-abyss-fx::before', '.vr-abyss-fx::after']);
   const paused = new Set();
   const still = new Set();
   for (const r of rules) {

@@ -6,6 +6,7 @@ Instrumentale Tracks, erzeugt mit **Suno (v6)** im Konto des Rechteinhabers.
 
 - **November 2026** (5 Songs): erzeugt am 03.11.2026 im Pro-Plan.
 - **Dezember 2026** (5 Songs für 2.0): erzeugt und heruntergeladen am 01.12.2026 im Premier-Plan (Abo bis 15.12.2026).
+- **Dezember 2026, Der Abgrund** (4 Songs für 2.3): erzeugt und heruntergeladen am 09.12.2026 im selben Premier-Plan. Je Song sind beide Varianten als WAV geladen; eingebunden ist die gewählte.
 - Laut Suno-Bedingungen (Stand 10.08.2026, https://suno.com/terms) gilt:
   - Songs, die während eines aktiven Pro-/Premier-Abos erzeugt wurden, gehören dem Abonnenten.
   - Kommerziell nutzbar ist nur, was **heruntergeladen** wurde. Dieses Recht bleibt nach Ablauf oder Kündigung des Abos bestehen.
@@ -13,7 +14,7 @@ Instrumentale Tracks, erzeugt mit **Suno (v6)** im Konto des Rechteinhabers.
   - Wasserzeichen und Metadaten nicht entfernen.
 - Den Nachweis aufbewahren: Abo-Rechnungen November und Dezember 2026 sowie die WAV-Downloads.
 
-Alle zehn Songs sind eingebunden (Stand 01.12.2026). Hauptmenü, Zonen 1–3 und der Boss der Zonen 1–3 behalten für 2.0 ihre Songs vom November (Entscheidung vom 02.12.2026); neu sind die fünf Songs für 2.0 und drei Akzente (der vierte, Level-up, ist seit 2.0.1 wieder entfernt).
+Alle vierzehn Songs sind eingebunden (Stand 09.12.2026). Hauptmenü, Zonen 1–3 und der Boss der Zonen 1–3 behalten für 2.0 ihre Songs vom November (Entscheidung vom 02.12.2026); neu waren die fünf Songs für 2.0 und drei Akzente (der vierte, Level-up, ist seit 2.0.1 wieder entfernt). 2.3 bringt vier Songs für den Abgrund: Bis 2.2 spielte er die vier Zonen-Songs, jetzt nur noch dann, wenn seine eigene Datei nicht spielen kann (`CONFIG.abyss.fallbackMusic`).
 
 | Datei (Spiel) | Einsatz | Suno-Titel | Suno-Song | Quelle | Länge im Spiel | Mix | Schleife |
 |---|---|---|---|---|---|---|---|
@@ -27,9 +28,19 @@ Alle zehn Songs sind eingebunden (Stand 01.12.2026). Hauptmenü, Zonen 1–3 und
 | `mini.mp3` | jeder Mini-Boss (2.0) | VOID RUNNERS Mini-Boss | https://suno.com/song/b3d738b2-af93-49e8-9d0b-e5080ebfffe4 | WAV | 1:12 (gekürzt) | Start bei 11,98 s (ein Takt vor dem Drop) | 27,399 – 68,503 s (24 Takte, 140 BPM) |
 | `extract.mp3` | goldenes End-Portal nach dem Zonen-Boss (2.0) | VOID RUNNERS Extraktion | https://suno.com/song/00d8f45f-9311-434e-bbde-cb7677d721e8 | WAV | 1:24 (gekürzt) | Start bei 21,46 s (ein Takt vor dem Drop) | 23,284 – 80,318 s (32 Takte, 135 BPM) |
 | `results.mp3` | Ergebnis-Bildschirm (2.0) | VOID RUNNERS Ergebnis | https://suno.com/song/544d3c35-1121-42d6-9b30-e83f10e724ac | WAV | 2:00 (gekürzt) | −3 dB (wie das Menü) | 65,955 – 115,822 s (20 Takte, 96 BPM) |
+| `abyss1.mp3` | Der Abgrund, Tiefe 1–10 (2.3) | VOID RUNNERS Abgrund I (Variante A) | https://suno.com/song/9bae1a1b-75ce-4c59-965f-3c29112e4ad4 | WAV | 3:05 (gekürzt) | – | 50,251 – 181,053 s (68 Takte, 125 BPM) |
+| `abyss2.mp3` | Der Abgrund, Tiefe 11–20 (2.3) | VOID RUNNERS Abgrund II (Variante A) | https://suno.com/song/b7a8c164-c0d8-4d5f-9fe6-87c845af4426 | WAV | 2:40 (gekürzt) | – | 48,614 – 155,446 s (60 Takte, 134 BPM) |
+| `abyss3.mp3` | Der Abgrund, ab Tiefe 21 (2.3) | VOID RUNNERS Abgrund III (Variante B) | https://suno.com/song/b9ee0854-fbb4-4729-8f68-6eb1fd3e8444 | WAV | 2:36 (gekürzt) | – | 33,339 – 152,069 s (72 Takte, 145 BPM) |
+| `warden.mp3` | jeder Wächter im Abgrund (2.3) | VOID RUNNERS Wächter (Variante A) | https://suno.com/song/6c2a335c-cf85-48af-8785-02cabc8cef25 | WAV | 2:18 (gekürzt) | Start bei 19,273 s (ein Takt vor dem ersten Anstieg) | 24,4 – 133,819 s (64 Takte, 140 BPM) |
 
 - Je Prompt gibt es eine zweite Variante im Suno-Workspace; die November-Varianten liegen dort auch.
 - Die 2.0-WAVs lagen nach dem Download auf dem Desktop (`VOID RUNNERS <Titel>.wav`).
+- **Abgrund (2.3):** Alle acht WAVs liegen im Ordner `VOID RUNNERS Abgrund` auf dem Desktop (`VOID RUNNERS Abgrund I A.wav` … `VOID RUNNERS Wächter B.wav`). Die nicht gewählten Varianten:
+  - Abgrund I B: https://suno.com/song/fa690c5f-c49d-4ff7-b643-043843418149
+  - Abgrund II B: https://suno.com/song/de0835b4-35a9-4aff-9073-618ad4006290
+  - Abgrund III A: https://suno.com/song/95111cd3-6f5f-42ec-a279-446963244f65
+  - Wächter B: https://suno.com/song/da9510bc-22d6-4d23-a940-b313677ee43d
+- **Wahl der Variante:** nach der Naht der langen Schleife (`tools/find-loop.mjs`, kleiner = besser). Gewählt wurden I A (0,30), II A (0,29), III B (0,17) und Wächter A (0,54). Die anderen Varianten lagen bei I B 0,37, II B 0,42 und III A 0,62; Wächter B hat keine Schleife über 100 s. Zum Vergleich: Die Songs aus 2.0 liegen zwischen 0,49 und 1,03.
 - **„Gekürzt“:** Die Datei endet ein paar Sekunden nach der Schleife. Was danach im Song kommt, spielt das Spiel nie, und eine kürzere Datei braucht entpackt weniger Speicher.
 - Die Kampf-Effekte bleiben synthetisch.
 
@@ -106,6 +117,19 @@ Die Auswahl ist nach Messwerten getroffen: Einsatz, Länge, Hörbarkeit am Handy
    ```
    ```bash
    node tools/encode-music.mjs "<Ordner>/VOID RUNNERS Ergebnis.wav" results --cut 120 --gain -3 --loop 65.955 115.822
+   ```
+   Der Abgrund (2.3), `<Ordner>` = `VOID RUNNERS Abgrund` auf dem Desktop:
+   ```bash
+   node tools/encode-music.mjs "<Ordner>/VOID RUNNERS Abgrund I A.wav" abyss1 --cut 185 --loop 50.251 181.053
+   ```
+   ```bash
+   node tools/encode-music.mjs "<Ordner>/VOID RUNNERS Abgrund II A.wav" abyss2 --cut 160 --loop 48.614 155.446
+   ```
+   ```bash
+   node tools/encode-music.mjs "<Ordner>/VOID RUNNERS Abgrund III B.wav" abyss3 --cut 156 --loop 33.339 152.069
+   ```
+   ```bash
+   node tools/encode-music.mjs "<Ordner>/VOID RUNNERS Wächter A.wav" warden --cut 138 --start 19.273 --loop 24.4 133.819
    ```
 
    Die Optionen:

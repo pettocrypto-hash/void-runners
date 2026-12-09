@@ -7,6 +7,11 @@
 // world layer: never hidden by numbers or FX; under the darkening after a death) → off-screen
 // markers (elite, boss, portal, chest; also for bodies behind the top HUD) → vignette / flashes →
 // joystick.
+// 2.3 A (DER ABGRUND, CONFIG.abyss.look – display only): an abyss run (world.abyss) has its own layers instead –
+// the deep (specks far below, parallax) under a cracked floor locked to the world (both drawn once per block and
+// size), pickups, enemies → the darkness around the player's light (one pre-rendered hole and four black rects) →
+// rising streaks (the fall) → portal → bosses → the rest as above; after the overlays the new depth's text and block
+// flash and the warden's red pulse (timers of fx.js: abyssFall, abyssOut, abyssPulse).
 // drawMenu() paints the menu backdrop instead (zone background drifting, the selected ship idling).
 //
 // Device-pixel canvas (the caller caps DPR at 2). S = device px per world unit;
@@ -31,6 +36,7 @@ import { TAU, damp, easeInCubic, easeOutBack } from '../core/math.js';
 import { DT } from '../core/loop.js';
 import { createCamera } from './camera.js';
 import { createSprites, quantize, rgba, mixColor, toRgb, traceShipHull } from './sprites.js';
+import { t } from '../core/i18n.js'; // 2.3 A: the fall's „TIEFE 11" (quality.js reads its names the same way)
 
 const SPAWN_IN = 0.32; // s – enemy materialise animation
 const PICKUP_POP = 0.22; // s
@@ -141,6 +147,141 @@ function hueOf(color) {
   if (d < 24) return -1;
   const h = (max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60;
   return h < 0 ? h + 360 : h;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.3 A: the abyss's own look (CONFIG.abyss.look; PLAN-2.3.md A – the 2.2 abyss read as "a dark purple zone").
+// Display only: nothing here reaches the simulation, and the decoration's randomness is the renderer's own.
+
+const ABYSS_VIOLET = '#b06bff'; // CONFIG.abyss.zone's accent: the colour when the look names none
+const ABYSS_BG = '#030108'; // the void where the lowest quality level draws no deep
+// css/ui.css --vr-font-head (a canvas cannot read the custom property)
+const HEAD_FONT = "'Avenir Next Condensed', 'Bahnschrift SemiCondensed', Bahnschrift, 'Roboto Condensed', sans-serif-condensed, 'Arial Narrow', system-ui, sans-serif";
+const FLOOR_TILE_MAX = 1024; // device px: a larger floor tile is built at this size and drawn scaled (memory)
+const DEEP_RES = 0.5; // the deep is built at half resolution: far below, soft is right (and a quarter of the memory)
+const DEEP_TILE_MAX = 512;
+const LIGHT_OUTER = 1.7; // the darkness is full at this × the light's radius (half dark at the radius itself)
+const HOLE_PX = 256; // the light's hole: one soft texture, scaled to the light
+const STREAK_MAX = 96; // pool of the rising streaks (CONFIG.abyss.look.streaks.max × the quality's motes share)
+const LIGHTS_OUT_RATE = 9; // 1/s: the light shrinks this fast when a warden comes (lights out)
+const FALL_DROP = 0.16; // shares of the fall (look.fall.time): the text drops in, …
+const FALL_OUT = 0.72; // … stands, and fades out from here
+const FALL_FLASH = 0.4; // a new block's flash fades over this share
+const FALL_RUSH = 3; // the streaks are up to 1 + this × faster at the fall's start
+
+/** The block (1, 2, …) of depth `depth`: `block` depths each (CONFIG.abyss.block). */
+export function abyssBlockOf(depth, block) {
+  const b = block >= 1 ? Math.floor(block) : 5;
+  const d = depth >= 1 ? Math.floor(depth) : 1;
+  return Math.ceil(d / b);
+}
+
+/**
+ * 2.3 A: the colour of depth `depth`'s block – look.blocks[block − 1], the last one for every deeper block. The HUD's
+ * depth gauge and the results card use the same rule (ui/models.js abyssDepthColor; tests/abyss-look.test.mjs).
+ */
+export function abyssBlockColor(depth, look, block) {
+  const list = look && Array.isArray(look.blocks) ? look.blocks : null;
+  if (!list || list.length === 0) return ABYSS_VIOLET;
+  const c = list[Math.min(abyssBlockOf(depth, block), list.length) - 1];
+  return typeof c === 'string' && c ? c : ABYSS_VIOLET;
+}
+
+/**
+ * 2.3 A: the radius of the player's light at depth `depth` (world units; 0: no darkness) – none before look.dark.from,
+ * then look.dark.start, closing by look.dark.step per depth down to look.dark.min, where it stays in every later block.
+ */
+export function abyssLight(depth, look) {
+  const k = look && look.dark;
+  if (!k || !(k.from >= 1) || !(depth >= k.from)) return 0;
+  const r = k.start - k.step * (Math.floor(depth) - k.from);
+  return r > k.min ? r : k.min;
+}
+
+/**
+ * 2.3 A: how many streaks rise past the player at depth `depth` – look.streaks.count, perDepth more each depth, at most
+ * look.streaks.max × the quality level's motes share (`share`, render/quality.js: high 1, medium 0.6, low 0.3); half
+ * as many with reduced motion (`calm`).
+ */
+export function abyssStreaks(depth, look, share, calm) {
+  const L = look && look.streaks ? look.streaks : {};
+  const s = share > 0 ? Math.min(1, share) : 1;
+  const cap = Math.max(6, Math.min(STREAK_MAX, Math.round((L.max > 0 ? L.max : 72) * s)));
+  const d = depth >= 1 ? Math.floor(depth) : 1;
+  const n = Math.round(((L.count > 0 ? L.count : 18) + (L.perDepth > 0 ? L.perDepth : 0) * (d - 1)) * (calm ? 0.5 : 1));
+  return n < cap ? n : cap;
+}
+
+/** A small seeded generator (mulberry32): a block's floor is the same every time – never world.rng*. */
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let x = s;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Polygon `pts` ([x0, y0, x1, y1, …]) cut to the half-plane (p − m)·n ≤ 0 (Sutherland–Hodgman; build time only). */
+function clipHalf(pts, mx, my, nx, ny) {
+  const out = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i += 2) {
+    const ax = pts[i];
+    const ay = pts[i + 1];
+    const j = (i + 2) % n;
+    const bx = pts[j];
+    const by = pts[j + 1];
+    const da = (ax - mx) * nx + (ay - my) * ny;
+    const db = (bx - mx) * nx + (by - my) * ny;
+    if (da <= 0) out.push(ax, ay);
+    if ((da <= 0) !== (db <= 0)) {
+      const k = da / (da - db);
+      out.push(ax + (bx - ax) * k, ay + (by - ay) * k);
+    }
+  }
+  return out;
+}
+
+/**
+ * 2.3 A: the plates of the abyss floor – the Voronoi cells of n × n jittered seeds on a torus of `size` world units, so
+ * the tile repeats without a seam: [{ x, y, pts, hole, shade }] (pts in world units; `hole` for about `holeShare` of
+ * them: a gap into the deep). The same `seed` (the block) gives the same floor. Build time only.
+ */
+export function abyssPlates(n, size, holeShare, seed) {
+  const rnd = seeded(seed);
+  const cell = size / n;
+  const sx = new Float64Array(n * n);
+  const sy = new Float64Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    sx[i] = ((i % n) + 0.5 + (rnd() - 0.5) * 0.76) * cell;
+    sy[i] = (Math.floor(i / n) + 0.5 + (rnd() - 0.5) * 0.76) * cell;
+  }
+  const plates = [];
+  for (let gy = 0; gy < n; gy++) {
+    for (let gx = 0; gx < n; gx++) {
+      const x = sx[gy * n + gx];
+      const y = sy[gy * n + gx];
+      const r = cell * 2.5;
+      let pts = [x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r];
+      // a jittered seed's cell is bounded by seeds at most two cells away (on the torus: wrapped)
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const ix = gx + dx;
+          const iy = gy + dy;
+          const j = (((iy % n) + n) % n) * n + (((ix % n) + n) % n);
+          const ox = sx[j] + Math.floor(ix / n) * size;
+          const oy = sy[j] + Math.floor(iy / n) * size;
+          pts = clipHalf(pts, (x + ox) * 0.5, (y + oy) * 0.5, ox - x, oy - y);
+        }
+      }
+      plates.push({ x, y, pts, hole: rnd() < holeShare, shade: rnd() });
+    }
+  }
+  return plates;
 }
 
 export function createRenderer(canvas, opts = {}) {
@@ -297,6 +438,31 @@ export function createRenderer(canvas, opts = {}) {
 
   let calm = false; // prefers-reduced-motion: gentler closing pulse of the portal
 
+  // 2.3 A: the abyss's look (CONFIG.abyss.look) – the floor and the deep of the current block (built once per block and
+  // size), the light's hole, the streak pool, the eased light and the fall's text
+  const abyssCfg = config.abyss && typeof config.abyss === 'object' ? config.abyss : null;
+  const look = abyssCfg && abyssCfg.look && typeof abyssCfg.look === 'object' ? abyssCfg.look : null;
+  const abyssBlock = abyssCfg && abyssCfg.block >= 1 ? Math.floor(abyssCfg.block) : 5;
+  let abBlock = 0; // the block whose floor and deep are built (0: none)
+  let abColor = ABYSS_VIOLET;
+  let floorCanvas = null;
+  let floorUnits = 420;
+  let deepCanvas = null;
+  let deepUnits = 420;
+  let holeCanvas = null;
+  let abLight = 0; // the eased radius of the player's light (world units)
+  let abDark = 0; // the eased darkness (0 … look.dark.alpha; the warden's lights out: look.warden.alpha)
+  let streakShare = 1; // the quality level's motes share: the streaks' cap (abyssStreaks)
+  let deepOn = true; // the lowest quality level draws no deep (plain void under the holes)
+  const stX = new Float32Array(STREAK_MAX);
+  const stY = new Float32Array(STREAK_MAX);
+  const stZ = new Float32Array(STREAK_MAX);
+  let fallCanvas = null; // „TIEFE 11", drawn once per fall
+  let fallDepth = 0;
+  let fallColor = ABYSS_VIOLET;
+  let fallBlockStart = false;
+  let bossN = 0; // bosses drawEnemies left for drawDeferredBosses (the abyss: above the darkness)
+
   // menu backdrop
   let menuT = 0;
   let menuAnchorX = -1;
@@ -370,6 +536,13 @@ export function createRenderer(canvas, opts = {}) {
     view.dpr = dpr;
     bgPalette = null;
     seedMotes();
+    // 2.3 A: the abyss's floor, deep and fall text follow the size (built again at the next abyss frame)
+    abBlock = 0;
+    floorCanvas = null;
+    deepCanvas = null;
+    fallCanvas = null;
+    fallDepth = 0;
+    seedStreaks();
     if (rebuild === true || dpr !== spriteDpr || pxPerUnit !== spritePx) {
       spriteDpr = dpr;
       spritePx = pxPerUnit;
@@ -409,6 +582,15 @@ export function createRenderer(canvas, opts = {}) {
       moteVX[i] = (Math.random() - 0.5) * 8 * dpr;
       moteVY[i] = (-4 - Math.random() * 10) * dpr;
       moteC[i] = Math.random() < 0.5 ? 0 : Math.random() < 0.6 ? 1 : 2;
+    }
+  }
+
+  /** 2.3 A: the abyss's streaks over the screen (render-only randomness, like the motes). */
+  function seedStreaks() {
+    for (let i = 0; i < STREAK_MAX; i++) {
+      stX[i] = Math.random() * W;
+      stY[i] = Math.random() * H;
+      stZ[i] = 0.2 + Math.random() * 0.8;
     }
   }
 
@@ -1203,6 +1385,24 @@ export function createRenderer(canvas, opts = {}) {
     lastPortalLive = false;
     extractT = 0;
     if (world) prewarmZone(world.zoneIndex | 0);
+    // 2.3 A: an abyss run builds its block's floor before the first frame, and a run resumed deep down starts in its
+    // darkness at once; any other run lets the abyss's textures go (memory)
+    const ab = world && look !== null && world.abyss && typeof world.abyss === 'object' ? world.abyss : null;
+    fallDepth = 0;
+    fallCanvas = null;
+    bossN = 0;
+    if (ab) {
+      const depth = ab.depth >= 1 ? ab.depth | 0 : 1;
+      buildAbyssLook(abyssBlockOf(depth, abyssBlock));
+      abLight = abyssLight(depth, look);
+      abDark = abLight > 0 ? look.dark.alpha : 0;
+    } else {
+      abBlock = 0;
+      floorCanvas = null;
+      deepCanvas = null;
+      abLight = 0;
+      abDark = 0;
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1513,6 +1713,480 @@ export function createRenderer(canvas, opts = {}) {
       const spr = moteC[i] === 0 ? m0 : moteC[i] === 1 ? m1 : m2;
       ctx.drawImage(spr.img, spr.sx, spr.sy, spr.w, spr.h, (x + 0.5 - sh) | 0, (y + 0.5 - sh) | 0, s, s);
     }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // 2.3 A: the abyss (CONFIG.abyss.look) – reads world.abyss and fx's timers, writes neither
+
+  /** Plate `pts` as a path, moved by (ox, oy) world units, k device px per unit. Build time only. */
+  function platePath(c, pts, ox, oy, k) {
+    c.beginPath();
+    c.moveTo((pts[0] + ox) * k, (pts[1] + oy) * k);
+    for (let i = 2; i < pts.length; i += 2) c.lineTo((pts[i] + ox) * k, (pts[i + 1] + oy) * k);
+    c.closePath();
+  }
+
+  /** The floor and the deep of block `block`, in its colour (once per block and size; reset() builds the first). */
+  function buildAbyssLook(block) {
+    abBlock = block;
+    abColor = abyssBlockColor((block - 1) * abyssBlock + 1, look, abyssBlock);
+    floorCanvas = buildFloor(block, abColor);
+    deepCanvas = deepOn ? buildDeep(block, abColor) : null;
+  }
+
+  /**
+   * The cracked floor: the plates of abyssPlates in a seamless tile of look.floor.tile world units – dark, lit a little
+   * in the block's colour, the cracks between them glowing faintly, a hairline crack or two in each, and the holes cut
+   * out (the deep shows through them) with a bright lip and a shadow down their walls.
+   */
+  function buildFloor(block, color) {
+    const F = look.floor || {};
+    const size = F.tile > 0 ? F.tile : 420;
+    const n = F.cells >= 2 ? Math.floor(F.cells) : 6;
+    floorUnits = size;
+    const T = Math.max(16, Math.min(FLOOR_TILE_MAX, Math.round(size * pxPerUnit)));
+    const k = T / size;
+    const cell = size / n;
+    const plates = abyssPlates(n, size, F.void >= 0 ? F.void : 0.14, 0x2c1b3c6d ^ Math.imul(block, 0x9e3779b1));
+    const rnd = seeded(0x5bd1e995 ^ Math.imul(block, 0x85ebca6b));
+    for (const p of plates) {
+      // bounds (for the copies that reach the tile) and a hairline crack or two from the rim towards the middle
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (let i = 0; i < p.pts.length; i += 2) {
+        x0 = Math.min(x0, p.pts[i]);
+        x1 = Math.max(x1, p.pts[i]);
+        y0 = Math.min(y0, p.pts[i + 1]);
+        y1 = Math.max(y1, p.pts[i + 1]);
+      }
+      p.box = [x0, y0, x1, y1];
+      p.hair = [];
+      if (p.hole) continue;
+      const lines = 1 + Math.floor(rnd() * 2);
+      for (let h = 0; h < lines; h++) {
+        const v = Math.floor(rnd() * (p.pts.length / 2)) * 2;
+        let hx = p.pts[v];
+        let hy = p.pts[v + 1];
+        const line = [hx, hy];
+        const steps = 2 + Math.floor(rnd() * 2);
+        for (let s = 0; s < steps; s++) {
+          hx += (p.x - hx) * (0.22 + rnd() * 0.18) + (rnd() - 0.5) * cell * 0.22;
+          hy += (p.y - hy) * (0.22 + rnd() * 0.18) + (rnd() - 0.5) * cell * 0.22;
+          line.push(hx, hy);
+        }
+        p.hair.push(line);
+      }
+    }
+    // every copy of a plate that reaches the tile (the torus: the tile repeats without a seam)
+    const each = (fn) => {
+      for (const p of plates) {
+        for (let oy = -size; oy <= size; oy += size) {
+          if (p.box[3] + oy < 0 || p.box[1] + oy > size) continue;
+          for (let ox = -size; ox <= size; ox += size) {
+            if (p.box[2] + ox < 0 || p.box[0] + ox > size) continue;
+            fn(p, ox, oy);
+          }
+        }
+      }
+    };
+    const cv = document.createElement('canvas');
+    cv.width = T;
+    cv.height = T;
+    const c = cv.getContext('2d');
+    const glow = F.glow >= 0 ? F.glow : 0.5;
+    const gap = Math.max(1, (F.gap > 0 ? F.gap : 2.4) * k);
+    const crack = mixColor('#000000', color, 0.07);
+    c.fillStyle = crack;
+    c.fillRect(0, 0, T, T);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    each((p, ox, oy) => {
+      if (p.hole) return;
+      const x = (p.x + ox) * k;
+      const y = (p.y + oy) * k;
+      const r = cell * k * 0.6;
+      const tint = 0.04 + 0.05 * p.shade; // how much of the block's light a plate catches
+      const g = c.createLinearGradient(x - r, y - r, x + r, y + r);
+      g.addColorStop(0, mixColor('#17131f', color, tint * 1.7));
+      g.addColorStop(1, mixColor('#07060b', color, tint * 0.6));
+      platePath(c, p.pts, ox, oy, k);
+      c.fillStyle = g;
+      c.fill();
+    });
+    // hairline cracks, then the cracks between the plates, then their faint glow
+    c.strokeStyle = crack;
+    c.lineWidth = Math.max(1, gap * 0.45);
+    each((p, ox, oy) => {
+      for (const line of p.hair) {
+        c.beginPath();
+        c.moveTo((line[0] + ox) * k, (line[1] + oy) * k);
+        for (let i = 2; i < line.length; i += 2) c.lineTo((line[i] + ox) * k, (line[i + 1] + oy) * k);
+        c.stroke();
+      }
+    });
+    c.lineWidth = gap;
+    each((p, ox, oy) => {
+      platePath(c, p.pts, ox, oy, k);
+      c.stroke();
+    });
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = rgba(color, 0.16 * glow);
+    c.lineWidth = gap * 3.2;
+    each((p, ox, oy) => {
+      platePath(c, p.pts, ox, oy, k);
+      c.stroke();
+    });
+    c.strokeStyle = rgba(color, 0.55 * glow);
+    c.lineWidth = Math.max(1, gap * 0.4);
+    each((p, ox, oy) => {
+      platePath(c, p.pts, ox, oy, k);
+      c.stroke();
+    });
+    // the holes: cut out, a shadow down their walls, the lip where the floor breaks off
+    c.globalCompositeOperation = 'destination-out';
+    c.fillStyle = '#000000';
+    each((p, ox, oy) => {
+      if (!p.hole) return;
+      platePath(c, p.pts, ox, oy, k);
+      c.fill();
+    });
+    c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = 'rgba(0,0,0,0.72)';
+    c.lineWidth = gap * 7;
+    each((p, ox, oy) => {
+      if (!p.hole) return;
+      c.save();
+      platePath(c, p.pts, ox, oy, k);
+      c.clip();
+      c.stroke();
+      c.restore();
+    });
+    c.strokeStyle = rgba(color, 0.15 + 0.5 * glow);
+    c.lineWidth = Math.max(1, gap * 0.9);
+    each((p, ox, oy) => {
+      if (!p.hole) return;
+      platePath(c, p.pts, ox, oy, k);
+      c.stroke();
+    });
+    return cv;
+  }
+
+  /** The deep under the holes: near-black, a faint haze of the block's colour, specks far below (half resolution). */
+  function buildDeep(block, color) {
+    const D = look.deep || {};
+    const size = D.tile > 0 ? D.tile : 420;
+    deepUnits = size;
+    const T = Math.max(16, Math.min(DEEP_TILE_MAX, Math.round(size * pxPerUnit * DEEP_RES)));
+    const cv = document.createElement('canvas');
+    cv.width = T;
+    cv.height = T;
+    const c = cv.getContext('2d');
+    c.fillStyle = ABYSS_BG;
+    c.fillRect(0, 0, T, T);
+    const rnd = seeded(0x68e31da4 ^ Math.imul(block, 0x1b873593));
+    const haze = rgba(color, 0.06);
+    for (let i = 0; i < 3; i++) {
+      const x = rnd() * T;
+      const y = rnd() * T;
+      const r = T * (0.3 + rnd() * 0.25);
+      for (let oy = -T; oy <= T; oy += T) for (let ox = -T; ox <= T; ox += T) blob(c, x + ox, y + oy, r, haze);
+    }
+    const count = D.specks > 0 ? Math.floor(D.specks) : 150;
+    const pale = mixColor(color, '#ffffff', 0.6);
+    for (let i = 0; i < count; i++) {
+      const x = rnd() * T;
+      const y = rnd() * T;
+      const z = rnd();
+      const r = Math.max(0.5, (0.35 + z * z * z * 1.5) * dpr * DEEP_RES * 2);
+      c.globalAlpha = 0.16 + 0.6 * z;
+      c.fillStyle = rnd() < 0.35 ? color : pale;
+      for (let oy = -T; oy <= T; oy += T) {
+        if (y + oy < -r || y + oy > T + r) continue;
+        for (let ox = -T; ox <= T; ox += T) {
+          if (x + ox < -r || x + ox > T + r) continue;
+          c.beginPath();
+          c.arc(x + ox, y + oy, r, 0, TAU);
+          c.fill();
+        }
+      }
+    }
+    c.globalAlpha = 1;
+    return cv;
+  }
+
+  /** The light's hole: clear around the middle, half dark at 1 / LIGHT_OUTER of its radius, black at the rim and beyond. */
+  function buildHole() {
+    const cv = document.createElement('canvas');
+    cv.width = HOLE_PX;
+    cv.height = HOLE_PX;
+    const c = cv.getContext('2d');
+    const h = HOLE_PX / 2;
+    const r = 1 / LIGHT_OUTER;
+    const g = c.createRadialGradient(h, h, 0, h, h, h);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(r * 0.5, 'rgba(0,0,0,0)');
+    g.addColorStop(r * 0.78, 'rgba(0,0,0,0.2)');
+    g.addColorStop(r, 'rgba(0,0,0,0.5)');
+    g.addColorStop(r + (1 - r) * 0.5, 'rgba(0,0,0,0.86)');
+    g.addColorStop(1, 'rgba(0,0,0,1)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, HOLE_PX, HOLE_PX);
+    return cv;
+  }
+
+  /** Tile `img` (`ts` device px each) over the screen from (ox, oy): integer rects (no garbage), no gaps between them. */
+  function tileLayer(img, ts, ox, oy) {
+    if (img === null || !(ts >= 8)) return;
+    let x0 = ox % ts;
+    if (x0 > 0) x0 -= ts;
+    let y0 = oy % ts;
+    if (y0 > 0) y0 -= ts;
+    const iw = img.width;
+    const ih = img.height;
+    for (let y = y0; y < H; y += ts) {
+      const ya = (y + 0.5) | 0;
+      const yb = (y + ts + 0.5) | 0;
+      for (let x = x0; x < W; x += ts) {
+        const xa = (x + 0.5) | 0;
+        const xb = (x + ts + 0.5) | 0;
+        ctx.drawImage(img, 0, 0, iw, ih, xa, ya, xb - xa, yb - ya);
+      }
+    }
+  }
+
+  /** The abyss's ground around the (shaken) camera centre cx, cy: the deep at its parallax, the floor locked to the world. */
+  function drawAbyssBackground(depth, cx, cy) {
+    const block = abyssBlockOf(depth, abyssBlock);
+    if (block !== abBlock || floorCanvas === null) buildAbyssLook(block);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const S = view.S;
+    if (deepCanvas !== null) {
+      const par = look.deep && look.deep.parallax > 0 ? look.deep.parallax : 0.45;
+      tileLayer(deepCanvas, deepUnits * S, W * 0.5 - cx * par * S, H * 0.5 - cy * par * S);
+    } else {
+      ctx.fillStyle = ABYSS_BG;
+      ctx.fillRect(0, 0, W, H);
+    }
+    tileLayer(floorCanvas, floorUnits * S, view.ox, view.oy);
+  }
+
+  /**
+   * The darkness around the player's light (screen position sx, sy): the depth's light (abyssLight), during a warden's
+   * lights out (fx.abyssOut) a small one, nearly black around it. The light eases (look.dark.rate; the lights go out
+   * fast) and comes in from the screen's edge. One soft hole texture and four black rects: a single full-screen pass.
+   */
+  function drawAbyssDark(depth, fx, sx, sy, dt) {
+    const D = look.dark || {};
+    const Wd = look.warden || {};
+    const out = !!fx && fx.abyssOut > 0;
+    const light = abyssLight(depth, look);
+    let target = light;
+    let targetA = light > 0 ? (D.alpha > 0 ? D.alpha : 0.9) : 0;
+    let rate = D.rate > 0 ? D.rate : 1.6;
+    if (out) {
+      target = Wd.light > 0 ? Wd.light : 64;
+      targetA = Wd.alpha > 0 ? Wd.alpha : 0.97;
+      rate = LIGHTS_OUT_RATE;
+    }
+    const edge = (Math.max(viewW, viewH) * 0.75) / LIGHT_OUTER; // a light this wide leaves the screen clear
+    const goal = target > 0 ? target : edge;
+    if (targetA > 0 && abDark < 0.01 && abLight < edge) abLight = Math.max(edge, goal * 1.5);
+    if (dt > 0) {
+      abLight += (goal - abLight) * damp(rate, dt);
+      abDark += (targetA - abDark) * damp(rate, dt);
+    }
+    if (targetA === 0 && abDark < 0.004) {
+      abDark = 0;
+      return;
+    }
+    if (holeCanvas === null) holeCanvas = buildHole();
+    const R = abLight * LIGHT_OUTER * view.S;
+    const x0 = (sx - R + 0.5) | 0;
+    const y0 = (sy - R + 0.5) | 0;
+    const x1 = (sx + R + 0.5) | 0;
+    const y1 = (sy + R + 0.5) | 0;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = abDark > 1 ? 1 : abDark;
+    if (x1 > x0 && y1 > y0) ctx.drawImage(holeCanvas, 0, 0, HOLE_PX, HOLE_PX, x0, y0, x1 - x0, y1 - y0);
+    ctx.fillStyle = COL.black;
+    if (y0 > 0) ctx.fillRect(0, 0, W, y0);
+    if (y1 < H) ctx.fillRect(0, y1, W, H - y1);
+    const top = y0 > 0 ? y0 : 0;
+    const bottom = y1 < H ? y1 : H;
+    if (bottom > top) {
+      if (x0 > 0) ctx.fillRect(0, top, x0, bottom - top);
+      if (x1 < W) ctx.fillRect(x1, top, W - x1, bottom - top);
+    }
+  }
+
+  /**
+   * The fall: streaks in the block's colour rise past the player – more and faster each depth (look.streaks, at most the
+   * quality level's share), rushing at the start of a new depth; with reduced motion half as many, a third as fast.
+   */
+  function drawAbyssStreaks(depth, fx, dt) {
+    const L = look.streaks || {};
+    const n = abyssStreaks(depth, look, streakShare, calm);
+    if (n <= 0) return;
+    const life = look.fall && look.fall.time > 0 ? look.fall.time : 1.9;
+    const f = !calm && fx && fx.abyssFall > 0 ? Math.min(1, fx.abyssFall / life) : 0; // 1 → 0 through the fall
+    let sp = (L.speed > 0 ? L.speed : 260) + (L.perDepthSpeed > 0 ? L.perDepthSpeed : 0) * (depth - 1);
+    if (L.speedMax > 0 && sp > L.speedMax) sp = L.speedMax;
+    sp *= dpr * (1 + FALL_RUSH * f * f) * (calm ? 0.35 : 1);
+    const stretch = 1 + 2.5 * f;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = abColor;
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const z = stZ[i];
+        if (pass === 0 ? z >= 0.6 : z < 0.6) continue;
+        const len = (10 + 34 * z) * dpr * stretch;
+        let y = stY[i] - sp * z * dt;
+        if (y < -len) {
+          y += H + len + Math.random() * 40 * dpr;
+          stX[i] = Math.random() * W;
+        }
+        stY[i] = y;
+        const x = stX[i];
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + len);
+      }
+      ctx.globalAlpha = (pass === 0 ? 0.1 : 0.2) * (1 + f);
+      ctx.lineWidth = Math.max(1, (pass === 0 ? 0.8 : 1.3) * dpr);
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** „TIEFE 11" in the new depth's block colour with its glow – once per fall (its size follows the screen). */
+  function buildFallText(depth) {
+    fallDepth = depth;
+    fallColor = abyssBlockColor(depth, look, abyssBlock);
+    fallBlockStart = depth > 1 && (depth - 1) % abyssBlock === 0;
+    const label = t('TIEFE {0}', depth);
+    const px = Math.max(20, Math.round(Math.min(W, H) * 0.12));
+    const font = `800 ${px}px ${HEAD_FONT}`;
+    const pad = Math.round(px * 0.7);
+    const cv = document.createElement('canvas');
+    let c = cv.getContext('2d');
+    c.font = font;
+    const tw = Math.ceil(c.measureText(label).width) + pad * 2;
+    const th = Math.ceil(px * 1.3) + pad * 2;
+    cv.width = tw; // a new size resets the context: the font again below
+    cv.height = th;
+    c = cv.getContext('2d');
+    c.font = font;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.shadowColor = fallColor;
+    c.shadowBlur = px * 0.5;
+    c.fillStyle = rgba(fallColor, 0.9);
+    c.fillText(label, tw / 2, th / 2);
+    c.shadowBlur = px * 0.16;
+    c.fillStyle = mixColor(fallColor, '#ffffff', 0.72);
+    c.fillText(label, tw / 2, th / 2);
+    c.shadowBlur = 0;
+    c.shadowColor = 'rgba(0,0,0,0)';
+    fallCanvas = cv;
+  }
+
+  /**
+   * In front of everything but the stick: a new depth's text dropping in with streaks behind it (reduced motion: it
+   * fades in and out where it stands), a new block's flash in its colour, the warden's red pulse where it comes in.
+   */
+  function drawAbyssFront(fx) {
+    if (fx.abyssPulse > 0) drawWardenPulse(fx);
+    if (fx.abyssFall > 0 && fx.abyssDepth >= 1) drawFall(fx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawWardenPulse(fx) {
+    const Wd = look.warden || {};
+    const life = Wd.pulse > 0 ? Wd.pulse : 1.8;
+    const v = Math.min(1, fx.abyssPulse / life); // 1 → 0
+    const S = view.S;
+    let x = fx.abyssPulseX * S + view.ox;
+    let y = fx.abyssPulseY * S + view.oy;
+    // the wardens come in at the screen's edge: off it, the pulse sits on the edge it comes from
+    if (x < 0) x = 0;
+    else if (x > W) x = W;
+    if (y < hudTop) y = hudTop;
+    else if (y > H) y = H;
+    const beat = 0.55 + 0.45 * Math.cos((1 - v) * life * 13); // ~2 beats a second
+    const g = sprites.glow(COL.danger);
+    const gk = ((180 + 220 * (1 - v)) * S) / g.w;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = (calm ? 0.5 : 0.9) * v * beat;
+    ctx.setTransform(gk, 0, 0, gk, x, y);
+    blit(g);
+  }
+
+  function drawFall(fx) {
+    const F = look.fall || {};
+    const life = F.time > 0 ? F.time : 1.9;
+    const u = 1 - Math.min(1, fx.abyssFall / life); // 0 → 1
+    if (fx.abyssDepth !== fallDepth || fallCanvas === null) buildFallText(fx.abyssDepth);
+    if (fallBlockStart && u < FALL_FLASH) {
+      const f = 1 - u / FALL_FLASH;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = (F.flash > 0 ? F.flash : 0.7) * f * f * (calm ? 0.35 : 1) * 0.5;
+      ctx.fillStyle = fallColor;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const cw = fallCanvas.width;
+    const ch = fallCanvas.height;
+    const baseY = Math.max(H * 0.3, hudTop + ch * 0.5);
+    let y = baseY;
+    let k = 1;
+    let a = 1;
+    let trail = 0;
+    if (calm) {
+      a = u < 0.12 ? u / 0.12 : u > FALL_OUT ? (1 - u) / (1 - FALL_OUT) : 1;
+    } else if (u < FALL_DROP) {
+      const q = u / FALL_DROP;
+      y = baseY - H * 0.32 * (1 - easeOutBack(q));
+      k = 1 + 0.4 * (1 - q);
+      a = q < 0.35 ? q / 0.35 : 1;
+      trail = 1 - q;
+    } else {
+      y = baseY + (H * 0.025 * (u - FALL_DROP)) / (1 - FALL_DROP);
+      if (u > FALL_OUT) {
+        const o = (u - FALL_OUT) / (1 - FALL_OUT);
+        a = 1 - o;
+        y += H * 0.03 * o;
+      }
+    }
+    if (trail > 0.01) {
+      // the streaks it falls with
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = fallColor;
+      ctx.lineWidth = Math.max(1, 2 * dpr);
+      ctx.globalAlpha = 0.6 * trail;
+      ctx.beginPath();
+      const top = y - ch * 0.3 * k;
+      for (let i = 0; i < 7; i++) {
+        const sx = W * 0.5 + (i - 3) * cw * 0.13 * k;
+        const len = H * (0.12 + 0.05 * ((i * 5) % 3)) * trail;
+        ctx.moveTo(sx, top);
+        ctx.lineTo(sx, top - len);
+      }
+      ctx.stroke();
+    }
+    if (a <= 0.01) return;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = a > 1 ? 1 : a;
+    ctx.setTransform(k, 0, 0, k, W * 0.5, y);
+    ctx.drawImage(fallCanvas, -(cw >> 1), -(ch >> 1));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1852,7 +2526,9 @@ export function createRenderer(canvas, opts = {}) {
     ctx.fillRect(cx - w * 0.5, top, w * f, h);
   }
 
-  function drawEnemies(pool, ext) {
+  /** Enemies, then the bosses on top – 2.3 A: defer = true leaves the bosses to drawDeferredBosses (the abyss: above its darkness). */
+  function drawEnemies(pool, ext, defer) {
+    bossN = 0;
     if (!pool || !pool.items) return;
     const items = pool.items;
     const n = pool.count;
@@ -1926,6 +2602,17 @@ export function createRenderer(canvas, opts = {}) {
         hpBar(sx, sy + r * S * 1.3 + 4 * dpr, r * S * 1.8, 3 * dpr, e.hp / e.maxHp, COL.gold);
       }
     }
+    if (defer === true) bossN = nb;
+    else for (let j = 0; j < nb; j++) drawBoss(items[bossIdx[j]], ext);
+  }
+
+  /** 2.3 A: the bosses drawEnemies(…, true) left out (the same frame: the pool has not changed since). */
+  function drawDeferredBosses(pool, ext) {
+    const nb = bossN;
+    bossN = 0;
+    if (nb === 0 || !pool || !pool.items) return;
+    ctx.globalCompositeOperation = 'source-over';
+    const items = pool.items;
     for (let j = 0; j < nb; j++) drawBoss(items[bossIdx[j]], ext);
   }
 
@@ -2961,18 +3648,32 @@ export function createRenderer(canvas, opts = {}) {
     view.ox = W * 0.5 - (camera.x + camera.shakeX) * S;
     view.oy = H * 0.5 - (camera.y + camera.shakeY) * S;
 
-    drawBackground(paletteOf(world), step, camera.x + camera.shakeX, camera.y + camera.shakeY);
+    // 2.3 A: an abyss run has its own ground, darkness and fall (CONFIG.abyss.look); any other run draws as before
+    const ab = look !== null && world.abyss && typeof world.abyss === 'object' ? world.abyss : null;
+    const abDepth = ab === null ? 0 : ab.depth >= 1 ? ab.depth | 0 : 1;
+    if (ab !== null) drawAbyssBackground(abDepth, camera.x + camera.shakeX, camera.y + camera.shakeY);
+    else drawBackground(paletteOf(world), step, camera.x + camera.shakeX, camera.y + camera.shakeY);
     offCount = 0;
     bossBarOn = !!world.bossBar;
     hudTop = (hudTopCss + (bossBarOn ? HUD_BOSS_CSS : 0) + safeTop) * dpr;
+    if (ab !== null) {
+      // the pickups and the enemies sink into the darkness; the streaks, the portal and the bosses stay above it
+      drawPickups(world.pickups, ext);
+      drawEnemies(world.enemies, ext, true);
+      drawAbyssDark(abDepth, fx, plx * S + view.ox, ply * S + view.oy, step);
+      drawAbyssStreaks(abDepth, fx, step);
+    }
     if (world.portal) drawPortal(world.portal, step);
     else if (extracted && lastPortalLive) drawPortalCollapse(step);
     else {
       lastPortalLive = false;
       portalKey = null;
     }
-    drawPickups(world.pickups, ext);
-    drawEnemies(world.enemies, ext);
+    if (ab !== null) drawDeferredBosses(world.enemies, ext);
+    else {
+      drawPickups(world.pickups, ext);
+      drawEnemies(world.enemies, ext);
+    }
     drawTelegraphs(world.enemies, ext);
     if (world.hazards && world.hazards.count > 0) drawHazards(world.hazards);
     if (world.abilities) drawAbilityFx(world); // 2.0 Phase 5: the VOID STORM vortex
@@ -3002,6 +3703,7 @@ export function createRenderer(canvas, opts = {}) {
     if (!dead) drawEnemyBullets(world.enemyBullets, ext);
     drawOffscreen();
     drawOverlays(world, fx, step);
+    if (ab !== null && fx) drawAbyssFront(fx);
     drawJoystick(joystick, dt);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -3154,7 +3856,16 @@ export function createRenderer(canvas, opts = {}) {
 
   /** 2.0 Phase 8: quality parameters (render/quality.js LEVELS) – the share of background motes drawn. */
   function setQuality(q) {
-    motesDrawn = Math.max(8, Math.round(MOTES * (q && q.motes > 0 ? Math.min(1, q.motes) : 1)));
+    const share = q && q.motes > 0 ? Math.min(1, q.motes) : 1;
+    motesDrawn = Math.max(8, Math.round(MOTES * share));
+    // 2.3 A: the abyss's streaks take the same share (abyssStreaks); the lowest level draws no deep
+    streakShare = share;
+    const deep = share >= 0.5;
+    if (deep !== deepOn) {
+      deepOn = deep;
+      abBlock = 0; // the next abyss frame builds the ground again (with or without its deep)
+      deepCanvas = null;
+    }
   }
 
   return {

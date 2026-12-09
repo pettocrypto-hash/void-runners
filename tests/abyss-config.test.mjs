@@ -3,6 +3,7 @@
 // tests/abyss-meta.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CONFIG } from '../src/config.js';
 import { skinBonus, skinEffect, skinOrder } from '../src/meta/cosmetics.js';
@@ -10,7 +11,8 @@ import { hasIcon } from '../src/ui/icons.js';
 
 const A = CONFIG.abyss;
 const S = CONFIG.cosmetics.skins;
-const TRACKS = JSON.parse(readFileSync(new URL('../assets/music/tracks.json', import.meta.url), 'utf8')).tracks;
+const LIST = JSON.parse(readFileSync(new URL('../assets/music/tracks.json', import.meta.url), 'utf8'));
+const TRACKS = LIST.tracks;
 const DEPTHS = [5, 10, 15, 20, 25];
 
 test('abyss config: the clock, the zone object with every field the game reads, no boss and no storm of its own', () => {
@@ -68,8 +70,27 @@ test('abyss config: the curve per depth, the depth bosses, the mini-bosses, the 
   assert.ok(Number.isInteger(A.creditCap) && A.creditCap > 0 && A.creditCap <= 1000, 'creditCap');
   // … and every credit banked × pay (world.mods.pay): never more than zone 4 pays (A1 measurement: 0.7)
   assert.ok(typeof A.pay === 'number' && A.pay > 0 && A.pay <= 1, 'pay');
-  assert.deepEqual(A.music.slice().sort(), ['zone1', 'zone2', 'zone3', 'zone4']);
-  for (const t of A.music) assert.ok(TRACKS.includes(t), t);
+  // 2.3 A: its own songs by depth and the warden's; while one cannot play, main.js falls back to the 2.2 zone songs
+  assert.deepEqual(A.music, ['abyss1', 'abyss2', 'abyss3']);
+  assert.equal(A.wardenMusic, 'warden');
+  assert.ok(Number.isInteger(A.musicDepths) && A.musicDepths > 0, 'musicDepths');
+  assert.equal(A.musicDepths % A.block, 0, 'a song changes only where a block starts – after a warden, never mid-block');
+  assert.deepEqual(A.fallbackMusic.slice().sort(), ['zone1', 'zone2', 'zone3', 'zone4'], 'the 2.2 songs stand in');
+  for (const t of A.fallbackMusic) assert.ok(TRACKS.includes(t), t);
+});
+
+test('abyss config (2.3 A): its four songs are listed in tracks.json with a loop, their files are the ones the list names (hash), the warden song opens before its drop', () => {
+  for (const t of [...A.music, A.wardenMusic]) {
+    assert.ok(TRACKS.includes(t), t + ' listed');
+    const mix = LIST.mix[t];
+    assert.ok(mix && Array.isArray(mix.loop) && mix.loop.length === 2, t + ' has its loop');
+    assert.ok(mix.loop[0] > 0 && mix.loop[1] - mix.loop[0] >= 60, t + ': a long loop after the intro (it plays for up to ten depths)');
+    const file = readFileSync(new URL(`../assets/music/${t}.mp3`, import.meta.url));
+    assert.ok(file.length > 500000 && file.length < 4000000, t + ': a real song of 0.5–4 MB');
+    assert.equal(createHash('sha256').update(file).digest('hex').slice(0, 10), LIST.versions[t], t + ': the file the list names (?v= cache busting)');
+  }
+  const w = LIST.mix[A.wardenMusic];
+  assert.ok(w.start > 0 && w.start < w.loop[0], 'the warden song starts one bar before its drop, ahead of the loop');
 });
 
 test('abyss config: five depth achievements appended at the very end – titles, the frames and the skin, never credits', () => {

@@ -95,7 +95,8 @@ test('abyss (2.2 A): the tile chooses the abyss once TEMPEST is beaten; START pl
   assert.equal(played.chip.label, 'TIEFE 1');
   assert.match(played.chip.value, /^1:5\d$/, 'the time to the next depth (every 120 s)');
   assert.deepEqual(paused.ui.pause, { abyss: { depth: 1, warden: false, best: 0 }, restart: true }, 'the pause names the depth; NEUSTART stays');
-  assert.equal(paused.music, CONFIG.abyss.music[0], 'block 1 plays its own song');
+  // 2.3 A: the fake browser is offline (no tracks.json), so the abyss's own song cannot play: the 2.2 stand-in of block 1
+  assert.equal(paused.music, CONFIG.abyss.fallbackMusic[0], 'block 1 plays its stand-in while its own song cannot play');
 });
 
 test('abyss (2.2 A): a zone tile leaves the abyss – START plays that zone with the chosen relic; a closed abyss has no tile and its handler chooses nothing', () => {
@@ -281,7 +282,7 @@ test('abyss (2.2 A, QA N1): a resumed test run stays one – debug 0’s test un
 test('abyss (2.2 A): each depth is said, the depth boss gets the warning banner and its song (decoded ahead), the chip says WÄCHTER; after it the golden portal shows and block 2 plays its song', () => {
   const f = abyss({ storage: store(player()), spyAudio: true, steps: ['tile', 'start', 'wait:500', 'jump', 'jump', 'jump', 'jump', 'cheat:killAll', 'wait:300', 'jump', 'wait:500', 'cheat:killAll', 'wait:1500'] });
   const s = byStep(f);
-  assert.equal(s['1:start'].music, CONFIG.abyss.music[0]);
+  assert.equal(s['1:start'].music, CONFIG.abyss.fallbackMusic[0], '2.3 A: offline (no tracks.json) the stand-in of block 1');
   assert.ok(s['3:jump'].toasts.includes('Tiefe 2 – die Gegner werden stärker'), 'a new depth is said');
   assert.equal(s['6:jump'].chip.label, 'TIEFE 5');
   const gate = s['9:jump'];
@@ -295,12 +296,12 @@ test('abyss (2.2 A): each depth is said, the depth boss gets the warning banner 
   assert.match(gate.banner, /Tiefe 5/, 'the depth under its name');
   // lead (browser check): its bar said ZONEN-BOSS under the banner and the chip that say WÄCHTER
   assert.equal(gate.bossKind, 'WÄCHTER', 'the boss bar names the warden too');
-  assert.equal(gate.music, 'boss', 'OVERSEER’s zone has no song of its own: the boss song');
+  assert.equal(gate.music, 'boss', '2.3 A: offline the warden song cannot play – the shared boss song');
   assert.deepEqual(gate.prepared, ['boss'], 'decoded ahead once');
   const after = s['12:wait:1500'];
   assert.equal(after.abyss.depth, 6, 'its kill starts the next depth');
   assert.deepEqual([after.chip.cls, after.chip.label], ['vr-pchip is-open is-final', 'PORTAL'], 'the golden portal shows as a portal');
-  assert.equal(after.music, CONFIG.abyss.music[1], 'block 2 plays the next song');
+  assert.equal(after.music, CONFIG.abyss.fallbackMusic[1], 'block 2 plays the next stand-in (offline)');
 });
 
 test('abyss (2.2 A, QA N2): a pause while the depth boss lives names the warden – pauseOptions().abyss.warden at the open gate', () => {
@@ -384,7 +385,7 @@ test('abyss (2.2 A): the depth boss’s song is decoded ahead – in the last 10
   assert.deepEqual(early.prepared, [], '30 s before: not yet');
   const ahead = s['12:wait:500'];
   assert.deepEqual([ahead.abyss.depth, ahead.abyss.gate], [5, 0], 'the gate is still closed');
-  assert.deepEqual(ahead.prepared, ['boss'], 'decoded ahead: OVERSEER’s song (zone 1 has none of its own)');
+  assert.deepEqual(ahead.prepared, ['boss'], 'decoded ahead: the boss song (offline the warden song cannot play)');
   const gate = s['15:wait:500'];
   assert.equal(gate.abyss.gate, 1, 'the gate opened (the debug jump)');
   assert.equal(gate.music, 'boss', 'its song plays');
@@ -451,19 +452,53 @@ test('abyss (2.2 A, main.js onlinePath): an abyss run goes over /v2 only as the 
   for (const id of Object.keys(RELIC_LIMITS)) assert.equal(onlinePath({ ...plain, relic: id, abyssCap: true }), null, `${id} with an abyss marker`);
 });
 
-test('abyss (2.2 A, main.js music): one song per block of depths, in turn (CONFIG.abyss.music); each depth boss plays the boss song of the zone whose boss it is – TEMPEST its own, the others the boss song', () => {
+test('abyss (2.3 A, main.js music): its own songs by depth – 1–10 abyss1, 11–20 abyss2, from 21 abyss3 – and every warden the warden song; while a file cannot play the 2.2 songs stand in (one zone song per block in turn, the shared boss song)', () => {
   const A = CONFIG.abyss;
-  const songOf = mainFn('abyssSongOf', { CONFIG, isObj, zoneSongOf: () => 'none' });
-  for (let d = 1; d <= A.block * A.music.length * 2; d++) assert.equal(songOf(d), A.music[Math.floor((d - 1) / A.block) % A.music.length], `depth ${d}`);
-  const bossSong = mainFn('abyssBossSongName', { CONFIG, isObj });
-  for (let g = 1; g <= A.bosses.length * 2; g++) {
-    const type = A.bosses[(g - 1) % A.bosses.length];
-    const zone = CONFIG.zones.find((z) => z.boss === type);
-    assert.ok(zone, `${type} is a zone boss`);
-    assert.equal(bossSong(g), zone.bossMusic || 'boss', `gate ${g}: ${type}`);
+  assert.deepEqual([A.music, A.musicDepths, A.wardenMusic], [['abyss1', 'abyss2', 'abyss3'], 10, 'warden']);
+  // the stand-in: 2.2's rule, one zone song per block of depths in turn
+  const fallbackOf = mainFn('abyssFallbackSong', { CONFIG, isObj, zoneSongOf: () => 'none' });
+  for (let d = 1; d <= A.block * A.fallbackMusic.length * 2; d++) assert.equal(fallbackOf(d), A.fallbackMusic[Math.floor((d - 1) / A.block) % A.fallbackMusic.length], `stand-in at depth ${d}`);
+  // the configured song (downloads)
+  const nameOf = mainFn('abyssSongName', { CONFIG, isObj, abyssFallbackSong: fallbackOf });
+  const want = (d) => (d <= 10 ? 'abyss1' : d <= 20 ? 'abyss2' : 'abyss3');
+  for (const d of [1, 5, 6, 10, 11, 15, 20, 21, 25, 40, 99, 200]) assert.equal(nameOf(d), want(d), `depth ${d}`);
+  for (const bad of [0, -3, NaN, undefined, 1.5]) assert.equal(nameOf(bad), 'abyss1', `depth ${bad}: the first song`);
+  for (let d = 2; d <= 60; d++) if (nameOf(d) !== nameOf(d - 1)) assert.equal((d - 1) % A.block, 0, `the change at depth ${d} opens a block (after a warden)`);
+  const saved = A.music;
+  try {
+    A.music = [];
+    for (const d of [1, 7, 23]) assert.equal(nameOf(d), fallbackOf(d), `no list: 2.2's song at depth ${d}`);
+  } finally {
+    A.music = saved;
   }
-  assert.equal(bossSong(A.bosses.indexOf(CONFIG.zones[3].boss) + 1), CONFIG.zones[3].bossMusic, 'TEMPEST: its own song');
-  assert.equal(bossSong(0), 'boss', 'no gate: the boss song');
+  // what plays: its own song while audio can play it, else the stand-in of the block
+  const can = new Set();
+  const songOf = mainFn('abyssSongOf', { abyssSongName: nameOf, abyssFallbackSong: fallbackOf, songAvailable: (t) => can.has(t) });
+  assert.deepEqual([songOf(3), songOf(12), songOf(33)], ['zone1', 'zone3', 'zone3'], 'no file (tracks.json loading, offline, failed): the stand-ins');
+  can.add('abyss1').add('abyss2').add('abyss3');
+  assert.deepEqual([songOf(3), songOf(10), songOf(11), songOf(12), songOf(21), songOf(33)], ['abyss1', 'abyss1', 'abyss2', 'abyss2', 'abyss3', 'abyss3']);
+  // the warden: its own song at every gate; zoneBossSong plays the shared boss song while it cannot play
+  const bossSong = mainFn('abyssBossSongName', { CONFIG, isObj });
+  for (let g = 0; g <= A.bosses.length * 2; g++) assert.equal(bossSong(g), 'warden', `gate ${g}`);
+  const zoneBossSong = mainFn('zoneBossSong', { zoneBossSongName: () => 'warden', songAvailable: (t) => can.has(t) });
+  assert.equal(zoneBossSong({}), 'boss', 'no warden file: the boss song');
+  can.add('warden');
+  assert.equal(zoneBossSong({}), 'warden');
+  // without wardenMusic: 2.2's rule – each depth boss the boss song of the zone whose boss it is, TEMPEST its own
+  const warden = A.wardenMusic;
+  try {
+    delete A.wardenMusic;
+    for (let g = 1; g <= A.bosses.length * 2; g++) {
+      const type = A.bosses[(g - 1) % A.bosses.length];
+      const zone = CONFIG.zones.find((z) => z.boss === type);
+      assert.ok(zone, `${type} is a zone boss`);
+      assert.equal(bossSong(g), zone.bossMusic || 'boss', `gate ${g}: ${type}`);
+    }
+    assert.equal(bossSong(A.bosses.indexOf(CONFIG.zones[3].boss) + 1), CONFIG.zones[3].bossMusic, 'TEMPEST: its own song');
+    assert.equal(bossSong(0), 'boss', 'no gate: the boss song');
+  } finally {
+    A.wardenMusic = warden;
+  }
 });
 
 // --- the normalizers (A2-SCHNITTSTELLE.md) --------------------------------------------------------------------------

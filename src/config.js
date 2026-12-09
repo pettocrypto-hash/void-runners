@@ -2139,7 +2139,51 @@ export const CONFIG = {
     creditCap: 600,
     pay: 0.7,
     frames: { 5: 'bronze', 10: 'silver', 15: 'gold', 20: 'master' },
-    music: ['zone1', 'zone2', 'zone3', 'zone4'],
+    // 2.3 A (PLAN-2.3.md A: in 2.2 the abyss borrowed the four zone songs, the user missed a sound of its own): its own
+    // Suno songs (assets/music/TRACKS.md), darker and faster with the depth – music[i] plays from depth
+    // i × musicDepths + 1 on and the last one stays (depths 1–10, 11–20, from 21); every warden fights to wardenMusic.
+    // They are files only: while one cannot play (tracks.json still loading, the file failed) main.js plays the 2.2
+    // songs instead – fallbackMusic one per block of depths in turn, a warden the shared boss song.
+    music: ['abyss1', 'abyss2', 'abyss3'],
+    musicDepths: 10,
+    wardenMusic: 'warden',
+    fallbackMusic: ['zone1', 'zone2', 'zone3', 'zone4'],
+    // 2.3 A (PLAN-2.3.md A: the user found the 2.2 abyss "a dark purple zone" – its own look first, as a preview): the
+    // look of an abyss run, DISPLAY ONLY. The renderer, the FX layer, main.js's cues, the HUD's depth gauge and the
+    // results card read it; the simulation, the meta layer, the server's judge and the save never do (a run plays the
+    // same whatever these say – tests/abyss-look.test.mjs).
+    //   blocks   the colour of each block of `block` depths, then the last one for every deeper block: the floor's
+    //            cracks, the streaks, the fall's text and flash, the depth gauge and the results card
+    //   floor    the cracked floor that replaces the neon grid: a tile of `tile` world units with cells × cells plates
+    //            (Voronoi, the same per block), `void` the share of plates that are holes into the deep, `glow` the
+    //            cracks' light, `gap` their width (world units) – drawn once per block and size
+    //   deep     the specks far below, seen through the holes: a tile of `tile` world units (built at half resolution)
+    //            that moves at `parallax` × the camera (slower than the floor: it is further away), `specks` per tile;
+    //            the lowest quality level draws plain black there
+    //   streaks  screen-space streaks rising past the player (the fall): `count` at depth 1, `perDepth` more each depth,
+    //            at most `max` × the quality level's motes share; `speed` CSS px/s, `perDepthSpeed` more, ≤ `speedMax`
+    //   dark     the darkness around the player's light: none before depth `from`, then a light of `start` world units
+    //            (half dark there) that closes by `step` per depth down to `min` and stays closed; `alpha` its
+    //            blackness; `rate` how fast the light follows (1/s). Bosses, telegraphs, hazards, the portal, every
+    //            shot, the FX, the enemy bullets and the off-screen markers stay above it; enemies fade into it
+    //   fall     a new depth (event abyssDepth): its text drops in for `time` s, slow motion [scale, s], camera
+    //            `shake`, a `flash` in the new block's colour when a block starts – no shake, slow motion or drop with
+    //            reduced motion
+    //   warden   its entrance (event abyssGate): lights out for `time` s down to a light of `light` units at `alpha`,
+    //            a red pulse at its spot for `pulse` s, `shake`; main.js sounds the alarm `alarm` s before the gate
+    //            (the depth gauge pulses from then on)
+    //   heart    the heartbeat (main.js → audio 'heartbeat'): while the HP share is under `below`, one beat every
+    //            `slow` s at that share down to every `fast` s at 0 HP
+    look: {
+      blocks: ['#b06bff', '#ff2d62', '#c6ff4d', '#7ae8ff', '#ffe7a3'],
+      floor: { tile: 420, cells: 6, void: 0.14, glow: 0.55, gap: 2.4 },
+      deep: { tile: 420, parallax: 0.45, specks: 150 },
+      streaks: { count: 18, perDepth: 3, max: 72, speed: 260, perDepthSpeed: 22, speedMax: 900 },
+      dark: { from: 6, start: 340, step: 35, min: 180, alpha: 0.9, rate: 1.6 },
+      fall: { time: 1.9, slowMo: [0.35, 0.45], shake: 0.55, flash: 0.75 },
+      warden: { time: 1.5, light: 64, alpha: 0.97, pulse: 1.8, shake: 0.9, alarm: 3 },
+      heart: { below: 0.3, slow: 1.05, fast: 0.42 },
+    },
   },
 
   // ---------------------------------------------------------------------------

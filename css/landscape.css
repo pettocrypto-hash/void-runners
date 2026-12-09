@@ -129,6 +129,17 @@ html.vr-landscape .vr-combo {
   top: calc(var(--vr-sat) + 64px);
 }
 
+/* 2.3 A: the abyss's depth gauge (css/ui.css .vr-dgauge) just under the HUD's left end (58 px; the boss bar sits in the
+   middle) and shorter – it ends at 159 px, above the special arc's top button when it moves to the bottom-left corner
+   ("Joystick rechts, Spezial links": 170 px on a 360 px screen) */
+html.vr-landscape .vr-dgauge {
+  top: calc(var(--vr-sat) + 66px);
+}
+
+html.vr-landscape .vr-dg-segs {
+  height: 72px;
+}
+
 /* Special abilities: an arc around the bottom-right corner, where the right thumb rests (portrait:
    a column). With "Joystick rechts, Spezial links" the arc mirrors to the bottom-left corner. */
 html.vr-landscape .vr-abil {

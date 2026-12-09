@@ -32,6 +32,13 @@
 //                                      // boss song shortly before the zone boss): the switch is then
 //                                      // instant; kept until the next music() call, null drops it
 //   audio.setIntensity(0..1)           // combat intensity: music layers and brightness
+//   audio.cue(name, arg?, delay?)      // 2.3 A: DER ABGRUND's cues main.js times from the run's state:
+//                                      // 'abyssAlarm' (the warden is near), 'abyssSuck' (the darkness
+//                                      // closes in), 'heartbeat' (arg = urgency 0..1, one lub-dub per call)
+//                                      // – its events play on their own: 'abyssDepth' (the fall's
+//                                      // rumble), 'abyssGate' (the warden's roar)
+//   audio.setMusicDepth(0..1 | null)   // 2.3 A: the depth through an abyss block on any song: a low-pass
+//                                      // opens from ~900 Hz, the bass lifts a little; null: open again
 //   audio.setMusicEnabled(on); audio.setSfxEnabled(on)
 //   audio.setMusicVolume(0..1); audio.setSfxVolume(0..1)   // 2.0 Phase 7: the settings sliders
 //                                      // (perceptual: gain = v², 0.5 ≈ −12 dB); also options.settings
@@ -100,7 +107,21 @@ const LEVEL_DB = {
   portalEnter: 12, portalClose: 11, extract: 4.5, spawnBoss: 5, bossPhase: 1, chest: 15, bossWheel: 11, // 2.0 QA: the wheel's charge (audio lab)
   tap: 4, pick: 10, reroll: 13, buy: 9, error: 9, open: 17, close: 10, toggle: 6.5, start: 0,
   swap: 10, claim: 8, mission: 6, achievement: 9, tierUp: 6, reward: 8, purchase: 9, count: -6, combo: 7.5,
+  // 2.3 A: DER ABGRUND's own sounds – set by ear from the neighbours they sound with (the fall like a boss kill, the
+  // alarm like portalWarn, the roar like bossPhase, the heartbeat under the combat bed), not yet measured in the lab
+  abyssDepth: 2, abyssAlarm: 9, wardenRoar: 3, heartbeat: 2, abyssSuck: 6,
 };
+// 2.3 A: the abyss's cues main.js times from the run's state (cue()), and their gaps (s)
+const CUE_GAP = { abyssAlarm: 2.5, abyssSuck: 1.5, heartbeat: 0.3 };
+// 2.3 A: the music's depth (setMusicDepth): a low-pass opening from DEPTH_LP[0] Hz at a block's start to DEPTH_LP[1]
+// at its end (exponential, x^DEPTH_CURVE: the first depth is the dull one), a low shelf at DEPTH_SHELF Hz lifting the
+// bass DEPTH_BASS[0] → [1] dB; DEPTH_TC the glide (s). Outside the abyss both are open (a low-pass at Nyquist and a
+// shelf at 0 dB pass every song untouched).
+const DEPTH_LP = [900, 16000];
+const DEPTH_CURVE = 0.6;
+const DEPTH_SHELF = 160;
+const DEPTH_BASS = [1.5, 4];
+const DEPTH_TC = 0.6;
 // The most frequent combat one-shots vary a little per play – pitch ±VARY_CENTS, level 0…−VARY_DB
 // (never louder than measured) – so thousands of them over a session never turn into one repeated
 // sample. The kill pop's combo climb (≤ 5 semitones) stays clearly audible over the spread.
@@ -269,6 +290,10 @@ export function createAudio(options = {}) {
   let musicBus = null;
   let musicDuck = null;
   let musicDip = null; // short dips under big stingers (death, evolution, extraction …)
+  // 2.3 A: the abyss's depth on the music (setMusicDepth): behind musicDip once first asked for, else not in the chain
+  let depthLp = null;
+  let depthShelf = null;
+  let depthX = -1; // 0…1 through a block; -1: none
   let musicFilter = null;
   let pump = null; // sidechain-style gain for pad + bass
   let reverbIn = null;
@@ -436,6 +461,7 @@ export function createAudio(options = {}) {
     fb.connect(delay);
     dlp.connect(musicFilter);
     delayIn.delay = delay;
+    if (depthX >= 0) applyDepth(); // 2.3 A: an abyss run asked for its depth before the first gesture
     pumpSamples(); // bytes fetched before the context existed decode now
     return true;
   }
@@ -868,6 +894,54 @@ export function createAudio(options = {}) {
       for (let i = 0; i < n.length; i++) tone(t + i * 0.055, 'square', mtof(n[i]), mtof(n[i]), 0.16, 0.025, { filter: 'lowpass', ff0: 7000, send: 0.3 });
       tone(t + 0.35, 'sine', mtof(96), mtof(96), 0.9, 0.04, { send: 0.6 });
     },
+    // 2.3 A: DER ABGRUND. Each has its weight in the mid range too (a saw body, a band of noise): a phone speaker
+    // plays nothing much under 500 Hz, the sub alone would be silent there
+    abyssDepth(t) {
+      // the fall to a new depth: a sub sweeping down under a rumble of filtered noise, a saw body falling with it and
+      // a whistle of air rushing past
+      tone(t, 'sine', 92, 30, 1.5, 0.3, { attack: 0.04, send: 0.3 });
+      tone(t, 'sawtooth', 184, 58, 1.3, 0.11, { attack: 0.03, filter: 'lowpass', ff0: 2400, ff1: 300, send: 0.35 });
+      noise(t, 1.5, 0.2, { type: 'lowpass', f0: 900, f1: 120, q: 0.9, attack: 0.08, send: 0.45 });
+      noise(t, 1.1, 0.06, { type: 'bandpass', f0: 4200, f1: 600, q: 1.4, attack: 0.05, send: 0.4 });
+    },
+    abyssAlarm(t) {
+      // the warden is near: a two-tone alarm pulsing four times over a low drone (the drone an octave up for phones)
+      for (let i = 0; i < 4; i++) {
+        tone(t + i * 0.5, 'square', 698, 698, 0.22, 0.028, { filter: 'lowpass', ff0: 3200, send: 0.3 });
+        tone(t + i * 0.5 + 0.25, 'square', 523, 523, 0.22, 0.028, { filter: 'lowpass', ff0: 3200, send: 0.3 });
+      }
+      tone(t, 'sawtooth', 58, 55, 2.1, 0.07, { attack: 0.3, filter: 'lowpass', ff0: 320 });
+      tone(t, 'sawtooth', 116, 110, 2.1, 0.05, { attack: 0.3, filter: 'lowpass', ff0: 1500 });
+    },
+    wardenRoar(t) {
+      // a growl from below: detuned saws beating against each other (the snarl), a square through a rising band-pass
+      // (its throat – what a phone plays), rasping noise and a sub under it all
+      tone(t, 'sawtooth', 62, 48, 1.4, 0.12, { attack: 0.08, detune: -28, filter: 'lowpass', ff0: 900, ff1: 260, send: 0.35 });
+      tone(t, 'sawtooth', 64, 50, 1.4, 0.12, { attack: 0.08, detune: 31, filter: 'lowpass', ff0: 900, ff1: 260, send: 0.35 });
+      tone(t + 0.02, 'square', 124, 92, 1.2, 0.07, { attack: 0.1, filter: 'bandpass', ff0: 700, ff1: 1500, q: 2.5 });
+      noise(t, 1.3, 0.12, { type: 'bandpass', f0: 600, f1: 2200, q: 1.8, attack: 0.15, send: 0.3 });
+      tone(t, 'sine', 55, 30, 1.5, 0.26, { attack: 0.06 });
+    },
+    heartbeat(t, k) {
+      // lub-dub: two thumps, closer together and a little louder as HP sinks (k = 0 at the threshold … 1 at 0 HP);
+      // a short knock of noise carries each on a phone
+      const u = k > 0 ? (k < 1 ? k : 1) : 0;
+      const v = 0.75 + 0.25 * u;
+      const gap = 0.3 - 0.08 * u;
+      tone(t, 'sine', 62, 44, 0.16, 0.3 * v, { attack: 0.006 });
+      tone(t, 'triangle', 124, 88, 0.12, 0.09 * v, { attack: 0.004, filter: 'lowpass', ff0: 1400 });
+      noise(t, 0.05, 0.05 * v, { type: 'bandpass', f0: 900, q: 1.4 });
+      tone(t + gap, 'sine', 55, 40, 0.2, 0.22 * v, { attack: 0.008 });
+      tone(t + gap, 'triangle', 110, 80, 0.15, 0.07 * v, { attack: 0.005, filter: 'lowpass', ff0: 1200 });
+      noise(t + gap, 0.05, 0.035 * v, { type: 'bandpass', f0: 800, q: 1.4 });
+    },
+    abyssSuck(t) {
+      // the darkness closes in: a reversed swell (noise and a rising saw swelling up), cut off by a thud
+      noise(t, 1, 0.1, { type: 'bandpass', f0: 300, f1: 3800, q: 1.6, attack: 0.92, send: 0.5 });
+      tone(t, 'sawtooth', 90, 360, 1, 0.05, { attack: 0.9, glide: 0.95, filter: 'lowpass', ff0: 400, ff1: 3000, send: 0.4 });
+      tone(t + 0.95, 'sine', 80, 36, 0.35, 0.2);
+      tone(t + 0.95, 'sawtooth', 160, 70, 0.25, 0.06, { filter: 'lowpass', ff0: 1600, ff1: 300 });
+    },
     // UI
     tap(t) {
       tone(t, 'sine', 1400, 900, 0.04, 0.03);
@@ -1043,6 +1117,8 @@ export function createAudio(options = {}) {
     let block = false; // 2.0 PHALANX shield
     let bossStrike = -1; // 2.0 QA: a TEMPEST strike (event 'strike' with b = 1), 1 = it hit the player
     let bossMine = false; // 2.0 QA: a PHALANX mine went off
+    let abyssFall = false; // 2.3 A: a new depth
+    let abyssRoar = false; // 2.3 A: a warden comes in
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
@@ -1202,9 +1278,26 @@ export function createAudio(options = {}) {
         case 'chest':
           if (gate('chest', 0.3, t)) fire('chest', t);
           break;
+        case 'abyssDepth':
+          abyssFall = true;
+          break;
+        case 'abyssGate':
+          abyssRoar = true;
+          break;
         default:
           break;
       }
+    }
+
+    // 2.3 A: the abyss – a new depth rumbles, a warden roars right after its siren starts (spawnBoss). Before the
+    // bosses: a warden's death starts the next depth in the same step, and its deeper boss-kill dip must win
+    if (abyssFall && gate('abyssDepth', 0.8, t)) {
+      fire('abyssDepth', t);
+      dip(0.5, 1.2);
+    }
+    if (abyssRoar && gate('wardenRoar', 1, t)) {
+      fire('wardenRoar', t + 0.45);
+      dip(0.5, 1.6);
     }
 
     // bosses and elites
@@ -1310,6 +1403,67 @@ export function createAudio(options = {}) {
 
   function hasEffect(name) {
     return typeof name === 'string' && Object.prototype.hasOwnProperty.call(fx, name);
+  }
+
+  /**
+   * 2.3 A: a cue of the abyss that main.js times from the run's state (no event says when): 'abyssAlarm' (the warden
+   * is near; the music dips under it), 'abyssSuck' (the darkness closes in), 'heartbeat' (arg = urgency 0…1: each call
+   * one lub-dub, so the beat stops the moment main.js stops asking – pause, death, menu). `delay` s later (≤ 2).
+   * Silent like the effects: off, hidden, before the context runs. → true when it played
+   */
+  function cue(name, arg, delay) {
+    if (!ctx || !master || !sfxAudible() || suspended || !unlocked) return false;
+    if (typeof name !== 'string' || typeof CUE_GAP[name] !== 'number') return false;
+    if (waitRunning && !running()) return false;
+    if (sleeping) wake();
+    const now = ctx.currentTime + 0.005;
+    if (!gate(name, CUE_GAP[name], now)) return false;
+    const t = now + (delay > 0 ? (delay < 2 ? delay : 2) : 0);
+    fire(name, t, arg);
+    if (name === 'abyssAlarm') dip(0.7, 1.8);
+    return true;
+  }
+
+  /**
+   * 2.3 A: the abyss's depth on the music – x 0…1 through a block (main.js: the clock's progress; 1 while a warden
+   * lives), null outside the abyss. A low-pass opens from DEPTH_LP[0] Hz to DEPTH_LP[1] as x grows and a low shelf
+   * lifts the bass; both sit behind the music's dip, so every song – file or synth – passes them. They join the chain
+   * at the first x (a run that never enters the abyss keeps the chain as it was); null opens them fully again.
+   */
+  function setMusicDepth(x) {
+    depthX = typeof x === 'number' && Number.isFinite(x) && x >= 0 ? (x < 1 ? x : 1) : -1;
+    if (ctx && master && musicDip) applyDepth();
+  }
+
+  function applyDepth() {
+    if (depthLp === null) {
+      if (depthX < 0) return; // never asked for: nothing to open
+      depthLp = ctx.createBiquadFilter();
+      depthLp.type = 'lowpass';
+      depthLp.frequency.value = ctx.sampleRate / 2; // starts open, glides in below
+      depthLp.Q.value = 0; // dB: a soft knee, no ringing
+      depthShelf = ctx.createBiquadFilter();
+      depthShelf.type = 'lowshelf';
+      depthShelf.frequency.value = DEPTH_SHELF;
+      depthShelf.gain.value = 0;
+      musicDip.disconnect();
+      musicDip.connect(depthLp);
+      depthLp.connect(depthShelf);
+      depthShelf.connect(master);
+    }
+    const t = ctx.currentTime;
+    const on = depthX >= 0;
+    const f = on ? DEPTH_LP[0] * Math.pow(DEPTH_LP[1] / DEPTH_LP[0], Math.pow(depthX, DEPTH_CURVE)) : ctx.sampleRate / 2;
+    const db = on ? DEPTH_BASS[0] + (DEPTH_BASS[1] - DEPTH_BASS[0]) * depthX : 0;
+    depthLp.frequency.cancelScheduledValues(t);
+    depthLp.frequency.setTargetAtTime(f, t, DEPTH_TC);
+    depthShelf.gain.cancelScheduledValues(t);
+    depthShelf.gain.setTargetAtTime(db, t, DEPTH_TC);
+    if (!on) {
+      // out of the abyss: land exactly on open (a glide only nears its target), after which both pass untouched
+      depthLp.frequency.setValueAtTime(f, t + DEPTH_TC * 6);
+      depthShelf.gain.setValueAtTime(0, t + DEPTH_TC * 6);
+    }
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -2369,6 +2523,8 @@ export function createAudio(options = {}) {
     unlock,
     consume,
     ui,
+    cue, // 2.3 A
+    setMusicDepth, // 2.3 A
     music,
     has,
     prefetch,

@@ -185,6 +185,9 @@ export function abyssTileHtml(a) {
   return (
     `<button type="button" class="${cls}" data-act="abyss" aria-pressed="${a.selected}" aria-label="${esc(a.name + (parts.length ? ': ' + parts.join(', ') : ''))}"` +
     ` style="--z:${a.pal.accent};--z-rgb:${hexToRgb(a.pal.accent)};--z2:${a.pal.accent2};--z2-rgb:${hexToRgb(a.pal.accent2)}">` +
+    // 2.3 A: the abyss moves – streaks falling past and a dark ring breathing (css/ui.css: decoration, resting in
+    // battery idle and under a sheet, still with reduced motion)
+    '<i class="vr-abyss-fx" aria-hidden="true"></i>' +
     '<span class="vr-abyss-top">' +
     `<span class="vr-abyss-k">${t('ENDLOS')}</span>` +
     `<span class="vr-abyss-name">${esc(a.name)}</span>` +

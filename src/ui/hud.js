@@ -9,6 +9,10 @@
 // bar from world.bossBar (name, phase pips, HP with a lagging damage chunk; hidden when null).
 // 2.2 A (DER ABGRUND): in an abyss run (world.abyss) the same chip shows „TIEFE 7" and the time to the next depth, or
 // „WÄCHTER" while the depth boss is due or alive; the golden portal after it shows as a portal (A2-SCHNITTSTELLE.md §5).
+// 2.3 A: and the depth gauge at the screen's edge (.vr-dgauge, decoration – the chip says it in words): the block's
+// depths top to bottom as segments in the block's colour, the one being played filling with the abyss clock, the
+// warden's mark at the foot, pulsing from the alarm on (CONFIG.abyss.look.warden.alarm s before the gate) and red while
+// the warden is due or alive (abyssGauge). Hidden outside the abyss.
 //
 // Stage 4 (§15.4/§15.6): combo milestones 25/50/100/200/300/500/1000 pop a word at the combo
 // counter ("IM FLUSS!") with a subtle scale and onSfx('combo', index) – only the highest milestone a
@@ -27,6 +31,7 @@
 import { icon } from './icons.js';
 import { bossPhaseMarks, comboWindow, getConfig, portalWarnAt } from './data.js';
 import { fmtClock, fmtHeat, fmtInt, fmtTime, h, hexToRgb, now, safeColor, textNode } from './dom.js';
+import { abyssDepthColor } from './models.js';
 import { t } from '../core/i18n.js';
 
 /** Combo milestones (ARCHITECTURE §15.4) and the word each one pops; index = onSfx('combo', index). */
@@ -72,6 +77,55 @@ function abyssEvery() {
   const cfg = getConfig();
   const n = Number(cfg && cfg.abyss ? cfg.abyss.every : NaN);
   return Number.isFinite(n) && n > 0 ? n : 120;
+}
+
+// 2.3 A: the depth gauge (abyssGauge) – the depths of a block (CONFIG.abyss.block), the alarm's lead before the gate
+// (CONFIG.abyss.look.warden.alarm) and the fill of the depth being played in GAUGE_STEPS steps (one write a few s)
+const GAUGE_STEPS = 48;
+const SCALE_Y = new Array(GAUGE_STEPS + 1);
+for (let i = 0; i <= GAUGE_STEPS; i++) SCALE_Y[i] = 'scaleY(' + i / GAUGE_STEPS + ')';
+const GAUGE_MAX = 12; // segments drawn at most (a config with longer blocks still fits the edge)
+
+function abyssBlockSize() {
+  const cfg = getConfig();
+  const n = Number(cfg && cfg.abyss ? cfg.abyss.block : NaN);
+  return Number.isInteger(n) && n >= 1 ? Math.min(GAUGE_MAX, n) : 5;
+}
+
+function abyssAlarmLead() {
+  const cfg = getConfig();
+  const w = cfg && cfg.abyss && cfg.abyss.look && cfg.abyss.look.warden ? cfg.abyss.look.warden : null;
+  const n = Number(w ? w.alarm : NaN);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * 2.3 A: the depth gauge of world.abyss `ab` (into `out`, no allocation): on (an abyss run), depth, seg (the depth's
+ * place in its block of `size`, 0 … size − 1), q (how far the abyss clock is through that depth, 0…1; 1 at the gate),
+ * gate (the warden is due or alive: the clock stands) and near (the last `alarm` s of a block's last depth – main.js
+ * sounds the alarm then). Reads only; depth d runs from every × (d − 1) to every × d on the clock (game/abyss.js).
+ */
+export function abyssGauge(ab, every, size, alarm, out) {
+  const o = out || { on: false, depth: 0, seg: 0, q: 0, gate: false, near: false };
+  if (!ab || typeof ab !== 'object') {
+    o.on = false;
+    o.depth = o.seg = o.q = 0;
+    o.gate = o.near = false;
+    return o;
+  }
+  const n = size >= 1 ? Math.floor(size) : 5;
+  const e = every > 0 ? every : 120;
+  const depth = ab.depth >= 1 ? Math.floor(ab.depth) : 1;
+  const clock = +ab.clock || 0;
+  const gate = +ab.gate > 0;
+  const into = clock - e * (depth - 1);
+  o.on = true;
+  o.depth = depth;
+  o.seg = (depth - 1) % n;
+  o.q = gate ? 1 : into > 0 ? (into < e ? into / e : 1) : 0;
+  o.gate = gate;
+  o.near = !gate && o.seg === n - 1 && alarm > 0 && e * depth - clock <= alarm;
+  return o;
 }
 
 /** Ratio → bar step (NaN and negatives → 0). */
@@ -128,6 +182,8 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     '<div class="vr-bb-head"><span class="vr-bb-ico"></span><small class="vr-bb-kind"></small><b class="vr-bb-name"></b><span class="vr-bb-pips"></span></div>' +
     '<div class="vr-bar vr-bb-bar"><i class="vr-bar-trail"></i><i class="vr-bar-fill"></i><span class="vr-bb-ticks"></span></div>' +
     '</div>' +
+    '<div class="vr-dgauge" hidden aria-hidden="true"><span class="vr-dg-segs"></span>' +
+    `<span class="vr-dg-warden">${icon('boss', null, { glow: false })}</span></div>` +
     '<div class="vr-abil" hidden>' +
     abList
       .map(
@@ -187,6 +243,21 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
   let pipEls = [];
   let warnAt = portalWarnAt();
   let every = abyssEvery(); // 2.2 A
+  // 2.3 A: the depth gauge – its segments (one per depth of a block) and their fills
+  const gaugeEl = $('.vr-dgauge');
+  const gaugeSegs = $('.vr-dg-segs');
+  const gauge = abyssGauge(null, 0, 0, 0, null);
+  let gaugeSize = 0;
+  let gaugeAlarm = abyssAlarmLead();
+  let segEls = [];
+  let segFills = [];
+  function buildGauge(size) {
+    gaugeSize = size;
+    gaugeSegs.innerHTML = '<i class="vr-dg-seg"><i></i></i>'.repeat(size);
+    segEls = Array.from(gaugeSegs.children);
+    segFills = segEls.map((s) => s.firstElementChild);
+  }
+  buildGauge(abyssBlockSize());
 
   const popLevel = makePopper(lvEl, 'pop-a', 'pop-b');
   const popXp = makePopper(xpBar, 'pop-a', 'pop-b');
@@ -305,6 +376,12 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     tq: -1,
     bLag: 0,
     bPhase: -1,
+    gOn: null, // 2.3 A: the depth gauge – shown, its depth and colour, the segment, its fill step, pulse state
+    gDepth: -1,
+    gColor: null,
+    gSeg: -1,
+    gQ: -1,
+    gState: -1,
   };
 
   function reset() {
@@ -314,8 +391,51 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     last.pmode = last.psec = last.pdepth = last.bq = last.tq = last.bPhase = -1;
     last.bName = null;
     last.bLag = 0;
+    last.gOn = last.gColor = null;
+    last.gDepth = last.gSeg = last.gQ = last.gState = -1;
     warnAt = portalWarnAt(); // CONFIG may have arrived lazily since createHud()
     every = abyssEvery();
+    gaugeAlarm = abyssAlarmLead();
+    const size = abyssBlockSize();
+    if (size !== gaugeSize) buildGauge(size);
+  }
+
+  /** 2.3 A: the depth gauge (abyssGauge) – only class, style and attribute writes on change. */
+  function updateGauge(world) {
+    abyssGauge(world.abyss, every, gaugeSize, gaugeAlarm, gauge);
+    if (gauge.on !== last.gOn) {
+      gaugeEl.hidden = !gauge.on;
+      last.gOn = gauge.on;
+      last.gDepth = last.gSeg = last.gQ = last.gState = -1;
+    }
+    if (!gauge.on) return;
+    if (gauge.depth !== last.gDepth) {
+      const c = abyssDepthColor(gauge.depth);
+      if (c !== last.gColor) {
+        gaugeEl.style.setProperty('--g', c);
+        gaugeEl.style.setProperty('--g-rgb', hexToRgb(c));
+        last.gColor = c;
+      }
+      last.gDepth = gauge.depth;
+    }
+    if (gauge.seg !== last.gSeg) {
+      for (let i = 0; i < segEls.length; i++) {
+        segEls[i].className = i < gauge.seg ? 'vr-dg-seg is-done' : i === gauge.seg ? 'vr-dg-seg is-cur' : 'vr-dg-seg';
+        segFills[i].style.transform = SCALE_Y[i < gauge.seg ? GAUGE_STEPS : 0];
+      }
+      last.gSeg = gauge.seg;
+      last.gQ = -1;
+    }
+    const q = Math.round(gauge.q * GAUGE_STEPS);
+    if (q !== last.gQ && gauge.seg < segFills.length) {
+      segFills[gauge.seg].style.transform = SCALE_Y[q];
+      last.gQ = q;
+    }
+    const st = gauge.gate ? 2 : gauge.near ? 1 : 0;
+    if (st !== last.gState) {
+      gaugeEl.className = st === 2 ? 'vr-dgauge is-gate' : st === 1 ? 'vr-dgauge is-near' : 'vr-dgauge';
+      last.gState = st;
+    }
   }
 
   function setupBoss(bb, warden) {
@@ -564,6 +684,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
       pTime.data = fmtClock(psec);
       last.psec = psec;
     }
+    updateGauge(world); // 2.3 A
 
     // Boss bar (stage 2): world.bossBar is maintained by the simulation every step.
     const bb = world.bossBar;

@@ -18,6 +18,12 @@
 //
 // Dosing: small hits never shake; hurt = medium shake + 0.05 s hit-stop; elite kill = strong
 // shake + 0.04 s hit-stop; bosses stronger. Level-up = ring burst + screen flash.
+//
+// 2.3 A (DER ABGRUND, CONFIG.abyss.look): a new depth (abyssDepth) starts the fall – fx.abyssFall counts its
+// seconds down (the renderer drops „TIEFE n" in with streaks and flashes a new block's colour), with a camera shake
+// and a short slow motion; a warden's entrance (abyssGate) puts the lights out (fx.abyssOut) and pulses red where it
+// comes in (fx.abyssPulse at abyssPulseX / Y), with a strong shake. Reduced motion: no shake and no slow motion for
+// either (the boss's own arrival keeps its reduced dose).
 // Stage 4 highlights: evolution = rings in the evolution colour + gold flash + ~0.6 s slow
 // motion (the UI adds the „EVOLUTION!" fusion banner); boss arrival, phase change, JÄGER and zone
 // boss deaths all slow time briefly; banked credits glint (a boss credit cache rings out).
@@ -226,6 +232,15 @@ export function createFx(opts = {}) {
   let sparkBudget = 0;
   let traumaMul = 1;
   let flashMul = 1;
+  let reduced = false; // 2.3 A: the abyss's fall and warden entrance skip their shake and slow motion
+  // 2.3 A: the abyss's moments (CONFIG.abyss.look.fall / warden; display only)
+  const abyssLook = config.abyss && config.abyss.look && typeof config.abyss.look === 'object' ? config.abyss.look : {};
+  const FALL = abyssLook.fall || {};
+  const WARDEN = abyssLook.warden || {};
+  const FALL_TIME = FALL.time > 0 ? FALL.time : 1.9;
+  const FALL_SLOWMO = Array.isArray(FALL.slowMo) && FALL.slowMo.length === 2 ? FALL.slowMo : [0.35, 0.45];
+  const OUT_TIME = WARDEN.time > 0 ? WARDEN.time : 1.5;
+  const PULSE_TIME = WARDEN.pulse > 0 ? WARDEN.pulse : 1.8;
   // 2.0 Phase 8: quality level (render/quality.js) and the caps that were hit (diagnostics)
   let budget = 1; // share of the particles a burst spawns
   let softCap = SOFT_PARTICLES;
@@ -241,6 +256,15 @@ export function createFx(opts = {}) {
     hurtA: 0,
     /** Red edge pulse (boss arrival / phase), 0..1; read by the renderer (vignette). */
     warnA: 0,
+    /** 2.3 A: seconds left of the abyss's fall to depth abyssDepth (look.fall.time); read by the renderer. */
+    abyssFall: 0,
+    abyssDepth: 0,
+    /** 2.3 A: seconds left of a warden's lights out (look.warden.time); read by the renderer. */
+    abyssOut: 0,
+    /** 2.3 A: seconds left of the red pulse at the warden's spot (world units); read by the renderer. */
+    abyssPulse: 0,
+    abyssPulseX: 0,
+    abyssPulseY: 0,
     get particleCount() {
       return pn;
     },
@@ -277,6 +301,7 @@ export function createFx(opts = {}) {
   function setReducedMotion(on) {
     traumaMul = on ? REDUCED_TRAUMA : 1;
     flashMul = on ? REDUCED_FLASH : 1;
+    reduced = !!on;
   }
   setReducedMotion(opts.reducedMotion === true);
 
@@ -1098,11 +1123,26 @@ export function createFx(opts = {}) {
     const n = events.count;
     numberBudget = NUMBERS_PER_FRAME;
     sparkBudget = SPARKS_PER_FRAME;
+    // 2.3 A: the abyss's moments of this frame – the deepest new depth and the last warden gate, in their order
+    let fallTo = 0;
+    let fallAt = -1;
+    let gateAt = -1;
+    let gateX = 0;
+    let gateY = 0;
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
         case 'hit':
           onHit(e);
+          break;
+        case 'abyssDepth':
+          if ((e.a | 0) > fallTo) fallTo = e.a | 0;
+          fallAt = i;
+          break;
+        case 'abyssGate':
+          gateAt = i;
+          gateX = e.x;
+          gateY = e.y;
           break;
         case 'kill':
           onKill(e);
@@ -1223,6 +1263,34 @@ export function createFx(opts = {}) {
           break;
       }
     }
+    // after the loop: the warden's lights out also swallow its boss flash (spawnBoss comes right after abyssGate)
+    if (fallAt >= 0 && fallTo >= 1) onAbyssFall(fallTo);
+    if (gateAt > fallAt) onAbyssGate(gateX, gateY);
+  }
+
+  /** 2.3 A: a new depth – the fall (the renderer draws it from fx.abyssFall); a warden's lights out end with it. */
+  function onAbyssFall(depth) {
+    fx.abyssFall = FALL_TIME;
+    fx.abyssDepth = depth;
+    fx.abyssOut = 0;
+    fx.abyssPulse = 0;
+    if (reduced) return;
+    if (FALL.shake > 0) shake(FALL.shake);
+    onSlowMo(FALL_SLOWMO[0], FALL_SLOWMO[1]);
+  }
+
+  /** 2.3 A: a warden comes in at (x, y) – the lights go out, a red pulse where it comes from, a strong shake. */
+  function onAbyssGate(x, y) {
+    fx.abyssOut = OUT_TIME;
+    fx.abyssPulse = PULSE_TIME;
+    fx.abyssPulseX = x;
+    fx.abyssPulseY = y;
+    fx.flashA = 0; // its arrival's white flash would light the dark up
+    fx.warnA = 1;
+    addRing(x, y, 30, 260, 0.9, 6, COL.danger, 0);
+    addRing(x, y, 20, 200, 0.9, 4, COL.danger, 0.45);
+    addRing(x, y, 10, 150, 0.9, 3, COL.danger, 0.9);
+    if (!reduced && WARDEN.shake > 0) shake(WARDEN.shake);
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1352,6 +1420,10 @@ export function createFx(opts = {}) {
       fx.hurtA -= dt * 2.6;
       if (fx.hurtA < 0) fx.hurtA = 0;
     }
+    // 2.3 A: the abyss's moments run on presentation time (they stand while the game is paused)
+    if (fx.abyssFall > 0) fx.abyssFall = fx.abyssFall > dt ? fx.abyssFall - dt : 0;
+    if (fx.abyssOut > 0) fx.abyssOut = fx.abyssOut > dt ? fx.abyssOut - dt : 0;
+    if (fx.abyssPulse > 0) fx.abyssPulse = fx.abyssPulse > dt ? fx.abyssPulse - dt : 0;
   }
 
   function reset() {
@@ -1370,6 +1442,10 @@ export function createFx(opts = {}) {
     fx.flashA = 0;
     fx.hurtA = 0;
     fx.warnA = 0;
+    fx.abyssFall = 0;
+    fx.abyssDepth = 0;
+    fx.abyssOut = 0;
+    fx.abyssPulse = 0;
   }
 
   // ---------------------------------------------------------------------------------------------

@@ -57,6 +57,16 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.2.0 (max. 500 Zeichen, so am 09.12.2026 in der Play Console)
+
+Neu in 2.2:
+• Der Abgrund: Endlos-Modus nach TEMPEST, jede Tiefe härter, alle fünf Tiefen ein Wächter, eigene Rangliste.
+• Wochen-Herausforderung: Jede Woche spielen alle dieselbe Welt mit Mutatoren.
+• Relikte: Vor dem Run einen Nachteil gegen einen Vorteil tauschen.
+• Neue Erfolge, Titel, Rahmen und der Skin Tiefenrausch; vier Erfolgs-Skins geben jetzt einen Bonus.
+• Hinweis auf neue Versionen direkt in der App.
+• Behoben: Die Daily startete kurz nach dem Tageswechsel manchmal nicht.
+
 ## Neuigkeiten in Version 2.1.4 (max. 500 Zeichen, so am 05.12.2026 in der Play Console)
 
 Neu in 2.1.4 – Meisterschaft, Teil 2:

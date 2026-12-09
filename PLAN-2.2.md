@@ -2,8 +2,8 @@
 
 Stand: 09.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut, geprüft und lokal committet: E und G, B
 (Relikte, Abschnitt 2), C (Wochen-Herausforderung, Abschnitt 3, Commit `354419f`) und A (der Abgrund, Abschnitt 1); was
-beim Bau festgelegt wurde, steht jeweils unter „Gebaut“. Version 2.2.0 (versionCode 20200), nicht veröffentlicht. Der
-Server-Teil von B, C und A geht erst mit deinem OK online.
+beim Bau festgelegt wurde, steht jeweils unter „Gebaut“. Version 2.2.0 (versionCode 20200), seit dem 09.12.2026, 15:35 Uhr im Play Store veröffentlicht (ohne
+Handy-Test). Der Server-Teil von B, C und A ist seit demselben Tag online (`backend/README.md`).
 
 ## Auf einen Blick
 
@@ -93,8 +93,8 @@ Wo der Bauplan keine Zahl festlegte, habe ich entschieden (deine Freigabe „emp
   Mittleres; jeder Befund behoben oder als Abwägung festgehalten.
 - **Unabhängige QA-Prüfung** von A1 und A2: bestanden mit kleinen Testlücken; jede ist mit einem Test geschlossen, der
   die fehlerhafte Variante erkennt.
-- Der Server-Teil (Worker v2 mit dem ABGRUND-Brett; eine neue Migration braucht es nicht) ist gebaut und getestet,
-  aber nicht online. Er geht nur mit deinem OK online, in der Reihenfolge aus `backend/README.md`.
+- Der Server-Teil (Worker v2 mit dem ABGRUND-Brett; eine neue Migration braucht es nicht) ist gebaut, getestet und
+  seit dem 09.12.2026 online, mit deinem OK in der Reihenfolge aus `backend/README.md`.
 
 ## 2. Relikte – ein Risiko vor dem Run (B)
 
@@ -223,8 +223,8 @@ Wo der Bauplan keine Zahl festlegte, habe ich entschieden (deine Freigabe „emp
   (die Nachprüfung der QA hat das bestätigt). Dazu kamen Tests für den Wochenwechsel während eines Runs.
 - **Für den Handy-Test** hat die DEV-APK die Debug-Taste „F Test-Woche“: Sie spielt die nächsten Wochen des Plans
   und geht nie online.
-- Der Server-Teil (Migration `0003`, Worker) ist gebaut und getestet, aber nicht online. Er geht nur mit deinem OK
-  online, in der Reihenfolge aus `backend/README.md`: Sicherung, Migration, Worker, Spiel.
+- Der Server-Teil (Migration `0003`, Worker) ist gebaut, getestet und seit dem 09.12.2026 online, mit deinem OK in
+  der Reihenfolge aus `backend/README.md`: Sicherung, Migration, Worker, Spiel.
 
 ## 4. Vierter Runner (D)
 

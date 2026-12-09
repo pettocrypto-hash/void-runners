@@ -53,6 +53,16 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.2.0 (max. 500 characters, in the Play Console since 09.12.2026)
+
+New in 2.2:
+• The Abyss: an endless mode after TEMPEST, every depth harder, a warden every five depths, its own leaderboard.
+• Weekly Challenge: each week everyone plays the same world with mutators.
+• Relics: trade a drawback for an advantage before a run.
+• New achievements, titles, frames and the Deep Rapture skin; four achievement skins now give a bonus.
+• Notice of new versions right in the app.
+• Fixed: the Daily sometimes did not start shortly after the daily reset.
+
 ## What's new in version 2.1.4 (max. 500 characters, in the Play Console since 05.12.2026)
 
 New in 2.1.4 – Mastery, part 2:

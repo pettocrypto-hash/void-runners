@@ -3572,6 +3572,9 @@ Damit ist Teil 2 der Meisterschaft vollständig gebaut.
 
 ## 36. 2.2 – Update-Hinweis (E) und In-App-Bewertung (G)
 
+2.2.0 (versionCode 20200, §36–§39) ist seit dem 09.12.2026, 15:35 Uhr im Play Store veröffentlicht (Produktion, voller
+Roll-out); der Server-Teil (Migration 0003, Worker v2) ist seit demselben Tag online.
+
 Gebaut am 08.12.2026 im Zweig `claude/void-runners-2-2-bf3df9` (noch nicht committet, noch nicht am Handy geprüft).
 Beides gibt es nur in der Android-App; die Web-Demo aktualisiert sich weiter über ihren Service Worker
 (`announceUpdate`).

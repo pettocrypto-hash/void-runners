@@ -37,11 +37,11 @@ Gegner nach Spielzeit statt nach Kills (`pickups.creditFlow`), kleinere Zonen- u
 (`ARCHITECTURE.md` §32). Die Shop- und Skin-Preise bleiben nach seiner Entscheidung, wie sie sind: langsamer
 Fortschritt und Sparen ist gewollt.
 Danach kamen 2.1.2, 2.1.3 und 2.1.4 (Meisterschaft Teil 2, `ARCHITECTURE.md` §33–§35).
-**2.2.0 (versionCode 20200) ist gebaut, geprüft und lokal committet, nicht veröffentlicht** (09.12.2026, Zweig
-`claude/void-runners-2-2-bf3df9`; die Hauptsitzung führt ihn in `feature/v2.0` zusammen): Update-Hinweis (E),
-In-App-Bewertung (G), Relikte (B), Wochen-Herausforderung (C) und der Abgrund (A, Endlos-Modus). Plan und
-Entscheidungen: `PLAN-2.2.md`; Technik: `ARCHITECTURE.md` §36–§39; Handy-Test: `TESTANLEITUNG-2.2.md`. Der Server-Teil
-(Migration `0003`, Worker v2) ist gebaut, aber nicht online; Deploy nur mit OK des Nutzers. Erinnerungen und der
+**2.2.0 (versionCode 20200) ist seit dem 09.12.2026, 15:35 Uhr im Play Store veröffentlicht** (Produktion, voller
+Roll-out, 178 Länder/Regionen; vom Nutzer ohne Handy-Test freigegeben). Die Web-Demo ist ebenfalls 2.2.0. Neu:
+Update-Hinweis (E), In-App-Bewertung (G), Relikte (B), Wochen-Herausforderung (C) und der Abgrund (A, Endlos-Modus).
+Plan und Entscheidungen: `PLAN-2.2.md`; Technik: `ARCHITECTURE.md` §36–§39; Handy-Test: `TESTANLEITUNG-2.2.md`. Der
+Server-Teil (Migration `0003`, Worker v2) ist seit demselben Tag online (`backend/README.md`). Erinnerungen und der
 vierte Runner sind auf 2.3 verschoben (`PLAN-2.2.md` §6).
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.

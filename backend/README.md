@@ -121,7 +121,7 @@ Geändert: Das D1-Gratiskontingent hängt nicht mehr an der Größe der Liste od
 
 ## 2.2 (Wochen-Herausforderung): Server-Update, veröffentlichen in dieser Reihenfolge
 
-**Noch nicht veröffentlicht.** Jeder Schritt nur mit dem OK des Nutzers. In der Rangliste stehen echte Spieler: nichts leeren.
+**Veröffentlicht am 09.12.2026** mit dem OK des Nutzers: Sicherung (lokal, nie im Repo), Migration 0003 (geprüft: `score_extra` leer, `players`, `scores` und `best_scores` unverändert), dann der Worker (Version `e2ea7fcb-90a0-45b3-aaec-1f2f40731e86`, `MIN_VERSION` 2.0.1, wrangler 4.172.1), Live-Check grün; danach Web-Demo und App 2.2.0. In der Rangliste stehen echte Spieler: nichts leeren.
 
 Neu: Wochen-Runs und Relikt-Runs kommen über einen eigenen Weg, `POST /v2/scores`, mit ihren Merkmalen (`mode`, `week`, `mutators`, `relic`) in der neuen Tabelle `score_extra`. Ein Wochen-Run zählt nur auf der Liste seiner Woche (`weekly-<Montag>`), nie auf Allzeit; ein Relikt-Run zählt auf Allzeit, die Liste zeigt sein Relikt. `POST /v1/scores` lehnt einen Run mit einem dieser Merkmale ab (422 `path`), damit ihn weder ein alter Worker noch ein alter Client als normalen Run auf Allzeit setzt. Liste und eigener Rang gibt es auch für die Woche von letzter, dieser und nächster Woche (UTC, ab Montag 0:00); die Liste einer Woche enthält ihre Zeile des Wochenplans (`plan`). Jede Antwort von `top`, `me` und `scores` trägt `api: 2`: Erst danach sendet das Spiel über `/v2`. `checkRun` und damit das Urteil über jeden v1-Run bleibt wie in 2.1.4 (`tests/fixtures/ranking-verdicts-v1.json`), `MIN_VERSION` bleibt 2.0.1.
 
@@ -143,7 +143,7 @@ Beurteilt werden Wochen-Runs mit der Grenze der Daily (`WEEKLY_LIMITS`, Faktor 1
    ```
 3. **Dann den Worker** (`npx wrangler deploy --config backend/wrangler.toml`). Nie vor der Migration: Die Liste liest `score_extra` (LEFT JOIN), ohne die Tabelle antwortet jede Liste mit Fehler 500 – für jede Version des Spiels –, und auch das Löschen eines Kontos schlägt fehl (es löscht `score_extra` mit).
 4. **Danach das Spiel** (Web und App-Build 2.2). Ältere Builds laufen weiter wie bisher: gleiche v1-Schnittstelle, gleiches Urteil; das zusätzliche `api` in den Antworten ignorieren sie.
-5. **Prüfen:** `node tools/lb-live-check.mjs` (liest nur).
+5. **Prüfen:** `node tools/lb-live-check.mjs`. Er liest nicht nur: Er legt einen Wegwerf-Spieler `QA_…` an, trägt einen Bot-Run ein und löscht beides am Ende wieder. Nicht zweimal hintereinander starten: Am 09.12.2026 meldete ein zweiter Lauf direkt danach „in the all-time list“; vor einem weiteren Lauf `DELETE FROM rate_limits` (siehe oben).
 
 Zurückrollen: Ein 2.1-Worker antwortet auf `/v2` mit 404. Das Spiel 2.2 behält dann Wochen-, Relikt- und Abgrund-Runs in seinem zweiten Postausgang und sendet sie nie über `/v1`, bis der Server wieder `api: 2` sagt. Die Tabelle `score_extra` kann bleiben.
 

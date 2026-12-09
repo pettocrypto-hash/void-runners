@@ -53,6 +53,14 @@
 // right half it pushed START under the screen edge – all of it at 640 × 360, 2 px at 740 / 800 × 360). It shows what
 // the next run wears ('Kein Relikt' without one) and a note where it does nothing in the selected zone. Hidden until
 // the first relic is unlocked (MenuModel.relic null) and without onRelic; a tap → onRelic() opens the picker ('open').
+// 2.2 A DER ABGRUND (A2-SCHNITTSTELLE.md §1): showMenu option onAbyss(on) and MenuModel.abyss (models.normAbyssMenu,
+// null until TEMPEST is beaten) → a fifth tile after the four zones (abyssTileHtml; .vr-zones.has-abyss): portrait a
+// slim row under the 2 × 2 zones, landscape a third column over both zone rows (no height added – START stays where it
+// was). It names the best depth and its time, the title and the frame of that depth, 'NEU' before the first descent and
+// the next title. A tap → onAbyss(!selected) ('tap', shown at once; updateMenu confirms). While the abyss is chosen no
+// zone tile looks selected, a zone tap leaves it (onZone, also on the zone that was selected – main.js takes the choice
+// back), the heat chip keeps its number but says 'Heat gilt hier nicht' and the RELIKT field 'Im Abgrund ohne Relikt'.
+// Without the model (or without onAbyss) the menu is byte for byte what it was (tests/abyss-ui.test.mjs pins it).
 
 import { icon } from '../icons.js';
 import { createCountUp, esc, fmtClock, fmtCompact, fmtHeat, fmtInt, h, hexToRgb, isFailure, isPrimaryPress, now, prefersReducedMotion } from '../dom.js';
@@ -134,17 +142,56 @@ function relicSig(r) {
 /**
  * 2.2 relics: the RELIKT field (a normalized MenuModel.relic, models.normRelicField) – '' without one. The whole
  * width of its slot (.vr-menu-relic); is-on while a relic is worn (its colour), the note ('Im Ion-Sturm ohne Wirkung')
- * after the name.
+ * after the name. 2.2 A: `off` – the abyss is chosen, where no run wears a relic: the note says so ('Im Abgrund ohne
+ * Relikt', is-off: greyed); the field still opens the picker (the choice holds for the zones).
  */
-export function relicFieldHtml(r) {
+export function relicFieldHtml(r, off = false) {
   if (!r) return '';
-  const label = t('Relikt: {0}', r.name) + (r.note ? ', ' + r.note : '');
+  const note = off ? t('Im Abgrund ohne Relikt') : r.note;
+  const label = t('Relikt: {0}', r.name) + (note ? ', ' + note : '');
   return (
-    `<button type="button" class="vr-relic-field${r.id ? ' is-on' : ''}" data-act="relic" aria-haspopup="dialog" aria-label="${esc(label)}"` +
+    `<button type="button" class="vr-relic-field${r.id ? ' is-on' : ''}${off ? ' is-off' : ''}" data-act="relic" aria-haspopup="dialog" aria-label="${esc(label)}"` +
     ` style="--r:${r.color};--r-rgb:${hexToRgb(r.color)}">` +
     `<span class="vr-relic-k">${t('RELIKT')}</span>` +
-    `<span class="vr-relic-v">${icon(r.icon, null, { glow: false })}<b>${esc(r.name)}</b>${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>` +
+    `<span class="vr-relic-v">${icon(r.icon, null, { glow: false })}<b>${esc(r.name)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>` +
     icon('chevRight', null, { glow: false, cls: 'vr-relic-go' }) +
+    '</button>'
+  );
+}
+
+// 2.2 A: part of the zone block's signature – the DER ABGRUND tile is drawn with the zone tiles
+function abyssSig(a) {
+  return a
+    ? `${a.selected ? 1 : 0}|${a.best}|${a.time}|${a.timeText}|${a.frame}|${a.title}|${a.isNew ? 1 : 0}|${a.next}|${a.name}|${a.desc}|${a.bestText}|${a.nextText}|${a.pal.accent}|${a.pal.accent2}`
+    : '';
+}
+
+/**
+ * 2.2 A: the DER ABGRUND tile (a normalized MenuModel.abyss, models.normAbyssMenu) – '' without one. Two lines:
+ * 'ENDLOS', the name, 'NEU' before the first descent and the title of the best depth; the best depth with its time (the
+ * model's desc before the first depth) and the next title. Its border is the frame of the best depth (the mastery
+ * frames' colours: bronze, silver, gold, the breathing master one). Landscape stacks the parts in its column
+ * (css/landscape.css); the aria-label names everything, also what a small screen leaves out.
+ */
+export function abyssTileHtml(a) {
+  if (!a) return '';
+  const cls = `vr-abyss is-5${a.selected ? ' is-selected' : ''}${a.isNew ? ' is-new' : ''}${a.frame ? ' fr-' + a.frame : ''}`;
+  const best = a.bestText
+    ? `<span class="vr-abyss-best"><b>${esc(a.bestText)}</b>${a.timeText ? `<small>${icon('clock', null, { glow: false })}<span>${esc(a.timeText)}</span></small>` : ''}</span>`
+    : a.desc
+      ? `<span class="vr-abyss-best is-desc">${esc(a.desc)}</span>`
+      : '';
+  const parts = [a.bestText || a.desc, a.timeText, a.title ? t('Titel „{0}“', a.title) : '', a.nextText, a.isNew ? t('neu') : ''].filter(Boolean);
+  return (
+    `<button type="button" class="${cls}" data-act="abyss" aria-pressed="${a.selected}" aria-label="${esc(a.name + (parts.length ? ': ' + parts.join(', ') : ''))}"` +
+    ` style="--z:${a.pal.accent};--z-rgb:${hexToRgb(a.pal.accent)};--z2:${a.pal.accent2};--z2-rgb:${hexToRgb(a.pal.accent2)}">` +
+    '<span class="vr-abyss-top">' +
+    `<span class="vr-abyss-k">${t('ENDLOS')}</span>` +
+    `<span class="vr-abyss-name">${esc(a.name)}</span>` +
+    (a.isNew ? `<em class="vr-abyss-new">${t('NEU')}</em>` : '') +
+    (a.title ? `<span class="vr-abyss-title">${icon('medal', null, { glow: false })}<span>${esc(a.title)}</span></span>` : '') +
+    '</span>' +
+    (best || a.nextText ? `<span class="vr-abyss-sub">${best}${a.nextText ? `<span class="vr-abyss-next">${esc(a.nextText)}</span>` : ''}</span>` : '') +
     '</button>'
   );
 }
@@ -268,6 +315,7 @@ export function createMenu(layer, ctx) {
 
   function topHtml() {
     const own = num(model.heat); // the profile's heat
+    if (abyssOn()) return abyssHeatHtml(own);
     // 2.1: the chip shows the heat the next run plays at – the selected zone's cap may hold it below the profile's
     const heat = model.runHeat != null && Number.isFinite(Number(model.runHeat)) ? Math.max(0, Math.min(own, Number(model.runHeat))) : own;
     const cap = model.heatCap != null && Number.isFinite(Number(model.heatCap)) ? Number(model.heatCap) : heatMax();
@@ -287,6 +335,19 @@ export function createMenu(layer, ctx) {
       `<span class="vr-heatchip-txt"><b>${t('HEAT {0}', esc(fmtHeat(heat)))}${side ? `<small> · ${side}</small>` : ''}</b>` +
       (label ? `<small>${esc(label)}</small>` : '') +
       '</span></div>'
+    );
+  }
+
+  /**
+   * 2.2 A: the abyss is chosen – an abyss run plays at heat 0 and leaves the heat as it is (A2-SCHNITTSTELLE.md §1):
+   * the chip keeps the profile's number, greyed (is-off), and says so instead of the zone's factors and cap.
+   */
+  function abyssHeatHtml(own) {
+    const note = t('Heat gilt hier nicht');
+    return (
+      `<div class="vr-heatchip is-off${own > 0 ? '' : ' is-zero'}" title="${esc(note)}" aria-label="${t('Heat {0} – {1}', esc(fmtHeat(own)), esc(note))}">` +
+      `${icon('heat', null, { glow: false })}` +
+      `<span class="vr-heatchip-txt"><b>${t('HEAT {0}', esc(fmtHeat(own)))}</b><small>${esc(note)}</small></span></div>`
     );
   }
 
@@ -416,8 +477,10 @@ export function createMenu(layer, ctx) {
     if (typeof opts.onSkin === 'function') opts.onSkin(id);
   }
 
-  function zoneHtml(z) {
-    const cls = `vr-zone${z.selected ? ' is-selected' : ''}${z.unlocked ? '' : ' is-locked'}${z.cleared ? ' is-cleared' : ''}`;
+  /** off (2.2 A): the abyss is chosen – the zone that stays selected underneath (selected.zone) does not look it. */
+  function zoneHtml(z, off = false) {
+    const selected = z.selected && !off;
+    const cls = `vr-zone${selected ? ' is-selected' : ''}${z.unlocked ? '' : ' is-locked'}${z.cleared ? ' is-cleared' : ''}`;
     let meta;
     if (!z.unlocked) {
       meta = `<span class="vr-zone-lock">${icon('lock', null, { glow: false })}<span>${esc(z.lockText)}</span></span>`;
@@ -440,7 +503,7 @@ export function createMenu(layer, ctx) {
     const label =
       t('Zone {0}: {1}', z.index + 1, z.name) + (z.unlocked ? (z.cleared ? ', ' + t('geschafft') : '') : ', ' + t('gesperrt – {0}', z.lockText)) + (capText ? ', ' + capText : '');
     return (
-      `<button type="button" class="${cls}" data-zone="${z.index}" aria-pressed="${z.selected}" aria-label="${esc(label)}"` +
+      `<button type="button" class="${cls}" data-zone="${z.index}" aria-pressed="${selected}" aria-label="${esc(label)}"` +
       ` style="--z:${z.pal.accent};--z-rgb:${hexToRgb(z.pal.accent)};--z2:${z.pal.accent2};--z2-rgb:${hexToRgb(z.pal.accent2)}">` +
       `<span class="vr-zone-n">${t('ZONE {0}', z.index + 1)}${z.cleared ? icon('check', null, { glow: false, cls: 'vr-zone-check' }) : ''}${capHtml}</span>` +
       `<span class="vr-zone-name">${esc(z.name)}</span>` +
@@ -454,7 +517,13 @@ export function createMenu(layer, ctx) {
   const hubTiles = () => HUB.filter((t) => typeof opts[t.cb] === 'function');
   // 2.2 relics: the RELIKT field shows only with its callback (like the hub tiles) and once a relic is unlocked
   const relicField = () => (typeof opts.onRelic === 'function' ? extras.relic : null);
-  const zonesSig = () => zoneSig(zones) + '#' + relicSig(relicField());
+  // 2.2 A: the DER ABGRUND tile – like the field, only with its callback (and once the abyss is open)
+  const abyssTile = () => (typeof opts.onAbyss === 'function' ? extras.abyss : null);
+  const abyssOn = () => {
+    const a = abyssTile();
+    return !!(a && a.selected);
+  };
+  const zonesSig = () => zoneSig(zones) + '#' + relicSig(relicField()) + '#' + abyssSig(abyssTile());
 
   /** Value line + badge of one hub tile from the model extras. */
   function hubState(tile) {
@@ -700,7 +769,8 @@ export function createMenu(layer, ctx) {
     const c = chars[viewIdx];
     if (c && !c.owned) return { ok: false, reason: t('{0} gesperrt', c.name) };
     const z = zones.find((x) => x.selected);
-    if (z && !z.unlocked) return { ok: false, reason: t('Zone gesperrt') };
+    // 2.2 A: START plays the abyss while it is chosen (main.js) – the zone underneath does not count then
+    if (z && !z.unlocked && !abyssOn()) return { ok: false, reason: t('Zone gesperrt') };
     return { ok: true, reason: '' };
   }
 
@@ -730,16 +800,21 @@ export function createMenu(layer, ctx) {
   }
 
   function renderZones() {
-    el.zones.innerHTML = zones.map(zoneHtml).join('');
+    // 2.2 A: the DER ABGRUND tile after the zones; while it is chosen no zone tile looks selected
+    const a = abyssTile();
+    const off = !!(a && a.selected);
+    const hadAbyss = el.zones.classList.contains('has-abyss');
+    el.zones.innerHTML = zones.map((z) => zoneHtml(z, off)).join('') + abyssTileHtml(a);
     el.zones.hidden = zones.length === 0;
     el.zones.classList.toggle('is-4', zones.length === 4); // 2.0: 2 × 2 (three per row is the default)
+    if (a || hadAbyss) el.zones.classList.toggle('has-abyss', !!a); // portrait: its row; landscape: its column
     // 2.2 relics: the RELIKT field in its slot after the zone block (has-relic: landscape gives it a grid row)
     const had = !el.relic.hidden;
-    const field = relicFieldHtml(relicField());
+    const field = relicFieldHtml(relicField(), off);
     el.relic.innerHTML = field;
     el.relic.hidden = !field;
     root.classList.toggle('has-relic', !!field);
-    if (had !== !!field) fitHubSoon(); // the field came or went – the menu's height changed
+    if (had !== !!field || hadAbyss !== !!a) fitHubSoon(); // the field or the tile came or went – the height changed
   }
 
   /** Footer: SHOP badge and START state; writes the DOM only when one of them changed. */
@@ -841,7 +916,8 @@ export function createMenu(layer, ctx) {
     renderExtra();
   }
 
-  const topSigOf = () => `${num(model.heat)}|${num(model.bestHeat)}|${heatLabel(model.heatInfo)}|${model.runHeat}|${model.heatCap}|${model.heatCapText}`;
+  // 2.2 A: and whether the abyss is chosen (the chip says 'Heat gilt hier nicht' then)
+  const topSigOf = () => `${num(model.heat)}|${num(model.bestHeat)}|${heatLabel(model.heatInfo)}|${model.runHeat}|${model.heatCap}|${model.heatCapText}|${abyssOn() ? 1 : 0}`;
 
   function indexOfChar(id) {
     for (let i = 0; i < chars.length; i++) if (chars[i].id === id) return i;
@@ -1086,12 +1162,42 @@ export function createMenu(layer, ctx) {
       return;
     }
     ctx.sfx('tap');
-    if (z.selected) return;
+    // 2.2 A: a zone tile leaves the abyss – also the zone that stayed selected underneath (main.js takes the choice back)
+    const a = abyssOn() ? abyssTile() : null;
+    if (z.selected && !a) return;
     for (const x of zones) x.selected = x === z; // optimistic; updateMenu() confirms
+    if (a) a.selected = false;
     sig.zones = zonesSig();
     renderZones();
+    if (a) {
+      sig.top = topSigOf();
+      renderTop();
+    }
     renderFoot();
     if (typeof opts.onZone === 'function') opts.onZone(index);
+  }
+
+  /** 2.2 A: the DER ABGRUND tile – chosen or left at once (optimistic), then onAbyss(on); updateMenu() confirms. */
+  function pickAbyss() {
+    const a = abyssTile();
+    if (!a) return;
+    ctx.sfx('tap');
+    const on = !a.selected;
+    const redraw = () => {
+      sig.zones = zonesSig();
+      renderZones();
+      sig.top = topSigOf();
+      renderTop();
+      renderFoot();
+    };
+    a.selected = on;
+    redraw();
+    const res = opts.onAbyss(on);
+    // refused (main.js returns the choice now) and no updateMenu came meanwhile: back to what holds
+    if (typeof res === 'boolean' && res !== on && open && abyssTile() === a) {
+      a.selected = res;
+      redraw();
+    }
   }
 
   root.addEventListener('click', (e) => {
@@ -1106,6 +1212,7 @@ export function createMenu(layer, ctx) {
     if (buy.tap(b)) return;
     const act = b.getAttribute('data-act');
     if (b.hasAttribute('data-zone')) return pickZone(b);
+    if (act === 'abyss') return pickAbyss(); // 2.2 A: the fifth tile
     if (b.hasAttribute('data-skin')) return pickSkin(b); // 2.0 skin bar
     if (act === 'prev') return setView(viewIdx - 1, -1);
     if (act === 'next') return setView(viewIdx + 1, 1);

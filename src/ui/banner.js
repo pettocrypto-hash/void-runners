@@ -1,6 +1,7 @@
 // Banner layer (ARCHITECTURE §13.5, stage 4 §15.4): non-blocking announcements in the upper third.
 //
-//   ui.showBossBanner(name, kind, title?)          // kind 2: "ACHTUNG – ZONEN-BOSS", 1: "ACHTUNG – MINI-BOSS"
+//   ui.showBossBanner(name, kind, title?, kicker?)  // kind 2: "ACHTUNG – ZONEN-BOSS", 1: "ACHTUNG – MINI-BOSS";
+//                                                  // kicker replaces that line (2.2 A: the abyss warden)
 //   ui.showEvolution({ id, from, to, color })       // "EVOLUTION!": base weapon icon → evolved icon, both names
 //
 // A hazard-striped (boss) or golden (evolution) band sweeps through the upper third (~2.2 s) and
@@ -71,8 +72,10 @@ export function evolutionInfo(info) {
   return { base, evo, from, to, color, baseColor, fromIcon, toIcon };
 }
 
-function bossBannerEl(name, kind, title) {
+function bossBannerEl(name, kind, title, kicker) {
   const zone = kind === 2 || kind === '2' || kind === 'zone';
+  // 2.2 A (lead): the abyss warden brings its own warning line – under the zone kicker it read "ACHTUNG" twice
+  const kick = str(kicker) || (zone ? ZONE_KICKER : MINI_KICKER);
   const { color, accent } = bossColors(name);
   const sub = subtitle(title, zone);
   const el = h(
@@ -80,7 +83,7 @@ function bossBannerEl(name, kind, title) {
     'vr-bossban ' + (zone ? 'k-zone' : 'k-mini'),
     '<div class="vr-bossban-band">' +
       '<i class="vr-bossban-stripe is-top" aria-hidden="true"></i>' +
-      `<div class="vr-bossban-kicker">${icon('warn', null, { glow: false })}<span>${zone ? ZONE_KICKER : MINI_KICKER}</span></div>` +
+      `<div class="vr-bossban-kicker">${icon('warn', null, { glow: false })}<span>${esc(kick)}</span></div>` +
       `<div class="vr-bossban-name">${icon(zone ? 'boss' : 'hunter', null, { glow: false })}<b>${esc(name || (zone ? t('ZONEN-BOSS') : t('MINI-BOSS')))}</b></div>` +
       (sub ? `<div class="vr-bossban-sub">${esc(sub)}</div>` : '') +
       '<i class="vr-bossban-stripe is-bottom" aria-hidden="true"></i>' +
@@ -232,8 +235,8 @@ export function createBanner(layer) {
     mark(false);
   }
 
-  function show(name, kind, title) {
-    const item = { kind: 'boss', make: () => bossBannerEl(name, kind, title), ms: BANNER_MS };
+  function show(name, kind, title, kicker) {
+    const item = { kind: 'boss', make: () => bossBannerEl(name, kind, title, kicker), ms: BANNER_MS };
     if (el && cur && cur.kind === 'evo') {
       // the evolution gives way: a quick fade, then the warning; seen less than half → again later
       if (shownMs() < cur.ms / 2 && queue.length < MAX_QUEUE) queue.unshift(cur);

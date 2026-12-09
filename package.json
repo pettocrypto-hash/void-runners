@@ -1,6 +1,6 @@
 {
   "name": "void-runners",
-  "version": "2.1.4",
+  "version": "2.2.0",
   "private": true,
   "description": "VOID RUNNERS – mobiles Neon-Roguelite als PWA",
   "type": "module",

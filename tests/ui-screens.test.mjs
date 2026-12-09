@@ -21,7 +21,9 @@
 //   (behaviour: relics-ui.test.mjs);
 // - 2.2 C weekly challenge: the DAILY window's tabs sit in the sheet's sub line, outside the scrolling body – SPIELEN
 //   in the footer is seen without scrolling at 640 / 740 / 800 × 360 on both tabs; WOCHE in two columns in landscape
-//   (behaviour: weekly-ui.test.mjs).
+//   (behaviour: weekly-ui.test.mjs);
+// - 2.2 A DER ABGRUND: the fifth tile in the menu – before the first descent and at depth 14, chosen (behaviour, fits
+//   and colours: abyss-ui.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -121,6 +123,19 @@ const WEEK_NOW = Date.UTC(2026, 11, 8, 12);
 const weeklyDaily = (tab) => ({ model: { ...V.dailyModel(PROFILE, WEEK_NOW), weekly: V.weeklyModel(PROFILE, WEEK_NOW) }, tab });
 const WEEK_SUMMARY = { ...SUMMARY, heat: 0, seed: 'weekly-2026-12-07', weekly: '2026-12-07', mutators: ['single'] };
 const WEEK_RESULT = { week: '2026-12-07', score: 4200, best: 4200, isBest: true, rank: 1, tierBefore: 1, tier: 2, paid: [{ tier: 2, credits: 150, passXp: 150 }], reward: { credits: 150, passXp: 150 } };
+// 2.2 A DER ABGRUND: every zone boss beaten (TEMPEST too: the abyss is open) – the tile before the first descent, and
+// at depth 14 in 31:20 (silver frame, the title Tiefgänger, the next title at 15), chosen
+const abyssProfile = (abyss, chosen = false) => {
+  const p = P.defaultProfile();
+  p.zonesUnlocked = CONFIG.zones.length;
+  p.zoneBest = CONFIG.zones.map((z, i) => ({ time: 300 + i, credits: 200 + i, cleared: true, extractions: 2, extractHeat: 3 }));
+  p.selected.zone = 3;
+  p.selected.abyss = chosen;
+  p.abyss = abyss;
+  return p;
+};
+const ABYSS_NEW = abyssProfile({ best: 0, time: 0, runs: 0, exits: 0 });
+const ABYSS_DEEP = abyssProfile({ best: 14, time: 1880, runs: 5, exits: 2 }, true);
 const relicResults = (ui) =>
   ui.showResults(RELIC_SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: { ...REWARD, relicsUnlocked: [V.relicMarkModel({ relic: 'solo' })] }, relic: V.relicMarkModel(RELIC_SUMMARY) });
 
@@ -145,6 +160,8 @@ function renderAll(landscape) {
   add((ui) => ui.showMenu(menuModel(WITH_EXTRAS), handlers()));
   add((ui) => ui.showMenu(menuModel({ mining: null }), handlers()));
   add((ui) => ui.showMenu(V.menuModel(RELIC_PROFILE, NOW), handlers())); // 2.2: the RELIKT field, a relic worn
+  add((ui) => ui.showMenu(V.menuModel(ABYSS_NEW, NOW), handlers())); // 2.2 A: the DER ABGRUND tile before the first descent
+  add((ui) => ui.showMenu(V.menuModel(ABYSS_DEEP, NOW), handlers())); // 2.2 A: depth 14 – frame, title, next title; chosen
   add((ui) => ui.showLevelUp(CARDS, { onPick: noop, rerolls: 2, onReroll: noop, world: { weapons: [{ id: 'plasma', level: 3 }], passives: {} } }));
   add((ui) => ui.showResults(SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: REWARD }));
   add(relicResults); // 2.2: the relic mark in the kicker, a "Neues Relikt" row

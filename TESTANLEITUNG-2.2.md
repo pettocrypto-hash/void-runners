@@ -1,6 +1,6 @@
 # VOID RUNNERS 2.2 – Anleitung für den Handy-Test
 
-Stand: 09.12.2026. Wird mit jedem Baustein ergänzt (A folgt). Alles hier tippst du selbst; ich
+Stand: 09.12.2026. Enthält alle Bausteine (E, G, B, C, A). Alles hier tippst du selbst; ich
 veröffentliche nichts und lade nichts in die Play Console hoch.
 
 ## E – Update-Hinweis
@@ -153,6 +153,72 @@ WOCHE (die erste: VEX in Zone 1 mit EINZELKÄMPFER).
     geht online. Wichtig: Prüfe die Stufen der echten Woche (Punkt 4) **vorher**. Hat eine spätere Test-Woche Stufen
     gezahlt, zahlt die echte Woche auf diesem DEV-Spielstand keine mehr (jede Woche zahlt einmal, nie eine frühere).
 12. **Gefühl:** Sind die Mutatoren fair? Ist Stufe 3 in jeder Woche machbar? Ist eine Woche zu leicht oder zu schwer?
+
+## A – Der Abgrund
+
+Der Endlos-Modus für alle, die TEMPEST besiegt haben:
+- Alle 2 Minuten geht es eine Tiefe hinab. Die Gegner kommen aus allen vier Zonen und werden mit jeder Tiefe stärker.
+- Am Ende jeder fünften Tiefe kommt ein Wächter: OVERSEER, SANDWURM, VOID-HERZ, TEMPEST, dann wieder von vorn, jedes
+  Mal stärker.
+- Nach seinem Sieg steht 30 Sekunden ein goldenes Portal offen. Du kannst aussteigen oder weiter hinab.
+- Heat und Relikte gelten hier nicht, deine Heat bleibt.
+- Ein Run bringt höchstens 600 Credits.
+
+1. **Kachel:** Hat dein Spielstand TEMPEST besiegt, steht im Menü eine fünfte Kachel DER ABGRUND mit ENDLOS und NEU.
+   Ohne diesen Sieg fehlt sie.
+   - Tippen wählt sie. Die Zonen-Kacheln sehen dann nicht gewählt aus.
+   - Der Heat-Regler zeigt „Heat gilt hier nicht“, das Relikt-Feld „Im Abgrund ohne Relikt“.
+   - Tippen auf eine Zone verlässt den Abgrund.
+   - START bleibt ohne Scrollen zu sehen, im Quer- und im Hochformat, auch auf Englisch („THE ABYSS“).
+   - **Ohne TEMPEST-Sieg (nur DEV-APK):** Debug-Fenster öffnen (5× auf die Versionsnummer tippen), dann im Menü auf
+     **0 Abgrund** tippen. Es kommt „Abgrund offen (Test)“. So ein Run ist ein Test-Run und geht nie online. Noch
+     einmal 0 im Menü schaltet es aus.
+2. **Im Run:**
+   - Oben zeigt der Chip „TIEFE n“ und die Zeit bis zur nächsten Tiefe.
+   - Jede neue Tiefe meldet „Tiefe n – die Gegner werden stärker“.
+   - Zu Beginn jeder Tiefe kommt ein Mini-Boss, außer in der ersten Tiefe eines Blocks (Tiefe 1, 6, 11 …).
+   - Ab Tiefe 16 tobt der Ion-Sturm.
+   - Alle fünf Tiefen wechselt die Musik zum nächsten Zonen-Stück.
+3. **Wächter:**
+   - Am Ende von Tiefe 5 (10, 15 …) bleibt die Uhr stehen, und der Chip zeigt „WÄCHTER“.
+   - Das Banner sagt „ACHTUNG – WÄCHTER DER TIEFE“, darunter seinen Namen und die Tiefe. Er spielt das Boss-Stück seiner
+     Zone. Auch seine Lebensleiste oben sagt „WÄCHTER“, nicht „ZONEN-BOSS“.
+   - Nach seinem Sieg geht es in die nächste Tiefe, und 30 Sekunden steht das goldene Portal offen.
+   - **Abkürzung (nur DEV-APK):** Im Run auf **0 Abgrund** im Debug-Fenster tippen. Jedes Tippen bringt eine Tiefe
+     weiter: Viermal führt in Tiefe 5, das fünfte Tippen ruft den ersten Wächter. Solange er lebt, bewegt das Tippen
+     nichts. Der Run wird dadurch ein Test-Run.
+4. **Aussteigen durchs goldene Portal:**
+   - Das Ergebnis zeigt die Abgrund-Karte: „Ausgestiegen in Tiefe 6“, die beste Tiefe, Titel und Rahmen, den nächsten
+     Titel.
+   - Alle Credits des Runs bleiben. Eine Heat-Zeile gibt es nicht.
+5. **Tod:**
+   - Das Ergebnis zeigt „Gefallen in Tiefe n“.
+   - Credits bleiben wie sonst mit dem Rückhalt: 30 %, mit Tresor bis 50 %.
+   - Wiederbeleben, Zwischenwerbung und CREDITS VERDOPPELN funktionieren wie nach jedem Run. NOCHMAL spielt wieder den
+     Abgrund.
+6. **Credit-Grenze:**
+   - Bei 600 Credits kommt einmal „Mehr Credits gibt es in diesem Run nicht“.
+   - Münzen auf dem Feld verschwinden. Truhen bleiben: Sie öffnen ihr Angebot, zahlen aber nichts mehr.
+   - Im Ergebnis steht „Credit-Grenze erreicht (600)“.
+7. **Pause:** zeigt „DER ABGRUND · TIEFE n“, während der Wächter lebt dazu „WÄCHTER“, und ab dem zweiten Run die beste
+   Tiefe.
+8. **Fortsetzen:** Schließe die App einmal mitten in einer Tiefe und einmal, während der Wächter lebt. Öffne sie jeweils
+   wieder. Erwartet: Der Run geht in derselben Tiefe weiter.
+9. **Lohn:**
+   - Tiefe 5, 10, 15 und 20 geben die Titel Taucher, Tiefgänger, Schattenläufer und Abgrundläufer, dazu die Rahmen
+     Bronze, Silber, Gold und Meister.
+   - Tiefe 25 gibt den Skin „Tiefenrausch“: +10 % Fläche, nie in Daily und Woche.
+   - Diese Erfolge zahlen keine Credits.
+10. **Rangliste:** Der Reiter ABGRUND erscheint erst mit dem Server-Update, das nur mit deinem OK kommt. Bis dahin
+    bleiben Abgrund-Runs auf dem Gerät. Bitte keine Test-Runs an die echte Rangliste schicken.
+11. **Leistung:** Ab Tiefe 15 sind bis zu 480 Gegner unterwegs. Schau mit der FPS-Anzeige im Debug-Fenster, ob es
+    flüssig bleibt. Falls nicht, lässt sich die Gegnerzahl in `src/config.js` begrenzen (`CONFIG.abyss.maxAlive`).
+12. **Gefühl und Dauer:**
+    - Wie schwer ist es? Der Bot kommt mit voller Ausrüstung im Mittel bis Tiefe 15 oder 16, mit halber bis Tiefe 10.
+    - Tiefe 25 heißt etwa 50 Minuten am Stück. Ist dir das zu lang, lässt sich der Takt von 2 Minuten kürzer stellen.
+      Das braucht dann auch den neuen Server.
+    - Bei einem richtig starken Run: Notiere Tiefe, Zeit, Kills und Level aus dem Ergebnis. Ich prüfe dann, ob so ein
+      Run unter den Grenzen der Rangliste bleibt. Darüber würde er am Server zurückgehalten, nicht abgelehnt.
 
 Quellen: Googles Anleitungen [Test in-app updates](https://developer.android.com/guide/playcore/in-app-updates/test)
 und [Test in-app reviews](https://developer.android.com/guide/playcore/in-app-review/test).

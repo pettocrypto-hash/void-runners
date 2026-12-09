@@ -22,8 +22,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // tools/build-android.mjs keeps these in step with CONFIG.version (1.2.3 → code 10203)
-        versionCode 20104
-        versionName "2.1.4"
+        versionCode 20200
+        versionName "2.2.0"
         // gradle.properties: admobAppId (AndroidManifest meta-data com.google.android.gms.ads.APPLICATION_ID)
         manifestPlaceholders = [admobAppId: project.findProperty('admobAppId') ?: 'ca-app-pub-3940256099942544~3347511713']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

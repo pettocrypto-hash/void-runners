@@ -145,7 +145,22 @@ Beurteilt werden Wochen-Runs mit der Grenze der Daily (`WEEKLY_LIMITS`, Faktor 1
 4. **Danach das Spiel** (Web und App-Build 2.2). Ältere Builds laufen weiter wie bisher: gleiche v1-Schnittstelle, gleiches Urteil; das zusätzliche `api` in den Antworten ignorieren sie.
 5. **Prüfen:** `node tools/lb-live-check.mjs` (liest nur).
 
-Zurückrollen: Ein 2.1-Worker antwortet auf `/v2` mit 404. Das Spiel 2.2 behält dann Wochen- und Relikt-Runs in seinem zweiten Postausgang und sendet sie nie über `/v1`, bis der Server wieder `api: 2` sagt. Die Tabelle `score_extra` kann bleiben.
+Zurückrollen: Ein 2.1-Worker antwortet auf `/v2` mit 404. Das Spiel 2.2 behält dann Wochen-, Relikt- und Abgrund-Runs in seinem zweiten Postausgang und sendet sie nie über `/v1`, bis der Server wieder `api: 2` sagt. Die Tabelle `score_extra` kann bleiben.
+
+### Der Abgrund (Endlos-Modus, 2.2): mit demselben Worker
+
+Keine eigene Migration und kein eigener Schritt: Der Abgrund kommt mit dem Worker oben. Ein Abgrund-Run geht über `POST /v2/scores` mit `mode: 'abyss'` und seiner Tiefe (`depth`) auf eine eigene Liste für alle Zeit, `abyss`, **nie** auf Allzeit. In `score_extra` steht `mode = 'abyss'`, `week`, `mutators` und `relic` bleiben leer. Liste und eigener Rang: `board=abyss`.
+
+**Der Wert** ist `Tiefe × 10.000 + Sekunden` (die Sekunden höchstens 9.999): Die Tiefe zählt zuerst, bei gleicher Tiefe die längere Zeit. Zurückrechnen: `score / 10000` ist die Tiefe, `score % 10000` die Zeit in Sekunden (Tiefe 14 nach 31:20 ist 141.880).
+
+**Das Urteil** (`checkAbyssRun` in `src/meta/ranking.js`):
+- Feste Regeln, sonst 422 `abyss`: Tiefe 1–200, Zeit 1–14.400 s, Zone 4, Heat 0, keine Daily, kein Relikt, keine Woche. Dazu passt die Zeit zur Tiefe (je Tiefe 120 s, `CONFIG.abyss.every`), der Wächter-Sieg zur Tiefe (ab Tiefe 6), die Zahl der Mini-Bosse zur Tiefe, und ein Ausstieg liegt in der ersten Tiefe nach einem Wächter (6, 11, 16 …).
+- Passt der Wert nicht zu Tiefe und Zeit: 422 `score`. `version` kommt wie immer nur von `MIN_VERSION`.
+- Flags nach `ABYSS_LIMITS`: Kills und Level über die Zeit, länger als 80 Minuten, tiefer als 34 (Flag 128). Gemessen am 09.12.2026 mit 300 ehrlichen Bot-Runs (`tools/balance/abyss.mjs`): Keiner kam über 0,8 einer Linie, keiner über 3.658 s oder Tiefe 30. Ein Flag liegt also gut ein Viertel über dem besten Bot; ein echter Ausnahmespieler kann trotzdem darüber kommen, darum zurückgehaltene Abgrund-Runs wie die anderen ansehen. Umgekehrt vertraut der Server dem Spiel wie bei den anderen Listen: Ein erfundener Run bei Tiefe 30–34 mit passenden Zahlen bekommt kein Flag (Prüfung R3-L1, 09.12.2026). Darum auch einen neuen Spitzenreiter im Abgrund ansehen: Die Abfrage „Zurückgehaltene Abgrund-Runs“ unten zeigt ohne `AND s.flags <> 0` die Spitze mit Tiefe und Zeit.
+
+**An den Server gekoppelt:** `CONFIG.abyss.every` und `block` und `ABYSS_LIMITS` gehören zum Urteil, der Worker bündelt sie. Bis zum ersten Deploy dieses Workers dürfen sie sich frei ändern, danach nur noch lockerer: Sonst lehnt der Worker ehrliche Runs älterer Spielversionen ab. Eine Änderung wirkt erst mit einem neuen Worker (Deploy nur mit dem OK des Nutzers).
+
+**Rückweg (Risiko R3):** 2.1.x kennt den Abgrund nicht. Findet es einen von 2.2 gespeicherten Abgrund-Run (Snapshot oder wartender Tod), bucht es ihn als Zone-4-Run: eine Zonen-Bestzeit von 40 Minuten und damit „Auge des Sturms“ samt Skin, dazu ein normaler Run über v1. Ein Notfall-Rollback-Build muss darum `abyss` wie `relic` und `weekly` in `queueOnline` sperren und Abgrund-Snapshots und -Tode verwerfen.
 
 ## Gratis-Kontingent (seit 2.0.1)
 
@@ -172,13 +187,13 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
 ## Pflege
 
 - **Auffällige Ergebnisse** (`scores.flags > 0`) prüfen. Im D1-Dashboard: `SELECT * FROM scores WHERE flags <> 0`. Sie stehen in keiner Liste, bleiben aber gespeichert (beim Besitzer, bis er sein Konto löscht); nichts löscht sie von selbst.
-  - Ein Ergebnis freigeben: die Flags auf 0 setzen und den Bestwert eintragen, wie im Worker. Rang-Zähler und Listen halten die Trigger aktuell. Seit 2.2 entscheidet `score_extra` über die Liste: Ein Wochen-Run (`mode = 'weekly'`) gehört **nie** auf Allzeit, nur auf `'weekly-' || week`; ein Relikt-Run (`mode = 'relic'`) bleibt auf Allzeit (die Liste zeigt sein Relikt); ein Daily-Run zählt auf Allzeit **und** auf seiner Tagesliste. Die drei Abfragen unten wählen die Listen darum selbst. Bei einem noch gesperrten Spieler setzen sie nur die Flags zurück: Sein Eintrag zählte sonst beim Rang der anderen mit, obwohl die Liste ihn ausblendet; auf seine Listen kommt der Run beim Entsperren. Jedes `?` ist dieselbe `score_id` (`tests/lb-backend.test.mjs` führt genau diesen Block aus):
+  - Ein Ergebnis freigeben: die Flags auf 0 setzen und den Bestwert eintragen, wie im Worker. Rang-Zähler und Listen halten die Trigger aktuell. Seit 2.2 entscheidet `score_extra` über die Liste: Ein Wochen-Run (`mode = 'weekly'`) gehört **nie** auf Allzeit, nur auf `'weekly-' || week`; ein Relikt-Run (`mode = 'relic'`) bleibt auf Allzeit (die Liste zeigt sein Relikt); ein Abgrund-Run (`mode = 'abyss'`) gehört **nie** auf Allzeit, nur auf `abyss`; ein Daily-Run zählt auf Allzeit **und** auf seiner Tagesliste. Die drei Abfragen unten wählen die Listen darum selbst. Bei einem noch gesperrten Spieler setzen sie nur die Flags zurück: Sein Eintrag zählte sonst beim Rang der anderen mit, obwohl die Liste ihn ausblendet; auf seine Listen kommt der Run beim Entsperren. Jedes `?` ist dieselbe `score_id` (`tests/lb-backend.test.mjs` führt genau diesen Block aus):
     ```sql
     -- Freigeben: jedes ? ist die score_id
     UPDATE scores SET flags = 0 WHERE score_id = ?;
-    -- Allzeit; ein Wochen-Run nur auf seine Woche, nie auf Allzeit
+    -- Allzeit; ein Wochen-Run nur auf seine Woche, ein Abgrund-Run nur auf den Abgrund, beide nie auf Allzeit
     INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
-      SELECT COALESCE('weekly-' || x.week, 'alltime'), s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+      SELECT CASE WHEN x.mode = 'abyss' THEN 'abyss' ELSE COALESCE('weekly-' || x.week, 'alltime') END, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
       FROM scores s LEFT JOIN score_extra x ON x.score_id = s.score_id WHERE s.score_id = ?
       AND EXISTS (SELECT 1 FROM players p WHERE p.player_id = s.player_id AND p.banned = 0)
       ON CONFLICT (board, player_id) DO UPDATE SET best_score = excluded.best_score, best_at = excluded.best_at,
@@ -192,7 +207,13 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
       score_id = excluded.score_id, zone = excluded.zone, character = excluded.character WHERE excluded.best_score > best_scores.best_score;
     ```
     Welche Runs Wochen-Runs sind: `SELECT s.score_id, x.week, x.mutators FROM scores s JOIN score_extra x ON x.score_id = s.score_id WHERE x.mode = 'weekly' AND s.flags <> 0`. Die Liste einer Woche zeigt der Worker nur bis eine Woche nach ihrem Ende.
-  - Die Bits stehen in `FLAG` in `src/meta/ranking.js`:
+    Zurückgehaltene Abgrund-Runs mit Tiefe und Zeit aus dem Wert (`tests/lb-backend.test.mjs` führt auch diesen Block aus):
+    ```sql
+    -- Abgrund-Runs: die zurückgehaltenen, mit Tiefe und Sekunden
+    SELECT s.score_id, s.score / 10000 AS tiefe, s.score % 10000 AS sekunden, s.kills, s.level, s.extracted, s.flags
+      FROM scores s JOIN score_extra x ON x.score_id = s.score_id WHERE x.mode = 'abyss' AND s.flags <> 0 ORDER BY s.score DESC;
+    ```
+  - Die Bits stehen in `FLAG` in `src/meta/ranking.js`, das Bit des Abgrunds daneben in `ABYSS_FLAG` (`flags` ist ein Bitfeld für beide):
     - 1: zu viele Kills pro Minute
     - 2: Level zu hoch für die Zeit
     - 4: Boss zur falschen Zeit
@@ -200,13 +221,15 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
     - 16: Uhr in der Zukunft
     - 32: länger als 20 Minuten (`LIMITS.longRun`)
     - 64: mehr als das 1,25-Fache der Punkte, die die besten ehrlichen Bots zu dieser Zeit und Heat hatten (`ENVELOPE`, seit 2.0.1)
+    - 128: tiefer als Tiefe 34 (`ABYSS_FLAG.DEPTH`, Grenze `ABYSS_LIMITS.depthFlag`, nur Abgrund-Runs, seit 2.2)
+  - Bei Abgrund-Runs messen 1 und 2 an den Linien `ABYSS_LIMITS.killsAt` und `levelAt` und 32 an 80 Minuten (`longRun`). 4, 8 und 64 kommen dort nicht vor: Wächter, Ausstieg und Wert sind feste Regeln, ein Verstoß wird abgelehnt (422 `abyss` bzw. `score`).
   - Kills wachsen bis 15:00 mit t², danach linear bis 20:00 (`LIMITS.horizon`, `longRun`), das Level nur bis 15:00. Seit 2.0.1 haben auch die Punkte eine Grenze, seit der Entscheidung „Streng“ (03.12.2026) das 1,25-Fache der besten ehrlichen Bots zu dieser Zeit und Heat (gemessen mit `node tools/ranking-envelope.mjs`), höchstens 125.000 (Daily 57.500). Das beste ehrliche Ergebnis lag bei 96.369 (Daily 43.982), ehrliche Bot-Runs kommen auf höchstens das 1,10-Fache. **Darüber wird alles zurückgehalten, auch ein echter Ausnahmespieler:** Die Liste oben darum regelmäßig ansehen (etwa einmal die Woche) und echte Ergebnisse freigeben; erfundene bleiben zurückgehalten, der Spieler wird notfalls gesperrt.
 - **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit (Rang-Zähler und Listen folgen über die Trigger von selbst):
   ```sql
   UPDATE players SET banned = 1 WHERE username = ?;
   DELETE FROM best_scores WHERE player_id = (SELECT player_id FROM players WHERE username = ?);
   ```
-  Die Person verschwindet aus den Listen und kann nichts mehr einreichen. **Entsperren:** `banned = 0` und je Liste ihr bester freigegebener Run (`flags = 0`) neu eintragen. Seit 2.2 wählt die Abfrage für Allzeit nie einen Wochen-Run (sonst stünde er auf seiner Woche, und der Allzeit-Bestwert fehlte), für jede Woche nur ihre Wochen-Runs und für jeden Tag nur seine Daily-Runs. Jedes `?` ist dieselbe `player_id` (`SELECT player_id FROM players WHERE username = '…'`; `tests/lb-backend.test.mjs` führt genau diesen Block aus):
+  Die Person verschwindet aus den Listen und kann nichts mehr einreichen. **Entsperren:** `banned = 0` und je Liste ihr bester freigegebener Run (`flags = 0`) neu eintragen. Seit 2.2 wählt die Abfrage für Allzeit nie einen Wochen-Run (sonst stünde er auf seiner Woche, und der Allzeit-Bestwert fehlte), für jede Woche nur ihre Wochen-Runs, für den Abgrund nur Abgrund-Runs (nie auf Allzeit) und für jeden Tag nur seine Daily-Runs. Jedes `?` ist dieselbe `player_id` (`SELECT player_id FROM players WHERE username = '…'`; `tests/lb-backend.test.mjs` führt genau diesen Block aus):
   ```sql
   -- Entsperren: jedes ? ist die player_id
   UPDATE players SET banned = 0 WHERE player_id = ?;
@@ -214,7 +237,7 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
   INSERT INTO best_scores (board, player_id, best_score, best_at, score_id, zone, character)
     SELECT board, player_id, score, created_at, score_id, zone, character FROM (
       SELECT r.*, ROW_NUMBER() OVER (PARTITION BY r.board ORDER BY r.score DESC, r.created_at ASC, r.score_id ASC) AS k FROM (
-        SELECT COALESCE('weekly-' || x.week, 'alltime') AS board, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
+        SELECT CASE WHEN x.mode = 'abyss' THEN 'abyss' ELSE COALESCE('weekly-' || x.week, 'alltime') END AS board, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
           FROM scores s LEFT JOIN score_extra x ON x.score_id = s.score_id WHERE s.player_id = ? AND s.flags = 0
         UNION ALL
         SELECT 'daily-' || s.daily_day, s.player_id, s.score, s.created_at, s.score_id, s.zone, s.character
@@ -228,17 +251,19 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
   UPDATE players SET username = ?, normalized_username = lower(?) WHERE player_id = ?;
   ```
 - **Löschen** geht im Spiel (Einstellungen → „Online-Profil löschen“) oder per `DELETE /v1/players/me`. Es entfernt das Konto, alle Ergebnisse (seit 2.2 auch ihre Zeilen in `score_extra`) und die Zähler mit der Spieler-ID.
-- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit, Daily und seit 2.2 Woche, mit Tag bzw. Woche und Punkten) auch. Also nach Runs fragen, die **nie** ein Bestwert waren – auch kein früherer, der stand eine Zeit lang in der Liste: die genauen Punkte eines solchen Runs oder die genaue Dauer (auf die Sekunde) von zwei. Runner, Zone und ungefähres Datum reichen nicht, sie lassen sich raten (3 Runner × 4 Zonen; 2.0.1 Review). Das Konto zum Code finden:
+- **Löschen per E-Mail** (`konto-loeschen.html`): nur mit dem Spieler-Code (die ersten 8 Zeichen der Spieler-ID ohne Bindestriche, groß geschrieben) oder Angaben, die auf keiner Liste stehen – der Name ist öffentlich, die Bestwerte (Allzeit, Daily und seit 2.2 Woche und Abgrund, mit Tag bzw. Woche und Punkten; im Wert des Abgrunds steckt die Dauer auf die Sekunde) auch. Also nach Runs fragen, die **nie** ein Bestwert waren – auch kein früherer, der stand eine Zeit lang in der Liste: die genauen Punkte eines solchen Runs oder die genaue Dauer (auf die Sekunde) von zwei. Runner, Zone und ungefähres Datum reichen nicht, sie lassen sich raten (3 Runner × 4 Zonen; 2.0.1 Review). Das Konto zum Code finden:
   ```sql
   SELECT player_id, username, created_at FROM players WHERE upper(substr(replace(player_id, '-', ''), 1, 8)) = ?;
   ```
-  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores`: die Runs, die nie in einer Liste standen – zurückgehaltene (`flags` ≠ 0) und solche, vor denen schon ein mindestens so guter Run lag (bei einem Daily auch einer desselben Tages). Seit 2.2: Ein Wochen-Run stand nur auf der Liste seiner Woche, also zählt dort nur ein früherer, mindestens so guter Wochen-Run derselben Woche; für Allzeit zählen Wochen-Runs nicht mit (die Spalte `week` zeigt, welcher Run einer war). Der Name wird ohne Groß- und Kleinschreibung verglichen:
+  Ohne Code die Angaben mit `scores` vergleichen, nicht mit `best_scores`: die Runs, die nie in einer Liste standen – zurückgehaltene (`flags` ≠ 0) und solche, vor denen schon ein mindestens so guter Run lag (bei einem Daily auch einer desselben Tages). Seit 2.2: Ein Wochen-Run stand nur auf der Liste seiner Woche, also zählt dort nur ein früherer, mindestens so guter Wochen-Run derselben Woche; ebenso ein Abgrund-Run nur auf dem Abgrund (ein früherer, mindestens so guter Abgrund-Run). Für Allzeit zählen beide nicht mit (die Spalten `mode` und `week` zeigen, welcher Run einer war). Der Name wird ohne Groß- und Kleinschreibung verglichen (`tests/lb-backend.test.mjs` führt diesen Block aus):
   ```sql
-  SELECT s.created_at, s.score, s.time_s, s.zone, s.character, x.week FROM scores s JOIN players p ON p.player_id = s.player_id
+  SELECT s.created_at, s.score, s.time_s, s.zone, s.character, x.mode, x.week FROM scores s JOIN players p ON p.player_id = s.player_id
   LEFT JOIN score_extra x ON x.score_id = s.score_id
-  WHERE p.normalized_username = lower(?) AND (s.flags <> 0 OR (CASE WHEN x.week IS NOT NULL
+  WHERE p.normalized_username = lower(?) AND (s.flags <> 0 OR (CASE WHEN x.mode = 'abyss'
+    THEN EXISTS (SELECT 1 FROM scores e JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.mode = 'abyss' AND e.created_at < s.created_at AND e.score >= s.score)
+    WHEN x.week IS NOT NULL
     THEN EXISTS (SELECT 1 FROM scores e JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.week = x.week AND e.created_at < s.created_at AND e.score >= s.score)
-    ELSE EXISTS (SELECT 1 FROM scores e LEFT JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.week IS NULL AND e.created_at < s.created_at AND e.score >= s.score)
+    ELSE EXISTS (SELECT 1 FROM scores e LEFT JOIN score_extra ex ON ex.score_id = e.score_id WHERE e.player_id = s.player_id AND e.flags = 0 AND ex.week IS NULL AND COALESCE(ex.mode, '') <> 'abyss' AND e.created_at < s.created_at AND e.score >= s.score)
       AND (s.daily_day IS NULL OR EXISTS (SELECT 1 FROM scores e WHERE e.player_id = s.player_id AND e.flags = 0 AND e.daily_day = s.daily_day AND e.created_at < s.created_at AND e.score >= s.score))
     END))
   ORDER BY s.created_at DESC LIMIT 30;

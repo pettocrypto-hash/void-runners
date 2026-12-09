@@ -174,7 +174,8 @@ for (const name of CAREERS) {
     for (const id of Object.keys(p.upgrades)) if (!(id in e.upgrades)) assert.equal(p.upgrades[id], 0, 'new upgrade ' + id);
     assert.deepEqual(p.characters, e.characters);
     assert.deepEqual(p.weapons, e.weapons);
-    assert.deepEqual(p.selected, e.selected);
+    assert.deepEqual(p.selected, { ...e.selected, abyss: false }, '2.2 A: + the abyss tile, not chosen');
+    assert.deepEqual(p.abyss, { best: 0, time: 0, runs: 0, exits: 0 }, '2.2 A: no abyss run yet');
     assert.deepEqual(p.purchases, { ...e.purchases, tx: [] }, 'purchases kept; 2.0 adds the credited credit-pack tokens (none yet)');
     assert.deepEqual(p.pass, e.pass);
     assert.deepEqual(p.cosmetics, e.cosmetics);

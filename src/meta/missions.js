@@ -26,7 +26,9 @@
 //        bestCombo, evolutions (count), runs (1), chestsOpened, dailyRuns (1 for a daily run),
 //        extractHeat (the run's heat when extracted, else 0); 2.0 Phase 6: kills_<type> (the run's
 //        kills of one enemy type or boss, summary.enemyKills), abilitiesUsed (special abilities used,
-//        all three together), zoneExtractions (1 when extracted in zone index `zone`, else 0)
+//        all three together), zoneExtractions (1 when extracted in zone index `zone`, else 0; 2.2 A: never for an abyss
+//        run – it plays at ION-STURM's values but is no zone; review L-A1: never for any summary with an abyss marker,
+//        valid or not, abyss.hasAbyssMarker)
 //   draftMissions(profile, day) → [{ id, tier, progress: 0, done: false }]   the draw of a day
 //
 // Eligibility (draw, top-up and swap alike) – a mission only comes when the player can finish it:
@@ -49,6 +51,7 @@ import { dayIndex, dayKey, isDayKey } from '../core/time.js';
 import { RNG, hashString } from '../core/rng.js';
 import { touchClock } from './profile.js';
 import { grantReward } from './rewards.js';
+import { hasAbyssMarker } from './abyss.js';
 import { abilityIds, abilityUnlocked, zoneHeatMax, zoneReward, zonesUnlockedOf } from './shop.js';
 import { fmtInt, fmtTime } from './views.js';
 
@@ -337,7 +340,8 @@ export function missionStat(summary, stat, zone) {
       return Math.min(MAX_COUNT, n);
     }
     case 'zoneExtractions':
-      return extracted && Number.isInteger(zone) && zone >= 0 && s.zoneIndex === zone ? 1 : 0;
+      // 2.2 A: an exit from the abyss (zoneIndex 3) is no extraction in ION-STURM – nor is any marked summary (L-A1)
+      return extracted && !hasAbyssMarker(s) && Number.isInteger(zone) && zone >= 0 && s.zoneIndex === zone ? 1 : 0;
     default: {
       const k = KILLS_RE.exec(String(stat));
       const kills = k !== null && isObj(s.enemyKills) ? s.enemyKills : null;

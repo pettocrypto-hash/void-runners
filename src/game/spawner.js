@@ -41,9 +41,11 @@ export function updateDirectorValues(world) {
   const b = tl[Math.min(d.seg + 1, tl.length - 1)];
   let k = b.t > a.t ? (t - a.t) / (b.t - a.t) : 1;
   if (k < 0) k = 0;
+  // 2.2 A: no overtime in the abyss – its depths are its overtime (world.abyss.f, applied below)
+  const ab = world.abyss || null;
   let over = 0;
   if (k > 1) {
-    over = (t - b.t) / 60;
+    over = ab !== null ? 0 : (t - b.t) / 60;
     k = 1;
   }
   const ot = CONFIG.spawner.overtime;
@@ -67,6 +69,16 @@ export function updateDirectorValues(world) {
   // Overtime also speeds enemies up: otherwise the capped horde can never catch a kiting player and
   // a run past the last keyframe never ends. (Heat speed is applied separately at spawn.)
   d.spdMul = (a.spd + (b.spd - a.spd) * k) * (1 + (ot.spd || 0) * over);
+  if (ab !== null) {
+    // 2.2 A: the depth's factors (game/abyss.js abyssFactors) – rate, alive cap (never over the engine's limit nor
+    // CONFIG.abyss.maxAlive, the knob for old phones), HP, damage and speed of the horde
+    const f = ab.f;
+    d.rate *= f.rate;
+    d.max = Math.min(CONFIG.limits.enemies - 20, CONFIG.abyss.maxAlive, Math.round((a.max + (b.max - a.max) * k) * maxMul * f.alive));
+    d.hpMul *= f.hp;
+    d.dmgMul *= f.damage;
+    d.spdMul *= f.speed;
+  }
   const zm = world.zone.mix;
   const as = world.zone.mixAs; // 2.0: a type the timeline does not know follows another type's weight
   for (let i = 0; i < d.mix.length; i++) {

@@ -10,13 +10,14 @@ du in der Play Console oder ich nach deinem OK. Die bisherigen Angaben zu AdMob 
 | Datentyp (Play-Kategorie) | Was genau | Erhoben | Geteilt | Optional | Zwecke |
 |---|---|---|---|---|---|
 | Personenbezogene Daten → **Nutzer-IDs** | öffentlicher Spielername, Spieler-ID | ja | nein¹ | ja (nur mit Rangliste) | App-Funktionen; Betrugsprävention, Sicherheit und Compliance |
-| **App-Aktivitäten → Andere Aktionen** | Ergebnisse der Runs (Punkte, Zeit, Kills, Level, Zone, Runner, Heat; seit 2.2 auch Woche, Mutatoren, Relikt) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
+| **App-Aktivitäten → Andere Aktionen** | Ergebnisse der Runs (Punkte, Zeit, Kills, Level, Zone, Runner, Heat; seit 2.2 auch Woche, Mutatoren, Relikt, Tiefe im Abgrund) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
 | **Geräte- oder andere IDs** | Hash des zufälligen Geräteschlüssels (App-eigene ID) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
 
 ¹ Cloudflare arbeitet als Dienstleister in unserem Auftrag. Das gilt bei Google Play nicht als „Teilen“.
 
-**2.2 (Wochen-Herausforderung, Relikte):** Neu gespeichert werden je Run die Woche, ihre Mutatoren und das getragene
-Relikt (Tabelle `score_extra`, gelöscht mit dem Online-Profil). Das sind weiter Ergebnisse der Runs, also dieselbe
+**2.2 (Wochen-Herausforderung, Relikte, Abgrund):** Neu gespeichert werden je Run die Woche, ihre Mutatoren und das
+getragene Relikt, bei einem Run im Abgrund die Art des Runs (`mode`; seine Tiefe steckt im Punktwert) – Tabelle
+`score_extra`, gelöscht mit dem Online-Profil. Das sind weiter Ergebnisse der Runs, also dieselbe
 Kategorie „App-Aktivitäten → Andere Aktionen“ mit denselben Zwecken. Die Angaben in der Play Console brauchen dafür
 keine Änderung; die Datenschutzerklärung (`datenschutz.html`, `privacy.html`) nennt die Felder seit 2.2.
 

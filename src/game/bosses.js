@@ -14,6 +14,10 @@
 // from world.rngBoss (play-dependent, never touches the director or event streams).
 // 2.2 relics: Zeitdruck brings the zone boss at world.rules.bossAt (rules.zoneBossAt) and the first
 // mini-boss at rules.miniFirstAt (world.nextMiniBossAt, createWorld); boss HP is not scaled by time.
+// 2.2 A (DER ABGRUND, game/abyss.js): no schedule – spawnAbyssBosses brings a mini-boss with every depth that has one
+// and the depth boss of a gate once a slot is free (spots from world.rngAbyss, one draw per spawn); its kill opens the
+// golden portal as a zone boss's does and starts the next depth (abyssBossDown). A slot's hpScale / rateMul (1 in every
+// other run) carry the boss's abyss scale: its HP (also what the abilities take, abilities.bossScale) and its rate.
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { isLive } from '../core/pool.js';
@@ -22,6 +26,7 @@ import { dropXp, spawnBossLoot, spawnPickup } from './pickups.js';
 import { fitDirection, openFinalPortal } from './extraction.js';
 import { spawnBeam, spawnEye, spawnStrike } from './hazards.js';
 import { zoneBossAt } from './rules.js';
+import { abyssBossDown, abyssCapped, abyssGateBoss, abyssMinisDue } from './abyss.js';
 
 const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
@@ -55,6 +60,8 @@ function makeSlot() {
     kind: 0, // 1 mini-boss, 2 zone boss
     dmgMul: 1, // zone × heat × repeat multiplier for bullets
     spdMul: 1,
+    hpScale: 1, // 2.2 A: the abyss's HP scale of this boss (abilities.bossScale); 1 in every other run
+    rateMul: 1, // 2.2 A: × its pattern rate (a depth boss of a later block); 1 in every other run
     act: -1, // running pattern index (-1 = none)
     stage: 0,
     actT: 0,
@@ -109,29 +116,37 @@ function edgeSpot(world, u, r, out) {
   return out;
 }
 
-/** Spawns boss `type` (kind 1 mini / 2 zone) at (x, y). Returns the enemy or null (no free slot). */
-export function spawnBossAt(world, type, kind, x, y) {
+/** Index of a free boss slot, or -1. */
+function freeSlot(st) {
+  for (let i = 0; i < st.slots.length; i++) if (st.slots[i].e === null) return i;
+  return -1;
+}
+
+/**
+ * Spawns boss `type` (kind 1 mini / 2 zone) at (x, y). Returns the enemy or null (no free slot).
+ * tune (2.2 A, the abyss only): { rep, hpScale, dmg, rateMul } – its repeat step instead of the mini count, HP × hpScale,
+ * damage × dmg, pattern rate × rateMul. Without it everything is as before.
+ */
+export function spawnBossAt(world, type, kind, x, y, tune) {
   const B = CONFIG.bosses;
   const cfg = B[type];
   if (!cfg || typeof cfg.hp !== 'number') return null;
   const st = world.bossState;
-  let si = -1;
-  for (let i = 0; i < st.slots.length; i++) {
-    if (st.slots[i].e === null) {
-      si = i;
-      break;
-    }
-  }
+  const si = freeSlot(st);
   if (si < 0) {
     st.refusedSlots++;
     return null;
   }
   const s = st.slots[si];
-  const rep = kind === 1 ? st.miniCount : 0;
+  const rep = tune ? tune.rep : kind === 1 ? st.miniCount : 0;
   const m = world.mods;
-  const hp = cfg.hp * (kind === 1 ? m.miniHp : m.bossHp) * (1 + (cfg.hpRepeat || 0) * rep);
+  let hp = cfg.hp * (kind === 1 ? m.miniHp : m.bossHp) * (1 + (cfg.hpRepeat || 0) * rep);
   // 2.1.2: × mods.bossDamage for the zone boss (later zones: its attacks hit harder)
-  const dmgMul = m.damage * (1 + (cfg.dmgRepeat || 0) * rep) * (kind === 2 ? (m.bossDamage ?? 1) : 1);
+  let dmgMul = m.damage * (1 + (cfg.dmgRepeat || 0) * rep) * (kind === 2 ? (m.bossDamage ?? 1) : 1);
+  if (tune) {
+    hp *= tune.hpScale;
+    dmgMul *= tune.dmg;
+  }
   const e = spawnBossEntity(world, type, cfg, kind, x, y, hp, cfg.damage * dmgMul, cfg.speed * m.speed);
   if (e === null) return null;
   if (kind === 1) st.miniCount++;
@@ -143,6 +158,8 @@ export function spawnBossAt(world, type, kind, x, y) {
   s.kind = kind;
   s.dmgMul = dmgMul;
   s.spdMul = m.speed;
+  s.hpScale = tune ? tune.hpScale : 1;
+  s.rateMul = tune ? tune.rateMul : 1;
   s.act = -1;
   s.stage = 0;
   s.actT = 0;
@@ -182,6 +199,46 @@ export function skipBossSchedule(world) {
   const B = CONFIG.bosses;
   while (world.nextMiniBossAt <= world.time) world.nextMiniBossAt += B.miniEvery;
   if (world.time >= zoneBossAt(world)) world.bossState.zoneSpawned = true;
+}
+
+function zoneBossLives(st) {
+  for (let i = 0; i < st.slots.length; i++) {
+    const s = st.slots[i];
+    if (s.e !== null && s.kind === 2 && isLive(s.e, s.id)) return true;
+  }
+  return false;
+}
+
+/**
+ * 2.2 A: what the abyss brought due (updateBosses, right after updateAbyss; cheats.abyssDepth): the mini-boss of every
+ * depth that has one – JÄGER and PHALANX in turn, its repeat step min(minis so far, CONFIG.abyss.mini.repMax), HP and
+ * damage × the depth's factors; skipped when every slot is taken, like a scheduled one – and, in a gate, its depth boss
+ * once a slot is free (it waits: the gate opens only with its kill). Every spawn takes one draw from world.rngAbyss.
+ */
+export function spawnAbyssBosses(world) {
+  const ab = world.abyss;
+  if (!ab) return;
+  const B = CONFIG.bosses;
+  const st = world.bossState;
+  const due = abyssMinisDue(ab.depth);
+  while (ab.minis < due) {
+    const n = ab.minis++;
+    if (freeSlot(st) < 0) {
+      st.refusedSlots++;
+      continue;
+    }
+    const type = miniTypeAt(n);
+    edgeSpot(world, world.rngAbyss.next(), B[type].radius, spot);
+    spawnBossAt(world, type, 1, spot.x, spot.y, { rep: Math.min(n, CONFIG.abyss.mini.repMax), hpScale: ab.f.hp, dmg: ab.f.damage, rateMul: 1 });
+  }
+  if (ab.gate > 0 && freeSlot(st) >= 0 && !zoneBossLives(st)) {
+    const tune = abyssGateBoss(ab.gate);
+    const cfg = B[tune.type];
+    if (!cfg) return;
+    edgeSpot(world, world.rngAbyss.next(), cfg.radius, spot);
+    world.events.emit('abyssGate', spot.x, spot.y, 0, ab.gate, 0, cfg.name);
+    spawnBossAt(world, tune.type, 2, spot.x, spot.y, tune);
+  }
 }
 
 // --- attacks -------------------------------------------------------------------------------
@@ -613,8 +670,9 @@ function updateBoss(world, s, dt) {
     world.events.emit('bossPhase', e.x, e.y, s.phase, s.kind, 0, null);
   }
   if (!e.enraged && s.alive >= B.enrageAfter) e.enraged = true;
-  // 2.1.2: × mods.bossRate for the zone boss (later zones: faster patterns)
-  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? B.enrageMul : 1) * (s.kind === 2 ? (world.mods.bossRate ?? 1) : 1);
+  // 2.1.2: × mods.bossRate for the zone boss (later zones: faster patterns); 2.2 A: × the slot's rateMul (a depth
+  // boss of a later block; 1 everywhere else, and x × 1 is x: the other runs are unchanged)
+  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? B.enrageMul : 1) * (s.kind === 2 ? (world.mods.bossRate ?? 1) : 1) * s.rateMul;
 
   const dx = p.x - e.x;
   const dy = p.y - e.y;
@@ -715,6 +773,7 @@ export function updateBosses(world, dt) {
       spawnBossAt(world, type, 2, spot.x, spot.y);
     }
   }
+  if (world.abyss) spawnAbyssBosses(world);
 
   let bar = null;
   let zoneAlive = false;
@@ -776,6 +835,8 @@ export function bossKilled(world, e) {
   if (e.boss === 2) {
     world.bossKilled = true;
     world.zoneBossDone = true;
+    // 2.2 A: a depth boss – the gate opens, the next depth starts now (its golden portal is the abyss's exit)
+    if (world.abyss) abyssBossDown(world);
     const pt = openFinalPortal(world, e.x, e.y);
     // keep the loot just outside the portal on the player's side (collecting it never charges the portal)
     const gx = p.x - pt.x;
@@ -799,7 +860,8 @@ export function bossKilled(world, e) {
   const ql = Math.sqrt(qx * qx + qy * qy) || 1;
   qx = (qx / ql) * 15;
   qy = (qy / ql) * 15;
-  spawnBossLoot(world, 'credit', lx - qx, ly - qy, Math.max(1, Math.round(cfg.credits * gain)));
+  // 2.2 A: at the abyss's credit cap no cache (a coin it could not bank); the chest still comes for its cards
+  if (!abyssCapped(world)) spawnBossLoot(world, 'credit', lx - qx, ly - qy, Math.max(1, Math.round(cfg.credits * gain)));
   if (cfg.chest) spawnBossLoot(world, 'chest', lx + qx, ly + qy, Math.max(1, Math.round(cfg.chestCredits * gain)));
   if (cfg.heal) spawnPickup(world, 'heal', lx, ly, 0);
 }

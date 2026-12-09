@@ -1,8 +1,9 @@
 # VOID RUNNERS – Plan für 2.2 (das nächste größere Update)
 
-Stand: 09.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut und lokal committet: E und G, B (Relikte,
-Abschnitt 2) und C (Wochen-Herausforderung, Abschnitt 3, geprüft; was beim Bau festgelegt wurde, steht dort unter
-„Gebaut“). Danach folgt A. Der Server-Teil von B und C geht erst mit deinem OK online.
+Stand: 09.12.2026. Die Entscheidungen in Abschnitt 6 sind getroffen. Gebaut, geprüft und lokal committet: E und G, B
+(Relikte, Abschnitt 2), C (Wochen-Herausforderung, Abschnitt 3, Commit `354419f`) und A (der Abgrund, Abschnitt 1); was
+beim Bau festgelegt wurde, steht jeweils unter „Gebaut“. Version 2.2.0 (versionCode 20200), nicht veröffentlicht. Der
+Server-Teil von B, C und A geht erst mit deinem OK online.
 
 ## Auf einen Blick
 
@@ -52,6 +53,48 @@ Form. Der Run endet erst mit dem Tod – oder wenn der Spieler an einem der selt
 ist vorhanden (Gegner, Bosse, Rangliste, Portal).
 
 **Aufwand:** groß. Neuer Ablauf in der Simulation, neue Kachel, Ergebnisbild, Rangliste (Server), Balance-Messung.
+
+### Bauplan (09.12.2026)
+
+Geplant nach deiner Idee oben und Entscheidung 2 (Abschnitt 6). Die Empfehlungen habe ich nach deiner Vorgabe („empfohlenes
+von dir automatisch anwenden“) übernommen. Die technischen Einzelheiten kommen mit dem Bau nach `ARCHITECTURE.md` §39.
+
+1. „Der Abgrund“ ist der Endlos-Modus für alle, die TEMPEST besiegt haben. Erst dann erscheint er als fünfte Kachel im Menü.
+2. Alle zwei Minuten geht es eine Tiefe hinunter. Die Gegner kommen aus allen vier Zonen gemischt und werden mit jeder Tiefe stärker.
+3. Am Ende jeder fünften Tiefe kommt ein Wächter: die vier Zonen-Bosse der Reihe nach, jedes Mal stärker. Danach steht 30 Sekunden ein goldenes Portal offen. Du kannst aussteigen oder weiter hinab.
+4. Credits: höchstens 600 pro Run, so viel wie ein guter Run in Zone 4 auf Heat 0. Jede Credit-Quelle zahlt dabei 70 % von Zone 4 (nach der Messung festgelegt, siehe Punkt 13). Beim Aussteigen bleiben alle, beim Tod 30 % (mit Tresor bis 50 %).
+5. Pro Minute bringt der Abgrund nur etwa die Hälfte von Zone 4, er wird also kein Farm-Ort. Pass- und Meisterschafts-XP gibt es pro Minute wie in Zone 4.
+6. Der Lohn ist die Tiefe: Titel und Rahmen bei Tiefe 5, 10, 15 und 20. Bei Tiefe 25 gibt es den Skin „Tiefenrausch“ mit +10 % Fläche, schwächer als Weltenbrecher.
+7. Der Abgrund hat eine eigene Rangliste. Es zählt die beste Tiefe, bei Gleichstand die längere Zeit.
+8. Shop, Skin-Bonus, Meisterschaft, Pass und Missionen zählen. Heat und Relikte gelten im Abgrund nicht, deine Heat bleibt. Die Daily bleibt, wie sie ist.
+9. Bot-Test mit dem gebauten Abgrund (3 Runner × volle und halbe Ausrüstung × 20 Seeds, zwei Seed-Familien): Mit voller Ausrüstung kommt der Bot im Mittel bis Tiefe 15, jeder zehnte Run bis Tiefe 24, und 9 % der Runs erreichen Tiefe 25 (am tiefsten 28). Mit halber Ausrüstung kommt er im Mittel bis Tiefe 10 bis 11; Tiefe 5 schaffen alle.
+10. Tiefe 25 heißt etwa 50 Minuten am Stück. Ist dir das zu lang, lässt sich der Takt von 2 Minuten in src/config.js kürzer stellen.
+11. Wie schwer es sich anfühlt, entscheidest du beim Handy-Test. Alle Werte stehen in src/config.js.
+12. Der Server-Teil geht mit dem schon geplanten Update live (Migration 0003 und Worker v2), nur mit deinem OK. Eine neue Migration braucht es nicht.
+13. Nach der Messung nachgestellt (die ersten Werte verfehlten drei Ziele): Mini-Bosse werden ab Tiefe 5 eine Stufe zäher, die steile Stufe beginnt ab Tiefe 22 statt 26, und Credits zahlen 70 % von Zone 4. Damit bringt die beste Ausstiegs-Strategie etwa die Hälfte von Zone 4 pro Minute, Pass- und Meisterschafts-XP höchstens 4 % mehr als Zone 4. Mit halber Ausrüstung stirbt der Bot jetzt meist an einem Mini-Boss statt am Wächter; wie sich das anfühlt, sagst du beim Handy-Test.
+
+### Gebaut (09.12.2026)
+
+So wie im Bauplan. Technik und Tests: `ARCHITECTURE.md` §39; Handy-Test: `TESTANLEITUNG-2.2.md`, Abschnitt A.
+Wo der Bauplan keine Zahl festlegte, habe ich entschieden (deine Freigabe „empfohlenes automatisch anwenden“):
+
+- **Grenzen der Rangliste gemessen:** Der Server prüft Kills und Level eines Abgrund-Runs gegen Linien, die aus
+  ehrlichen Bot-Runs gemessen sind. Ehrliche Runs bekommen damit kein Flag; die ersten, geschätzten Linien hätten 279
+  von 300 ehrlichen Runs markiert. Diese Werte darf man nach dem ersten Server-Update nur noch lockern.
+- **Test-Runs bleiben auf dem Gerät:** Jeder Cheat und die Debug-Taste 0 machen einen Run zum Test-Run, auch nach dem
+  Fortsetzen und nach NEUSTART. Er zählt nur auf dem Gerät.
+- **Der Wächter** hat im Banner eine eigene Warnzeile („ACHTUNG – WÄCHTER DER TIEFE“, nicht zweimal ACHTUNG), und seine
+  Lebensleiste sagt „WÄCHTER“ statt „ZONEN-BOSS“.
+- **Zeiten** stehen überall gleich da („0:07“, „31:20“), auch in der ABGRUND-Rangliste.
+- **Menü:** Im Querformat steht die Kachel als dritte Spalte neben den Zonen; START bleibt bei 640, 740 und 800 × 360
+  ganz sichtbar. Im Hochformat lag START auf kleinen Handys schon vorher unter dem Rand; die Kachel schiebt ihn 34 px
+  weiter, das Menü scrollt.
+- **Unabhängige Sicherheitsprüfung** in vier Runden (Simulation, Meta, Server, App): nichts Kritisches, Hohes oder
+  Mittleres; jeder Befund behoben oder als Abwägung festgehalten.
+- **Unabhängige QA-Prüfung** von A1 und A2: bestanden mit kleinen Testlücken; jede ist mit einem Test geschlossen, der
+  die fehlerhafte Variante erkennt.
+- Der Server-Teil (Worker v2 mit dem ABGRUND-Brett; eine neue Migration braucht es nicht) ist gebaut und getestet,
+  aber nicht online. Er geht nur mit deinem OK online, in der Reihenfolge aus `backend/README.md`.
 
 ## 2. Relikte – ein Risiko vor dem Run (B)
 
@@ -153,7 +196,7 @@ Fragen, je mit meiner Empfehlung. Du hast am 08.12.2026 alle fünf Empfehlungen 
 | C4 | Zwischenwerbung nach einem Tod in der Woche? | Ja, wie nach einem normalen Run (höchstens nach jedem dritten Run). Ohne sie wären unbegrenzte Wochen-Runs ein kostenloses Werbefrei. Im Run bleibt es ohne Werbung |
 | C5 | Bekommt der Skin für „Stufe 3 in vier Wochen“ einen Bonus? | Nein, rein kosmetisch: Die Woche soll keine Run-Stärke verteilen. Name und Look schlage ich beim Bau vor, du bestätigst sie beim Handy-Test. **Am 09.12.2026 von dir geändert:** Erfolgs-Skins, die viel Aufwand kosten, bekommen einen Bonus (siehe Abschnitt 6) |
 
-### Gebaut (09.12.2026)
+### Gebaut (09.12.2026, Commit `354419f`)
 
 So wie oben angenommen. Technik und Tests: `ARCHITECTURE.md` §38; Handy-Test: `TESTANLEITUNG-2.2.md`, Abschnitt C.
 Wo der Bauplan keine Zahl festlegte, habe ich entschieden (deine Freigabe „empfohlenes automatisch anwenden“):

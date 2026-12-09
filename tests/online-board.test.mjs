@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { handle } from '../backend/src/worker.js';
 import { API_KEY, ID_KEY, OUTBOX2_KEY, OUTBOX_KEY, REFUSED_KEY, createOnlineBoard } from '../src/services/online-board.js';
-import { checkRun, runScore, toRun, weekPlan } from '../src/meta/ranking.js';
+import { abyssScore, checkRun, runScore, toRun, weekPlan } from '../src/meta/ranking.js';
 
 const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
 const T0 = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -759,4 +759,74 @@ test('2.2 C: the v2 outbox – 401, 422, 429 as in v1; over 50 runs never the be
   b.enqueue(weeklyRun());
   assert.equal((await b.remove()).ok, true);
   assert.deepEqual([be.getItem(OUTBOX_KEY), be.getItem(OUTBOX2_KEY), b.state().pending], [null, null, 0]);
+});
+
+// --- 2.2 A: abyss runs – the v2 outbox, the board 'abyss' --------------------------------------------------------
+
+/** An honest abyss run as main.js sends it (ranking.js toRunV2 of an abyss summary): depth d, a minute into it. */
+const abyssRun = (depth = 3, over = {}) => {
+  const time = 120 * (depth - 1) + 60;
+  const r = { ...run({ version: '2.2.0', endedAt: TW, time, kills: 300 * depth, level: 10 + 3 * depth, miniBossKills: 0, bossKilled: depth > 5, zoneIndex: 3, heat: 0 }), mode: 'abyss', week: null, mutators: null, relic: null, depth, ...over };
+  r.score = abyssScore(r);
+  return r;
+};
+
+test('2.2 A: an abyss run waits in the v2 outbox until the server says api 2, then goes to /v2 and onto the board „abyss“ – never ALLZEIT; top and me read that board', async () => {
+  const n = net2();
+  const be = memBackend();
+  const b = client(n, be);
+  assert.equal((await b.register('Taucher_Eins')).ok, true);
+  const a = abyssRun(7, { bossKilled: true, miniBossKills: 4 });
+  b.enqueue(a);
+  assert.deepEqual([storedIds(be, OUTBOX2_KEY), storedIds(be, OUTBOX_KEY)], [[a.runId], []], 'never in the v1 outbox');
+  n.old = true; // a 2.1 worker: no api in its answers – the run waits
+  const f = await b.flush();
+  assert.deepEqual([f.sent, f.pending], [0, 1]);
+  assert.ok(!n.paths.some((p) => p.includes('scores')), 'api 1: nothing sent');
+  n.old = false;
+  await b.top('abyss');
+  assert.equal(b.api(), 2);
+  const g = await b.flush();
+  assert.deepEqual([g.sent, g.pending, g.results[0].mode, Object.keys(g.results[0].boards)], [1, 0, 'abyss', ['abyss']]);
+  assert.deepEqual(n.bodies.filter((x) => x.path.includes('scores')).map((x) => x.path), ['/v2/scores']);
+  const top = await b.top('abyss');
+  assert.deepEqual(top.entries.map((e) => [e.name, e.score, e.zoneIndex, e.relic]), [['Taucher_Eins', a.score, 3, null]]);
+  assert.equal(top.plan, null);
+  const me = await b.me('abyss');
+  assert.deepEqual([me.rank, me.best, me.total], [1, a.score, 1]);
+  assert.deepEqual((await b.top('alltime')).entries, [], 'no abyss run on ALLZEIT');
+});
+
+test('2.2 A: over 50 runs in the v2 outbox the best abyss run stays apart from the best relic run – neither costs the other its place', async () => {
+  const n = net2();
+  // 59 deep abyss runs and one relic run: its points (30.300) lie below every abyss value – the old rule kept one best
+  // run of both kinds together and dropped the relic record first
+  const be = memBackend();
+  const c = client(n, be);
+  const runs = [];
+  for (let i = 0; i < 60; i++) {
+    const r = i === 4 ? relicRun('glass', { kills: 9000, time: 600 }) : abyssRun(4 + (i % 4), { kills: 1000 + i });
+    runs.push(r);
+    c.enqueue(r);
+  }
+  let ids = storedIds(be, OUTBOX2_KEY);
+  assert.equal(ids.length, 50);
+  assert.ok(ids.includes(runs[4].runId), 'the relic record stays');
+  const deepest = runs.filter((r) => r.mode === 'abyss').reduce((a, r) => (r.score > a.score ? r : a));
+  assert.ok(ids.includes(deepest.runId), 'and the deepest abyss run');
+  // the other way round: 59 strong relic runs and one shallow abyss run (depth 1: 10.060) below all of them
+  const be2 = memBackend();
+  const d = client(n, be2);
+  const more = [];
+  for (let i = 0; i < 60; i++) {
+    const r = i === 7 ? abyssRun(1) : relicRun('glass', { kills: 5000 + i });
+    more.push(r);
+    d.enqueue(r);
+  }
+  ids = storedIds(be2, OUTBOX2_KEY);
+  assert.equal(ids.length, 50);
+  assert.ok(more[7].score < Math.min(...more.filter((r) => r.mode === 'relic').map((r) => r.score)), 'the abyss run is the weakest value');
+  assert.ok(ids.includes(more[7].runId), 'the only abyss run stays – the record of its board');
+  assert.ok(ids.includes(more[59].runId), 'and the best relic run');
+  assert.deepEqual(ids, more.filter((r) => ids.includes(r.runId)).map((r) => r.runId), 'the order stays: oldest first');
 });

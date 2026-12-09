@@ -1,9 +1,12 @@
 // Pickups: XP crystals (3 tiers), credits (tier 1 = boss credit cache), heal, magnet and boss chests.
 // Magnet radius from stats, magnetised pickups accelerate to the player, far crystals merge when the
 // pool gets crowded. Credit drops follow CONFIG.pickups.creditPace (run time → drop chance factor).
+// 2.2 A: credits are banked through abyss.bankCredits (a normal run: all of it, as before; the abyss: up to its cap,
+// and at the cap no coin drops any more).
 import { CONFIG } from '../config.js';
 import { Pool } from '../core/pool.js';
 import { gainXp, healPlayer } from './player.js';
+import { abyssCapped, bankCredits } from './abyss.js';
 
 const MAX_ANCHORS = 24;
 const anchors = new Array(MAX_ANCHORS).fill(null);
@@ -201,6 +204,7 @@ function takeFlow(world, max) {
  * „+0"). It stays in the pool, so the run itself – pool, loot rolls, everything the score comes from – is as before.
  */
 function dropCredit(world, x, y, value) {
+  if (abyssCapped(world)) return null; // 2.2 A: the abyss banks no more – no coin it could not pay
   const pk = spawnPickup(world, 'credit', x, y, value);
   const pay = world.mods.pay ?? 1;
   if (pk === null || pay === 1) return pk;
@@ -289,17 +293,20 @@ function collect(world, pk) {
       world.events.emit('xp', pk.x, pk.y, pk.value, pk.tier, 0, null);
       break;
     }
-    case 'credit':
+    case 'credit': {
       if (!(pk.value > 0)) break; // 2.1.2: an unseen coin of the daily (dropCredit)
-      world.credits += pk.value;
-      world.events.emit('credit', pk.x, pk.y, pk.value, pk.tier, 0, null);
+      // 2.2 A: what it banked (the abyss: up to its cap) – nothing banked, nothing shown
+      const v = bankCredits(world, pk.value);
+      if (v > 0) world.events.emit('credit', pk.x, pk.y, v, pk.tier, 0, null);
       break;
-    case 'chest':
+    }
+    case 'chest': {
       // bonus credits now, the card offer ('TRUHE') opens at the end of the step (upgrades.checkChest)
-      world.credits += pk.value;
+      const v = bankCredits(world, pk.value); // 2.2 A: what it banked (the abyss: up to its cap)
       world.pendingChests++;
-      world.events.emit('chest', pk.x, pk.y, pk.value, 0, 0, null);
+      world.events.emit('chest', pk.x, pk.y, v, 0, 0, null);
       break;
+    }
 
     case 'heal': {
       const healed = healPlayer(world, p.maxHp * CONFIG.pickups.healAmount);

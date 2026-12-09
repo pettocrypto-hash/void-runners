@@ -39,7 +39,7 @@ test('master skins: one per runner at level 10 and one for everything at 10 – 
   const ids = Object.keys(CONFIG.cosmetics.skins);
   const at = ids.indexOf('vexmaster');
   assert.deepEqual(ids.slice(at, at + 4), masterSkins(), 'the master skins stand together, in their order');
-  assert.deepEqual(ids.slice(at + 4), ['beacon'], 'after them only skins added later (2.2 C: Signalfeuer)');
+  assert.deepEqual(ids.slice(at + 4), ['beacon', 'abyssal'], 'after them only skins added later (2.2 C: Signalfeuer, 2.2 A: Tiefenrausch)');
   for (const id of Object.keys(CONFIG.characters)) {
     const s = runnerMasterSkin(id);
     assert.ok(s, id + ' has a master skin');

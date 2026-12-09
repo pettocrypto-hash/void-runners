@@ -28,11 +28,15 @@
 // relicWins_<relic id> = profile.relics.wins[id] (extractions after the zone boss while wearing that relic, counted by
 // progression.applyRunResult; Sturmfront only where it acts). A reward { title } pays nothing (rewards.grantReward
 // ignores it) – it is shown (cosmetics.rewardText). 2.2 C: weeklyTier3 = profile.weekly.tierWeeks[2] (weeks in which
-// tier 3 of the weekly challenge was paid, counted by meta/weekly.js recordWeekly).
+// tier 3 of the weekly challenge was paid, counted by meta/weekly.js recordWeekly). 2.2 A: abyssDepth =
+// profile.abyss.best (the deepest depth of DER ABGRUND, meta/abyss.js); an abyssDepth achievement whose depth earns a
+// frame (CONFIG.abyss.frames) names it in its reward text – 'Titel „Taucher“ + Kartenrahmen Bronze' – the frame is
+// derived from the best depth (abyss.abyssFrame), never stored or paid, so the reward itself stays { title }.
 import { CONFIG } from '../config.js';
 import { NUM } from '../core/i18n.js';
 import { collectionCount, collectionPct } from './collection.js';
 import { isMasterSkin, ownedSkins, rewardText } from './cosmetics.js';
+import { abyssFrameAt, abyssFrameText } from './abyss.js';
 import { grantReward } from './rewards.js';
 import { overclockLevel, ownsCharacter } from './shop.js';
 
@@ -58,6 +62,7 @@ const STAT_ICONS = {
   dashUses: 'dash',
   stormUses: 'storm',
   skinsOwned: 'skins',
+  abyssDepth: 'down', // 2.2 A
 };
 const ZONE_CLEAR_RE = /^zoneClear(\d{1,2})$/;
 const ZONE_TIME_RE = /^zoneTime(\d{1,2})$/; // 2.0
@@ -142,6 +147,9 @@ export function achievementValue(profile, stat) {
       return Math.floor(num(sub(profile, 'login').claims));
     case 'overclock':
       return overclockLevel(profile);
+    case 'abyssDepth':
+      // 2.2 A: the deepest depth of DER ABGRUND (recordAbyss)
+      return Math.floor(num(sub(profile, 'abyss').best));
     case 'weeklyTier3': {
       // 2.2 C: weeks in which tier 3 of the weekly challenge was reached (it outlives the kept week history)
       const tw = sub(profile, 'weekly').tierWeeks;
@@ -215,6 +223,13 @@ function copyReward(r) {
   return isObj(r) ? { ...r } : {};
 }
 
+/** The reward's text; 2.2 A: an abyssDepth achievement adds the frame its depth earns (shown, never paid). */
+function textOf(a, reward) {
+  const text = rewardText(reward);
+  const frame = a.stat === 'abyssDepth' ? abyssFrameText(abyssFrameAt(target(a))) : '';
+  return frame ? (text ? text + ' + ' + frame : frame) : text;
+}
+
 function stamp(now) {
   const n = Number(now);
   return Number.isFinite(n) && n >= 1 && n <= MAX_TIME_MS ? Math.floor(n) : 1; // ≥ 1: never "0 = not yet"
@@ -234,7 +249,7 @@ export function checkAchievements(profile, now) {
       profile.achievements[a.id] = stamp(now); // marked before paying: a re-entrant check skips it
       const reward = copyReward(a.reward);
       grantReward(profile, copyReward(reward), now);
-      out.push({ id: a.id, name: a.name, desc: a.desc, reward, rewardText: rewardText(reward), icon: iconOf(a) });
+      out.push({ id: a.id, name: a.name, desc: a.desc, reward, rewardText: textOf(a, reward), icon: iconOf(a) });
       found = true;
     }
     if (!found) break;
@@ -274,7 +289,7 @@ export function achievementsView(profile) {
       pct,
       progressText: fmtValue(a.stat, progress) + ' / ' + fmtValue(a.stat, goal) + (a.stat === 'collectionPct' ? NUM.pct : ''),
       reward: shown,
-      rewardText: rewardText(shown),
+      rewardText: textOf(a, shown),
     };
   });
 }

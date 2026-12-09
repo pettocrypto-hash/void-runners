@@ -39,7 +39,8 @@
 //              16 upgrades were at max. A version that adds an upgrade or raises a maxLevel needs its own
 //              step for the saves of the version before – tests/kernboost.test.mjs, ARCHITECTURE §26),
 //   characters: [id] (owned, CONFIG order, free ones always), weapons: [id] (bought arsenal weapons),
-//   selected: { character, zone }, zonesUnlocked (1..zones),
+//   selected: { character, zone, abyss (2.2 A: the menu's DER ABGRUND tile chosen – true only while the abyss is
+//             open, abyss.abyssUnlocked; zone stays the zone the player chose) }, zonesUnlocked (1..zones),
 //   stats: { runs, deaths, extractions, kills, playTime (s), creditsEarned, bossKills, miniBossKills,
 //            chestsOpened, evolutions, dailyRuns, loginClaims, missionsDone, adsWatched,
 //            novaUses, dashUses, stormUses (2.0 Phase 6: special abilities used over all runs) },
@@ -86,6 +87,10 @@
 //             unlocked is checked where it is worn – meta/relics.js), wins: { [relicId]: n } (extractions after the
 //             zone boss while wearing it; only counts > 0 are stored) } – the unlocks are never stored: they follow
 //             from the achievements (CONFIG.relics[id].unlock) }
+//   // 2.2 A (§39)
+//   abyss: { best (the deepest depth reached, 0..999), time (s: the longest time on that depth, 0..86.400), runs
+//            (abyss runs booked), exits (of them through a golden portal) } – whole numbers (meta/abyss.js); the
+//            frame and the title of a depth are derived from best, never stored
 //   weekKey = the UTC day key of the week's Monday
 // entry = { score, time, kills, level, extracted, characterId, zoneIndex, at, name }
 //
@@ -114,12 +119,16 @@
 // entries, best ≥ its top score, runs ≥ its length), tierWeeks never rising from tier to tier.
 // 2.2: relics.selected a relic of CONFIG.relics.order (else null), relics.wins whole counts 1..MAX_COUNT of known
 // relics only (0 and junk dropped); a future save also keeps a selected id and wins of relics this build does not know.
+// 2.2 A: abyss whole numbers (best ≤ 999, time ≤ 86.400 s and 0 without a depth, runs ≥ exits); selected.abyss true
+// only while TEMPEST is beaten (zoneBest[3].cleared after the chain above); a future save keeps unknown fields of the
+// block.
 // Future saves (version > PROFILE_VERSION, e.g. after an app rollback) are never wiped: their
 // version, unknown top-level fields, unknown ids and upgrade / ability levels above today's maximum
 // are kept (shop.js clamps when reading); only what this version uses is made safe.
 import { CONFIG } from '../config.js';
 import { createStorage, getDefaultBackend } from '../core/storage.js';
 import { dayIndex, isDayKey } from '../core/time.js';
+import { abyssUnlocked, normAbyssBlock } from './abyss.js';
 
 // 3 = 2.0 (Phase 9). The step 2 → 3 renames nothing: 2.0's fields (abilities, the new settings and
 // stats, zone 4, the extraction records) come from the normalisation. The number itself matters for
@@ -133,7 +142,9 @@ import { dayIndex, isDayKey } from '../core/time.js';
 // 5 = 2.2 (relics, PLAN-2.2.md §2). The step 4 → 5 renames nothing and shortens no list; new are the block `relics`
 // (from the normalisation) and five achievement ids at the end of CONFIG.achievements. The number protects the way
 // back: 2.1.x (version 4) treats a version-5 save as "future" and keeps both – without the step it would drop the
-// block and the five unknown ids, and the return to 2.2 would lose the relic wins and the choice.
+// block and the five unknown ids, and the return to 2.2 would lose the relic wins and the choice. 2.2 A adds the block
+// `abyss`, `selected.abyss` and five more achievement ids (abyss5–abyss25) under the same unpublished number: 2.1.x keeps
+// the block and the ids of a version-5 save (only the menu choice selected.abyss is rebuilt away – a choice, no progress).
 export const PROFILE_VERSION = 5;
 // The upgrades of 1.1.2 (its Kernboost unlocked once these were at max; 2.0 added three more).
 export const UPGRADES_112 = Object.freeze(['hp', 'damage', 'speed', 'cooldown', 'magnet', 'armor', 'regen', 'crit', 'area', 'xp', 'credits', 'luck', 'retention', 'reroll', 'revive', 'mining']);
@@ -241,8 +252,8 @@ const MIGRATIONS = [
     out.mastery = seedMastery(d);
     return out;
   },
-  // 4 → 5 (2.2): empty – no id renamed, no list shortened; everything of 2.1.x stays as it is. The block `relics`
-  // comes from the defaults in normalizeProfile, the five relic achievements unlock by play. The step exists for its
+  // 4 → 5 (2.2): empty – no id renamed, no list shortened; everything of 2.1.x stays as it is. The blocks `relics`
+  // and (2.2 A) `abyss` come from the defaults in normalizeProfile, the relic and abyss achievements unlock by play. The step exists for its
   // number (the way back, PROFILE_VERSION). 2.2 adds no shop upgrade, so nothing here touches Kernboost (§29 A).
   (d) => ({ ...d }),
 ];
@@ -504,7 +515,7 @@ export function defaultProfile(now = 0) {
     overclockOpen: false,
     characters: freeCharacterIds(),
     weapons: [],
-    selected: { character: defaultCharacterId(), zone: 0 },
+    selected: { character: defaultCharacterId(), zone: 0, abyss: false }, // 2.2 A: abyss – the DER ABGRUND tile
     zonesUnlocked: 1,
     stats,
     best,
@@ -532,6 +543,8 @@ export function defaultProfile(now = 0) {
     weekly: normWeekly(null, false),
     // 2.2 relics (appended likewise; a top-level block, because normalizeProfile rebuilds `selected`)
     relics: { selected: null, wins: {} },
+    // 2.2 A: DER ABGRUND (appended likewise)
+    abyss: normAbyssBlock(null),
   };
 }
 
@@ -989,6 +1002,8 @@ export function normalizeProfile(p, opts) {
   const ch = sel.character;
   out.selected.character = isCharacter(ch) && out.characters.indexOf(ch) >= 0 ? ch : defaultCharacterId();
   out.selected.zone = clampInt(sel.zone, 0, unlocked - 1, 0);
+  // 2.2 A: the abyss tile only while TEMPEST is beaten (zoneBest above: a locked zone's cleared flag is reset first)
+  out.selected.abyss = sel.abyss === true && abyssUnlocked(out);
 
   const st = isObj(src.stats) ? src.stats : {};
   for (const k of STAT_KEYS) {
@@ -1055,9 +1070,11 @@ export function normalizeProfile(p, opts) {
   out.weekly = normWeekly(src.weekly, future);
   // 2.2
   out.relics = normRelics(src.relics, future);
+  // 2.2 A
+  out.abyss = normAbyssBlock(src.abyss);
   if (future) {
     // a newer build may have added fields inside these blocks: they survive our saves
-    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen', 'mastery', 'weekly', 'relics']) keepExtra(out[k], src[k]);
+    for (const k of ['stats', 'daily', 'login', 'missions', 'mining', 'collection', 'pass', 'cosmetics', 'purchases', 'ads', 'seen', 'mastery', 'weekly', 'relics', 'abyss']) keepExtra(out[k], src[k]);
   }
   return out;
 }

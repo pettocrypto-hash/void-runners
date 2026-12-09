@@ -24,6 +24,11 @@
 //        api: 2 – what top, me and the scores of /v2 answer (default 1: an older worker)
 //        plan: 'same' | 'other' | null – the plan row a week board's top answer carries ('other': another mutator)
 //        v2: true – POST /v2/scores answers { boards: {}, api } (else: held, the run waits in the outbox)
+//        boards (2.2 A): what POST /v2/scores answers as its boards (default {}), e.g. { abyss: { rank, improved } }
+//   2.2 A (DER ABGRUND, the scenario 'abyss'):
+//   spyMenu: main.js's UI notes what it was handed – facts.ui: the last menu model's abyss tile, the last results'
+//            and pause's abyss options, the last ranking model's boards and rows; the menu's handlers stay at hand
+//            (the step 'tile' taps the DER ABGRUND tile as the menu screen will: handlers.onAbyss)
 import { registerHooks } from 'node:module';
 
 // stdout carries the facts only: the game's console lines go to stderr; console.error (main.js
@@ -49,6 +54,7 @@ if (job.late) globalThis.__vrMetaHeld = new Promise((r) => (letMetaArrive = r));
 // spyWorld: main.js gets a stand-in for ./game/index.js – the real simulation, its createWorld noting the opts first
 const worldsMade = [];
 globalThis.__vrWorldsMade = worldsMade;
+globalThis.__vrUiSeen = { menu: null, results: null, pause: null, ranking: null }; // 2.2 A: job.spyMenu
 globalThis.__vrSpyWorlds = !!job.spyWorld;
 // spyAudio: main.js gets a stand-in for ./services/audio.js – the real service, each prepare(track) noted first
 const prepared = [];
@@ -63,7 +69,7 @@ if (job.config) {
     o[keys[keys.length - 1]] = value;
   }
 }
-if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic || job.adRerollAlways) {
+if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic || job.adRerollAlways || job.spyMenu) {
   registerHooks({
     resolve(specifier, context, next) {
       if (!context.parentURL || !context.parentURL.endsWith('/src/main.js')) return next(specifier, context);
@@ -82,6 +88,8 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic ||
           'export function createWorld(o) { const r = { relic: o && o.relic !== undefined ? o.relic : "(none)", daily: !!(o && o.daily) };' +
           // 2.2 C: what a weekly run was handed – its week, the fairness of the daily (heat, meta, abilities)
           ' if (o && o.weekly) { r.weekly = JSON.parse(JSON.stringify(o.weekly)); r.heat = o.heat; r.meta = o.meta === undefined ? "(none)" : o.meta; r.locked = Array.isArray(o.lockedAbilities) ? o.lockedAbilities.slice() : null; }' +
+          // 2.2 A: an abyss start – what it was asked for ({ dev: true }: a test run), its heat and abilities
+          ' if (o && o.abyss !== undefined) { r.abyss = JSON.parse(JSON.stringify(o.abyss)); r.heat = o.heat; r.locked = Array.isArray(o.lockedAbilities) ? o.lockedAbilities.slice() : null; }' +
           ' if (globalThis.__vrSpyWorlds) globalThis.__vrWorldsMade.push(r); return sim.createWorld(o); }';
         return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
       }
@@ -92,6 +100,22 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic ||
           `import { RELIC_LIMITS as all } from ${real}; export * from ${real};` +
           `const kept = { ...all }; delete kept[${JSON.stringify(job.unlistRelic)}]; export const RELIC_LIMITS = Object.freeze(kept);`;
         return { url: 'data:text/javascript,' + encodeURIComponent(mod), shortCircuit: true };
+      }
+      if (job.spyMenu && specifier === './ui/ui.js') {
+        // 2.2 A: what main.js hands the screens (A2-SCHNITTSTELLE.md) – before the screens of A2 can show it
+        const real = JSON.stringify(next(specifier, context).url);
+        const spy =
+          `import * as m from ${real}; export * from ${real};` +
+          'const copy = (v) => (v === undefined ? "(none)" : JSON.parse(JSON.stringify(v)));' +
+          'export function createUI(root, o) { const u = m.createUI(root, o); const ui = globalThis.__vrUiSeen;' +
+          ' const wrap = (k, f) => { const g = u[k]; if (typeof g === "function") u[k] = function (...a) { f(...a); return g.apply(this, a); }; };' +
+          ' wrap("showMenu", (model, h) => { ui.menu = copy(model && model.abyss); globalThis.__vrMenuHandlers = h; });' +
+          ' wrap("updateMenu", (model) => { ui.menu = copy(model && model.abyss); });' +
+          ' wrap("showResults", (sum, o) => { ui.results = { abyss: copy(o && o.abyss), abyssRun: copy(o && o.abyssRun) }; });' +
+          ' wrap("showPause", (settings, o) => { ui.pause = { abyss: copy(o && o.abyss), restart: !!(o && o.onRestart) }; });' +
+          ' wrap("showRanking", (model) => { ui.ranking = model && model.view === "list" ? { boards: (model.boards || []).map((b) => b.id), board: model.board, rows: copy((model.entries || []).map((e) => e.abyss)), me: copy(model.me ? model.me.abyss : null) } : { view: model && model.view }; });' +
+          ' return u; }';
+        return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
       }
       if (job.spyAudio && specifier === './services/audio.js') {
         const real = JSON.stringify(next(specifier, context).url);
@@ -197,12 +221,16 @@ if (job.net) {
       const board = decodeURIComponent(top[1]);
       net.top.push(board);
       const plan = planOf(board);
-      const entries = [{ rank: 1, name: 'ANDERE', score: 4321, characterId: plan ? plan.characterId : 'vex', zoneIndex: plan ? plan.zoneIndex : 0, relic: null }];
+      // 2.2 A: the ABGRUND board's score is depth × 10.000 + seconds – depth 14 in 31:20
+      const score = board === 'abyss' ? 141880 : 4321;
+      const entries = [{ rank: 1, name: 'ANDERE', score, characterId: plan ? plan.characterId : 'vex', zoneIndex: plan ? plan.zoneIndex : board === 'abyss' ? 3 : 0, relic: null }];
       return reply(200, { entries, ...(board.startsWith('weekly-') ? { plan } : {}), at: serverClock(), api });
     }
     const me = get ? /\/v1\/leaderboard\/me\?board=([^&]+)$/.exec(u) : null;
     if (me) {
       net.me.push(decodeURIComponent(me[1]));
+      // 2.2 A: on the ABGRUND board the player is 2nd with depth 9 in 19:05
+      if (decodeURIComponent(me[1]) === 'abyss') return reply(200, { rank: 2, best: 91145, gapUp: 50735, total: 2, name: 'TESTER', api });
       return reply(200, { rank: null, best: null, gapUp: null, total: 0, name: 'TESTER', api });
     }
     if (u.endsWith('/v2/scores') && init && init.method === 'POST') {
@@ -210,7 +238,7 @@ if (job.net) {
       const run = JSON.parse(init.body).run;
       net.v2runs.push(run);
       if (!job.net.v2) return new Promise(() => {}); // held: the run waits in the outbox
-      return reply(200, { boards: {}, api });
+      return reply(200, { boards: job.net.boards || {}, api });
     }
     return before(url, init);
   };
@@ -289,7 +317,7 @@ function activate() {
 // The modules main.js imports dynamically in the web build (META_MODULES, pwa, audio, haptics; the
 // online board with ?lb=…): they
 // load from disk with real I/O, which takes longer on a busy machine than any fixed number of turns.
-const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/relics', 'meta/weekly', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
+const DYNAMIC = ['core/storage', 'meta/profile', 'meta/shop', 'meta/progression', 'meta/views', 'core/time', 'meta/daily', 'meta/login', 'meta/missions', 'meta/mining', 'meta/collection', 'meta/achievements', 'meta/battlepass', 'meta/cosmetics', 'meta/relics', 'meta/weekly', 'meta/abyss', 'meta/rewards', 'meta/nearmiss', 'services/ads', 'services/purchases', 'services/leaderboard', 'services/online-board', 'core/pwa', 'services/audio', 'services/haptics'];
 
 /** Real event-loop turns (fake time stands still) until test() holds – at most 30 s of real time. */
 async function settleUntil(test) {
@@ -662,7 +690,117 @@ async function weekStep(vr, step) {
   }
 }
 
+// --- 2.2 A: DER ABGRUND (the scenario 'abyss') ------------------------------------------------------------------
+
+/** What the abyss steps look at after each step: the weekly look plus the abyss run, its HUD chip and what the UI got. */
+function abyssLook(vr) {
+  const w = vr ? vr.world() : null;
+  const r = vr ? vr.report() : null;
+  const last = vr ? vr.lastResult() : null;
+  const chip = $('.vr-pchip');
+  const p = saved();
+  const ab = w && w.abyss ? w.abyss : null;
+  return {
+    ...weekLook(vr),
+    abyss: ab ? { depth: ab.depth, gate: ab.gate, dev: ab.dev === true, cap: ab.cap, capHit: ab.capHit === true, credits: Math.floor(w.credits), zoneIndex: w.zoneIndex, heat: w.heat, rules: w.rules ? w.rules.id : null, state: w.state } : null,
+    reportAbyss: r ? (r.abyss === undefined ? '(none)' : r.abyss) : null,
+    chip: chip && $('.vr-hud') && !$('.vr-hud').classList.contains('is-hidden') ? { cls: chip.className, label: chip.querySelector('small').textContent, value: chip.querySelector('b').textContent } : null,
+    banner: $('.vr-bossban-band') ? $('.vr-bossban-band').textContent : null,
+    bossKind: $('.vr-hud') && $('.vr-hud').classList.contains('has-boss') && $('.vr-bb-kind') ? $('.vr-bb-kind').textContent : null, // the boss bar's kind line
+    ui: JSON.parse(JSON.stringify(globalThis.__vrUiSeen)),
+    music: vr && vr.audio() ? vr.audio().engine.want : null, // the song main.js asked for
+    prepared: (globalThis.__vrPrepared || []).slice(), // job.spyAudio: the songs decoded ahead
+    end: last
+      ? {
+          summary: { abyss: last.summary.abyss ?? null, abyssBosses: last.summary.abyssBosses ?? null, abyssCap: last.summary.abyssCap ?? null, abyssDev: last.summary.abyssDev ?? null, credits: last.summary.credits, creditsKept: last.summary.creditsKept, retention: last.summary.retention, zoneIndex: last.summary.zoneIndex, heat: last.summary.heat, daily: last.summary.daily, relic: last.summary.relic ?? null },
+          reward: last.reward ? { credits: last.reward.credits, heatAfter: last.reward.heatAfter, abyss: last.reward.abyss || null, duplicate: last.reward.duplicate === true } : null,
+        }
+      : null,
+    profileAbyss: p ? { block: p.abyss || null, selected: p.selected ? p.selected.abyss : null, heat: p.heat, runs: p.stats.runs, zone: p.selected ? p.selected.zone : null } : null,
+    outbox2Full: outboxRuns('voidrunners.lbOutbox2').map((x) => ({ runId: x.runId, mode: x.mode, depth: x.depth, score: x.score, relic: x.relic, week: x.week, version: x.version })),
+    v2Full: net.v2runs.map((x) => ({ runId: x.runId, mode: x.mode, depth: x.depth, score: x.score })),
+  };
+}
+
+/** One abyss step → extra facts for its look; anything else is a weekly step (weekStep). */
+async function abyssStep(vr, step) {
+  const at = step.indexOf(':');
+  const kind = at < 0 ? step : step.slice(0, at);
+  const arg = at < 0 ? null : step.slice(at + 1);
+  const w = vr ? vr.world() : null;
+  switch (kind) {
+    case 'tile': // the DER ABGRUND tile as the menu screen taps it (showMenu's handlers.onAbyss; 'tile:off' leaves it)
+      activate();
+      await env.advance(600);
+      return { tile: globalThis.__vrMenuHandlers && typeof globalThis.__vrMenuHandlers.onAbyss === 'function' ? globalThis.__vrMenuHandlers.onAbyss(arg !== 'off') : '(no handler)' };
+    case 'zone': // a zone's tile (handlers.onZone)
+      activate();
+      await env.advance(600);
+      return { zone: globalThis.__vrMenuHandlers.onZone(Number(arg)) };
+    case 'start': // START in the menu
+      activate();
+      await env.advance(600);
+      env.tap($('.vr-menu [data-act="start"]'));
+      await env.advance(800);
+      return {};
+    case 'jump': // the debug jump's cheat (cheats.abyssDepth, as debug 0 calls it): one depth further
+      {
+        const jumped = vr.cheats.abyssDepth(1);
+        await env.advance(300); // its events are announced (toast, banner)
+        return { jumped };
+      }
+    case 'cheat': { // any other cheat of cheats.js on the run – 'cheat:<name>:<arg>' passes one argument ('spawnBoss:zone')
+      const i = arg.indexOf(':');
+      return { cheat: i < 0 ? vr.cheats[arg]() : vr.cheats[arg.slice(0, i)](arg.slice(i + 1)) };
+    }
+    case 'bank': { // credits banked the simulation's way (game/abyss.js bankCredits: the cap holds, no cheat)
+      const A = await import('../src/game/abyss.js');
+      const banked = A.bankCredits(w, Number(arg));
+      await env.advance(400);
+      return { banked };
+    }
+    case 'forge': { // the run's world made to lie before it ends: a marker the server would refuse
+      if (arg === 'relic') w.rules = { ...(w.rules || {}), id: 'glass' };
+      else if (arg === 'daily') w.daily = true;
+      else if (arg === 'week') w.weekly = { week: CONFIG_WEEK, mutators: [] };
+      else if (arg === 'depth0') w.abyss.depth = 0;
+      else if (arg === 'deep') w.abyss.depth = (await import('../src/meta/ranking.js')).ABYSS_LIMITS.depthMax + 1; // beyond the server
+      else if (arg === 'zone2') w.zoneIndex = 2;
+      else if (arg === 'heat1') w.heat = 1;
+      else throw new Error('unknown forge ' + arg);
+      return {};
+    }
+    case 'clock': { // the abyss clock arg s before the end of its depth (the world's time moves along: clock ≤ time)
+      const { CONFIG } = await import('../src/config.js');
+      w.abyss.clock = CONFIG.abyss.every * w.abyss.depth - Number(arg);
+      if (w.time < w.abyss.clock) w.time = w.abyss.clock;
+      await env.advance(300);
+      return {};
+    }
+    default:
+      return weekStep(vr, step);
+  }
+}
+let CONFIG_WEEK = null; // a Monday of the weekly plan (the step forge:week)
+
 const SCENARIOS = {
+  /**
+   * 2.2 A: job.steps in turn, a look after each (facts.looks, see abyssLook). Steps (abyssStep): 'tile[:off]', 'zone:<i>',
+   * 'start', 'jump', 'cheat:<name>[:<arg>]', 'bank:<n>', 'forge:<relic|daily|week|depth0|deep|zone2|heat1>', 'clock:<s>' –
+   * and every weekly step (weekStep: 'die', 'again', 'menu', 'pause', 'resume', 'away', 'hide', 'ranking',
+   * 'board:<id>', 'key:<code>', 'wait:<ms>', …).
+   */
+  async abyss(vr) {
+    const { CONFIG } = await import('../src/config.js');
+    CONFIG_WEEK = CONFIG.weekly.rotations[0].week;
+    const looks = [];
+    for (const step of job.steps || []) {
+      const extra = await abyssStep(vr, String(step));
+      looks.push({ step, ...abyssLook(vr), ...extra });
+    }
+    return { looks };
+  },
+
   /** A landscape run, the phone turned upright, „Hochformat verwenden“ tapped – then the run ends. */
   async 'landscape-hint'(vr) {
     vr.startRun();

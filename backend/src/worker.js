@@ -24,6 +24,12 @@
 //   boards: also the week of last week, this week and next week (UTC, from Monday); a week's top list carries its
 //   plan row ({ week, seed, characterId, zoneIndex, mutators, minVersion } | null), every entry its relic (or null)
 //
+// 2.2 A (DER ABGRUND, the endless mode; no migration of its own – 0003 holds it):
+//   POST   /v2/scores    { run }         → an abyss run (mode 'abyss', its depth; ranking.js checkAbyssRun) counts on
+//                                            'abyss' alone, never on ALLZEIT; score_extra keeps mode 'abyss' (week,
+//                                            mutators and relic null). Its score is depth × 10.000 + seconds (≤ 9.999)
+//   top / me      board=abyss           → one list for all time, like ALLZEIT (zoneIndex 3 in every entry)
+//
 // Auth: "Authorization: Bearer <device key>" (43-character base64url, 256 bit, made on the device);
 // the server stores only its SHA-256. Errors: { error } with 400 (format), 401 (auth: also a key the
 // server no longer knows – a deleted account; the game then offers the registration again), 403
@@ -45,7 +51,7 @@
 // tests), MIN_VERSION (oldest accepted game version, optional; the client declares it, so it only
 // keeps honest old builds out), RATE_SALT (secret, optional: salts the IP hash of the rate limits).
 // Cron Trigger (wrangler.toml, hourly): deletes expired rate-limit rows and old list snapshots.
-import { NAME_MAX, boardsFor, checkName, checkRun, checkRunV2, dayOf, isBoard, isV2Run, normalizeName, weekKeyOf, weekPlan } from '../../src/meta/ranking.js';
+import { ABYSS_BOARD, NAME_MAX, boardsFor, checkName, checkRun, checkRunV2, dayOf, isBoard, isV2Run, normalizeName, weekKeyOf, weekPlan } from '../../src/meta/ranking.js';
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 const DAY_MS = 86400000;
@@ -467,10 +473,11 @@ const firstOf = (list, n) => (list.entries.length > n ? { ...list, entries: list
 
 /**
  * alltime, or the daily of yesterday, today or tomorrow (UTC) – the boards the game asks for. 2.2 C: or the week of
- * last week, this week or next week (a device clock a few days off; older weeks are no public archive either).
+ * last week, this week or next week (a device clock a few days off; older weeks are no public archive either). 2.2 A:
+ * or the abyss – one board for all time, like ALLZEIT.
  */
 function servedBoard(board, now) {
-  if (board === 'alltime') return true;
+  if (board === 'alltime' || board === ABYSS_BOARD) return true;
   if (!isBoard(board)) return false;
   if (board.startsWith(WEEK_BOARD)) {
     const week = board.slice(WEEK_BOARD.length);

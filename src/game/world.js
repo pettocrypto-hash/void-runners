@@ -16,6 +16,7 @@ import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
 import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
 import { buildRules, buildWeekRules, weekOf, weekPay } from './rules.js';
+import { ABYSS_ZONE, createAbyss, updateAbyss } from './abyss.js';
 
 /**
  * 2.1: the highest heat a run in `zone` plays at (zone.heatMax, never above CONFIG.heat.max; a zone without one:
@@ -100,6 +101,19 @@ function weekBossPay(mods, zoneIndex, payZone) {
 }
 
 /**
+ * 2.2 A: world.mods of an abyss run – ION-STURM at heat 0, as a normal run there, but every credit banked ×
+ * CONFIG.abyss.pay (mods.pay, as the daily's and the weekly's pay; A1 measurement: the first block alone paid half a
+ * shop 0.82 × zone 4 a minute). A pay outside (0, 1] counts as 1 – never more than a normal run. createWorld uses it,
+ * snapshot.js checks a restored abyss run against it.
+ */
+export function abyssMods() {
+  const m = heatMods(CONFIG.zones[ABYSS_ZONE], ABYSS_ZONE, 0, false);
+  const pay = +CONFIG.abyss.pay;
+  m.pay = Number.isFinite(pay) && pay > 0 && pay <= 1 ? pay : 1;
+  return m;
+}
+
+/**
  * opts: { seed = 'dev', characterId = 'vex', zoneIndex = 0, heat = 0, meta = null,
  *         view = { w: 400, h: 720 }, daily = false, runId = null, skin = null, relic = null, weekly = null }
  * heat (2.1): a run plays at most at its zone's heat cap (CONFIG.zones[i].heatMax); world.heat, the run summary
@@ -116,6 +130,12 @@ function weekBossPay(mods, zoneIndex, payZone) {
  *   at most what that zone's boss pays (weekBossPay); no cap when it is missing or not below the week's zone.
  *   Ignored in the daily; garbage (another week form, refused mutators) is no weekly run: world.weekly null and
  *   the run plays as without the option (main.js never starts such a run).
+ * abyss (2.2 A, PLAN-2.2.md §1): true | { dev: true } – DER ABGRUND (game/abyss.js). It forces zoneIndex 3 (ION-STURM's
+ *   values: world.mods = abyssMods()), heat 0, no daily, no weekly run and no relic, whatever is passed for them; the
+ *   zone is CONFIG.abyss.zone, no portal or boss is scheduled (nextPortalAt = nextMiniBossAt = Infinity: the abyss
+ *   brings its own), world.abyss = createAbyss(dev) and world.rngAbyss = rng.fork('abyss') (null in every other run, so
+ *   no other stream moves). meta, skin, character, seed, runId, view, landscape and lockedAbilities as in a normal run.
+ *   { dev: true }: a test run from the start (summary.abyssDev). Any other value: no abyss run.
  * meta (MetaBonuses, stage 2, from meta/shop.computeMetaBonuses):
  *   { add?: {stat: n}, pct?: {stat: n}, rerolls?: n, revives?: n, retention?: n, weapons?: [id],
  *     abilities?: { nova, dash, storm } (2.0 Phase 5: levels 1 … CONFIG.abilities.maxLevel, default 1),
@@ -171,20 +191,22 @@ export function makeFrame(landscape) {
 export function createWorld(opts = {}) {
   const seed = opts.seed ?? 'dev';
   const characterId = CONFIG.characters[opts.characterId] ? opts.characterId : 'vex';
-  const zoneIndex = Math.max(0, Math.min(CONFIG.zones.length - 1, opts.zoneIndex | 0));
-  const daily = !!opts.daily;
+  // 2.2 A: DER ABGRUND – zone 4 at heat 0, never the daily, a weekly run or a relic (see above)
+  const abyss = opts.abyss === true || (opts.abyss !== null && typeof opts.abyss === 'object');
+  const zoneIndex = abyss ? ABYSS_ZONE : Math.max(0, Math.min(CONFIG.zones.length - 1, opts.zoneIndex | 0));
+  const daily = !abyss && !!opts.daily;
   // 2.2 C: the weekly challenge – never together with the daily (the daily keeps every rule of its own)
-  const weekly = daily ? null : weekOf(opts.weekly);
+  const weekly = daily || abyss ? null : weekOf(opts.weekly);
   const zone = CONFIG.zones[zoneIndex];
   // 2.1: at most the zone's heat cap, whatever heat the profile carries (world.heat is what the run plays at)
   // (2.1 review: whole and finite like the meta layer's runHeat – 2.5 played as 2.5 and Infinity as the cap)
   const rawHeat = Math.floor(Number(opts.heat));
-  const heat = daily || weekly !== null || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
+  const heat = daily || weekly !== null || abyss || !Number.isFinite(rawHeat) ? 0 : Math.max(0, Math.min(zoneHeatMax(zone), rawHeat));
   const meta = daily || weekly !== null ? null : opts.meta || null;
   // 2.2 relics: the run's rules – null for a normal run, the daily and a garbage id (every consumer tests for it);
-  // 2.2 C: a weekly run plays its mutators' rules and never a relic
-  const rules = weekly !== null ? buildWeekRules(weekly.mutators) : buildRules(opts.relic, { daily });
-  const mods = heatMods(zone, zoneIndex, heat, daily);
+  // 2.2 C: a weekly run plays its mutators' rules and never a relic; 2.2 A: the abyss neither
+  const rules = abyss ? null : weekly !== null ? buildWeekRules(weekly.mutators) : buildRules(opts.relic, { daily });
+  const mods = abyss ? abyssMods() : heatMods(zone, zoneIndex, heat, daily);
   if (weekly !== null) {
     mods.pay = weekPay(opts.weekly.pay); // 2.2 C (F1): × every credit as it is banked
     mods.bossPay = weekBossPay(mods, zoneIndex, opts.weekly.payZone); // 2.2 C QA: … and its zone boss as well
@@ -210,6 +232,7 @@ export function createWorld(opts = {}) {
     rngEvents: rng.fork('events'), // scripted events: director events, portal and boss spawns (fixed draws)
     rngBoss: rng.fork('boss'), // boss attack details (play-dependent)
     rngStorm: rng.fork('storm'), // 2.0: the zone's lightning (fixed draws per volley; a fork never advances rng)
+    rngAbyss: abyss ? rng.fork('abyss') : null, // 2.2 A: the depth bosses' and mini-bosses' spots (bosses.js)
     runId: opts.runId ?? null,
     time: 0,
     tick: 0,
@@ -220,10 +243,11 @@ export function createWorld(opts = {}) {
     },
     frame: makeFrame(opts.landscape === true), // 2.0: the fixed simulation frame of this run (portrait / landscape)
     zoneIndex,
-    zone,
+    zone: abyss ? CONFIG.abyss.zone : zone, // 2.2 A: the abyss's own (its mix, palette and music; zones[3] gives the mods)
     heat,
     daily,
     weekly, // 2.2 C: null or { week: 'YYYY-MM-DD', mutators: [ids] } – the weekly challenge (rules: its mutators)
+    abyss: abyss ? createAbyss(opts.abyss.dev === true) : null, // 2.2 A: DER ABGRUND (game/abyss.js), null otherwise
     characterId,
     character: CONFIG.characters[characterId],
     meta,
@@ -271,13 +295,15 @@ export function createWorld(opts = {}) {
     portalsDeclined: 0,
     extractedAt: null,
     // 2.2 relics: Zeitdruck moves the zone boss – and with it the portal slot it takes – to rules.bossAt
-    nextPortalAt: firstPortalAt(rules !== null && rules.bossAt > 0 ? rules.bossAt : CONFIG.bosses.zoneAt),
+    // 2.2 A: the abyss has no planned portal – the golden one after a depth boss is its only exit
+    nextPortalAt: abyss ? Infinity : firstPortalAt(rules !== null && rules.bossAt > 0 ? rules.bossAt : CONFIG.bosses.zoneAt),
     // stage 2: bosses (bosses.js) and chests
     boss: null, // the boss shown in bossBar (enemy object) or null
     bossBar: null, // null | { name, title, kind, hp, maxHp, phase, color, accent }
     bossState: createBossState(), // internal
     // 2.2 relics: Zeitdruck's first mini-boss (then every CONFIG.bosses.miniEvery as usual)
-    nextMiniBossAt: rules !== null && rules.miniFirstAt > 0 ? rules.miniFirstAt : CONFIG.bosses.miniFirstAt,
+    // 2.2 A: the abyss brings its mini-bosses with its depths (bosses.spawnAbyssBosses)
+    nextMiniBossAt: abyss ? Infinity : rules !== null && rules.miniFirstAt > 0 ? rules.miniFirstAt : CONFIG.bosses.miniFirstAt,
     zoneBossDone: false,
     miniBossKills: 0,
     payCarry: 0, // 2.1.2: the daily's credit drops not yet paid as a whole credit (pickups.dropCredit)
@@ -357,6 +383,7 @@ export function stepWorld(world, dt, input) {
   updateBullets(world, dt);
   updateEnemyBullets(world, dt);
   updatePickups(world, dt);
+  if (world.abyss !== null) updateAbyss(world, dt); // 2.2 A: the abyss clock – what comes due spawns in updateBosses
   updateBosses(world, dt);
   updateStorm(world, dt);
   updateHazards(world, dt);
@@ -420,6 +447,10 @@ function deathContext(world) {
  * 2.2 relics: + relic (the CONFIG.relics id) – only when one was worn: the daily replay compares the whole summary.
  * 2.2 C: + weekly (the week, 'YYYY-MM-DD') and mutators (their ids, a copy) – only in a weekly run, which has no relic
  *   (its world.rules are the mutators' – summary.relic would name 'week:…').
+ * 2.2 A: + abyss (the depth reached, ≥ 1), abyssBosses (depth bosses killed), abyssCap (true: the credit cap was
+ *   reached) and abyssDev (only when true: a test run – started as one or a debug cheat ran on it, cheats.js; never
+ *   online) – only in an abyss run, which has neither a relic nor a week. zoneIndex is 3 and heat 0 there; bossKilled /
+ *   zoneCleared hold from the first depth boss.
  */
 export function getRunSummary(world) {
   const outcome = world.state === 'extracted' ? 'extracted' : 'dead';
@@ -472,6 +503,13 @@ export function getRunSummary(world) {
     out.weekly = world.weekly.week;
     out.mutators = world.weekly.mutators.slice();
   } else if (world.rules) out.relic = world.rules.id;
+  const ab = world.abyss;
+  if (ab) {
+    out.abyss = ab.depth;
+    out.abyssBosses = ab.bosses;
+    out.abyssCap = ab.capHit === true;
+    if (ab.dev === true) out.abyssDev = true;
+  }
   return out;
 }
 

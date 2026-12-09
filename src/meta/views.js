@@ -26,6 +26,7 @@
 //                                 { id, name, icon, color } of the relic a run wore (results), null without one
 //   weeklyModel(profile, now) → WeeklyModel | null (2.2 C, shape below; null while the week has no plan row) ·
 //                                 weeklyResultModel(reward.weekly) → WeeklyResultModel | null (the results card)
+//   abyssResultModel(reward.abyss) → AbyssResultModel | null (2.2 A, the results card of an abyss run; shape below)
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
@@ -75,6 +76,17 @@
 //          note 'Im Ion-Sturm ohne Wirkung' when the relic does nothing in the selected zone, else ''
 //   weekly: null | { played, tier }   2.2 C: this week's challenge (null while the week has no plan row): played = an
 //          attempt finished this week, tier = the tier paid this week (0–3; the menu's dot)
+//   abyss: null | { selected, best, time, frame, title, isNew, next, name, desc, bestText, timeText, nextText, palette }
+//          2.2 A DER ABGRUND, the fifth tile: null (no tile – the menu as before) while TEMPEST is not beaten
+//          (abyss.abyssUnlocked); selected = profile.selected.abyss (the next START goes down, selected.zone stays);
+//          best / time = the deepest depth and its time (s); frame '' | 'bronze' | 'silver' | 'gold' | 'master' and
+//          title '' | 'Tiefgänger' of the best depth (derived, never stored); isNew = no abyss run yet; next = the next
+//          title's depth | null; name 'DER ABGRUND', desc 'Endlos – wie tief kommst du?', bestText 'Beste Tiefe 14' ('' before
+//          the first run), timeText '31:20' (''), nextText 'Nächster Titel bei Tiefe 15' (''), palette (CONFIG.abyss.zone)
+// AbyssResultModel = { depth, depthText 'Tiefe 14', time, timeText '31:20', exited, headline 'Ausgestiegen in Tiefe 6' |
+//   'Gefallen in Tiefe 14', best, bestText 'Beste Tiefe 16', prevBest, isBest, isBestText 'Neue beste Tiefe!' | '',
+//   frame, frameText 'Kartenrahmen Gold' | '', title, titleText 'Titel „Schattenläufer“' | '', next, nextText
+//   'Nächster Titel bei Tiefe 20' | '', capHit, cap, capText 'Credit-Grenze erreicht (600)' | '' }   (2.2 A)
 // RelicsModel = { selected: relicId | null, rows: [Row], info: [string, string] }   (2.2)
 //   rows[0] = { id: null, name 'Kein Relikt', desc, icon 'close', color, unlocked: true, selected } (no relic), then
 //   one per CONFIG.relics.order: { id, name, bad (the drawback), good (the advantage), icon, color, unlocked,
@@ -190,6 +202,7 @@ import { weeklyBest, weeklyBoard, weeklyInfo, weeklyStatus } from './weekly.js';
 import { weekPlan } from './weekplan.js';
 import { RELIC_LIMITS } from './ranking.js';
 import { RELIC_IDS, relicActiveIn, relicDef, relicMark, relicUnlocked, runRelicOf, selectedRelic, unlockedRelics } from './relics.js';
+import { abyssFrame, abyssFrameText, abyssNext, abyssTitle, abyssUnlocked, normAbyssBlock } from './abyss.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
@@ -845,6 +858,7 @@ export function menuModel(profile, now, products) {
     offer: offerModel(p, products),
     relic: relicMenu(p, zone.index), // 2.2: the RELIKT field (null = hidden until the first relic is unlocked)
     weekly: weeklyMenu(p, ms), // 2.2 C: this week's challenge (null without a plan row)
+    abyss: abyssMenu(p), // 2.2 A: the DER ABGRUND tile (null until TEMPEST is beaten)
   };
 }
 
@@ -1255,6 +1269,71 @@ export function weeklyResultModel(rw) {
       };
     }),
     reward: reward ? { ...reward, text: rewardText(reward.credits, reward.passXp) } : null,
+  };
+}
+
+// --- 2.2 A: DER ABGRUND ------------------------------------------------------------------------
+
+const ABYSS_FRAMES = new Set(['bronze', 'silver', 'gold', 'master']);
+const abyssWhole = (v) => (finite(v) && v > 0 ? Math.floor(v) : 0);
+
+/** MenuModel.abyss: the fifth tile – null while the abyss is closed (the menu stays exactly as it was). */
+function abyssMenu(p) {
+  if (!abyssUnlocked(p)) return null;
+  const a = normAbyssBlock(p.abyss);
+  const zone = isObj(CONFIG.abyss) && isObj(CONFIG.abyss.zone) ? CONFIG.abyss.zone : {};
+  const next = abyssNext(a.best);
+  return {
+    selected: isObj(p.selected) && p.selected.abyss === true,
+    best: a.best,
+    time: a.time,
+    frame: abyssFrame(a.best),
+    title: abyssTitle(a.best),
+    isNew: a.runs === 0,
+    next,
+    name: typeof zone.name === 'string' ? zone.name : '',
+    desc: t('Endlos – wie tief kommst du?'),
+    bestText: a.best > 0 ? t('Beste Tiefe {0}', a.best) : '',
+    timeText: a.best > 0 ? fmtTime(a.time) : '',
+    nextText: next !== null ? t('Nächster Titel bei Tiefe {0}', next) : '',
+    palette: isObj(zone.palette) ? { ...zone.palette } : {},
+  };
+}
+
+/** The results card of an abyss run (progression.applyRunResult reward.abyss) – null for any other run. */
+export function abyssResultModel(ra) {
+  if (!isObj(ra) || !Number.isInteger(ra.depth) || ra.depth < 1) return null;
+  const depth = ra.depth;
+  const time = abyssWhole(ra.time);
+  const exited = ra.exited === true;
+  const best = Math.max(depth, abyssWhole(ra.best));
+  const isBest = ra.isBest === true;
+  const frame = typeof ra.frame === 'string' && ABYSS_FRAMES.has(ra.frame) ? ra.frame : '';
+  const title = typeof ra.title === 'string' ? ra.title : '';
+  const next = Number.isInteger(ra.next) && ra.next > best ? ra.next : null;
+  const capHit = ra.capHit === true;
+  const cap = abyssWhole(ra.cap);
+  return {
+    depth,
+    depthText: t('Tiefe {0}', depth),
+    time,
+    timeText: fmtTime(time),
+    exited,
+    headline: exited ? t('Ausgestiegen in Tiefe {0}', depth) : t('Gefallen in Tiefe {0}', depth),
+    best,
+    bestText: t('Beste Tiefe {0}', best),
+    prevBest: abyssWhole(ra.prevBest),
+    isBest,
+    isBestText: isBest ? t('Neue beste Tiefe!') : '',
+    frame,
+    frameText: abyssFrameText(frame),
+    title,
+    titleText: title ? t('Titel „{0}“', title) : '',
+    next,
+    nextText: next !== null ? t('Nächster Titel bei Tiefe {0}', next) : '',
+    capHit,
+    cap,
+    capText: capHit ? t('Credit-Grenze erreicht ({0})', fmtInt(cap)) : '',
   };
 }
 

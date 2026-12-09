@@ -40,14 +40,19 @@ const EPS = 1e-9;
 // the higher zones an ability took far more of a boss than early in zone 1 (one VOID STORM 12–23 % of TEMPEST).
 // Against bosses the director counts up to AC.bossDirector, and zone and heat count like the boss's own HP, so a
 // hit takes the same share of a boss everywhere (same base HP). The horde is unchanged; bossDirector 0: off.
-function bossScale(world, e) {
+// 2.2 A: in the abyss also × the boss's own HP scale (its slot's hpScale: a depth boss's block, a mini-boss's depth),
+// so a hit takes the same share of a depth boss in every block. Exported for tests/abyss-sim.test.mjs.
+export function bossScale(world, e) {
   // 2.0.4 review: the daily keeps the 2.0.3 rule – 2.0.1–2.0.3 still post to the same daily boards (worker
   // MIN_VERSION 2.0.1), and the daily promises the same world for all (zones[].dailyBossHpMul likewise)
   if (world.daily) return 1;
   const d = world.director.hpMul;
   const m = world.mods;
   if (!(e.boss > 0) || !(AC.bossDirector > 0) || !(d > 0) || !(m.hp > 0)) return 1;
-  return (Math.min(AC.bossDirector, d) / d) * ((e.boss === 2 ? m.bossHp : m.miniHp) / m.hp);
+  const k = (Math.min(AC.bossDirector, d) / d) * ((e.boss === 2 ? m.bossHp : m.miniHp) / m.hp);
+  if (!world.abyss) return k;
+  const s = world.bossState.slots[e.bossSlot];
+  return s && s.e === e && s.hpScale > 0 ? k * s.hpScale : k;
 }
 
 /** Level of ability `key` from MetaBonuses (meta.abilities[key]), clamped to 1 … maxLevel (default 1). */

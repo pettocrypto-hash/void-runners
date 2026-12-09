@@ -41,10 +41,11 @@ import { RNG } from '../core/rng.js';
 import { Pool, getNextPoolId, ensureNextPoolId } from '../core/pool.js';
 import { SpatialGrid } from '../core/grid.js';
 import { EventQueue } from '../core/events.js';
-import { createWorld } from './world.js';
+import { abyssMods, createWorld } from './world.js';
 import { getPortalSeq, ensurePortalSeq } from './extraction.js';
 import { creditFlow } from './pickups.js';
 import { buildRules, buildWeekRules, rulesEqual, weekOf, WEEK_PAY_MIN } from './rules.js';
+import { ABYSS_ZONE, abyssFactors, abyssGateBoss, abyssMinisDue } from './abyss.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -547,6 +548,77 @@ function sameShape(obj, ref) {
   return true;
 }
 
+const ABYSS_KEYS = ['depth', 'clock', 'gate', 'bosses', 'minis', 'cap', 'capHit', 'stormOn', 'f', 'dev'];
+const FACTOR_KEYS = ['hp', 'damage', 'rate', 'alive', 'speed'];
+
+/** Equal up to the last bits a floating-point function may differ in between two engines (a WebView update). */
+function near(a, b) {
+  return typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+}
+
+function plainWithKeys(o, keys) {
+  if (o === null || typeof o !== 'object' || Object.getPrototypeOf(o) !== Object.prototype) return false;
+  const own = Object.keys(o);
+  return own.length === keys.length && keys.every((k) => own.includes(k));
+}
+
+/**
+ * 2.2 A: an abyss world continues only as createWorld and the abyss step build one – its block whole and consistent
+ * (game/abyss.js: the depth, the clock within the depth or at the end of its block in a gate, the bosses killed and the
+ * mini-bosses due for that depth, the cap of this build and credits within it, the storm and the factors of that
+ * depth), in the world of ION-STURM at heat 0 (mods as abyssMods builds them), without the daily, a week, a relic or a
+ * planned portal or boss, with its own random stream, and the boss slots at their abyss scale. Anything else would play
+ * or book another run than the one saved (or a forged one): the shell books it from its saved summary instead.
+ */
+/**
+ * 2.2 A: a mini-boss's HP scale in the abyss – the depth factor of a depth it came in (game/bosses.js spawnAbyssBosses:
+ * ab.f.hp then, so the current depth or an earlier one), or 1 (a debug spawn, cheats.spawnBoss). Never more.
+ */
+function miniScaleOk(scale, depth) {
+  for (let m = depth; m >= 1; m--) {
+    const h = abyssFactors(m).hp;
+    if (near(scale, h)) return true;
+    if (h === 1) return false; // every earlier depth has 1 as well
+  }
+  return false;
+}
+
+function abyssWorldOk(world) {
+  const A = CONFIG.abyss;
+  const ab = world.abyss;
+  if (!plainWithKeys(ab, ABYSS_KEYS) || !plainWithKeys(ab.f, FACTOR_KEYS)) return false;
+  const d = ab.depth;
+  if (!isInt(d, 1, 1e6) || typeof ab.clock !== 'number' || !Number.isFinite(ab.clock)) return false;
+  if (ab.gate === 0) {
+    if (!(ab.clock >= A.every * (d - 1) && ab.clock < A.every * d)) return false;
+  } else if (!(d % A.block === 0 && ab.gate === d / A.block && ab.clock === A.every * d)) return false;
+  if (!(typeof world.time === 'number' && ab.clock <= world.time)) return false;
+  if (ab.bosses !== Math.floor((d - 1) / A.block) || ab.minis !== abyssMinisDue(d)) return false;
+  if (ab.cap !== A.creditCap || typeof world.credits !== 'number' || !(world.credits >= 0 && world.credits <= ab.cap)) return false;
+  if (ab.capHit !== world.credits >= ab.cap || ab.stormOn !== d >= A.stormFrom || typeof ab.dev !== 'boolean') return false;
+  const f = abyssFactors(d);
+  for (const k of FACTOR_KEYS) if (!near(ab.f[k], f[k])) return false;
+  if (world.zone !== A.zone || world.zoneIndex !== ABYSS_ZONE || world.heat !== 0 || world.daily !== false) return false;
+  if (world.weekly !== null || world.rules !== null || !(world.rngAbyss instanceof RNG)) return false;
+  if (world.nextPortalAt !== Infinity || world.nextMiniBossAt !== Infinity) return false;
+  const mods = abyssMods();
+  const keys = Object.keys(mods);
+  if (!plainWithKeys(world.mods, keys)) return false;
+  for (const k of keys) if (!near(world.mods[k], mods[k])) return false;
+  const slots = world.bossState.slots;
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (!(s.hpScale > 0 && Number.isFinite(s.hpScale) && s.rateMul > 0 && Number.isFinite(s.rateMul))) return false;
+    if (s.e === null || !s.e.alive || s.e.id !== s.id) continue;
+    if (s.kind === 2) {
+      // a depth boss lives only in its gate, at its block's scale
+      const g = ab.gate > 0 ? abyssGateBoss(ab.gate) : null;
+      if (g === null || s.type !== g.type || !near(s.hpScale, g.hpScale) || !near(s.rateMul, g.rateMul)) return false;
+    } else if (s.rateMul !== 1 || !miniScaleOk(s.hpScale, d)) return false;
+  }
+  return true;
+}
+
 /**
  * A world equivalent to the snapshotted one (continue it with stepWorld / applyChoice /
  * chooseExtraction as usual), or null when `data` is unusable. Never throws.
@@ -571,7 +643,25 @@ export function restoreWorld(data) {
     if (!('rules' in world)) world.rules = null;
     // 2.2 C: … and before world.weekly existed it was no weekly run
     if (!('weekly' in world)) world.weekly = null;
+    // 2.2 A: … nor before world.abyss existed an abyss run – and its boss slots knew no abyss scale (1: as before)
+    if (!('abyss' in world)) world.abyss = null;
+    if (!('rngAbyss' in world)) world.rngAbyss = null;
+    const bs = world.bossState;
+    if (bs !== null && typeof bs === 'object' && Array.isArray(bs.slots)) {
+      for (const s of bs.slots) {
+        if (s === null || typeof s !== 'object') return null;
+        if (!('hpScale' in s)) s.hpScale = 1;
+        if (!('rateMul' in s)) s.rateMul = 1;
+      }
+    }
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
+    if (world.abyss !== null) {
+      if (!abyssWorldOk(world)) return null;
+    } else {
+      // a normal run: no abyss stream, not the abyss's zone, and every boss slot at scale 1
+      if (world.rngAbyss !== null || world.zone === CONFIG.abyss.zone) return null;
+      for (const s of world.bossState.slots) if (s.hpScale !== 1 || s.rateMul !== 1) return null;
+    }
     // 2.2 relics: a relic run continues only with exactly the rules this game builds for its relic – changed or
     // unknown rules, or rules in a daily, would change the run without a word (the shell books it from its saved
     // summary instead). It goes on with a fresh copy, never an object the data could share or extend.

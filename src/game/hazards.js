@@ -24,6 +24,7 @@ import { Pool, isLive } from '../core/pool.js';
 import { TAU } from '../core/math.js';
 import { damagePlayer } from './player.js';
 import { damageEnemy } from './combat.js';
+import { ABYSS_ZONE } from './abyss.js';
 
 export const HZ_STRIKE = 1;
 export const HZ_TRAIL = 2;
@@ -295,12 +296,14 @@ export function createStorm() {
 export function updateStorm(world, dt) {
   const R = world.rules;
   const from = R && R.stormZone >= 0 ? CONFIG.zones[R.stormZone] : null;
-  const cfg = world.zone.storm || (from ? from.storm : null);
+  // 2.2 A: DER ABGRUND – ION-STURM's storm from CONFIG.abyss.stormFrom on (world.abyss.stormOn), at full strength
+  const ab = world.abyss || null;
+  const cfg = world.zone.storm || (from ? from.storm : null) || (ab !== null && ab.stormOn ? CONFIG.zones[ABYSS_ZONE].storm : null);
   if (!cfg) return;
   const st = world.storm;
   if (st.next < 0) st.next = cfg.start;
   if (world.time < st.next) return;
-  const k = Math.min(1, world.time / cfg.rampTime);
+  const k = ab !== null ? 1 : Math.min(1, world.time / cfg.rampTime);
   const relief = world.bossState.zoneAlive ? cfg.bossRelief || 1 : 1;
   st.next = world.time + (cfg.every[0] + (cfg.every[1] - cfg.every[0]) * k) / relief;
   st.volleys++;

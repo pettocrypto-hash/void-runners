@@ -60,9 +60,10 @@ function withBonus(id, bonus, fn) {
   }
 }
 
-test('config: thirteen skins bring a bonus (the four master skins: tests/mastery-skin-bonus.test.mjs) – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP, four achievement skins one stat each (2.2)', () => {
+test('config: fourteen skins bring a bonus (the four master skins: tests/mastery-skin-bonus.test.mjs) – Prismenbruch, Hologramm and Weltenbrecher +10 % damage, the two skins for money +20 % damage and +20 % HP, five achievement skins a small bonus each (2.2 C and A)', () => {
   const withBonusIds = Object.keys(S).filter((id) => S[id].bonus !== undefined);
-  assert.deepEqual(withBonusIds.sort(), ['beacon', 'grandmaster', 'holo', 'kraitmaster', 'neonghost', 'novamaster', 'prismatic', 'solarflare', 'stormrider', 'stormrunner', 'veteran', 'vexmaster', 'worldbreaker']);
+  // 2.2 A: + Tiefenrausch (abyssal, depth 25 in DER ABGRUND: +10 % area – tests/abyss-config.test.mjs)
+  assert.deepEqual(withBonusIds.sort(), ['abyssal', 'beacon', 'grandmaster', 'holo', 'kraitmaster', 'neonghost', 'novamaster', 'prismatic', 'solarflare', 'stormrider', 'stormrunner', 'veteran', 'vexmaster', 'worldbreaker']);
   assert.deepEqual(S.prismatic.bonus, { damage: 0.1 });
   assert.deepEqual(S.holo.bonus, { damage: 0.1 });
   assert.deepEqual(S.worldbreaker.bonus, { damage: 0.1 }, 'Weltenbrecher: the user\'s third message that evening');

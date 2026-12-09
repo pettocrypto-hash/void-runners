@@ -2,7 +2,7 @@
 // models further down). The meta layer builds them; the UI only reads them, never trusts their
 // shape and never mutates them.
 
-import { fmtDec, nbsp, safeColor } from './dom.js';
+import { fmtDec, fmtDur, nbsp, safeColor } from './dom.js';
 import { NUM, t } from '../core/i18n.js';
 import { itemColor, itemIcon, itemName, zoneName, zonePalette } from './data.js';
 
@@ -259,6 +259,8 @@ export function normMenuExtras(m) {
     relic: normRelicField(src.relic),
     // 2.2 C: this week's challenge (MenuModel.weekly) – null without a plan row; the DAILY tile's dot lights while unplayed
     weekly: normWeeklyMenu(src.weekly),
+    // 2.2 A: the DER ABGRUND tile (MenuModel.abyss) – null (no tile, the menu as before) while the abyss is closed
+    abyss: normAbyssMenu(src.abyss),
   };
 }
 
@@ -1222,4 +1224,101 @@ export function normWeeklyResult(v) {
     tiers,
     reward: rw && (int0(rw.credits) > 0 || int0(rw.passXp) > 0) ? { credits: int0(rw.credits), passXp: int0(rw.passXp), text: nbsp(str(rw.text)) } : null,
   };
+}
+
+// --- 2.2 A DER ABGRUND ----------------------------------------------------------------------------
+// PLAN-2.2.md §1, A-BAUPLAN §7: the menu's tile (menuModel().abyss), the results' abyss card (views.abyssResultModel of
+// reward.abyss), the pause line (main.js pauseOptions().abyss) and the rows of the ranking's ABGRUND board (main.js:
+// entries[i].abyss / me.abyss from ranking.abyssScoreParts). The meta layer builds them; the shapes are the interface
+// of A2-SCHNITTSTELLE.md. A depth is a whole number ≥ 1 (else: no model), capped for the layout like the profile caps
+// it (meta/abyss.js ABYSS_BEST_MAX, ABYSS_TIME_MAX).
+
+const ABYSS_DEPTH_MAX = 999;
+const ABYSS_TIME_MAX = 86400; // s
+const ABYSS_FRAMES = new Set(['bronze', 'silver', 'gold', 'master']); // CONFIG.abyss.frames: the mastery frames
+const abyssFrame0 = (v) => (typeof v === 'string' && ABYSS_FRAMES.has(v) ? v : '');
+const abyssDepth = (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? Math.min(ABYSS_DEPTH_MAX, v) : null);
+const abyssDepth0 = (v) => Math.min(ABYSS_DEPTH_MAX, int0(v));
+const abyssTime0 = (v) => Math.min(ABYSS_TIME_MAX, int0(v));
+
+/**
+ * MenuModel.abyss → null (the abyss is closed: no tile) | { selected, best, time, timeText, frame, title, isNew, next,
+ * name, desc, bestText, nextText, pal: { accent, accent2 } }.
+ */
+export function normAbyssMenu(v) {
+  const src = obj(v);
+  if (!src) return null;
+  const pal = obj(src.palette) || {};
+  return {
+    selected: src.selected === true,
+    best: abyssDepth0(src.best),
+    time: abyssTime0(src.time),
+    timeText: str(src.timeText),
+    frame: abyssFrame0(src.frame),
+    title: str(src.title),
+    isNew: src.isNew === true,
+    next: abyssDepth(src.next),
+    name: str(src.name, t('DER ABGRUND')),
+    desc: nbsp(str(src.desc)),
+    bestText: nbsp(str(src.bestText)),
+    nextText: nbsp(str(src.nextText)),
+    pal: { accent: safeColor(pal.accent) || '#b06bff', accent2: safeColor(pal.accent2) || '#c6ff4d' },
+  };
+}
+
+/**
+ * views.abyssResultModel(reward.abyss) → null (no card: no model, no valid depth – reward.abyss is null for a marked run
+ * with a broken depth and for a run booked before) | the card: { depth, depthText, time, timeText, exited, headline, best
+ * (≥ depth), bestText, prevBest, isBest, isBestText, frame, frameText, title, titleText, next (> best | null), nextText,
+ * capHit, cap, capText }.
+ */
+export function normAbyssResult(v) {
+  const src = obj(v);
+  const depth = src ? abyssDepth(src.depth) : null;
+  if (depth === null) return null;
+  const best = Math.max(depth, abyssDepth0(src.best));
+  const isBest = src.isBest === true;
+  const next = abyssDepth(src.next);
+  const hasNext = next !== null && next > best;
+  const capHit = src.capHit === true;
+  return {
+    depth,
+    depthText: str(src.depthText),
+    time: abyssTime0(src.time),
+    timeText: str(src.timeText),
+    exited: src.exited === true,
+    headline: nbsp(str(src.headline)),
+    best,
+    bestText: nbsp(str(src.bestText)),
+    prevBest: abyssDepth0(src.prevBest),
+    isBest,
+    isBestText: isBest ? nbsp(str(src.isBestText)) : '',
+    frame: abyssFrame0(src.frame),
+    frameText: nbsp(str(src.frameText)),
+    title: str(src.title),
+    titleText: nbsp(str(src.titleText)),
+    next: hasNext ? next : null,
+    nextText: hasNext ? nbsp(str(src.nextText)) : '',
+    capHit,
+    cap: int0(src.cap),
+    capText: capHit ? nbsp(str(src.capText)) : '',
+  };
+}
+
+/** pauseOptions().abyss (main.js) → null | { depth, warden (the depth boss is due or alive), best (before this run) }. */
+export function normAbyssPause(v) {
+  const src = obj(v);
+  const depth = src ? abyssDepth(src.depth) : null;
+  return depth === null ? null : { depth, warden: src.warden === true, best: abyssDepth0(src.best) };
+}
+
+/** A row of the ABGRUND board (entries[i].abyss, me.abyss: main.js) → null | { depth, time, timeText, frame }. */
+export function normAbyssRow(v) {
+  const src = obj(v);
+  const depth = src ? abyssDepth(src.depth) : null;
+  if (depth === null) return null;
+  const time = abyssTime0(src.time);
+  // 2.2 A (lead, browser check): 'm:ss' like the tile and the results card ("Tiefe 1 · 0:07", not "00:07") – every
+  // time outside the live HUD timer uses fmtDur (ARCHITECTURE §14.1)
+  return { depth, time, timeText: fmtDur(time), frame: abyssFrame0(src.frame) };
 }

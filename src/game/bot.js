@@ -7,6 +7,9 @@
 //   world.bot = { extractAt: n, extractFinal: bool }
 //   extractAt   (default CONFIG.bot.extractAt) extract at the first portal whose index ≥ n; 0 = never
 //   extractFinal (default true) always extract at the golden final portal (zone boss killed)
+//   abyssExit   2.2 A (DER ABGRUND, whose only exit is the golden portal after a depth boss): extract at the golden
+//               portal once this many depth bosses fell (k = 1: after the first), 0 = never; without it extractFinal
+//               decides (true: the first). extractAt counts for nothing there (the abyss plans no portal)
 // When the bot intends to extract it flies into the portal and holds still inside; otherwise it
 // keeps out of portals. botPortal(world) returns the decision for state 'portal' (the caller
 // applies it with chooseExtraction).
@@ -49,10 +52,15 @@ function botState(world) {
   return st;
 }
 
-/** Portal policy: does the bot want to extract through portal `pt`? */
-function wantsExtract(st, pt) {
-  const at = typeof st.extractAt === 'number' ? st.extractAt : BC.extractAt;
+/** Portal policy: does the bot want to extract through portal `pt`? (ab: world.abyss, 2.2 A) */
+function wantsExtract(st, pt, ab) {
   const fin = typeof st.extractFinal === 'boolean' ? st.extractFinal : true;
+  if (ab) {
+    if (!pt.final) return false;
+    const k = typeof st.abyssExit === 'number' ? st.abyssExit : fin ? 1 : 0;
+    return k > 0 && ab.bosses >= k;
+  }
+  const at = typeof st.extractAt === 'number' ? st.extractAt : BC.extractAt;
   if (pt.final && fin) return true;
   return at > 0 && pt.index >= at;
 }
@@ -60,7 +68,7 @@ function wantsExtract(st, pt) {
 /** Decision for state 'portal': true = EXTRAHIEREN, false = WEITERKÄMPFEN (caller applies it). */
 export function botPortal(world) {
   if (world.state !== 'portal' || world.portal === null) return false;
-  return wantsExtract(botState(world), world.portal);
+  return wantsExtract(botState(world), world.portal, world.abyss);
 }
 
 /** Distance² from the player to a hazard's segment (trail, beam). */
@@ -293,7 +301,7 @@ export function botInput(world, out) {
 
   // Portal: fly in (and hold still inside) when extracting, otherwise keep out of it.
   const pt = world.portal;
-  const portalGo = pt !== null && wantsExtract(st, pt);
+  const portalGo = pt !== null && wantsExtract(st, pt, world.abyss);
   let portalD = Infinity;
   if (pt !== null) {
     const dx = pt.x - px;

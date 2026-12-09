@@ -354,4 +354,10 @@ export default {
   'Relikt: {0}': 'Relic: {0}',
   'Neues Relikt: {0}': 'New relic: {0}',
   'Wähle es im Menü unter RELIKT.': 'Choose it in the menu under RELIC.',
+  // screens/menu.js, results.js, pause.js – 2.2 A DER ABGRUND: the fifth tile, the heat chip and RELIKT field while it
+  // is chosen, the results kicker and the pause line
+  'ENDLOS': 'ENDLESS',
+  'Heat gilt hier nicht': 'Heat does not apply here',
+  'Im Abgrund ohne Relikt': 'No relic in the Abyss',
+  'DER ABGRUND · TIEFE {0}': 'THE ABYSS · DEPTH {0}',
 };

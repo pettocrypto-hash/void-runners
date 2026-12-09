@@ -14629,3 +14629,527 @@ button.vr-char-mastery:active {
 .vr-rk-relic .vr-icon {
   font-size: 11px;
 }
+
+/* ==========================================================================
+   2.2 A DER ABGRUND (A-BAUPLAN.md §4 A2, A2-SCHNITTSTELLE.md): the menu's fifth tile, the heat chip and the
+   RELIKT field while the abyss is chosen, the results kicker and card, the pause line, the ABGRUND board of the
+   ranking and the HUD chip of an abyss run (hud.js: is-abyss, is-warden). The abyss violet #b06bff with its acid
+   green #c6ff4d (CONFIG.abyss.zone.palette); the frames of the best depth in the mastery frames' colours.
+   ========================================================================== */
+
+/* the frame colours (CONFIG.abyss.frames: bronze, silver, gold, master – the runner card's .vr-char.fr-* values) */
+.vr-abyss.fr-bronze,
+.vr-rd.is-abyss.fr-bronze,
+.vr-rab-frame.fr-bronze,
+.vr-rk-depth.fr-bronze {
+  --fr: #e09a5a;
+  --fr-rgb: 224, 154, 90;
+}
+
+.vr-abyss.fr-silver,
+.vr-rd.is-abyss.fr-silver,
+.vr-rab-frame.fr-silver,
+.vr-rk-depth.fr-silver {
+  --fr: #d5def0;
+  --fr-rgb: 213, 222, 240;
+}
+
+.vr-abyss.fr-gold,
+.vr-abyss.fr-master,
+.vr-rd.is-abyss.fr-gold,
+.vr-rd.is-abyss.fr-master,
+.vr-rab-frame.fr-gold,
+.vr-rab-frame.fr-master,
+.vr-rk-depth.fr-gold,
+.vr-rk-depth.fr-master {
+  --fr: var(--vr-gold);
+  --fr-rgb: var(--vr-gold-rgb);
+}
+
+/* The tile: not a .vr-zone – the zone tiles' min-heights and paddings of the fit levels and short screens must not
+   reach it. Portrait: a slim row across both columns under the 2 × 2 zones (≈ 47 px: ENDLOS, the name, NEU and the
+   title; the best depth with its time and the next title), on the fit levels 43 px and one line of 30 px.
+   Landscape (css/landscape.css): a third column over both zone rows. The frame is a 1 px ring beside the border
+   (--ab-ring), the choice a glow (--ab-glow): both show at once, the tile never changes its size. */
+.vr-zones.has-abyss > .vr-abyss {
+  grid-column: 1 / -1;
+}
+
+.vr-abyss {
+  --z: #b06bff;
+  --z-rgb: 176, 107, 255;
+  --z2: #c6ff4d;
+  --z2-rgb: 198, 255, 77;
+  --ab-ring: 0 0 0 0 transparent;
+  --ab-glow: 0 0 0 0 transparent;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 7px 10px 7px 13px;
+  border-radius: 14px;
+  overflow: hidden;
+  text-align: left;
+  background: linear-gradient(100deg, rgba(var(--z-rgb), 0.24), rgba(var(--z-rgb), 0.07) 55%, rgba(var(--z2-rgb), 0.07)), rgba(6, 3, 16, 0.88);
+  border: 1px solid rgba(var(--z-rgb), 0.45);
+  box-shadow: var(--ab-ring), var(--ab-glow);
+  transition: transform 0.1s ease-out;
+}
+
+.vr-abyss:active {
+  transform: scale(0.98);
+}
+
+.vr-abyss::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(var(--z), var(--z2));
+  opacity: 0.8;
+}
+
+.vr-abyss.is-selected {
+  border-color: var(--z);
+  --ab-glow: 0 0 16px rgba(var(--z-rgb), 0.5), inset 0 0 14px rgba(var(--z-rgb), 0.18);
+}
+
+.vr-abyss.is-selected::before {
+  width: 4px;
+  opacity: 1;
+}
+
+/* the frame wins the border; the choice keeps its glow and bar */
+.vr-abyss.fr-bronze,
+.vr-abyss.fr-silver,
+.vr-abyss.fr-gold,
+.vr-abyss.fr-master {
+  border-color: var(--fr);
+  --ab-ring: 0 0 0 1px var(--fr), 0 0 14px rgba(var(--fr-rgb), 0.24);
+}
+
+/* the master frame breathes (gold–cyan inside the border, opacity only – cheap to draw), like the runner card's;
+   inside, because the tile clips what overflows it */
+.vr-abyss.fr-master::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(var(--vr-cyan-rgb), 0.55), inset 0 0 14px rgba(var(--vr-gold-rgb), 0.5);
+  pointer-events: none;
+  animation: vrMasterFrame 2.8s ease-in-out infinite alternate;
+}
+
+.vr-menu.is-covered .vr-abyss.fr-master::after,
+#app.vr-idle .vr-abyss.fr-master::after {
+  animation-play-state: paused;
+}
+
+.vr-abyss-top,
+.vr-abyss-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.vr-abyss-k {
+  flex: none;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--z);
+}
+
+.vr-abyss-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vr-font-head);
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+
+.vr-abyss-new {
+  flex: none;
+  align-self: center;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  color: #0d1400;
+  background: var(--z2);
+  box-shadow: 0 0 8px rgba(var(--z2-rgb), 0.55);
+}
+
+.vr-abyss-title {
+  flex: 0 100 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #e3cbff;
+}
+
+.vr-abyss-title > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vr-abyss-title .vr-icon {
+  flex: none;
+  font-size: 11px;
+  color: var(--vr-gold);
+}
+
+.vr-abyss-sub {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #c9b8ec;
+}
+
+.vr-abyss-best {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.vr-abyss-best b {
+  font-weight: 800;
+  color: #fff;
+}
+
+.vr-abyss-best small {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.vr-abyss-best .vr-icon {
+  flex: none;
+  font-size: 11px;
+  color: var(--z);
+}
+
+.vr-abyss-best.is-desc {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vr-abyss-next {
+  flex: 0 100 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(var(--z2-rgb), 0.85);
+}
+
+/* portrait fit levels (menu.js fitHub): less padding, then one line – the name with the best depth (or the desc) */
+html:not(.vr-landscape) .vr-menu.is-tight .vr-abyss {
+  gap: 3px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-k,
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-title,
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-next {
+  display: none;
+}
+
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-top {
+  flex: none;
+  max-width: 55%;
+}
+
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-sub {
+  flex: 1 1 auto;
+}
+
+html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
+  font-size: 13px;
+}
+
+/* the heat chip while the abyss is chosen: the number stays, greyed – an abyss run plays at heat 0 and leaves it */
+.vr-heatchip.is-off {
+  background: rgba(8, 7, 24, 0.72);
+  border-color: rgba(176, 107, 255, 0.38);
+  box-shadow: none;
+}
+
+.vr-heatchip.is-off > .vr-icon {
+  color: #7a6f99;
+}
+
+.vr-heatchip.is-off .vr-heatchip-txt b {
+  color: #9aa3c4;
+}
+
+.vr-heatchip.is-off .vr-heatchip-txt > small {
+  color: #d7b8ff;
+}
+
+/* the RELIKT field while the abyss is chosen: it still opens the picker, the relic waits for the zones */
+.vr-relic-field.is-off {
+  border-color: rgba(176, 107, 255, 0.35);
+  box-shadow: none;
+}
+
+.vr-relic-field.is-off .vr-relic-v > .vr-icon,
+.vr-relic-field.is-off .vr-relic-v b {
+  opacity: 0.55;
+}
+
+.vr-relic-field.is-off .vr-relic-v small {
+  color: #d7b8ff;
+}
+
+/* results: the kicker and the card (the daily card's look, violet, with the frame of the best depth) */
+.vr-abyss-kicker {
+  color: #b06bff;
+}
+
+.vr-rd.is-abyss {
+  background: linear-gradient(100deg, rgba(176, 107, 255, 0.18), rgba(198, 255, 77, 0.04) 70%), var(--vr-panel);
+  border-color: rgba(176, 107, 255, 0.5);
+  box-shadow: var(--ab-ring, 0 0 0 0 transparent), var(--ab-glow, 0 0 0 0 transparent);
+}
+
+.vr-rd.is-abyss.is-best {
+  border-color: var(--vr-gold);
+  --ab-glow: 0 0 16px rgba(var(--vr-gold-rgb), 0.3);
+}
+
+.vr-rd.is-abyss.fr-bronze,
+.vr-rd.is-abyss.fr-silver,
+.vr-rd.is-abyss.fr-gold,
+.vr-rd.is-abyss.fr-master {
+  border-color: var(--fr);
+  --ab-ring: 0 0 0 1px var(--fr);
+}
+
+.vr-rd.is-abyss .vr-rd-top {
+  color: #e3cbff;
+}
+
+.vr-rd.is-abyss .vr-rd-top .vr-icon {
+  color: #b06bff;
+}
+
+.vr-rd.is-abyss .vr-rd-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #e3cbff;
+}
+
+.vr-rd.is-abyss .vr-rd-meta .vr-icon {
+  font-size: 12px;
+  color: #b06bff;
+}
+
+.vr-rab-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vr-rab-lines li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #d9c9f5;
+}
+
+.vr-rab-lines li > .vr-icon {
+  flex: none;
+  font-size: 13px;
+  color: #b06bff;
+}
+
+.vr-rab-title > .vr-icon {
+  color: var(--vr-gold);
+}
+
+.vr-rab-sw {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 2px solid var(--fr, #b06bff);
+  box-shadow: 0 0 6px rgba(var(--fr-rgb, 176, 107, 255), 0.5);
+}
+
+.vr-rab-next {
+  color: var(--vr-dim);
+}
+
+.vr-rab-lines .vr-rab-next > .vr-icon {
+  color: #c6ff4d;
+}
+
+.vr-rab-cap {
+  color: #ffdcae;
+}
+
+.vr-rab-lines .vr-rab-cap > .vr-icon {
+  color: var(--vr-credit);
+}
+
+/* pause: the depth of an abyss run (the daily line's look, violet); the warden's word in the HUD warning's red */
+.vr-pause-abyss {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 7px;
+  margin-top: 7px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #e3cbff;
+  background: rgba(176, 107, 255, 0.12);
+  border: 1px solid rgba(176, 107, 255, 0.45);
+}
+
+.vr-pause-abyss b {
+  color: #fff;
+}
+
+.vr-pause-abyss > .vr-icon {
+  font-size: 13px;
+  color: #b06bff;
+}
+
+.vr-pause-abyss > i {
+  font-style: normal;
+  opacity: 0.5;
+}
+
+.vr-pause-abyss.is-ahead {
+  border-color: var(--vr-gold);
+  box-shadow: 0 0 12px rgba(var(--vr-gold-rgb), 0.3);
+}
+
+.vr-pause-abyss.is-warden {
+  border-color: #ff7d96;
+  box-shadow: 0 0 12px rgba(var(--vr-red-rgb), 0.3);
+}
+
+.vr-pause-abyss .vr-pause-warden {
+  letter-spacing: 0.08em;
+  color: #ffb3c2;
+}
+
+/* ranking: four tabs (ALLZEIT, DAILY HEUTE, WOCHE, ABGRUND) in quarters – DAILY HEUTE takes a second line below
+   ≈ 350 px; the ABGRUND rows show the depth and its time in the frame of that depth instead of the points */
+.vr-rk-tabs.is-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.vr-rk-tabs.is-4 .vr-rk-tab {
+  min-width: 0;
+  padding: 0 3px;
+  font-size: 10.5px;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  text-indent: 0.02em;
+  white-space: normal;
+}
+
+.vr-rk-depth {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #f1e6ff;
+  background: rgba(176, 107, 255, 0.12);
+  border: 1px solid rgba(176, 107, 255, 0.45);
+}
+
+.vr-rk-depth.fr-bronze,
+.vr-rk-depth.fr-silver,
+.vr-rk-depth.fr-gold,
+.vr-rk-depth.fr-master {
+  border-color: var(--fr);
+  box-shadow: 0 0 8px rgba(var(--fr-rgb), 0.3);
+}
+
+/* the HUD chip in an abyss run (hud.js): the depth and the time to the next one in the abyss violet; the warden
+   (is-open is-warn is-abyss is-warden) keeps is-warn's pulse – resting in battery idle, still with reduced motion */
+.vr-pchip.is-abyss {
+  color: #eadcff;
+  background: rgba(8, 7, 24, 0.55);
+  border: 1px solid rgba(176, 107, 255, 0.55);
+}
+
+.vr-pchip.is-abyss .vr-icon {
+  color: #b06bff;
+}
+
+.vr-pchip.is-abyss.is-warden {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(176, 107, 255, 0.66), rgba(176, 107, 255, 0.3));
+  border-color: #dcbcff;
+  box-shadow: 0 0 16px rgba(176, 107, 255, 0.7);
+  text-shadow: 0 0 6px rgba(176, 107, 255, 0.9);
+}
+
+.vr-pchip.is-abyss.is-warden .vr-icon {
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-abyss.fr-master::after {
+    animation: none;
+    opacity: 0.8;
+  }
+}

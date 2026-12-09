@@ -26,6 +26,8 @@ function v3(over = {}) {
   delete p.mastery;
   delete p.weekly;
   delete p.relics;
+  delete p.abyss; // 2.2 A
+  delete p.selected.abyss;
   p.version = 3;
   return Object.assign(p, over);
 }

@@ -11,7 +11,7 @@
 import { t } from './core/i18n.js';
 
 export const CONFIG = {
-  version: '2.1.4',
+  version: '2.2.0',
 
   sim: {
     dt: 1 / 60,
@@ -1751,6 +1751,13 @@ export const CONFIG = {
       // Signal red (the free spot of the palette: ΔE ≥ 0.08 from every ship colour) with a lilac pulse trail and
       // white sparks. The user confirms name and look at the phone test.
       beacon: { name: t('Signalfeuer'), desc: t('Signalrot mit Fliederspur – vier Wochen auf Stufe 3.'), color: '#ff2200', trail: '#c6c6ff', source: 'achievement', effect: { trail: 'pulse', sparks: '#ffffff' }, bonus: { damage: 0.05, maxHp: 0.05 } },
+      // 2.2 A: the skin of the achievement „Grundberührung“ (depth 25 in DER ABGRUND). The user's rule of 09.12.2026: a
+      // small bonus, never stronger than Weltenbrecher's +10 % damage – +10 % area, a stat no achievement skin has at
+      // that size (Sternenfeuer's +15 % is a master skin). Never in the daily or the weekly (both play without meta).
+      // Deep violet is one of the few free spots of the palette left (ΔE_OK 0.092 from the nearest ship colour, ship +
+      // trail ≥ 0.2, lightness 0.506 – just over the 0.5 floor); the acid trail keeps it visible on dark ground. The user
+      // confirms name and look at the phone test.
+      abyssal: { name: t('Tiefenrausch'), desc: t('Tiefviolett mit Säurespur – für Tiefe 25.'), color: '#962da5', trail: '#c6ff4d', source: 'achievement', effect: { trail: 'pulse', sparks: '#c6ff4d' }, bonus: { area: 0.1 } },
     },
   },
 
@@ -1828,6 +1835,14 @@ export const CONFIG = {
     // 2.2 C: tier 3 of the weekly challenge in four weeks (stat weeklyTier3 = profile.weekly.tierWeeks[2]). The
     // reward is the skin Signalfeuer and never credits: the tiers already pay, and the week adds no other income.
     { id: 'weekly4', name: t('Wochenheld'), desc: t('Erreiche in vier Wochen Stufe 3 der Wochen-Herausforderung.'), stat: 'weeklyTier3', n: 4, icon: 'medal', reward: { skin: 'beacon' } },
+    // 2.2 A: the depths of DER ABGRUND (stat abyssDepth = profile.abyss.best, the deepest depth reached). The rewards
+    // are titles, the frames of CONFIG.abyss.frames (derived from the best depth, never stored) and at depth 25 the
+    // skin Tiefenrausch – never credits (PLAN-2.2.md §6, decision 2: the abyss pays like a zone-4 run, not more).
+    { id: 'abyss5', name: t('Erster Abstieg'), desc: t('Erreiche Tiefe 5 im Abgrund.'), stat: 'abyssDepth', n: 5, icon: 'down', reward: { title: t('Taucher') } },
+    { id: 'abyss10', name: t('Tiefenmesser'), desc: t('Erreiche Tiefe 10 im Abgrund.'), stat: 'abyssDepth', n: 10, icon: 'down', reward: { title: t('Tiefgänger') } },
+    { id: 'abyss15', name: t('Lichtlos'), desc: t('Erreiche Tiefe 15 im Abgrund.'), stat: 'abyssDepth', n: 15, icon: 'down', reward: { title: t('Schattenläufer') } },
+    { id: 'abyss20', name: t('Bodenlos'), desc: t('Erreiche Tiefe 20 im Abgrund.'), stat: 'abyssDepth', n: 20, icon: 'down', reward: { title: t('Abgrundläufer') } },
+    { id: 'abyss25', name: t('Grundberührung'), desc: t('Erreiche Tiefe 25 im Abgrund.'), stat: 'abyssDepth', n: 25, icon: 'down', reward: { skin: 'abyssal' } },
   ],
 
   // In-app products (PurchaseService ids). Mock until a store adapter exists (Capacitor, README). The
@@ -2061,6 +2076,71 @@ export const CONFIG = {
       },
     },
   ],
+
+  // ---------------------------------------------------------------------------
+  // 2.2 A: DER ABGRUND (PLAN-2.2.md §1, ARCHITECTURE.md §39) – the endless mode of every player who beat TEMPEST
+  // (profile.zoneBest[3].cleared). src/game/abyss.js runs it. No planned portals and no zone boss: an abyss clock
+  // counts the depths (it stands while a depth boss lives), and the end of every `block`-th depth brings a depth boss;
+  // its golden portal is the only way out. The run is a normal run with the shop at the values of ION-STURM at heat 0
+  // (world.mods = heatMods(zones[3], 3, 0)) – no heat, no relic, no zone (zoneBest, the zone unlock and the zone
+  // achievements never count it). Every value here can be tuned; the user judges the difficulty at the phone test
+  // (PLAN-2.2.md §6, decision 7).
+  //   every / block  s of the abyss clock per depth; a depth boss at the end of every block-th depth. SERVER-COUPLED:
+  //                  the leaderboard's judge (ranking.js checkAbyssRun) reads both – after the first deploy of
+  //                  worker v2 only ever looser (a longer `every` would refuse honest runs of older versions)
+  //   zone           world.zone of an abyss run: the enemies of all four zones mixed (the mean of their mixes, FUNKE
+  //                  and WEBER half as often as in ION-STURM), no zone boss, no storm of its own (stormFrom). Only
+  //                  the fields the game reads from world.zone – the multipliers come from zones[3]
+  //   curve / late   per depth after the 4th (n = depth − after): horde HP × hp^n, damage × damage^n, spawn rate ×
+  //                  rate^n (≤ rateMax), alive enemies × alive^n (≤ aliveMax, never over maxAlive and the pool), speed
+  //                  × speed^n (≤ speedMax); after depth late.after also × late.hp / late.damage per depth (keeps
+  //                  record runs near an hour). No overtime in the abyss: the depths are its overtime
+  //   maxAlive       a knob for old phones (the engine's own limit stays limits.enemies − 20)
+  //   bosses / boss  the depth boss of block b: bosses[(b − 1) % 4] at zone 4's 2.1.2 boss values (mods.bossHp,
+  //                  bossRate, bossDamage), its HP × (1 + boss.hp × (b − 1)), its pattern rate × (1 + boss.rate ×
+  //                  (b − 1)), its damage × (1 + boss.damage × (b − 1)); it waits for a free boss slot
+  //   mini           a mini-boss at the start of every depth but the first of a block; its repeat step (hpRepeat /
+  //                  dmgRepeat) is min(mini-bosses so far, repMax), times the depth's HP and damage factors
+  //   stormFrom      ION-STURM's storm (zones[3].storm) from this depth on, at full strength
+  //   creditCap      the credits a run can bank – what a strong zone-4 run at heat 0 banks (578–613 measured, full
+  //                  shop, extracted): the abyss never pays more than a normal run (decision 2). The sim enforces it
+  //                  at every credit source; at the cap no coin drops and no credit card
+  //   pay            × every credit as it is banked (world.mods.pay, like the daily's runPay and the weekly's pay):
+  //                  the first block plays at zone 4's values for 10 minutes, so without it the way out after the
+  //                  first depth boss paid a player with half a shop 0.82 × what zone 4 pays a minute
+  //   frames         the frame a depth earns (the mastery frames, CONFIG.mastery.frames ids)
+  //   music          one zone track per block, in turn (main.js)
+  // Starting values measured with an emulation of the abyss (W, 09.12.2026: full shop + the strongest skin, honest
+  // bot, 90 runs: median depth 16, P90 25, depth 25 in 10 %; half a shop: median 10). The built mode, measured with
+  // tools/balance/abyss.mjs (A1, 09.12.2026; A-MESSUNG.md): with repMax 2, late from depth 26 and no pay factor the
+  // full shop reached P90 28 and depth 25 in 18 %, half a shop a median of 13, and its way out after the first depth
+  // boss paid 0.70 × zone 4 a minute – hence tougher mini-bosses from depth 5 on (repMax 3), the steep step from
+  // depth 22 on (late.after 21) and pay 0.7.
+  abyss: {
+    every: 120,
+    block: 5,
+    zone: {
+      id: 'abyss',
+      name: t('DER ABGRUND'),
+      palette: { bg: '#04010a', grid: '#24113f', accent: '#b06bff', accent2: '#c6ff4d' },
+      mix: { glitch: 0.8, brute: 1.2, dasher: 1.1, shooter: 1.0, splitter: 1.1, funke: 0.4, weber: 0.55 },
+      mixAs: { funke: 'glitch', weber: 'dasher' },
+      boss: null,
+      storm: null,
+      music: 'zone4',
+    },
+    curve: { after: 4, hp: 1.2, damage: 1.08, rate: 1.05, rateMax: 1.6, alive: 1.02, aliveMax: 1.1, speed: 1.02, speedMax: 1.2 },
+    late: { after: 21, hp: 1.35, damage: 1.15 },
+    maxAlive: 480,
+    bosses: ['boss1', 'boss2', 'boss3', 'boss4'],
+    boss: { hp: 0.5, rate: 0.1, damage: 0.25 },
+    mini: { repMax: 3 },
+    stormFrom: 16,
+    creditCap: 600,
+    pay: 0.7,
+    frames: { 5: 'bronze', 10: 'silver', 15: 'gold', 20: 'master' },
+    music: ['zone1', 'zone2', 'zone3', 'zone4'],
+  },
 
   // ---------------------------------------------------------------------------
   // 2.0 Phase 5: special abilities (src/game/abilities.js; every player has level 1, the shop's SPEZIAL

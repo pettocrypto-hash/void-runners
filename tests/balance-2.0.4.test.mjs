@@ -25,14 +25,18 @@ test('2.0.4: the one-time rewards of a first run and of the first days are about
   assert.ok(pay(FIRST_RUN) <= 2000, `the ten achievements of a first run pay ${pay(FIRST_RUN)} credits (2.0.3: 3.750)`);
   assert.ok(pay(FIRST_DAYS) <= 7000, `the chain of the first days pays ${pay(FIRST_DAYS)} credits (2.0.3: 11.900)`);
   // every achievement still pays credits – except the 2.2 relic ones: a title, never credits (PLAN-2.2.md §2), and
-  // the 2.2 C weekly one: its skin, never credits (the tiers already pay); the skins of the boss chain stay
+  // the 2.2 C weekly one: its skin, never credits (the tiers already pay), and the 2.2 A abyss ones: a title or, at
+  // depth 25, the skin – never credits (PLAN-2.2.md §1); the skins of the boss chain stay
   const SKIN_ONLY = ['weekly4'];
+  const isAbyss = (a) => a.stat === 'abyssDepth';
   for (const a of CONFIG.achievements) {
     if (a.relic) assert.ok(!('credits' in a.reward) && typeof a.reward.title === 'string' && a.reward.title !== '', `${a.id}: a title only`);
+    else if (isAbyss(a)) assert.ok(Object.keys(a.reward).length === 1 && ((typeof a.reward.title === 'string' && a.reward.title !== '') || a.reward.skin === 'abyssal'), `${a.id}: a title or the abyss skin only`);
     else if (SKIN_ONLY.includes(a.id)) assert.deepEqual(Object.keys(a.reward), ['skin'], `${a.id}: a skin only`);
     else assert.ok(a.reward.credits >= 100, `${a.id}: ${a.reward.credits}`);
   }
-  assert.deepEqual(CONFIG.achievements.filter((a) => !a.relic && !('credits' in a.reward)).map((a) => a.id), SKIN_ONLY, 'no other achievement without credits');
+  assert.deepEqual(CONFIG.achievements.filter((a) => !a.relic && !isAbyss(a) && !('credits' in a.reward)).map((a) => a.id), SKIN_ONLY, 'no other achievement without credits');
+  assert.deepEqual(CONFIG.achievements.filter(isAbyss).map((a) => a.n), [5, 10, 15, 20, 25], 'the abyss ladder');
   assert.deepEqual(['boss4', 'funke500', 'allBosses'].map((id) => ach(id).reward.skin), ['stormrider', 'glitch', 'worldbreaker']);
   // goals unchanged (only reward.credits moved)
   assert.deepEqual(

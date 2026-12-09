@@ -99,7 +99,7 @@ Zusätzlich zu den Angaben oben (Quelle: `docs/rangliste/play-datensicherheit.md
 |---|---|---|---|---|---|
 | Personenbezogene Daten → **Name** | öffentlicher Spielername (ein selbst gewählter Nickname zählt bei Google als „Name“) | ja | nein¹ | ja (nur mit Rangliste) | Funktionen der App; Betrugsprävention, Sicherheit und Compliance; Kontoverwaltung |
 | Personenbezogene Daten → **Nutzer-IDs** | Spieler-ID | ja | nein¹ | ja (nur mit Rangliste) | Funktionen der App; Betrugsprävention, Sicherheit und Compliance; Kontoverwaltung |
-| **App-Aktivitäten → Andere Aktionen** | Ergebnisse der Runs (Punkte, Zeit, Kills, Level, Zone, Runner, Heat; seit 2.2 auch Woche, Mutatoren, Relikt) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
+| **App-Aktivitäten → Andere Aktionen** | Ergebnisse der Runs (Punkte, Zeit, Kills, Level, Zone, Runner, Heat; seit 2.2 auch Woche, Mutatoren, Relikt, Tiefe im Abgrund) | ja | nein¹ | ja | App-Funktionen; Betrugsprävention |
 | **Geräte- oder andere IDs** | Hash des zufälligen Geräteschlüssels (App-eigene ID) | ja | nein¹ | – (der Typ bleibt wegen AdMob „erforderlich“) | beim Erheben zusätzlich „Funktionen der App“; die AdMob-Zwecke und das Teilen bleiben wie oben |
 
 ¹ Cloudflare arbeitet als Dienstleister in unserem Auftrag. Das gilt bei Google Play nicht als „Teilen“.

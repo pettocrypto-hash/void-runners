@@ -362,8 +362,8 @@ export function createUI(root, options) {
     hidePortal() {
       portal.hide();
     },
-    showBossBanner(name, kind, title) {
-      banner.show(name, kind, title);
+    showBossBanner(name, kind, title, kicker) {
+      banner.show(name, kind, title, kicker);
     },
     /**
      * Stage 4: "EVOLUTION!" fusion banner (base weapon icon → evolved icon, both names, gold), ~2.2 s,

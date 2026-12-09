@@ -204,4 +204,14 @@ export default {
   'Überlebe {0} oder extrahiere ab Portal {1}': 'Survive {0} or extract from portal {1} on',
   'beliebig viele Versuche': 'unlimited attempts',
   'schon erhalten': 'already received',
+  // meta/views.js, meta/progression.js – 2.2 A DER ABGRUND (the menu's tile, the results card, the unlock note)
+  'Tiefe {0}': 'Depth {0}',
+  'Beste Tiefe {0}': 'Best depth {0}',
+  'Neue beste Tiefe!': 'New best depth!',
+  'Endlos – wie tief kommst du?': 'Endless – how deep can you go?',
+  'Ausgestiegen in Tiefe {0}': 'Exited at depth {0}',
+  'Gefallen in Tiefe {0}': 'Fell at depth {0}',
+  'Nächster Titel bei Tiefe {0}': 'Next title at depth {0}',
+  'DER ABGRUND ist offen': 'THE ABYSS is open',
+  'Credit-Grenze erreicht ({0})': 'Credit limit reached ({0})',
 };

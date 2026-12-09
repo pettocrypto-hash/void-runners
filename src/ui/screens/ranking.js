@@ -21,10 +21,15 @@
 // entries[i].relic (optional, from the server's v2 rows: a relic id, or { id, name, icon, color }) → a small relic
 // mark in the row's sub line, named from CONFIG.relics. model.error 'plan' (the server plays another weekly plan
 // than this app) says so instead of „not reachable".
+// 2.2 A DER ABGRUND (A2-SCHNITTSTELLE.md §4): a fourth board ('abyss', ABGRUND – after the unlock, at api 2) → four tabs
+// in quarters (is-4); its note gets the info symbol (not a fair board). On that board entries[i].abyss and me.abyss
+// ({ depth, time, frame }, main.js from the score; models.normAbyssRow) replace the points: „Tiefe 14 · 31:20" in the
+// frame of that depth, no zone (always zone 4's ground), and the own line „Platz 3 von 120 · Tiefe 14 · 31:20". A row
+// whose depth the app cannot read is left out (never a raw score or „undefined").
 import { icon } from '../icons.js';
 import { esc, fmtInt } from '../dom.js';
 import { characterColor, characterName, getConfig, zoneName } from '../data.js';
-import { normRelicMark, relicId } from '../models.js';
+import { normAbyssRow, normRelicMark, relicId } from '../models.js';
 import { checkName, NAME_MAX } from '../../meta/ranking.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { accentStyle, backHtml, backSquareHtml, createShell, sheetHtml } from './shell.js';
@@ -88,6 +93,28 @@ function rowHtml(e, mine) {
   );
 }
 
+const ABYSS_BOARD = 'abyss'; // 2.2 A: the ABGRUND board's id (main.js rankingBoards)
+
+/** 2.2 A: 'Tiefe 14 · 31:20' of a normalized abyss part (models.normAbyssRow). */
+const depthText = (a) => t('Tiefe {0} · {1}', fmtInt(a.depth), a.timeText);
+
+/**
+ * 2.2 A: a row of the ABGRUND board – the depth and its time in the frame of that depth instead of the points, the
+ * runner without a zone. '' for a row without a readable depth (entries[i].abyss missing or broken): it is left out.
+ */
+export function abyssRowHtml(e, mine) {
+  const a = e && typeof e === 'object' ? normAbyssRow(e.abyss) : null;
+  if (!a) return '';
+  const rank = Number.isInteger(e.rank) && e.rank >= 1 ? e.rank : 0; // a rank the app cannot read: „–“
+  const c = characterColor(e.characterId) || '#3ef6ff';
+  return (
+    `<li class="vr-rk-row is-abyss${medal(rank)}${mine ? ' is-me' : ''}" style="--c:${c}">` +
+    `<span class="vr-rk-rank">${rank >= 1 && rank <= 3 ? icon('crown', null, { glow: false }) : ''}<b>${rank ? fmtInt(rank) : '–'}</b></span>` +
+    `<span class="vr-rk-name"><b>${esc(typeof e.name === 'string' ? e.name : '')}</b><small><i class="vr-rk-dot" aria-hidden="true"></i>${esc(characterName(e.characterId) || '')}</small></span>` +
+    `<span class="vr-rk-depth${a.frame ? ' fr-' + a.frame : ''}">${esc(depthText(a))}</span></li>`
+  );
+}
+
 export function createRanking(layer, ctx) {
   const shell = createShell(layer, ctx, { cls: 'vr-sheet vr-rank', label: t('Rangliste') });
   const root = shell.root;
@@ -127,6 +154,12 @@ export function createRanking(layer, ctx) {
     const list = Array.isArray(m.entries) ? m.entries : [];
     if (!list.length) return `<div class="vr-shop-empty">${t('Noch keine Einträge – sei die oder der Erste!')}</div>`;
     const myName = m.me && m.me.name;
+    if (m.board === ABYSS_BOARD) {
+      // 2.2 A: depth and time instead of the points; a row without a readable depth is left out
+      const rows = list.map((e) => abyssRowHtml(e, !!(myName && e && e.name === myName))).filter(Boolean);
+      if (!rows.length) return `<div class="vr-shop-empty">${t('Noch keine Einträge – sei die oder der Erste!')}</div>`;
+      return `<ol class="vr-rk-list">${rows.join('')}</ol>`;
+    }
     return `<ol class="vr-rk-list">${list.map((e) => rowHtml(e, myName && e.name === myName)).join('')}</ol>`;
   }
 
@@ -136,7 +169,11 @@ export function createRanking(layer, ctx) {
     let line;
     if (me.error) line = errText(me.error); // the own rank could not be read (a 429, offline): not „no run yet“
     else if (!me.rank) line = t('Noch kein gewerteter Run');
-    else if (me.rank === 1) line = t('Platz 1 von {0} · {1} Punkte', fmtInt(me.total), fmtInt(me.best));
+    else if (m.board === ABYSS_BOARD) {
+      // 2.2 A: „Platz 3 von 120 · Tiefe 14 · 31:20" – no points, no gap (a score's distance means nothing there)
+      const a = normAbyssRow(me.abyss);
+      line = t('Platz {0} von {1}', fmtInt(me.rank), fmtInt(me.total)) + (a ? ' · ' + depthText(a) : '');
+    } else if (me.rank === 1) line = t('Platz 1 von {0} · {1} Punkte', fmtInt(me.total), fmtInt(me.best));
     else {
       line = t('Platz {0} von {1} · {2} Punkte', fmtInt(me.rank), fmtInt(me.total), fmtInt(me.best));
       if (me.gapUp) line += ' · ' + t('noch {0} bis Platz {1}', fmtInt(me.gapUp), fmtInt(me.rank - 1));
@@ -151,7 +188,7 @@ export function createRanking(layer, ctx) {
   function listHtml(m) {
     const boards = Array.isArray(m.boards) ? m.boards : [];
     const tabs = boards.length > 1
-      ? `<div class="vr-rk-tabs${boards.length > 2 ? ' is-3' : ''}" role="tablist">` +
+      ? `<div class="vr-rk-tabs${boards.length > 3 ? ' is-4' : boards.length > 2 ? ' is-3' : ''}" role="tablist">` +
         boards.map((b) => `<button type="button" role="tab" class="vr-rk-tab${b.id === m.board ? ' is-on' : ''}" data-board="${esc(b.id)}" aria-selected="${b.id === m.board}">${esc(b.label)}</button>`).join('') +
         '</div>'
       : '';

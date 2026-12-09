@@ -38,6 +38,7 @@
 import { CONFIG } from '../config.js';
 import { t } from '../core/i18n.js';
 import { runPassXp } from './battlepass.js';
+import { FRAME_TEXT } from './frames.js';
 import { MAX_MASTERY_XP } from './profile.js';
 
 const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -236,12 +237,6 @@ export function masteryTitle(name, rank) {
 }
 
 // what each frame is called on the ladder; 'master' is the animated one (menu only, it rests in battery idle)
-const FRAME_TEXT = {
-  bronze: () => t('Kartenrahmen Bronze'),
-  silver: () => t('Kartenrahmen Silber'),
-  gold: () => t('Kartenrahmen Gold'),
-  master: () => t('Animierter Meister-Rahmen'),
-};
 
 // --- part 2: trail styles ------------------------------------------------------------------------
 // A runner unlocks trail styles with its level (CONFIG.mastery.trails[id] = { level: style }). The player picks

@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
 import { buildRules } from '../src/game/rules.js';
+import { ABYSS_MARKERS } from '../src/meta/abyss.js';
 import { PROFILE_VERSION, defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { countAffordable, countAffordableAbilities } from '../src/meta/shop.js';
 import { parseCss } from './css-cascade.mjs';
@@ -905,4 +906,30 @@ test('relics (2.2) and the weekly challenge (2.2 C), the global leaderboard: que
   // fallbackSummary as getRunSummary: a weekly run names its week and mutators and never a relic (its rules are the
   // mutators'), any other run its relic
   assert.match(mainFn(src, 'fallbackSummary'), /\n {2}if \(isObj\(w\.weekly\)\) \{\n {4}s\.weekly = [^\n]+\n {4}s\.mutators = [^\n]+\n {2}\} else if \(w\.rules && typeof w\.rules\.id === 'string' && w\.rules\.id\) s\.relic = w\.rules\.id;\n/);
+});
+
+// --- 2.2 A: DER ABGRUND (tests/abyss-app.test.mjs plays it; here: its one way to the board) -------------------------
+
+test('abyss (2.2 A, the global leaderboard): onlinePath judges any abyss marker first – the fields of abyss.ABYSS_MARKERS, before the relic and week checks – and fallbackSummary keeps the abyss markers; without main.js’s abyss module a normal run goes over v1 exactly as before', () => {
+  const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const path = mainFn(src, 'onlinePath');
+  // written out (tests/weekly-app.test.mjs runs onlinePath on its own, with weekPlan, RELIC_LIMITS and isObj alone)
+  const list = /\n {2}if \(\[([^\]\n]*)\]\.some\(set\)\) \{\n/.exec(path);
+  assert.ok(list, 'onlinePath asks for any abyss marker');
+  assert.deepEqual(list[1].split(',').map((x) => x.trim().replace(/^'|'$/g, '')), [...ABYSS_MARKERS], 'the same fields as meta/abyss.js');
+  for (const later of ["const relic = set('relic')", 'if (weekly) {', 'RELIC_LIMITS']) assert.ok(list.index < path.indexOf(later), `before ${later}`);
+  const fb = mainFn(src, 'fallbackSummary');
+  for (const line of ['s.abyss = ab.depth;', 's.abyssBosses = ab.bosses;', 's.abyssCap = ab.capHit === true;', 'if (ab.dev === true) s.abyssDev = true;']) assert.ok(fb.includes(line), line);
+  // main.js without its abyss module (metaCall answers undefined): the menu, a normal run and its way to the board as before
+  const lb = { 'voidrunners.lbId': JSON.stringify({ key: 'k'.repeat(43), playerId: 'player-1', name: 'TESTER' }) };
+  const f = start({ scenario: 'abyss', url: 'http://localhost:5173/?lb=http://127.0.0.1:9', scores: { status: 200, body: { boards: {} }, hold: true }, net: {}, spyMenu: true, broken: './meta/abyss.js', storage: { ...save(), ...lb }, steps: ['tile', 'normal', 'die', 'wait:1000'] });
+  const [tile, started] = f.looks;
+  assert.equal(tile.ui.menu, null, 'no abyss tile');
+  assert.equal(started.scene, 'run');
+  assert.equal(started.abyss, null, 'a normal run');
+  const last = f.looks[f.looks.length - 1];
+  assert.equal(booked(f.storage).stats.runs, 6, 'the run is booked');
+  assert.equal(last.scorePosts, 1, 'sent over v1');
+  assert.equal(JSON.parse(f.storage['voidrunners.lbOutbox'] || '[]').length, 1, 'held in the v1 outbox (the post is never answered)');
+  assert.deepEqual(JSON.parse(f.storage['voidrunners.lbOutbox2'] || '[]'), [], 'nothing for /v2');
 });

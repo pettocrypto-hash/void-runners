@@ -27,7 +27,16 @@
 //                                                     run credited something and was not doubled yet
 //                 // 2.2 relics (meta/relics.js)
 //                 relic: relicId | null              the relic the run wore (relics.runRelicOf: never a daily),
-//                 relicsUnlocked: [{ id, name, icon, color }] }   relics this result unlocked (their achievement)
+//                 relicsUnlocked: [{ id, name, icon, color }],   relics this result unlocked (their achievement)
+//                 // 2.2 A DER ABGRUND (meta/abyss.js)
+//                 abyss: null | { depth, time, best, prevBest, isBest, exited, frame, title, next, capHit, cap }   an
+//                                                     abyss run: its depth and time (s, whole), the best depth after
+//                                                     it and before, isBest (a new deepest depth), exited (through a
+//                                                     golden portal), the frame / title / next title depth of the best
+//                                                     depth (abyssFrame, abyssTitle, abyssNext), capHit (the run hit
+//                                                     CONFIG.abyss.creditCap: summary.abyssCap or kept above it), cap,
+//                 abyssUnlocked: boolean }            this result opened the abyss (TEMPEST beaten for the first time:
+//                                                     zoneBest[3].cleared) – with the note 'DER ABGRUND ist offen'
 //   runBooked(profile, runId) → boolean   2.0: the run is among the booked ones (lastRunId or the ring
 //        profile.recentRunIds) – main.js never continues a kept run that another window booked
 //   applyAdDouble(profile, reward, { ad = true }?) → { ok, credits, balance, achievements }
@@ -103,6 +112,17 @@
 //   records, missions, mastery, pass, achievements and the zone unlock count as for the daily. Its tiers are paid by
 //   recordWeekly before the achievements (reward.weekly, booked in bonusCredits); CREDITS VERDOPPELN and the booster
 //   act on reward.credits only – the run's own credits, never the tier reward.
+// - 2.2 A DER ABGRUND: an abyss run is any summary with an abyss marker (meta/abyss.js hasAbyssMarker: abyss,
+//   abyssBosses, abyssCap, abyssDev or depth with a value), neither daily nor weekly (their flags win). Review L-A1: the
+//   rules below hold for every marked summary, valid or not – one with a broken depth fails closed instead of passing as
+//   a zone-4 run. The run banks at most CONFIG.abyss.creditCap (the sim caps it already; this is the second line of
+//   defence – kept, the record and stats.creditsEarned see the capped value); heat stays like the daily (heatCap null, no
+//   heat notes); no zone unlock and no zoneBest (the abyss is no zone: a 40-minute run would else be ION-STURM's best
+//   time); no relic (the sim wears none). Stats, records, missions (but zoneExtractions, missions.js), mastery, pass,
+//   collection and achievements count. Only a valid depth (abyss.isAbyssSummary: summary.abyss a whole depth ≥ 1) is
+//   recorded: recordAbyss books depth, time and exit before the achievements (stat abyssDepth) and sets reward.abyss –
+//   without one reward.abyss stays null. A run that sets zoneBest[3].cleared for the first time opens the abyss:
+//   reward.abyssUnlocked and a note (kind 'info', icon 'down').
 // - lastRunId = summary.runId (2.0: also the newest entry of recentRunIds), updatedAt = now, lastSeenAt
 //   follows.
 import { CONFIG } from '../config.js';
@@ -118,6 +138,7 @@ import { syncMasterSkins } from './cosmetics.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { addRelicWin, relicActiveIn, relicMark, runRelicOf, unlockedRelics } from './relics.js';
+import { abyssCreditCap, abyssFrame, abyssNext, abyssTitle, abyssUnlocked, hasAbyssMarker, isAbyssSummary, recordAbyss } from './abyss.js';
 import { grantReward } from './rewards.js';
 import { recordWeekly } from './weekly.js';
 import { isWeekKey } from './weekplan.js';
@@ -220,6 +241,29 @@ export function heatInfo(heat) {
   };
 }
 
+/** 2.2 A: the note of the run that opened the abyss (outside applyRunResult: there `t` is the time). */
+function abyssOpenNote() {
+  return { text: t('DER ABGRUND ist offen'), kind: 'info', icon: 'down' };
+}
+
+/** 2.2 A: RunReward.abyss from recordAbyss – what the best depth earns, and whether the run hit the credit cap. */
+function abyssReward(rec, summary, keptRaw, cap) {
+  if (!rec) return null;
+  return {
+    depth: rec.depth,
+    time: rec.time,
+    best: rec.best,
+    prevBest: rec.prevBest,
+    isBest: rec.isBest,
+    exited: rec.exited,
+    frame: abyssFrame(rec.best),
+    title: abyssTitle(rec.best),
+    next: abyssNext(rec.best),
+    capHit: summary.abyssCap === true || keptRaw > cap,
+    cap,
+  };
+}
+
 function keptCredits(s) {
   if (typeof s.creditsKept === 'number' && Number.isFinite(s.creditsKept)) return count(s.creditsKept, MAX_CREDITS);
   const r = Number(s.retention);
@@ -319,6 +363,8 @@ export function applyRunResult(profile, summary, opts) {
     adDouble: { available: false, credits: 0, done: false },
     relic: null, // 2.2: the relic the run wore (results mark) | null
     relicsUnlocked: [], // 2.2: relics this result unlocked: [{ id, name, icon, color }]
+    abyss: null, // 2.2 A: an abyss run's depth, best and what the best depth earns (abyssReward)
+    abyssUnlocked: false, // 2.2 A: this result opened DER ABGRUND (TEMPEST beaten for the first time)
   };
   if (!isObj(profile) || !isObj(summary)) return reward;
   const runId = normalizeRunId(summary.runId);
@@ -343,7 +389,16 @@ export function applyRunResult(profile, summary, opts) {
   const daily = summary.daily === true;
   // 2.2 C: a weekly run – the daily flag wins (a run is never both); heat, notes and dailyRuns as below
   const weekly = !daily && isWeekKey(summary.weekly);
-  const kept = keptCredits(summary);
+  // 2.2 A: an abyss run – never a daily or a weekly one (their flags win); it banks at most the abyss's credit cap,
+  // whatever the summary says (the sim caps it already: the second line of defence). Review L-A1: any abyss marker
+  // makes it one, also with a broken depth (NaN, 0, '11', a depth field alone): the cap, the heat rule and the zone and
+  // relic skips never hang on a valid depth – only the record does (abyssDepthOk)
+  const abyss = !daily && !weekly && hasAbyssMarker(summary);
+  const abyssDepthOk = abyss && isAbyssSummary(summary);
+  const keptRaw = keptCredits(summary);
+  const cap = abyss ? abyssCreditCap() : 0;
+  const kept = abyss ? Math.min(keptRaw, cap) : keptRaw;
+  const abyssBefore = abyssUnlocked(profile);
   const time = seconds(summary.time);
   const bossKilled = summary.bossKilled === true || summary.zoneCleared === true;
   const zi = Number(summary.zoneIndex);
@@ -366,15 +421,17 @@ export function applyRunResult(profile, summary, opts) {
   // heat
   const bossDone = summary.zoneCleared === true || summary.bossKilled === true; // 2.1.3: heat needs the zone boss
   // 2.2 C: a weekly run plays at heat 0 like the daily and keeps the profile's heat like it
-  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily || weekly, zoneIndex, bossDone);
-  reward.heatCap = daily || weekly || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
+  // 2.2 A: so does an abyss run (it plays at ION-STURM's heat 0, game/world.js)
+  reward.heatAfter = nextHeat(heatBefore, extracted ? 'extracted' : 'dead', daily || weekly || abyss, zoneIndex, bossDone);
+  reward.heatCap = daily || weekly || abyss || zoneIndex < 0 ? null : zoneHeatMax(zoneIndex);
   profile.heat = reward.heatAfter;
   profile.bestHeat = Math.max(clampHeat(profile.bestHeat), reward.heatAfter);
 
   // zone unlock (only from a zone the player had access to: a daily run elsewhere skips nothing)
   const had = zonesUnlockedOf(profile);
   profile.zonesUnlocked = had;
-  if (bossKilled && zoneIndex >= 0 && zoneIndex < had) {
+  // 2.2 A: never from the abyss – its depth bosses are no zone boss of a zone
+  if (!abyss && bossKilled && zoneIndex >= 0 && zoneIndex < had) {
     const next = Math.min(Math.max(1, CONFIG.zones.length), zoneIndex + 2);
     if (next > had) {
       profile.zonesUnlocked = next;
@@ -417,8 +474,8 @@ export function applyRunResult(profile, summary, opts) {
     }
   }
 
-  // per-zone bests
-  if (zoneIndex >= 0) {
+  // per-zone bests (2.2 A: not for an abyss run – it is no zone; its own record is profile.abyss)
+  if (!abyss && zoneIndex >= 0) {
     if (!Array.isArray(profile.zoneBest)) profile.zoneBest = [];
     const blank = () => ({ time: 0, credits: 0, cleared: false, extractions: 0, extractHeat: 0 });
     while (profile.zoneBest.length <= zoneIndex) profile.zoneBest.push(blank());
@@ -430,12 +487,17 @@ export function applyRunResult(profile, summary, opts) {
     zb.extractions = Math.min(MAX_COUNT, count(zb.extractions) + (extracted ? 1 : 0));
     zb.extractHeat = Math.max(count(zb.extractHeat), extracted ? clampHeat(summary.heat) : 0);
   }
+  // 2.2 A: TEMPEST beaten for the first time opens the abyss (abyss.abyssUnlocked reads zoneBest[3].cleared)
+  reward.abyssUnlocked = !abyssBefore && abyssUnlocked(profile);
 
   // stage 3: missions, daily, collection, pass, achievements (after stats, records and collection)
   reward.missions = applyRunToMissions(profile, summary, t);
   if (daily) reward.daily = recordDaily(profile, summary, t);
   // 2.2 C: board and tiers of the week, before the achievements (Wochenheld counts tierWeeks)
   if (weekly) reward.weekly = recordWeekly(profile, summary, t);
+  // 2.2 A: depth, time and exit of an abyss run, before the achievements (stat abyssDepth: its titles and the skin) –
+  // only with a valid depth; a marked summary without one keeps reward.abyss null (review L-A1)
+  if (abyssDepthOk) reward.abyss = abyssReward(recordAbyss(profile, summary), summary, keptRaw, cap);
   reward.collectionNew = updateCollection(profile, summary);
   // 2.1: mastery XP for the run's runner and the weapons held at its end – once per run (a booked run id
   // never gets here again), from the summary alone: no ad, booster or purchase adds to it
@@ -447,7 +509,7 @@ export function applyRunResult(profile, summary, opts) {
   if (runXp > 0) addPassXp(profile, runXp, t);
   // 2.2 relics (PLAN-2.2.md §2): the win – an extraction after the zone boss, where the relic acts – before the
   // achievements, so its title comes with this run. A booked run id returned above: nothing counts twice.
-  const relic = runRelicOf(summary);
+  const relic = abyss ? null : runRelicOf(summary); // 2.2 A: the abyss wears no relic (game/world.js)
   if (relic !== null) {
     reward.relic = relic;
     if (extracted && bossDone && summary.abandoned !== true && relicActiveIn(relic, zoneIndex)) addRelicWin(profile, relic);
@@ -488,7 +550,9 @@ export function applyRunResult(profile, summary, opts) {
   // 2.1: an extraction that the zone's heat cap kept from raising heat says why – the next zone is the way up.
   // 2.1 review: so does a death above the cap – the results show the run's heat and „Heat bleibt 8“, and
   // without the reason that read like a bug (heatCapText is null wherever a death costs heat as ever)
-  if (!daily && !weekly && reward.heatAfter === heatBefore) {
+  // 2.2 A: the run that opened the abyss says so – no zone opens after ION-STURM, so nothing else would
+  if (reward.abyssUnlocked) reward.notes.push(abyssOpenNote());
+  if (!daily && !weekly && !abyss && reward.heatAfter === heatBefore) {
     // 2.1.3: the cap's reason first (beating the boss would not help there), else the missing boss
     const capText = heatCapText(heatBefore, zoneIndex) || (extracted ? heatBossText(bossDone) : null);
     if (capText) reward.notes.push({ text: capText, kind: 'info', icon: 'heat' });

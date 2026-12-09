@@ -7,6 +7,8 @@
 // Stage 2: portal indicator (open → "PORTAL 0:14", red + pulse in the last CONFIG.portal.warnAt s,
 // gold for the final portal; closed → subtle "Portal 0:23" until world.nextPortalAt) and the boss
 // bar from world.bossBar (name, phase pips, HP with a lagging damage chunk; hidden when null).
+// 2.2 A (DER ABGRUND): in an abyss run (world.abyss) the same chip shows „TIEFE 7" and the time to the next depth, or
+// „WÄCHTER" while the depth boss is due or alive; the golden portal after it shows as a portal (A2-SCHNITTSTELLE.md §5).
 //
 // Stage 4 (§15.4/§15.6): combo milestones 25/50/100/200/300/500/1000 pop a word at the combo
 // counter ("IM FLUSS!") with a subtle scale and onSfx('combo', index) – only the highest milestone a
@@ -23,7 +25,7 @@
 // apart from number→string conversion when a number actually changes.
 
 import { icon } from './icons.js';
-import { bossPhaseMarks, comboWindow, portalWarnAt } from './data.js';
+import { bossPhaseMarks, comboWindow, getConfig, portalWarnAt } from './data.js';
 import { fmtClock, fmtHeat, fmtInt, fmtTime, h, hexToRgb, now, safeColor, textNode } from './dom.js';
 import { t } from '../core/i18n.js';
 
@@ -59,8 +61,18 @@ const LOW_HP = 0.3;
 const TIERS = ['', 't1', 't2', 't3', 't4'];
 const BOSS_TRAIL_MS = 320; // the damage chunk catches up at most this often (then eases down)
 // Portal indicator modes: 0 off · 1 next (closed, counts down to world.nextPortalAt) · 2 open · 3 open, closing soon
-const P_MODE_CLASS = ['vr-pchip', 'vr-pchip is-next', 'vr-pchip is-open', 'vr-pchip is-open is-warn'];
-const P_LABEL = ['', t('Portal'), t('PORTAL'), t('PORTAL')];
+// 2.2 A (DER ABGRUND): 4 the depth („TIEFE 7", the time to the next depth) · 5 the depth boss is due or alive
+// („WÄCHTER": the abyss clock stands) – the classes of 1 and 3 plus is-abyss / is-warden (A2-SCHNITTSTELLE.md §5)
+const P_MODE_CLASS = ['vr-pchip', 'vr-pchip is-next', 'vr-pchip is-open', 'vr-pchip is-open is-warn', 'vr-pchip is-next is-abyss', 'vr-pchip is-open is-warn is-abyss is-warden'];
+const P_LABEL = ['', t('Portal'), t('PORTAL'), t('PORTAL'), '', ''];
+const WARDEN = t('WÄCHTER');
+
+/** CONFIG.abyss.every: s of the abyss clock per depth (game/abyss.js; 120 when unknown). */
+function abyssEvery() {
+  const cfg = getConfig();
+  const n = Number(cfg && cfg.abyss ? cfg.abyss.every : NaN);
+  return Number.isFinite(n) && n > 0 ? n : 120;
+}
 
 /** Ratio → bar step (NaN and negatives → 0). */
 function quant(r) {
@@ -174,6 +186,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
   const bossTrail = $('.vr-bb-bar .vr-bar-trail');
   let pipEls = [];
   let warnAt = portalWarnAt();
+  let every = abyssEvery(); // 2.2 A
 
   const popLevel = makePopper(lvEl, 'pop-a', 'pop-b');
   const popXp = makePopper(xpBar, 'pop-a', 'pop-b');
@@ -282,6 +295,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     pmode: -1,
     pfinal: false,
     psec: -1,
+    pdepth: -1, // 2.2 A: the depth on the chip's label
     bossOn: false,
     bName: null,
     bKind: -1,
@@ -297,18 +311,21 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     primed = false;
     last.level = last.xq = last.hq = last.hp = last.maxHp = last.sec = -1;
     last.kills = last.credits = last.heat = last.count = last.best = last.dq = last.fq = -1;
-    last.pmode = last.psec = last.bq = last.tq = last.bPhase = -1;
+    last.pmode = last.psec = last.pdepth = last.bq = last.tq = last.bPhase = -1;
     last.bName = null;
     last.bLag = 0;
     warnAt = portalWarnAt(); // CONFIG may have arrived lazily since createHud()
+    every = abyssEvery();
   }
 
-  function setupBoss(bb) {
+  function setupBoss(bb, warden) {
     const zone = bb.kind === 2;
     const color = safeColor(bb.color) || '#ff2d55';
     const accent = safeColor(bb.accent) || '#ffd23f';
-    bossName.data = String(bb.name || (zone ? ZONE_BOSS : MINI_BOSS));
-    bossKind.data = zone ? ZONE_BOSS : MINI_BOSS;
+    // 2.2 A (lead, browser check): the depth boss's bar says WÄCHTER like its banner and the chip, not ZONEN-BOSS
+    const kind = zone ? (warden ? WARDEN : ZONE_BOSS) : MINI_BOSS;
+    bossName.data = String(bb.name || kind);
+    bossKind.data = kind;
     bossIco.innerHTML = icon(zone ? 'boss' : 'hunter', null, { glow: false });
     bossEl.style.setProperty('--b', color);
     bossEl.style.setProperty('--b-rgb', hexToRgb(color));
@@ -512,21 +529,38 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
       pfinal = !!portal.final;
     } else if (world.state !== 'dead' && world.state !== 'extracted') {
       // the countdown to the next portal only while the run goes on (not during the death / extraction FX)
-      const next = +world.nextPortalAt;
-      const left = next - (+world.time || 0);
-      if (next > 0 && left > 0 && left < 3600) {
-        psec = Math.ceil(left);
-        pmode = 1;
+      const ab = world.abyss;
+      if (ab) {
+        // 2.2 A: no planned portal in the abyss – the depth and the time to the next one (depth d ends at every × d
+        // on the abyss clock), or the depth boss (gate > 0: the clock stands until it dies)
+        if (+ab.gate > 0) pmode = 5;
+        else {
+          const left = every * (ab.depth | 0) - (+ab.clock || 0);
+          if (left > 0 && left < 3600) {
+            psec = Math.ceil(left);
+            pmode = 4;
+          }
+        }
+      } else {
+        const next = +world.nextPortalAt;
+        const left = next - (+world.time || 0);
+        if (next > 0 && left > 0 && left < 3600) {
+          psec = Math.ceil(left);
+          pmode = 1;
+        }
       }
     }
-    if (pmode !== last.pmode || pfinal !== last.pfinal) {
-      pchip.className = pfinal && pmode >= 2 ? P_MODE_CLASS[pmode] + ' is-final' : P_MODE_CLASS[pmode];
-      pLabel.data = P_LABEL[pmode];
+    const pdepth = pmode >= 4 ? world.abyss.depth | 0 : -1;
+    if (pmode !== last.pmode || pfinal !== last.pfinal || pdepth !== last.pdepth) {
+      pchip.className = pfinal && pmode >= 2 && pmode <= 3 ? P_MODE_CLASS[pmode] + ' is-final' : P_MODE_CLASS[pmode];
+      pLabel.data = pmode >= 4 ? t('TIEFE {0}', pdepth) : P_LABEL[pmode];
+      if (pmode === 5) pTime.data = WARDEN; // no clock while the depth boss is due or alive
       last.pmode = pmode;
       last.pfinal = pfinal;
-      if (!pmode) last.psec = -1;
+      last.pdepth = pdepth;
+      last.psec = -1; // the clock is written below (again after the warden's text)
     }
-    if (pmode && psec !== last.psec) {
+    if (pmode && pmode !== 5 && psec !== last.psec) {
       pTime.data = fmtClock(psec);
       last.psec = psec;
     }
@@ -535,7 +569,10 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
     const bb = world.bossBar;
     if (bb && +bb.maxHp > 0) {
       if (!last.bossOn || bb.name !== last.bName || bb.kind !== last.bKind || bb.color !== last.bColor || bb.accent !== last.bAccent) {
-        setupBoss(bb);
+        // the warden: a zone-kind boss that comes while the abyss's gate is open – the same test as main.js's banner
+        // (onBossSpawned). Read when its bar comes up: a kill late in a step closes the gate a frame before the bar goes,
+        // and the bar keeps WÄCHTER until then.
+        setupBoss(bb, bb.kind === 2 && !!world.abyss && +world.abyss.gate > 0);
       }
       const bq = quant(+bb.hp / +bb.maxHp);
       if (bq !== last.bq) {

@@ -27,6 +27,17 @@
 //   WEEKLY_LIMITS[mutator] / RELIC_LIMITS[relic] → { kills, level, score }: factors on LIMITS and the envelope
 // Its errors are 'path', 'week' and 'relic' – never 'version': a 422 'version' forces the app update (2.2 E,
 // src/services/online-board.js refusedVersion), so only MIN_VERSION may answer it (risk R10).
+//
+// 2.2 A (DER ABGRUND, the endless mode, ARCHITECTURE.md §39): abyss runs take the v2 path too, to a board of their own
+// for all time – never ALLZEIT. Their value is depth × 10.000 + seconds (≤ 9.999): the depth counts first, the longer
+// time breaks a tie.
+//   ABYSS_BOARD = 'abyss' · abyssScore(run) → that value · abyssScoreParts(score) → { depth, time } (the rows)
+//   checkAbyssRun(run, { now, minVersion }) → { ok, error?, flags, score, boards: ['abyss'] } – checkRunV2 hands every
+//     run with mode 'abyss' to it before checkRun: its 3.600-s bound and its points do not fit a run of an hour.
+//     Errors 'abyss' (a fixed rule of the mode broken) and 'score'; checkRun's own format errors as they are – again
+//     'version' only for a missing or malformed version and MIN_VERSION.
+//   ABYSS_LIMITS: its lines (kills, level over time), the long run and the depth that is flagged.
+//   ABYSS_FLAG = { DEPTH: 128 }: the abyss's own flag bit, apart from FLAG (which stays checkRun's set, review L-A2).
 import { CONFIG } from '../config.js';
 import { dayIndex, dayKey } from '../core/time.js';
 import { buildRules, buildWeekRules, zoneBossAt } from '../game/rules.js';
@@ -55,6 +66,13 @@ export const FLAG = Object.freeze({
   CLOCK: 16, // ended in the future (device clock far ahead)
   LONG_RUN: 32, // longer than LIMITS.longRun
   SCORE_RATE: 64, // more than 1.25 × the points the best honest bots had at that time and heat (ENVELOPE)
+});
+// 2.2 A review (L-A2): the abyss's own flag lives apart from FLAG. FLAG stays exactly checkRun's set, the one the v1
+// golden covers (tests/ranking.test.mjs „covers every flag“) – and stays plainly enumerable: a bit hidden inside FLAG
+// would be missed by any tool that walks it. A stored flags value is one bit field for both (the worker and the
+// moderation SQL read flags <> 0); ABYSS_FLAG's bits never overlap FLAG's.
+export const ABYSS_FLAG = Object.freeze({
+  DEPTH: 128, // an abyss run deeper than ABYSS_LIMITS.depthFlag; only checkAbyssRun sets it
 });
 
 // Reserved names: blocked as the whole name (as typed, without _, digits read as letters: „V0id“) and
@@ -227,10 +245,11 @@ export function dayOf(ms) {
 }
 
 const WEEK_BOARD = 'weekly-';
+export const ABYSS_BOARD = 'abyss'; // 2.2 A: one board for all time, like ALLZEIT
 
-/** 'alltime', 'daily-YYYY-MM-DD' or (2.2 C) 'weekly-<Monday>' (meta/weekplan.js isWeekKey). */
+/** 'alltime', 'daily-YYYY-MM-DD', (2.2 C) 'weekly-<Monday>' (meta/weekplan.js isWeekKey) or (2.2 A) 'abyss'. */
 export function isBoard(board) {
-  return board === 'alltime' || (typeof board === 'string' && (/^daily-\d{4}-\d{2}-\d{2}$/.test(board) || isWeekBoard(board)));
+  return board === 'alltime' || board === ABYSS_BOARD || (typeof board === 'string' && (/^daily-\d{4}-\d{2}-\d{2}$/.test(board) || isWeekBoard(board)));
 }
 
 function isWeekBoard(board) {
@@ -239,9 +258,11 @@ function isWeekBoard(board) {
 
 /**
  * The board to show at `now`: a daily board of an earlier day (UTC) moves on to today's, any other stays. 2.2 C: a
- * weekly board of another week moves on to this week's (a clock so broken that it has no week keeps it).
+ * weekly board of another week moves on to this week's (a clock so broken that it has no week keeps it). 2.2 A: the
+ * abyss board stays – it has no day.
  */
 export function currentBoard(board, now) {
+  if (board === ABYSS_BOARD) return board;
   if (isWeekBoard(board)) {
     const week = weekKeyOf(now);
     return week ? WEEK_BOARD + week : board;
@@ -435,7 +456,7 @@ export function toRun(summary, extra) {
 // MEASURED (2.2 C, group L, 09.12.2026) with honest bot runs (tools/balance/weekly.mjs; every second a run lived
 // judged as a death then and, with a portal open, as an extraction) – the highest share of the line at factor 1:
 //   weekly: the 26 plan rows × to the death / for the zone boss / out at the 4th / at the 2nd portal × 15 seeds
-//     (heat 0, no shop, no revive): points ≤ 0.874, kills ≤ 0.60, level ≤ 0.46 for every mutator and pair – the
+//     (heat 0, no shop, no revive): points ≤ 0.875, kills ≤ 0.60, level ≤ 0.46 for every mutator and pair – the
 //     daily's envelope fits as it is (1 is the floor: a factor under 1 refuses the run)
 //   relic: each relic × runner × zone × heat 0 / middle / cap × the same four ways × 5–8 seeds, the shop at its
 //     maximum, Phönix-Protokoll and the ad revive (as tools/ranking-envelope.mjs) – a normal run reaches points 0.93,
@@ -459,29 +480,37 @@ export const RELIC_LIMITS = Object.freeze({
   stormfront: Object.freeze({ kills: 1, level: 1, score: 1.1 }),
   rush: Object.freeze({ kills: 1, level: 1, score: 1.15 }),
 });
-const V2_MARKERS = ['mode', 'week', 'mutators', 'relic'];
+// 2.2 A: 'depth' – an abyss run's marker (toRunV2); a v1 run with it gets 422 'path' like one with any other marker
+const V2_MARKERS = ['mode', 'week', 'mutators', 'relic', 'depth'];
 const WEEK_MS = 7 * DAY_MS;
 const NEUTRAL_LIMITS = Object.freeze({ kills: 1, level: 1, score: 1 });
 
-/** True when `run` carries a marker of the v2 path (mode, week, mutators or relic, not null): it never goes over v1. */
+/** True when `run` carries a marker of the v2 path (mode, week, mutators, relic or depth, not null): it never goes over v1. */
 export function isV2Run(run) {
   return isObj(run) && V2_MARKERS.some((k) => run[k] !== undefined && run[k] !== null);
 }
 
 /**
- * Game side: the run to submit over /v2 for an ended weekly or relic run – toRun plus its markers. A summary with a
- * week (meta: summary.weekly) is a weekly run, any other one a relic run; never a v1 run, whatever the summary holds
- * (a broken one is refused by the server, it never lands on ALLZEIT as a normal run). Contradictions are kept, not
- * cleaned: a weekly summary with a relic keeps it, and the server refuses the run ('week').
+ * Game side: the run to submit over /v2 for an ended weekly, relic or abyss run – toRun plus its markers. A summary
+ * with a depth (2.2 A: summary.abyss) is an abyss run – that check comes first, as in main.js onlinePath –, one with a
+ * week (meta: summary.weekly) a weekly run, any other one a relic run; never a v1 run, whatever the summary holds (a
+ * broken one is refused by the server, it never lands on ALLZEIT as a normal run). Contradictions are kept, not
+ * cleaned: a weekly summary with a relic keeps it, and the server refuses the run ('week'); an abyss summary with a
+ * week or a relic keeps them as well ('abyss'). An abyss run's score is abyssScore (its depth and time), not runScore.
  */
 export function toRunV2(summary, extra) {
   const s = isObj(summary) ? summary : {};
   const run = toRun(summary, extra);
+  const abyss = s.abyss !== undefined && s.abyss !== null;
   const weekly = s.weekly !== undefined && s.weekly !== null;
-  run.mode = weekly ? 'weekly' : 'relic';
+  run.mode = abyss ? 'abyss' : weekly ? 'weekly' : 'relic';
   run.week = weekly ? (typeof s.weekly === 'string' ? s.weekly : '') : null;
   run.mutators = weekly ? (Array.isArray(s.mutators) ? s.mutators.slice() : []) : null;
   run.relic = typeof s.relic === 'string' ? s.relic : null;
+  if (abyss) {
+    run.depth = typeof s.abyss === 'number' && Number.isFinite(s.abyss) ? s.abyss : 0;
+    run.score = abyssScore(run);
+  }
   return run;
 }
 
@@ -510,11 +539,14 @@ function limitsOf(table, ids) {
  *           it – runner, zone, mutators in their order –, its version is at least the row's minVersion, heat 0, no
  *           daily, no relic → boards ['weekly-' + week]; else error 'week'
  *   relic:  a relic listed in RELIC_LIMITS, no daily, no week, no mutators → boards ['alltime']; else error 'relic'
+ *   abyss (2.2 A): checkAbyssRun, before checkRun – its own rules, its own board ['abyss']
  *   anything else: error 'path' (a normal or daily run goes over v1)
+ * A weekly or relic run with an abyss depth is refused as well ('week' / 'relic'): a run is one of the three.
  * The flags are checkRun's, with the run's own schedule (buildRules / buildWeekRules: Zeitdruck's zone boss at 4:00,
  * its first mini-boss at 1:00, its portals open 10 s) and the limits above. → { ok, error?, flags, score, boards }
  */
 export function checkRunV2(run, opts) {
+  if (isObj(run) && run.mode === 'abyss') return checkAbyssRun(run, opts);
   const v = checkRun(run, opts);
   if (!v.ok) return { ok: false, error: v.error };
   const now = opts && typeof opts.now === 'number' ? opts.now : 0;
@@ -536,7 +568,7 @@ export function checkRunV2(run, opts) {
     const plan = weekPlan(r.week);
     if (!plan || r.characterId !== plan.characterId || r.zoneIndex !== plan.zoneIndex || !sameIds(r.mutators, plan.mutators)) return fail;
     if (cmpVersion(r.version, plan.minVersion) < 0) return fail; // never 'version': this is the row's rule, not MIN_VERSION
-    if (r.heat !== 0 || r.daily !== false || !absent(r.relic)) return fail;
+    if (r.heat !== 0 || r.daily !== false || !absent(r.relic) || !absent(r.depth)) return fail;
     rules = buildWeekRules(plan.mutators);
     limits = limitsOf(WEEKLY_LIMITS, plan.mutators);
     if (!rules || !limits) return fail;
@@ -544,7 +576,7 @@ export function checkRunV2(run, opts) {
     daily = true; // the daily's envelope: heat 0, no shop
   } else if (r.mode === 'relic') {
     const fail = { ok: false, error: 'relic' };
-    if (typeof r.relic !== 'string' || r.daily !== false || !absent(r.week) || !absent(r.mutators)) return fail;
+    if (typeof r.relic !== 'string' || r.daily !== false || !absent(r.week) || !absent(r.mutators) || !absent(r.depth)) return fail;
     rules = buildRules(r.relic);
     limits = limitsOf(RELIC_LIMITS, [r.relic]);
     if (!rules || !limits) return fail;
@@ -579,4 +611,115 @@ function flagsV2(r, now, score, rules, limits, daily) {
   if (r.extracted && !r.bossKilled && !portalOpenAt(r.time, rules.portalLife)) flags |= FLAG.EXTRACT_TIME;
   if (score > Math.floor(scoreLimit(r.time, r.heat, daily) * limits.score)) flags |= FLAG.SCORE_RATE;
   return flags;
+}
+
+// --- 2.2 A: the abyss (DER ABGRUND) ----------------------------------------------------------------
+// An abyss run lasts up to about an hour (depth 25 ≈ 50 minutes) and kills far faster than any zone run (honest bots
+// up to ≈ 1.930 kills a minute over ten minutes): checkRun's LIMITS, its 3.600-s bound and its points do not fit. Its
+// own judge, fail closed: checkRun's format checks, the rules the abyss clock fixes (CONFIG.abyss.every / block –
+// SERVER-COUPLED: after the first deploy of worker v2 only ever looser), then flags by its own lines.
+// MEASURED (2.2 A1, group W, 09.12.2026) with honest bot runs (tools/balance/abyss.mjs through tests/ranking-bot.mjs;
+// every second a run lived judged as a death and, with the golden portal open, as an exit): vex / nova / krait × the
+// shop at max and at mid × 20 seeds, and 10 seeds a runner of the bot deciding every frame (the shop at max), in 2 seed
+// families – 300 runs. Each line runs through its points above the honest maximum of every second / 0.8 and never
+// falls; no honest second and none of the 836 run ends lies above 0.798 of it (the level after 1.090 s). The
+// provisional lines (the emulation × 1.25–1.3) flagged honest runs: the level at 1.11 of its line after 155 s. The
+// longest honest run took 3.658 s (longRun), the deepest reached depth 30 (depthFlag).
+export const ABYSS_SCORE_DEPTH = 10000; // the value of one depth; the seconds fill the rest (≤ 9.999)
+const ABYSS_ZONE = 3; // an abyss run plays at ION-STURM's values (game/world.js createWorld forces zoneIndex 3, heat 0)
+const line = (points) => Object.freeze(points.map((p) => Object.freeze(p)));
+export const ABYSS_LIMITS = Object.freeze({
+  depthMax: 200, // deeper is impossible (depth 30 ≈ an hour of play): 'abyss'
+  timeMax: 14400, // s (4 hours): 'abyss'
+  slack: 2, // s: world.time against the abyss clock (rounding)
+  // [s, value]: linear between the points, the last value beyond them (abyssLine)
+  killsAt: line([[0, 400], [60, 400], [180, 1300], [420, 6200], [700, 13700], [1300, 32700], [1900, 55900], [2500, 80000], [3100, 104100], [3700, 128300], [4500, 160500], [7200, 269100]]),
+  levelAt: line([[0, 13], [60, 21], [180, 45], [420, 69], [700, 86], [1300, 108], [1900, 136], [2500, 158], [3100, 173], [3700, 181], [4500, 191], [7200, 224]]),
+  longRun: 4800, // s: longer is flagged (FLAG.LONG_RUN) – at least 1.25 × the longest honest run
+  depthFlag: 34, // deeper is flagged (ABYSS_FLAG.DEPTH) – 4 depths beyond the deepest honest run
+});
+
+/** The value of an ABYSS_LIMITS line at `t` s: linear between its points, its last value beyond them. */
+export function abyssLine(points, t) {
+  if (!Array.isArray(points) || !points.length) return 0;
+  const x = Math.max(0, Number(t) || 0);
+  for (let i = 1; i < points.length; i++) {
+    const [t1, v1] = points[i];
+    if (x <= t1) {
+      const [t0, v0] = points[i - 1];
+      return v0 + ((v1 - v0) * (x - t0)) / (t1 - t0);
+    }
+  }
+  return points[points.length - 1][1];
+}
+
+/** 2.2 A: an abyss run's value on its board – depth × 10.000 + its whole seconds (at most 9.999); 0 without a depth. */
+export function abyssScore(run) {
+  const r = isObj(run) ? run : {};
+  if (!Number.isInteger(r.depth) || r.depth < 1) return 0;
+  const time = typeof r.time === 'number' && Number.isFinite(r.time) && r.time > 0 ? Math.floor(r.time) : 0;
+  return r.depth * ABYSS_SCORE_DEPTH + Math.min(ABYSS_SCORE_DEPTH - 1, time);
+}
+
+/** 2.2 A: a value of the abyss board as { depth, time (s, ≤ 9.999) } – the rows 'Tiefe 14 · 31:20'; zeros for junk. */
+export function abyssScoreParts(score) {
+  if (!Number.isInteger(score) || score < 0) return { depth: 0, time: 0 };
+  return { depth: Math.floor(score / ABYSS_SCORE_DEPTH), time: score % ABYSS_SCORE_DEPTH };
+}
+
+/** CONFIG.abyss.every / block as the judge reads them – null when the config has no valid abyss (then every run fails). */
+function abyssClock() {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : null;
+  if (!A || typeof A.every !== 'number' || !Number.isFinite(A.every) || A.every <= 0 || !Number.isInteger(A.block) || A.block < 1) return null;
+  return { every: A.every, block: A.block };
+}
+
+/**
+ * 2.2 A: judges an abyss run (POST /v2/scores, mode 'abyss'; checkRunV2 hands it over before checkRun).
+ *   format (checkRun's checks and errors): runId, version ('version': malformed, missing or below MIN_VERSION – never
+ *     for anything of the mode), counts, the booleans, the runner, endedAt, stale
+ *   'abyss' (the mode's fixed rules): mode 'abyss'; depth a whole number 1..depthMax, time 1..timeMax s; ION-STURM's
+ *     zone index, heat 0, no daily; week, mutators and relic exactly null (as toRunV2 sends them – the worker stores
+ *     the relic as it comes, and a missing one would not bind); depth d reached no sooner than every × (d − 1) s (the
+ *     clock stands while a depth boss lives, so never later is no rule); bossKilled exactly when past the first block
+ *     (d > block: the first depth boss fell); no more mini-bosses than had come (one at the start of every depth but
+ *     the first of a block); extracted only in the first depth after a depth boss (its golden portal is the way out)
+ *   'score': score ≠ abyssScore
+ *   flags: CLOCK, KILL_RATE / LEVEL_RATE (ABYSS_LIMITS.killsAt / levelAt), LONG_RUN (longRun) of FLAG, and
+ *     ABYSS_FLAG.DEPTH (depthFlag)
+ * → { ok, error?, flags, score, boards: ['abyss'] }
+ */
+export function checkAbyssRun(run, opts) {
+  const now = opts && typeof opts.now === 'number' ? opts.now : 0;
+  const r = isObj(run) ? run : null;
+  if (!r) return { ok: false, error: 'format' };
+  if (typeof r.runId !== 'string' || !RUN_ID_RE.test(r.runId)) return { ok: false, error: 'runId' };
+  if (typeof r.version !== 'string' || !VERSION_RE.test(r.version)) return { ok: false, error: 'version' };
+  if (opts && typeof opts.minVersion === 'string' && cmpVersion(r.version, opts.minVersion) < 0) return { ok: false, error: 'version' };
+  if (!isInt(r.kills, 0, 1e7) || !isInt(r.level, 1, 10000) || !isInt(r.miniBossKills, 0, 1000)) return { ok: false, error: 'counts' };
+  if (typeof r.bossKilled !== 'boolean' || typeof r.extracted !== 'boolean' || typeof r.daily !== 'boolean') return { ok: false, error: 'format' };
+  if (typeof r.characterId !== 'string' || !hasOwn(CONFIG.characters || {}, r.characterId)) return { ok: false, error: 'character' };
+  if (!isNum(r.endedAt, 0, 8.64e15)) return { ok: false, error: 'endedAt' };
+  if (now > 0 && r.endedAt < now - RUN_MAX_AGE_MS) return { ok: false, error: 'stale' };
+  const fail = { ok: false, error: 'abyss' };
+  const L = ABYSS_LIMITS;
+  const clock = abyssClock();
+  if (!clock || r.mode !== 'abyss') return fail;
+  if (!isInt(r.depth, 1, L.depthMax) || !isNum(r.time, 1, L.timeMax)) return fail;
+  if (r.zoneIndex !== ABYSS_ZONE || r.heat !== 0 || r.daily !== false || r.week !== null || r.mutators !== null || r.relic !== null) return fail;
+  const d = r.depth;
+  const bosses = Math.floor((d - 1) / clock.block); // the depth bosses beaten on the way to depth d
+  if (r.time < clock.every * (d - 1) - L.slack) return fail;
+  if (r.bossKilled !== (d > clock.block)) return fail;
+  if (r.miniBossKills > d - 1 - bosses) return fail;
+  if (r.extracted && !(d > clock.block && (d - 1) % clock.block === 0)) return fail;
+  const score = abyssScore(r);
+  if (!isInt(r.score, 0, 1e12) || r.score !== score) return { ok: false, error: 'score' };
+  let flags = 0;
+  if (now > 0 && r.endedAt > now + DAY_MS) flags |= FLAG.CLOCK;
+  if (r.kills > abyssLine(L.killsAt, r.time)) flags |= FLAG.KILL_RATE;
+  if (r.level > abyssLine(L.levelAt, r.time)) flags |= FLAG.LEVEL_RATE;
+  if (r.time > L.longRun) flags |= FLAG.LONG_RUN;
+  if (d > L.depthFlag) flags |= ABYSS_FLAG.DEPTH;
+  return { ok: true, flags, score, boards: [ABYSS_BOARD] };
 }

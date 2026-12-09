@@ -239,7 +239,9 @@ export function createOnlineBoard(opts = {}) {
   }
 
   // 2.2 C: the v2 outbox the same way – never the best relic run (an ALLZEIT record) nor the best weekly run of this
-  // or last week (UTC; the server takes no older week)
+  // or last week (UTC; the server takes no older week). 2.2 A: nor the best abyss run – a board of its own, kept apart
+  // from the relic runs: its values (depth × 10.000 + seconds) and ALLZEIT's points are not comparable, so a deep abyss
+  // run must not cost the relic record its place, nor the other way round.
   function trim2() {
     const score = (e) => (Number.isFinite(e.run.score) ? e.run.score : 0);
     while (outbox2.length > OUTBOX_MAX) {
@@ -247,6 +249,7 @@ export function createOnlineBoard(opts = {}) {
       const weeks = [weekKeyOf(t), weekKeyOf(t - WEEK_MS)];
       const keep = new Set();
       let best = null;
+      let bestAbyss = null;
       const bestOfWeek = new Map();
       for (const e of outbox2) {
         if (e.run.mode === 'weekly') {
@@ -254,9 +257,12 @@ export function createOnlineBoard(opts = {}) {
             const b = bestOfWeek.get(e.run.week);
             if (!b || score(e) > score(b)) bestOfWeek.set(e.run.week, e);
           }
+        } else if (e.run.mode === 'abyss') {
+          if (!bestAbyss || score(e) > score(bestAbyss)) bestAbyss = e;
         } else if (!best || score(e) > score(best)) best = e;
       }
       if (best) keep.add(best);
+      if (bestAbyss) keep.add(bestAbyss);
       for (const e of bestOfWeek.values()) keep.add(e);
       let victim = -1;
       for (let i = 0; i < outbox2.length; i++) {

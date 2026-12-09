@@ -172,6 +172,8 @@ export default {
   'Name ist frei': 'Name is available',
   'Name nicht verfügbar': 'Name not available',
   'Wird gespeichert …': 'Saving…',
+  // 2.2 A: a row of the ABGRUND board and the own line there (depth · time instead of points)
+  'Tiefe {0} · {1}': 'Depth {0} · {1}',
 
   // daily bonus (screens/login.js)
   'Tagesbonus': 'Daily bonus',

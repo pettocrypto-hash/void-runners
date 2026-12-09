@@ -36,9 +36,13 @@ Run, erster Run in Zone 1 etwa 100–200). Darum: ab Level 17 teurere Level (`CO
 Gegner nach Spielzeit statt nach Kills (`pickups.creditFlow`), kleinere Zonen- und Heat-Faktoren, Caches × 0,4
 (`ARCHITECTURE.md` §32). Die Shop- und Skin-Preise bleiben nach seiner Entscheidung, wie sie sind: langsamer
 Fortschritt und Sparen ist gewollt.
-**Als Nächstes** (nächstes Update, vom Nutzer am 04.12.2026 aus 2.1 herausgenommen): Wochen-Herausforderung,
-freiwillige Erinnerungen und der zweite Teil der Meisterschaft; Plan in `PLAN-2.1.md` (Abschnitte 1 und 2,
-Entscheidung 17).
+Danach kamen 2.1.2, 2.1.3 und 2.1.4 (Meisterschaft Teil 2, `ARCHITECTURE.md` §33–§35).
+**2.2.0 (versionCode 20200) ist gebaut, geprüft und lokal committet, nicht veröffentlicht** (09.12.2026, Zweig
+`claude/void-runners-2-2-bf3df9`; die Hauptsitzung führt ihn in `feature/v2.0` zusammen): Update-Hinweis (E),
+In-App-Bewertung (G), Relikte (B), Wochen-Herausforderung (C) und der Abgrund (A, Endlos-Modus). Plan und
+Entscheidungen: `PLAN-2.2.md`; Technik: `ARCHITECTURE.md` §36–§39; Handy-Test: `TESTANLEITUNG-2.2.md`. Der Server-Teil
+(Migration `0003`, Worker v2) ist gebaut, aber nicht online; Deploy nur mit OK des Nutzers. Erinnerungen und der
+vierte Runner sind auf 2.3 verschoben (`PLAN-2.2.md` §6).
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 
@@ -130,6 +134,10 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
 - Den Wochenplan (`CONFIG.weekly.rotations`) nur hinten ergänzen, nie ändern; eine andere Mutator-Zahl ist eine neue
   Id. Der Worker bündelt den Plan: Neue Zeilen brauchen vor ihrem ersten Montag den neuen Worker (Deploy nur mit OK des
   Nutzers), sonst lehnt er die Wochen-Runs ab. Checkliste: `ARCHITECTURE.md` §38.
+- Der Abgrund (2.2 A): `CONFIG.abyss.every` / `block` und `ABYSS_LIMITS` (`src/meta/ranking.js`) liest das Urteil am Server.
+  Bis zum ersten Deploy von Worker v2 sind sie frei, danach nur noch lockerer. Jede Credit-Quelle im Abgrund bucht über
+  `bankCredits` (Deckel 600, `pay`), jeder neue Cheat ruft `markTest`, und ob ein Run ein Abgrund-Run ist, sagt
+  `hasAbyssMarker` (`onlinePath` schreibt dieselben fünf Marker aus). Checkliste: `ARCHITECTURE.md` §39.
 
 ## Commits
 Commit-Nachrichten auf Deutsch: erste Zeile „Bereich: was sich ändert“, darunter kurz das Warum.

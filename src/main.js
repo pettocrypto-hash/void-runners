@@ -115,7 +115,7 @@ import { LANG, NUM, t } from './core/i18n.js';
 import { HIDDEN, INACTIVE, bindLifecycle, createLifecycle } from './core/lifecycle.js';
 import { onTimerStall, pumpTimers, robustTimers, setTimer, timerStats } from './core/timers.js';
 import { clearTimer } from './core/timers.js';
-import { RELIC_LIMITS, currentBoard, dayOf, suggestName, toRun, toRunV2, weekKeyOf, weekPlan } from './meta/ranking.js';
+import { ABYSS_BOARD, ABYSS_LIMITS, RELIC_LIMITS, abyssScoreParts, currentBoard, dayOf, suggestName, toRun, toRunV2, weekKeyOf, weekPlan } from './meta/ranking.js';
 import { LEVELS as QUALITY_LEVELS, MAX as QUALITY_MAX, createQuality, levelOf } from './render/quality.js';
 
 const CONFIG = configModule.CONFIG || configModule.default || {};
@@ -149,6 +149,7 @@ const META_MODULES = [
   ['mastery', './meta/mastery.js'], // mastery part 2: the trail style a runner wears (skinNow, openMastery)
   ['relics', './meta/relics.js'], // 2.2: the relic a run wears (startRun) and the picker's choice (pickRelic)
   ['weekly', './meta/weekly.js'], // 2.2 C: the weekly challenge – its row of the week, its pay and its clock check
+  ['abyss', './meta/abyss.js'], // 2.2 A: DER ABGRUND – unlocked and chosen (startRun), its marker test (onlinePath)
   ['rewards', './meta/rewards.js'],
   ['nearmiss', './meta/nearmiss.js'],
   ['adsService', NATIVE_APP ? './native/ads-admob.js' : './services/ads.js'],
@@ -388,6 +389,7 @@ const LB_RANK_FRESH_MS = 6 * 3600000;
 let lbSuggestion = '';
 let lbRegistered = false; // the account as last seen: a 401 turns it off (setOnlineIdentity)
 let lbHeldRank = 0; // a new rank that arrived during a run: its toast waits for the results or the menu
+let lbHeldAbyss = 0; // 2.2 A: the same for a new rank on the ABGRUND board
 let lbHeldTimer = 0;
 const lbWaiting = []; // runs credited at the start before the board exists (creditPendingDeath, bookLostRun)
 const lbView = { board: 'alltime', loaded: null, entries: [], me: null, meBy: {}, loading: false, error: null, seq: 0 }; // meBy: the own row last seen per board
@@ -450,6 +452,7 @@ let reviveHeld = false; // the revive offer's countdown waits while the focus is
 let adReviveUsed = false; // the rewarded revive of this run is spent
 let runIsDaily = false; // the current run is a daily challenge attempt (NOCHMAL / NEUSTART repeat it)
 let runWeekly = null; // 2.2 C: the current run is a weekly attempt – { week, dev } (NOCHMAL / NEUSTART repeat that week)
+let runAbyss = null; // 2.2 A: the current run is an abyss run – { dev } (also one continued from its snapshot)
 let weeklyShownWeek = null; // 2.2 C: the week the open DAILY window's WOCHE tab shows (SPIELEN starts what is shown)
 let adBusy = false; // a rewarded reroll / double ad is in flight
 let purchaseBusy = false;
@@ -469,6 +472,7 @@ let lastIntensity = -1;
 let intensityAcc = 0;
 let musicPrimed = false; // menu + selected zone song prefetched (only once music is on)
 let bossSongReady = false; // this run already asked audio to decode the boss song ahead (prepare)
+let abyssSongGate = 0; // 2.2 A: the depth boss (its block) whose song this abyss run decoded ahead
 let nativeSoundOn = false; // 2.0.1: the app unlocked its sound without a gesture (startAppSound)
 let dailySongDay = null; // UTC day whose daily challenge song was prefetched
 let dailyScoreAcc = 0;
@@ -738,6 +742,7 @@ debug = createDebug(debugRoot, {
   onUpdatePrompt: () => debugUpdatePrompt(), // 2.2: Z – the update prompt's look (no Play behind it)
   onRelic: () => debugRelic(), // 2.2: I – a test relic for the next runs (never saved, no unlock needed)
   onTestWeek: () => debugTestWeek(), // 2.2 C: F – a test week of the plan for the WOCHE tab (never saved, never online)
+  onAbyss: () => debugAbyss(), // 2.2 A: 0 – +1 depth in an abyss run (a test run from then on), in the menu the test unlock
   // phase 1 (2.0): the lifecycle diagnosis (read-only, also in the store app)
   getLog: () => lifeReport(),
 });
@@ -928,8 +933,39 @@ function zoneSongOf(index) {
 }
 
 function zoneSong(w) {
+  if (w && isObj(w.abyss)) return abyssSongOf(w.abyss.depth); // 2.2 A: the block's song
   const z = w && w.zone;
   return z && typeof z.music === 'string' && z.music ? z.music : zoneSongOf(w ? w.zoneIndex : 0);
+}
+
+/**
+ * 2.2 A: the abyss plays one zone song per block of depths, in turn (CONFIG.abyss.music; depths 1–5 the first, 6–10 the
+ * second, …) – its own zone's song (CONFIG.abyss.zone.music) when the list is missing.
+ */
+function abyssSongOf(depth) {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : {};
+  const list = Array.isArray(A.music) ? A.music.filter((m) => typeof m === 'string' && m) : [];
+  const block = Number(A.block) > 0 ? Number(A.block) : 5;
+  const b = Math.max(0, Math.ceil(Math.max(1, depth | 0) / block) - 1);
+  if (list.length) return list[b % list.length];
+  return isObj(A.zone) && typeof A.zone.music === 'string' && A.zone.music ? A.zone.music : zoneSongOf(3);
+}
+
+/** 2.2 A: the song of block `gate`'s depth boss as configured – the boss song of the zone whose boss it is (TEMPEST's 'boss4'), else 'boss'. */
+function abyssBossSongName(gate) {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : {};
+  const list = Array.isArray(A.bosses) ? A.bosses : [];
+  const type = list.length && gate >= 1 ? list[(gate - 1) % list.length] : null;
+  const zones = Array.isArray(CONFIG.zones) ? CONFIG.zones : [];
+  const z = type ? zones.find((x) => isObj(x) && x.boss === type) : null;
+  return z && typeof z.bossMusic === 'string' && z.bossMusic ? z.bossMusic : 'boss';
+}
+
+/** 2.2 A: the block whose depth boss comes next – the open gate's, else the one the current depth belongs to. */
+function abyssGateOf(ab) {
+  if (ab.gate > 0) return ab.gate | 0;
+  const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
+  return Math.ceil(Math.max(1, ab.depth | 0) / block);
 }
 
 /** Can audio play this song (2.0: the file-only songs need their file)? Direct call: syncAudio asks per frame. */
@@ -945,6 +981,7 @@ function songAvailable(track) {
 
 /** The zone boss's song as configured (CONFIG.zones[].bossMusic, 2.0 TEMPEST 'boss4'; default 'boss') – for downloads. */
 function zoneBossSongName(w) {
+  if (w && isObj(w.abyss)) return abyssBossSongName(abyssGateOf(w.abyss)); // 2.2 A: each depth boss its zone's song
   const z = w && w.zone;
   return z && typeof z.bossMusic === 'string' && z.bossMusic ? z.bossMusic : 'boss';
 }
@@ -961,6 +998,15 @@ function prefetchRunSongs(w) {
   prefetchSong(zoneBossSongName(w));
   prefetchSong(EXTRACT_SONG);
   prefetchSong(RESULTS_SONG);
+  if (w && isObj(w.abyss)) prefetchAbyssBlock(w); // 2.2 A: and the next block's song
+}
+
+/** 2.2 A: the song of the block after the current one (it starts with the depth boss's kill) – at the run's start and each new block. */
+function prefetchAbyssBlock(w) {
+  const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
+  const ab = w.abyss;
+  prefetchSong(abyssSongOf(abyssGateOf(ab) * block + 1));
+  prefetchSong(abyssBossSongName(abyssGateOf(ab)));
 }
 
 /** A zone boss lives (bossState.zoneAlive – readable sim state, §5.2; the boss bar as a fallback). */
@@ -1093,7 +1139,17 @@ function syncAudio(dt) {
   if (audio === null) return;
   const track = desiredTrack();
   if (track !== musicWant) setMusic(track, startsFresh(track));
-  if (!bossSongReady && scene === 'run' && world !== null && world.bossState && !world.bossState.zoneSpawned && world.time >= zoneBossTime(world) - BOSS_SONG_LEAD) {
+  if (scene === 'run' && world !== null && world.abyss) {
+    // 2.2 A: no zone boss time in the abyss – each depth boss's song is decoded BOSS_SONG_LEAD s before its depth ends
+    const ab = world.abyss;
+    const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
+    const every = isObj(CONFIG.abyss) && Number(CONFIG.abyss.every) > 0 ? Number(CONFIG.abyss.every) : 120;
+    const g = abyssGateOf(ab);
+    if (g !== abyssSongGate && (ab.gate > 0 || ((ab.depth | 0) % block === 0 && every * ab.depth - ab.clock <= BOSS_SONG_LEAD))) {
+      abyssSongGate = g;
+      audioCall('prepare', zoneBossSong(world));
+    }
+  } else if (!bossSongReady && scene === 'run' && world !== null && world.bossState && !world.bossState.zoneSpawned && world.time >= zoneBossTime(world) - BOSS_SONG_LEAD) {
     bossSongReady = true;
     audioCall('prepare', zoneBossSong(world)); // once per run (a rest argument allocates – fine at this rate)
   }
@@ -2259,6 +2315,14 @@ function menuModelNow() {
   let mm = rankTileModel(metaCall('views', 'menuModel', profile, now(), storeProducts())); // 2.0: the offer's store price
   // 2.2 C: the DAILY tile's dot for the week only while the window shows the week (CONFIG.weekly.needServer)
   if (isObj(mm) && mm.weekly && !weeklyShown()) mm = { ...mm, weekly: null };
+  // 2.2 A: debug 0's test unlock (dev hosts, never saved) – the tile as the meta layer builds it for an open abyss,
+  // chosen or not as debug 0's own choice says (selectAbyss refuses a locked abyss, so nothing of it reaches the save)
+  if (isObj(mm) && !mm.abyss && devAbyssOn()) {
+    const zb = Array.isArray(profile.zoneBest) ? profile.zoneBest.slice() : [];
+    zb[3] = { ...(isObj(zb[3]) ? zb[3] : {}), cleared: true };
+    const test = metaCall('views', 'menuModel', { ...profile, zoneBest: zb, selected: { ...profile.selected, abyss: devAbyss.selected } }, now(), storeProducts());
+    if (isObj(test) && isObj(test.abyss)) mm = { ...mm, abyss: test.abyss };
+  }
   const skin = isObj(mm) ? skinNow() : null;
   if (!skin) return mm;
   const sel = isObj(mm.character) ? mm.character.id : profile && profile.selected && profile.selected.character;
@@ -2312,6 +2376,7 @@ const menuHandlers = {
   onCollection: () => openCollection(),
   onMastery: (runnerId) => openMastery(runnerId), // 2.1: the runner card's mastery badge
   onRelic: () => openRelics(), // 2.2: the RELIKT field under the zones (shown once a relic is unlocked)
+  onAbyss: (on) => select('abyss', on === true), // 2.2 A: the DER ABGRUND tile (A2-SCHNITTSTELLE.md §1)
   onAchievements: () => openAchievements(),
   onMining: () => claimMiningNow(),
   onOffer: () => openOffer(),
@@ -2486,9 +2551,22 @@ function demoBoosted() {
  *         read at every booking (an entry taken out keeps that relic's runs home)
  *   null  anything else: a daily with a marker, a week with a relic, a week without its row, any other relic –
  *         such a run stays on the device (fail closed; the server would refuse it, or count it wrongly)
+ * 2.2 A: any abyss marker decides first – the fields of abyss.ABYSS_MARKERS, the test progression and missions use
+ *   (abyss.hasAbyssMarker). Written out here: tests/weekly-app.test.mjs runs onlinePath on its own, with weekPlan,
+ *   RELIC_LIMITS and isObj alone, and tests/abyss-app.test.mjs holds the two lists equal. 'v2' only for an abyss run
+ *   as the server judges it (ranking.checkAbyssRun) – its depth a whole number in 1..ABYSS_LIMITS.depthMax, zone 4 at
+ *   heat 0, no daily, no relic, no week – and never a test run (abyssDev); any other abyss marker: null.
  */
 function onlinePath(s) {
   const set = (k) => s[k] !== undefined && s[k] !== null;
+  if (['abyss', 'abyssBosses', 'abyssCap', 'abyssDev', 'depth'].some(set)) {
+    if (s.daily !== false || set('abyssDev')) return null;
+    // no relic, no week – nor a marker a summary never carries (mode, week, depth: a run's own fields, ranking.toRunV2)
+    if (set('relic') || set('weekly') || set('mutators') || set('mode') || set('week') || set('depth')) return null;
+    const max = isObj(ABYSS_LIMITS) && Number.isInteger(ABYSS_LIMITS.depthMax) ? ABYSS_LIMITS.depthMax : 0;
+    if (!Number.isInteger(s.abyss) || s.abyss < 1 || s.abyss > max) return null;
+    return s.zoneIndex === 3 && s.heat === 0 ? 'v2' : null;
+  }
   const relic = set('relic') && s.relic !== '';
   const weekly = set('weekly') || set('mutators') || set('mode') || set('week');
   if (!relic && !weekly) return 'v1';
@@ -2528,7 +2606,8 @@ function queueOnline(summary, endedAt, version) {
     if (typeof version === 'string' && version) extra.version = version;
     run = toRun(summary, extra);
     // 2.2 C: a weekly or relic run – toRun plus its markers (ranking.js toRunV2): the online board keeps it in its
-    // second outbox and sends it over /v2 once the server said it knows /v2; never over v1
+    // second outbox and sends it over /v2 once the server said it knows /v2; never over v1. 2.2 A: an abyss run too
+    // (mode 'abyss', its depth; the ABGRUND board alone)
     if (path === 'v2') run = toRunV2(summary, extra);
   } catch (err) {
     reportError(err, 'online.enqueue');
@@ -2589,6 +2668,9 @@ function setOnlineIdentity() {
 
 /** A run reached the server: new all-time record → toast with the rank. */
 function onOnlineResult(res) {
+  // 2.2 A: an abyss run counts on the ABGRUND board alone – its own toast; the menu's rank stays ALLZEIT's
+  const ab = res && res.boards && !res.duplicate && !res.flagged ? res.boards[ABYSS_BOARD] : null;
+  if (isObj(ab) && ab.improved === true && Number.isInteger(ab.rank) && ab.rank > 0) rankToast(ab.rank, ABYSS_BOARD);
   const a = res && res.boards ? res.boards.alltime : null;
   if (!a || res.duplicate || res.flagged || !a.rank) return;
   setLbRank(a.rank);
@@ -2597,18 +2679,24 @@ function onOnlineResult(res) {
 }
 
 /** „Neuer Rang N weltweit" – never over a run (a late answer about an earlier one): it waits for the results or the menu. */
-function rankToast(rank) {
+function rankToast(rank, board) {
+  const abyss = board === ABYSS_BOARD; // 2.2 A: „Platz 3 im Abgrund"
   if (scene === 'run') {
-    lbHeldRank = lbHeldRank > 0 ? Math.min(lbHeldRank, rank) : rank;
+    if (abyss) lbHeldAbyss = lbHeldAbyss > 0 ? Math.min(lbHeldAbyss, rank) : rank;
+    else lbHeldRank = lbHeldRank > 0 ? Math.min(lbHeldRank, rank) : rank;
     clearTimer(lbHeldTimer);
     lbHeldTimer = setTimer(() => {
       const held = lbHeldRank;
+      const heldAbyss = lbHeldAbyss;
       lbHeldRank = 0;
+      lbHeldAbyss = 0;
       if (held > 0) rankToast(held);
+      if (heldAbyss > 0) rankToast(heldAbyss, ABYSS_BOARD);
     }, 1000);
     return;
   }
-  ui.toast(t('Neuer Rang {0} weltweit', fmtInt(rank)), 'epic', { icon: 'podium' });
+  if (abyss) ui.toast(t('Platz {0} im Abgrund', fmtInt(rank)), 'epic', { icon: 'podium' });
+  else ui.toast(t('Neuer Rang {0} weltweit', fmtInt(rank)), 'epic', { icon: 'podium' });
 }
 
 /** lbRank = rank (null = none yet), kept with its time; clear: forget it (deleted or lost account). */
@@ -2662,7 +2750,22 @@ function rankingBoards() {
   // this week has a row in the plan
   const week = weekKeyOf(Date.now());
   if (onlineApi() >= 2 && week && weekPlan(week)) boards.push({ id: 'weekly-' + week, label: t('WOCHE'), note: t('Fair: die ganze Woche gleiche Welt für alle, ohne Shop-Boni') });
+  // 2.2 A: the ABGRUND board – once the abyss is open (dev hosts: also debug 0's test unlock) and the server knows /v2
+  // (before, no abyss run reaches it)
+  if (onlineApi() >= 2 && (abyssOpen() || devAbyssOn())) boards.push({ id: ABYSS_BOARD, label: t('ABGRUND'), note: t('Beste Tiefe – mit deinen Upgrades') });
   return boards;
+}
+
+/** 2.2 A: TEMPEST beaten once – the abyss is open (abyss.abyssUnlocked). */
+function abyssOpen() {
+  return !!profile && metaCall('abyss', 'abyssUnlocked', profile) === true;
+}
+
+/** 2.2 A: a score of the ABGRUND board as its parts (ranking.abyssScoreParts) and the frame its depth earns – null without a depth. */
+function abyssRowParts(score) {
+  const p = Number.isInteger(score) && score > 0 ? abyssScoreParts(score) : null;
+  if (!isObj(p) || !(p.depth >= 1)) return null;
+  return { depth: p.depth, time: p.time, frame: metaCall('abyss', 'abyssFrame', p.depth) || '' };
 }
 
 /**
@@ -2711,10 +2814,23 @@ function rankingModel() {
     boards: rankingBoards(),
     loading: lbView.loading,
     error: lbView.error,
-    entries: lbView.loaded === lbView.board ? lbView.entries : [],
-    me: lbView.me,
+    ...rankingRows(),
     code: idn.code,
     pending: onlinePending(),
+  };
+}
+
+/**
+ * The rows of the board on screen (entries, the own row me). 2.2 A: on the ABGRUND board each one carries its score's
+ * parts – abyss: { depth, time, frame } (abyssRowParts; me from its best) – for the screen's „Tiefe 14 · 31:20".
+ */
+function rankingRows() {
+  const entries = lbView.loaded === lbView.board ? lbView.entries : [];
+  const me = lbView.me;
+  if (lbView.board !== ABYSS_BOARD) return { entries, me };
+  return {
+    entries: Array.isArray(entries) ? entries.map((e) => (isObj(e) ? { ...e, abyss: abyssRowParts(e.score) } : e)) : [],
+    me: isObj(me) ? { ...me, abyss: abyssRowParts(me.best) } : me,
   };
 }
 
@@ -2871,16 +2987,58 @@ function setProfileName(name) {
 
 function select(kind, value) {
   syncProfile();
+  if (kind === 'abyss') return selectAbyssNow(value === true);
   let ok;
   if (kind === 'character') ok = metaCall('shop', 'selectCharacter', profile, value);
   else if (kind === 'skin') ok = metaCall('cosmetics', 'selectSkin', profile, value);
   else ok = metaCall('shop', 'selectZone', profile, value | 0);
+  // 2.2 A: a zone's tile leaves the abyss (selected.zone stays what it was while the abyss was chosen) – the zone it
+  // chose, or the one that was chosen all along (selectZone has nothing to change then); never a locked one
+  const zoneOk = kind === 'zone' && (ok === true || (!!profile && isObj(profile.selected) && (profile.selected.zone | 0) === (value | 0)));
+  if (zoneOk && abyssChosen()) {
+    metaCall('abyss', 'selectAbyss', profile, false);
+    ok = true;
+  }
+  if (zoneOk && devAbyssOn() && devAbyss.selected) {
+    devAbyss.selected = false; // debug 0's choice, in memory alone (nothing to save)
+    refreshMenus();
+  }
   if (ok === true) {
     saveSoon();
     refreshMenus();
     if (kind === 'zone') prefetchSong(zoneSongOf(value | 0)); // the next run's song downloads now (music on)
   }
   return ok === true;
+}
+
+/**
+ * 2.2 A: the DER ABGRUND tile chosen (on) or left – abyss.selectAbyss, true only while the abyss is open; debug 0's
+ * test unlock (a locked abyss on a dev host) keeps its choice in memory alone. → the choice now.
+ */
+function selectAbyssNow(on) {
+  if (!profile) return false;
+  let chosen = false;
+  if (metaCall('abyss', 'abyssUnlocked', profile) === true) {
+    const was = abyssChosen();
+    chosen = metaCall('abyss', 'selectAbyss', profile, on) === true;
+    if (chosen !== was) saveSoon();
+  } else if (devAbyssOn()) {
+    devAbyss.selected = on;
+    chosen = on;
+  }
+  refreshMenus();
+  if (chosen) prefetchSong(abyssSongOf(1)); // the first block's song downloads now (music on)
+  return chosen;
+}
+
+/** 2.2 A: the saved choice of the abyss, while it is open (abyss.abyssUnlocked: TEMPEST beaten once). */
+function abyssChosen() {
+  return !!profile && isObj(profile.selected) && profile.selected.abyss === true && metaCall('abyss', 'abyssUnlocked', profile) === true;
+}
+
+/** 2.2 A: debug 0's test unlock is on (dev hosts) – and only while the abyss is really locked. */
+function devAbyssOn() {
+  return DEV_CHEATS && devAbyss !== null && !!profile && metaCall('abyss', 'abyssUnlocked', profile) !== true && !!metaFn('abyss', 'abyssUnlocked');
 }
 
 function overclockCfg() {
@@ -3798,8 +3956,22 @@ function startRun(opts = {}) {
   // game/rules.js drops it there too), 2.2 C never in a weekly run (its rules are the week's mutators), never for
   // the bot, never without the menu that shows the choice. Dev hosts: opts.relic or the debug key I (devRelic) pick
   // one for the run, unlocked or not (never saved).
-  let relic = null;
+  // 2.2 A: DER ABGRUND (PLAN-2.2.md §1) – the menu's choice (selected.abyss while the abyss is open: { abyss: true }),
+  // never in the daily or a weekly run, never for the bot, never without the menu that shows the choice. Every test start
+  // is a test run from its first second ({ abyss: { dev: true } }: summary.abyssDev, never online – security review
+  // round 3): opts.abyss on dev hosts and debug 0's test unlock. It wears no relic; createWorld forces zone 4 at heat 0.
+  let abyss = null;
   if (!wopts.daily && !wopts.weekly && !botEnabled) {
+    if (DEV_CHEATS && opts.abyss !== undefined) abyss = opts.abyss ? { dev: true } : null;
+    else if (profile && menuAvailable() && abyssChosen()) abyss = true;
+    else if (profile && menuAvailable() && devAbyssOn() && devAbyss.selected) abyss = { dev: true };
+  }
+  if (abyss !== null) {
+    wopts.abyss = abyss;
+    wopts.heat = 0;
+  }
+  let relic = null;
+  if (!wopts.daily && !wopts.weekly && abyss === null && !botEnabled) {
     if (DEV_CHEATS && opts.relic !== undefined) relic = opts.relic;
     else if (DEV_CHEATS && devRelic !== undefined) relic = devRelic;
     else if (profile && menuAvailable()) relic = metaCall('relics', 'runRelic', profile) || null;
@@ -3834,6 +4006,9 @@ function enterRun(w) {
   runIsDaily = w.daily === true;
   // 2.2 C: a weekly attempt – also one continued from its snapshot (restoreWorld keeps world.weekly)
   runWeekly = !runIsDaily && isObj(w.weekly) && typeof w.weekly.week === 'string' ? { week: w.weekly.week, dev: devWeekRun(w.runId) } : null;
+  // 2.2 A: an abyss run – also one continued from its snapshot (restoreWorld keeps world.abyss)
+  runAbyss = isObj(w.abyss) ? { dev: w.abyss.dev === true } : null;
+  abyssSongGate = 0;
   reviveOffer = false;
   reviveToken++;
   adReviveUsed = false;
@@ -4315,6 +4490,11 @@ function restartRun() {
     startWeeklyRun(() => openMenu(), { week: runWeekly.week, dev: runWeekly.dev });
     return;
   }
+  // 2.2 A: a test run of the abyss repeats as one (dev hosts); a real one by the menu's choice, as any run
+  if (runAbyss !== null && runAbyss.dev && DEV_CHEATS && !abyssChosen()) {
+    startRun({ abyss: true });
+    return;
+  }
   startRun();
 }
 
@@ -4633,9 +4813,11 @@ function botPortal() {
 // wait on return) – except when the video already finished (its „Belohnung erhalten!" moment):
 // that still revives, the run waits in the pause (stage 4, finishWatchedRevive). On mobile, hidden
 // is the last event before the OS may discard the page – a
-// swipe-away or a tab discard fires no pagehide. Only a native ad SDK (store build: AdMob covers the
-// WebView, which hides the page for every ad; its adapter sets AdService.hidesPage = true) makes
-// hidden wait for the ad's result – that adapter must then persist the pending death itself.
+// swipe-away or a tab discard fires no pagehide. Only a native ad SDK (store build: AdMob; its adapter
+// sets AdService.hidesPage = true) makes hidden wait for the ad's result: its activity is translucent,
+// the page stays visible under it and turns hidden only when the ad is interrupted (screen off, a call,
+// another app) – main.js keeps the pending death for that time (persistPendingDeath). 2.2 QA: corrected,
+// this said the ad hid the page for every ad (ads-admob.js, ARCHITECTURE.md: it stays visible).
 
 function reviveSeconds() {
   const s = Number(ADS_CFG.reviveSeconds);
@@ -4754,7 +4936,7 @@ function declineRevive(token) {
   finishRun();
 }
 
-/** A native ad SDK (store build adapter: AdService.hidesPage = true) covers the WebView: hidden fires for every ad. */
+/** A native ad SDK (store build adapter: AdService.hidesPage = true): a hidden page during its ad waits for the ad's result. */
 function adHidesPage() {
   return !!ads && ads.hidesPage === true;
 }
@@ -4867,6 +5049,16 @@ function fallbackSummary(w) {
     s.weekly = typeof w.weekly.week === 'string' ? w.weekly.week : '';
     s.mutators = Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : [];
   } else if (w.rules && typeof w.rules.id === 'string' && w.rules.id) s.relic = w.rules.id;
+  // 2.2 A: an abyss run keeps its markers as getRunSummary writes them – progression books it as one (credit cap, heat
+  // stays, no zone record) and onlinePath keeps it off v1. Never booked from here (commitRun: real = false), it only
+  // marks the results
+  const ab = w.abyss;
+  if (isObj(ab)) {
+    s.abyss = ab.depth;
+    s.abyssBosses = ab.bosses;
+    s.abyssCap = ab.capHit === true;
+    if (ab.dev === true) s.abyssDev = true;
+  }
   return s;
 }
 
@@ -5055,6 +5247,11 @@ function finishRun() {
   // null outside a weekly run; a run booked before has no reward.weekly, so no card twice)
   const weekCard = r.reward ? metaCall('views', 'weeklyResultModel', r.reward.weekly) : null;
   if (weekCard) o.weekly = weekCard;
+  // 2.2 A: an abyss run's card (views.abyssResultModel: null without a valid depth, or for a run booked before) – and
+  // abyssRun for any marked run: no heat line there, card or not (A2-SCHNITTSTELLE.md §2)
+  const abyssCard = r.reward ? metaCall('views', 'abyssResultModel', r.reward.abyss) : null;
+  if (abyssCard) o.abyss = abyssCard;
+  if (metaCall('abyss', 'hasAbyssMarker', r.summary) === true) o.abyssRun = true;
   if (menuAvailable()) o.onMenu = menuFromResults;
   // stage 3: CREDITS VERDOPPELN (rewarded, once per runId; with Werbefrei without a video)
   o.noAds = isNoAds();
@@ -5174,6 +5371,10 @@ function pauseOptions() {
     // a weekly run has no counted attempts
     o.weeklyBest = weeklyBestNow();
     if (typeof lastDailyScore === 'number') o.dailyScore = lastDailyScore;
+  } else if (world && isObj(world.abyss)) {
+    // 2.2 A: the pause names the depth (A2-SCHNITTSTELLE.md §3); NEUSTART stays – an abyss run has no counted attempts
+    const best = profile && isObj(profile.abyss) ? profile.abyss.best | 0 : 0;
+    o.abyss = { depth: world.abyss.depth | 0, warden: world.abyss.gate > 0, best };
   }
   return o;
 }
@@ -5650,8 +5851,20 @@ function onBossSpawned(e) {
   // stage 4: the zone boss brings its song from the start (2.0: its zone's own, e.g. TEMPEST's);
   // a mini-boss's song follows in syncAudio (2.0 Phase 7, from its start; without the file the zone song)
   if (kind === 2) setMusic(zoneBossSong(world), true);
-  ui.showBossBanner(name, kind, bossTitleOf(name, kind));
+  // 2.2 A: a depth boss of the abyss (its gate opened just before: abyssGate) – the banner warns of the warden in its
+  // kicker and names the depth (lead: under the zone kicker its line read "ACHTUNG" twice), no second toast over it
+  const warden = kind === 2 && !!world && isObj(world.abyss) && world.abyss.gate > 0;
+  if (warden) ui.showBossBanner(name, kind, t('Tiefe {0}', world.abyss.depth), t('ACHTUNG – WÄCHTER DER TIEFE'));
+  else ui.showBossBanner(name, kind, bossTitleOf(name, kind));
   learnHint('boss');
+}
+
+/** 2.2 A: the abyss went a depth down – a toast; a new block's next songs download (music on). */
+function onAbyssDepth(depth) {
+  if (!(depth >= 2)) return;
+  ui.toast(t('Tiefe {0} – die Gegner werden stärker', depth), 'warn', { icon: 'down' });
+  const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
+  if (world && isObj(world.abyss) && (depth - 1) % block === 0) prefetchAbyssBlock(world);
 }
 
 /**
@@ -5718,6 +5931,13 @@ function announce(events) {
           break;
         case 'portalClose':
           hidePortalHint(e.a === 1 || e.a === 2);
+          break;
+        // 2.2 A: DER ABGRUND – a new depth, the depth boss (its banner: onBossSpawned), the credit cap
+        case 'abyssDepth':
+          onAbyssDepth(e.a | 0);
+          break;
+        case 'abyssCap':
+          ui.toast(t('Mehr Credits gibt es in diesem Run nicht'), 'info', { icon: 'credits' });
           break;
         default:
           break;
@@ -6220,6 +6440,26 @@ function debugMaxUpgrades() {
 }
 
 let devRelic; // 2.2 debug I: the test relic of the next runs – undefined: off (the saved choice), null: none, else an id
+let devAbyss = null; // 2.2 A debug 0: the abyss's test unlock – { selected } (the tile's choice, in memory alone), null: off
+
+/**
+ * 0 (2.2 A, the phone test of DER ABGRUND): in an abyss run one depth further (cheats.abyssDepth – the run is a test run
+ * from then on: summary.abyssDev, never online); in the menu „Abgrund offen (Test)" on / off – the tile without beating
+ * TEMPEST, its choice and the ABGRUND board in memory alone (never saved). Its runs are test runs from the start
+ * (startRun: { abyss: { dev: true } }) and are booked on this save like any run. No window.__vr.
+ */
+function debugAbyss() {
+  if (!DEV_CHEATS) return false;
+  if (scene === 'run' && world && isObj(world.abyss)) {
+    const d = typeof cheatsModule.abyssDepth === 'function' ? safe(() => cheatsModule.abyssDepth(world, 1), 'cheats.abyssDepth') : false;
+    return Number.isInteger(d) && d > 0 ? t('Tiefe {0} (Test-Run)', d) : t('Erst den Wächter besiegen');
+  }
+  if (scene !== 'menu' || !profile || !metaFn('abyss', 'abyssUnlocked')) return false;
+  if (metaCall('abyss', 'abyssUnlocked', profile) === true) return t('Der Abgrund ist schon offen');
+  devAbyss = devAbyss === null ? { selected: false } : null;
+  refreshMenus();
+  return devAbyss !== null ? t('Abgrund offen (Test)') : t('Abgrund-Test aus');
+}
 
 /**
  * I (2.2 relics): the next runs wear a test relic, unlocked or not – each press: none, every relic in turn, off (the
@@ -6349,6 +6589,8 @@ function report() {
     relic: w && !isObj(w.weekly) && w.rules && typeof w.rules.id === 'string' ? w.rules.id : null,
     weekly: w && isObj(w.weekly) ? w.weekly.week : null, // 2.2 C: the week of a weekly run, and its mutator ids
     mutators: w && isObj(w.weekly) && Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : null,
+    // 2.2 A: an abyss run – its depth, its gate (the depth boss due or alive), the test mark and the credit cap
+    abyss: w && isObj(w.abyss) ? { depth: w.abyss.depth, gate: w.abyss.gate, clock: w.abyss.clock, dev: w.abyss.dev === true, capHit: w.abyss.capHit === true, cap: w.abyss.cap } : null,
     popup,
     overlay: overlayDepth,
     runs: statRuns(),

@@ -1,4 +1,5 @@
 // Debug cheats (ARCHITECTURE §5.1 / §9). Pure sim functions; the debug panel calls them.
+// 2.2 A security review N-S1: every cheat makes an abyss run a test run (markTest) – not only the depth jump.
 import { CONFIG } from '../config.js';
 import { gainXp } from './player.js';
 import { killEnemy } from './combat.js';
@@ -6,12 +7,23 @@ import { spawnEnemy } from './enemies.js';
 import { spawnPointAt, skipDirectorEvents } from './spawner.js';
 import { addWeapon, checkLevelUp, evolveWeapon, findWeapon, isWeaponUnlocked, setPassiveLevel, setWeaponLevel } from './upgrades.js';
 import { openPortalNow, skipPortalSchedule } from './extraction.js';
-import { skipBossSchedule, spawnBossNow } from './bosses.js';
+import { skipBossSchedule, spawnAbyssBosses, spawnBossNow } from './bosses.js';
 import { spawnBossLoot } from './pickups.js';
+import { abyssEndDepth, abyssHasMini, abyssMinisDue, bankCredits } from './abyss.js';
 
 const spot = { x: 0, y: 0 };
 
+/**
+ * A cheat ran on this world: an abyss run counts as a test from now on (world.abyss.dev → summary.abyssDev: never
+ * online), whichever cheat it was. Every cheat calls it first; abyssDepth marks once it jumped. A normal run has no
+ * abyss block: nothing changes there. Not exported – main.js binds every export of this module as a cheat.
+ */
+function markTest(world) {
+  if (world.abyss) world.abyss.dev = true;
+}
+
 export function toggleGod(world) {
+  markTest(world);
   world.debug.god = !world.debug.god;
   if (world.debug.god && world.player.hp < 1) world.player.hp = 1;
   return world.debug.god;
@@ -19,18 +31,21 @@ export function toggleGod(world) {
 
 /** Grants n level-ups (cards are offered right away when the run is playing). */
 export function levelUp(world, n = 1) {
+  markTest(world);
   for (let i = 0; i < n; i++) gainXp(world, Math.max(0, world.xpToNext - world.xp));
   checkLevelUp(world);
   return world.level;
 }
 
 export function addCredits(world, n) {
-  world.credits += n;
+  markTest(world);
+  bankCredits(world, n); // 2.2 A: the abyss's credit cap holds for the debug panel too
   return world.credits;
 }
 
 /** Jumps the director forward by s seconds (difficulty only; skipped events, portals and bosses never come). */
 export function skipTime(world, s) {
+  markTest(world);
   world.time += Math.max(0, s);
   skipDirectorEvents(world);
   skipPortalSchedule(world);
@@ -40,6 +55,7 @@ export function skipTime(world, s) {
 
 /** Kills every enemy (with loot, without splitting). Returns the count. */
 export function killAll(world) {
+  markTest(world);
   const pool = world.enemies;
   let n = 0;
   for (let i = 0; i < pool.count; i++) {
@@ -54,6 +70,7 @@ export function killAll(world) {
 
 /** Spawns n enemies of `type` just outside the view (elite optional). */
 export function spawn(world, type, n = 1, elite = false) {
+  markTest(world);
   if (!CONFIG.enemies[type]) return 0;
   let k = 0;
   for (let i = 0; i < n; i++) {
@@ -66,6 +83,7 @@ export function spawn(world, type, n = 1, elite = false) {
 
 /** Gives every weapon at max level (evolve = true also evolves them). */
 export function maxWeapons(world, evolve = false) {
+  markTest(world);
   for (const id in CONFIG.weapons) {
     if (!isWeaponUnlocked(world, id)) continue;
     let w = findWeapon(world, id);
@@ -79,6 +97,7 @@ export function maxWeapons(world, evolve = false) {
 
 /** Evolves every owned weapon (adds the required passive when missing). */
 export function evolveAll(world) {
+  markTest(world);
   for (let i = 0; i < world.weapons.length; i++) {
     const w = world.weapons[i];
     const cfg = CONFIG.weapons[w.id];
@@ -91,22 +110,58 @@ export function evolveAll(world) {
 }
 
 export function heal(world) {
+  markTest(world);
   world.player.hp = world.player.maxHp;
   return world.player.hp;
 }
 
 /** Opens a regular extraction portal near the player now (replaces an open one). Returns the portal. */
 export function openPortal(world) {
+  markTest(world);
   return openPortalNow(world);
 }
 
 /** Spawns the mini-boss ('mini', JÄGER) or this zone's boss ('zone') beside the screen. Returns the boss or null. */
 export function spawnBoss(world, kind = 'mini') {
+  markTest(world);
   return spawnBossNow(world, kind);
+}
+
+/**
+ * 2.2 A (debug key '0', PLAN-2.2.md §6, decision 8): DER ABGRUND n depths on (default 1) – each to the end of its depth
+ * at once, into the gate when that depth ends a block (its boss comes now; the jump stops there until it dies). The
+ * time moves along as with skipTime (the abyss clock never runs ahead of world.time); skipped depths bring no
+ * mini-boss, the depth jumped into brings its own at once. The run counts as a test from then on (world.abyss.dev →
+ * summary.abyssDev: never online). Only while playing. Returns the depth, or false (no abyss run, not playing, a gate
+ * open, nothing moved).
+ */
+export function abyssDepth(world, n = 1) {
+  const ab = world.abyss;
+  if (!ab || world.state !== 'playing') return false;
+  const steps = Math.max(1, Math.floor(+n) || 1);
+  let moved = 0;
+  let advanced = false;
+  for (let i = 0; i < steps && ab.gate === 0; i++) {
+    const skip = CONFIG.abyss.every * ab.depth - ab.clock;
+    if (skip > 0) skipTime(world, skip);
+    const d = ab.depth;
+    abyssEndDepth(world);
+    if (world.time < ab.clock) world.time = ab.clock; // a rounding step of the sum: never behind the abyss clock
+    advanced = ab.depth > d;
+    moved++;
+  }
+  if (moved === 0) return false;
+  ab.dev = true;
+  // the mini-bosses of the depths jumped over never come – only the one of the depth jumped into
+  const due = abyssMinisDue(ab.depth) - (advanced && abyssHasMini(ab.depth) ? 1 : 0);
+  if (ab.minis < due) ab.minis = due;
+  spawnAbyssBosses(world);
+  return ab.depth;
 }
 
 /** Drops a boss chest on the player (collected next step: bonus credits + chest offer). Returns the pickup. */
 export function giveChest(world) {
+  markTest(world);
   const p = world.player;
   const value = Math.max(1, Math.round(CONFIG.bosses.hunter.chestCredits * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1)));
   return spawnBossLoot(world, 'chest', p.x, p.y, value);

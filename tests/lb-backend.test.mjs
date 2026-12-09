@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createD1, schemaSql } from '../tools/d1-sqlite.mjs';
 import { BUDGETS, SQL, handle, netOf } from '../backend/src/worker.js';
-import { FLAG, checkRun, dayOf, runScore, weekPlan } from '../src/meta/ranking.js';
+import { ABYSS_FLAG, ABYSS_LIMITS, FLAG, abyssScore, checkRun, dayOf, runScore, weekPlan } from '../src/meta/ranking.js';
 import { CONFIG } from '../src/config.js';
 
 const SCHEMA = schemaSql(); // schema.sql and the migrations, as deployed
@@ -1216,4 +1216,253 @@ test('2.2 C review L1/L2: a week’s run is taken from the clock slack before it
   const resumed = await h.call('POST', '/v2/scores', { key: d.key, body: { run: weeklyRun(NEXT, { endedAt: h.now - 60000 }) } });
   assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
   assert.deepEqual(Object.keys(resumed.body.boards), ['weekly-' + NEXT]);
+});
+
+// --- 2.2 A: the abyss (DER ABGRUND) – its own board for all time over /v2, never ALLZEIT ---------------------------
+
+/**
+ * An honest abyss run as main.js sends it (ranking.js toRunV2 of an abyss summary): depth d, a minute into it, dead
+ * (bossKilled from the first depth boss on, depth 6). over.score overrides its value.
+ */
+function abyssRun(depth, over = {}) {
+  const r = run({
+    version: '2.2.0', endedAt: TW, time: 120 * (depth - 1) + 60, kills: 300 * depth, // under the measured kill line from depth 1 on (400 at 60 s)
+    level: 10 + 3 * depth, miniBossKills: 0,
+    bossKilled: depth > 5, zoneIndex: 3, heat: 0, mode: 'abyss', week: null, mutators: null, relic: null, depth, ...over,
+  });
+  if (over.score === undefined) r.score = abyssScore(r);
+  return r;
+}
+
+test('2.2 A: an abyss run over /v2 counts only on the board „abyss“ – ALLZEIT stays as it was; score_extra keeps mode „abyss“; top and me read the board', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const other = await register(h, 'Allzeit_Zwei');
+  await h.call('POST', '/v1/scores', { key: other.key, body: { run: run({ kills: 300, endedAt: TW }) } });
+  const allBefore = JSON.stringify(raw.prepare("SELECT * FROM best_scores WHERE board = 'alltime' ORDER BY player_id").all());
+  const a = await register(h, 'Taucher_Zwei');
+  const ar = abyssRun(7, { miniBossKills: 4 });
+  assert.equal(ar.score, 70780, 'depth 7 after 12:58');
+  const res = await h.call('POST', '/v2/scores', { key: a.key, body: { run: ar } });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual([res.body.flagged, Object.keys(res.body.boards), res.body.boards.abyss.rank, res.body.api], [false, ['abyss'], 1, 2]);
+  assert.deepEqual(boardsOf(h, a.body.playerId), ['abyss'], 'no ALLZEIT best for an abyss run');
+  assert.equal(JSON.stringify(raw.prepare("SELECT * FROM best_scores WHERE board = 'alltime' ORDER BY player_id").all()), allBefore, 'ALLZEIT unchanged');
+  assert.deepEqual(extraOf(h, a.body.playerId), [{ mode: 'abyss', week: null, mutators: null, relic: null }]);
+  const stored = raw.prepare('SELECT score, zone, heat, time_s, daily_day, flags FROM scores WHERE run_id = ?').get(ar.runId);
+  assert.deepEqual({ ...stored }, { score: 70780, zone: 3, heat: 0, time_s: 780, daily_day: null, flags: 0 });
+  const top = await h.call('GET', '/v1/leaderboard/top?board=abyss');
+  assert.equal(top.status, 200);
+  assert.deepEqual(top.body.entries, [{ rank: 1, name: 'Taucher_Zwei', score: 70780, characterId: 'vex', zoneIndex: 3, relic: null }]);
+  assert.deepEqual([top.body.board, top.body.plan, top.body.api], ['abyss', undefined, 2]);
+  const me = await h.call('GET', '/v1/leaderboard/me?board=abyss', { key: a.key });
+  assert.deepEqual([me.status, me.body.rank, me.body.best, me.body.total, me.body.api], [200, 1, 70780, 1, 2]);
+  const meAll = await h.call('GET', '/v1/leaderboard/me', { key: a.key });
+  assert.deepEqual([meAll.body.rank, meAll.body.best], [null, null], 'nothing on ALLZEIT');
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top?board=alltime')).body.entries.map((e) => e.name), ['Allzeit_Zwei']);
+  // the board stays a week later (all time, like ALLZEIT), the same run again is answered, never a second row
+  h.tick(8 * 86400);
+  assert.equal((await h.call('GET', '/v1/leaderboard/top?board=abyss')).status, 200);
+  const again = await h.call('POST', '/v2/scores', { key: a.key, body: { run: ar } });
+  assert.deepEqual(again.body, { duplicate: true, flagged: false, boards: {}, api: 2 });
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM score_extra WHERE mode = 'abyss'").get().n, 1);
+  for (const board of ['Abyss', 'abyss ', 'abyss-1', 'abyss-2026-12-21']) assert.equal((await h.call('GET', '/v1/leaderboard/top?board=' + encodeURIComponent(board))).status, 400, board);
+});
+
+test('2.2 A: an abyss run over v1 gets 422 „path“ (a depth is a v2 marker); over v2 the judge fails closed – „abyss“ and „score“, „version“ only from MIN_VERSION; a weekly or relic run with a depth is refused', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const a = await register(h, 'Falscher_Abstieg');
+  for (const over of [{ mode: 'abyss' }, { depth: 5 }, { mode: 'abyss', depth: 5, zoneIndex: 3, heat: 0 }]) {
+    const res = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ endedAt: TW, ...over }) } });
+    assert.deepEqual([res.status, res.body.error, res.body.api], [422, 'path', 2], JSON.stringify(over));
+  }
+  assert.equal((await h.call('POST', '/v1/scores', { key: a.key, body: { run: abyssRun(3) } })).body.error, 'path');
+  // a v1 run with an empty depth is no abyss run (null is no marker)
+  const plain = await h.call('POST', '/v1/scores', { key: a.key, body: { run: run({ endedAt: TW, depth: null }) } });
+  assert.deepEqual([plain.status, Object.keys(plain.body.boards)], [200, ['alltime']]);
+  const b = await register(h, 'Abstieg_Pruefung');
+  const cases = [
+    [{ depth: 0 }, 'abyss', 'depth 0'],
+    [{ depth: 2.5 }, 'abyss', 'no whole depth'],
+    [{ depth: ABYSS_LIMITS.depthMax + 1, time: 120 * ABYSS_LIMITS.depthMax + 60 }, 'abyss', 'deeper than possible'],
+    [{ time: ABYSS_LIMITS.timeMax + 1 }, 'abyss', 'longer than 4 hours'],
+    [{ zoneIndex: 2 }, 'abyss', 'another zone'],
+    [{ heat: 1 }, 'abyss', 'heat'],
+    [{ daily: true, day: dayOf(TW) }, 'abyss', 'as a daily'],
+    [{ relic: 'glass' }, 'abyss', 'with a relic'],
+    [{ relic: undefined }, 'abyss', 'no relic field (the worker binds it)'],
+    [{ week: WEEK }, 'abyss', 'with a week'],
+    [{ mutators: [] }, 'abyss', 'with mutators'],
+    [{ time: 120 * 6 - 3 }, 'abyss', 'depth 7 before its clock'],
+    [{ bossKilled: false }, 'abyss', 'past depth 5 without its boss'],
+    [{ miniBossKills: 6 }, 'abyss', 'more mini-bosses than came'],
+    [{ extracted: true }, 'abyss', 'out at depth 7 – no golden portal there'],
+    [{ score: 70781 }, 'score', 'a value off by one'],
+    [{ score: runScore(abyssRun(7)) }, 'score', 'the points of a normal run'],
+  ];
+  for (const [over, error, label] of cases) {
+    const res = await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7, over) } });
+    assert.deepEqual([res.status, res.body.error], [422, error], label);
+  }
+  // a run of the other v2 modes with a depth: refused as what it claims to be
+  assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: weeklyRun(WEEK, { depth: 3 }) } })).body.error, 'week');
+  assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: relicRun('glass', { depth: 3 }) } })).body.error, 'relic');
+  // 'version': a missing or malformed one, or one below MIN_VERSION – nothing of the mode
+  assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7, { version: undefined }) } })).body.error, 'version');
+  h.env.MIN_VERSION = '2.3.0';
+  assert.equal((await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(7) } })).body.error, 'version');
+  delete h.env.MIN_VERSION;
+  assert.equal(raw.prepare('SELECT COUNT(*) AS n FROM scores WHERE player_id = ?').get(b.body.playerId).n, 0, 'nothing written');
+  // the honest one passes – exiting through depth 6's golden portal too
+  const ok = await h.call('POST', '/v2/scores', { key: b.key, body: { run: abyssRun(6, { extracted: true, time: 690 }) } });
+  assert.deepEqual([ok.status, ok.body.flagged, Object.keys(ok.body.boards)], [200, false, ['abyss']], JSON.stringify(ok.body));
+});
+
+test('2.2 A: ranks on the abyss board hold across depths – the deeper run first, on the same depth the longer time; the same place as counting every entry ahead', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  // through the worker: five players, depth first, then time
+  const runs = [
+    ['Tief_Drei', abyssRun(3, { time: 300 })], // 30.300
+    ['Tief_Drei_Lang', abyssRun(3, { time: 340 })], // 30.340: the same depth, longer
+    ['Tief_Zwoelf', abyssRun(12, { time: 1500, miniBossKills: 7 })], // 121.500
+    ['Tief_Acht', abyssRun(8, { time: 4700 })], // 84.700: an hour longer than depth 9 below, still behind it
+    ['Tief_Neun', abyssRun(9, { time: 960 })], // 90.960
+  ];
+  const keys = {};
+  for (const [name, r] of runs) {
+    const p = await register(h, name);
+    keys[name] = p.key;
+    const res = await h.call('POST', '/v2/scores', { key: p.key, body: { run: r } });
+    assert.equal(res.status, 200, name + ' ' + JSON.stringify(res.body));
+    assert.equal(res.body.flagged, false, name);
+  }
+  assert.equal(runs[3][1].score, 84700);
+  h.tick(61);
+  const order = ['Tief_Zwoelf', 'Tief_Neun', 'Tief_Acht', 'Tief_Drei_Lang', 'Tief_Drei'];
+  const top = await h.call('GET', '/v1/leaderboard/top?board=abyss');
+  assert.deepEqual(top.body.entries.map((e) => e.name), order);
+  for (const [i, name] of order.entries()) assert.equal((await h.call('GET', '/v1/leaderboard/me?board=abyss', { key: keys[name] })).body.rank, i + 1, name);
+  // a deeper run moves the player up; a shallower one later leaves the best as it was
+  h.tick(21);
+  const up = await h.call('POST', '/v2/scores', { key: keys.Tief_Drei, body: { run: abyssRun(11, { time: 1400, miniBossKills: 8 }) } });
+  assert.deepEqual([up.body.boards.abyss.improved, up.body.boards.abyss.rank], [true, 2]);
+  h.tick(21);
+  const down = await h.call('POST', '/v2/scores', { key: keys.Tief_Drei, body: { run: abyssRun(2) } });
+  assert.deepEqual([down.body.boards.abyss.improved, down.body.boards.abyss.best], [false, 111400]);
+  // a full board straight into the tables: depths 1–60, every time of a depth, the longest time a value can hold
+  // (9.999 s), ties and a cluster inside one 10-point range (fewer than its 50 counted one by one) – the summed ranks
+  // are exact
+  let x = 11;
+  const rnd = () => (x = (x * 48271) % 2147483647) / 2147483647;
+  const values = [];
+  for (let i = 0; i < 700; i++) values.push(i % 5 === 0 ? (1 + (i % 60)) * 10000 + 9999 : i % 23 === 1 ? 150000 + (i % 3) : (1 + Math.floor(rnd() * 60)) * 10000 + Math.floor(rnd() * 10000));
+  const filled = fill(raw, values.length, (i) => values[i], { board: 'abyss', prefix: 'a', at: (i) => TW - 86400000 + (i % 40) * 1000 });
+  h.tick(61);
+  const total = raw.prepare("SELECT COUNT(*) AS n FROM best_scores WHERE board = 'abyss'").get().n;
+  let checked = 0;
+  for (let i = 0; i < filled.length; i += 7) {
+    const id = `a-${String(i).padStart(6, '0')}`;
+    const r = raw.prepare("SELECT best_score AS s, best_at AS t FROM best_scores WHERE board = 'abyss' AND player_id = ?").get(id);
+    const want = raw.prepare("SELECT COUNT(*) AS n FROM best_scores WHERE board = 'abyss' AND (best_score > ?1 OR (best_score = ?1 AND (best_at < ?2 OR (best_at = ?2 AND player_id < ?3))))").get(r.s, r.t, id).n + 1;
+    const me = await h.call('GET', '/v1/leaderboard/me?board=abyss', { key: filled[i] });
+    assert.deepEqual([me.body.rank, me.body.total], [want, total], `player ${i} with ${r.s}`);
+    checked++;
+  }
+  assert.ok(checked >= 100, checked + ' ranks checked');
+  assert.equal(bucketDrift(raw), 0, 'the counts per range are those of best_scores');
+});
+
+test('2.2 A: a flagged abyss run (too deep, too many kills or levels, too long, a clock ahead) is stored but stays off the board', async () => {
+  const h = setupWeek();
+  const raw = h.env.DB.raw;
+  const deep = ABYSS_LIMITS.depthFlag + 1; // 35: its clock 68:00, below the long run (80:00)
+  const cases = [
+    [abyssRun(deep, { miniBossKills: 20 }), ABYSS_FLAG.DEPTH, 'deeper than depthFlag'],
+    [abyssRun(7, { kills: 50000 }), FLAG.KILL_RATE, 'kills above the line'],
+    [abyssRun(7, { level: 120 }), FLAG.LEVEL_RATE, 'a level above the line'],
+    [abyssRun(30, { time: ABYSS_LIMITS.longRun + 60 }), FLAG.LONG_RUN, 'longer than longRun'],
+    [abyssRun(7, { endedAt: TW + 2 * 86400000 }), FLAG.CLOCK, 'ended two days ahead'],
+  ];
+  assert.equal(ABYSS_FLAG.DEPTH, 128);
+  for (const [r, flag, label] of cases) {
+    const p = await register(h, 'Markiert_' + flag);
+    const res = await h.call('POST', '/v2/scores', { key: p.key, body: { run: r } });
+    assert.equal(res.status, 200, label + ' ' + JSON.stringify(res.body));
+    assert.deepEqual([res.body.flagged, res.body.boards.abyss.rank, res.body.boards.abyss.improved], [true, null, false], label);
+    assert.equal(raw.prepare('SELECT flags FROM scores WHERE run_id = ?').get(r.runId).flags, flag, label);
+    assert.deepEqual(boardsOf(h, p.body.playerId), [], label + ': on no board');
+    assert.deepEqual(extraOf(h, p.body.playerId), [{ mode: 'abyss', week: null, mutators: null, relic: null }], label);
+  }
+  const top = await h.call('GET', '/v1/leaderboard/top?board=abyss');
+  assert.deepEqual(top.body.entries, [], 'none of them on the list');
+});
+
+test('2.2 A: the moderation SQL of backend/README.md for abyss runs – releasing one puts it on „abyss“ only, unbanning puts back the abyss best and never an abyss run on ALLZEIT, the list of held-back abyss runs decodes depth and time, the e-mail deletion check compares an abyss run only with abyss runs', async () => {
+  const h = setup();
+  const raw = h.env.DB.raw;
+  const blocks = [...readFileSync(new URL('../backend/README.md', import.meta.url), 'utf8').matchAll(/```sql\n([\s\S]*?)```/g)].map((m) => m[1]);
+  const blockOf = (marker) => {
+    const found = blocks.filter((b) => b.trim().startsWith(marker));
+    assert.equal(found.length, 1, 'one block ' + marker);
+    return found[0]
+      .split(/;\s*(?:\n|$)/)
+      .map((part) => part.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n').trim())
+      .filter(Boolean);
+  };
+  const runBlock = (marker, id) => {
+    for (const sql of blockOf(marker)) raw.prepare(sql).run(...Array((sql.match(/\?/g) || []).length).fill(id));
+  };
+  let seq = 0;
+  const T = h.now;
+  /** A judged run as the worker stores it; abyss: true adds its marker row (mode 'abyss', the rest null). */
+  const add = (playerId, score, { flags = 0, abyss = false, at = T + ++seq * 1000 } = {}) => {
+    const r = raw
+      .prepare("INSERT INTO scores (player_id, run_id, score, zone, character, heat, time_s, kills, level, mini_bosses, boss, extracted, daily_day, version, flags, ended_at, created_at) VALUES (?, ?, ?, ?, 'vex', 0, ?, 100, 10, 0, 0, 0, NULL, '2.2.0', ?, ?, ?)")
+      .run(playerId, 'run-' + seq, score, abyss ? 3 : 0, abyss ? score % 10000 : 300, flags, at, at);
+    const id = Number(r.lastInsertRowid);
+    if (abyss) raw.prepare("INSERT INTO score_extra (score_id, mode, week, mutators, relic) VALUES (?, 'abyss', NULL, NULL, NULL)").run(id);
+    return id;
+  };
+  const bests = (playerId) =>
+    Object.fromEntries(raw.prepare('SELECT board, best_score, score_id FROM best_scores WHERE player_id = ? ORDER BY board').all(playerId).map((r) => [r.board, [r.best_score, r.score_id]]));
+  // releasing: a held-back abyss run (flag 128) goes on 'abyss', never on ALLZEIT
+  const a = (await register(h, 'Abgrund_Frei')).body.playerId;
+  const deep = add(a, 350420, { flags: ABYSS_FLAG.DEPTH, abyss: true });
+  const normal = add(a, 2000, { flags: 64 });
+  // the list of held-back abyss runs: depth and seconds from the value, the normal run not in it
+  const [heldSql] = blockOf('-- Abgrund-Runs');
+  assert.deepEqual(raw.prepare(heldSql).all().map((r) => [r.score_id, r.tiefe, r.sekunden, r.flags]), [[deep, 35, 420, 128]]);
+  for (const id of [deep, normal]) runBlock('-- Freigeben', id);
+  assert.deepEqual(bests(a), { abyss: [350420, deep], alltime: [2000, normal] });
+  assert.deepEqual(raw.prepare(heldSql).all(), [], 'released: no longer held back');
+  // unbanning: the abyss best on 'abyss' (a held-back deeper one never), ALLZEIT from the normal runs only
+  const b = (await register(h, 'Abgrund_Gesperrt')).body.playerId;
+  const bn = add(b, 1500);
+  const ba = add(b, 90000, { abyss: true });
+  add(b, 80000, { abyss: true });
+  add(b, 95000, { abyss: true, flags: ABYSS_FLAG.DEPTH }); // still held back
+  raw.prepare('UPDATE players SET banned = 1 WHERE player_id = ?').run(b);
+  raw.prepare('DELETE FROM best_scores WHERE player_id = ?').run(b);
+  runBlock('-- Entsperren', b);
+  assert.deepEqual(bests(b), { abyss: [90000, ba], alltime: [1500, bn] });
+  h.tick(61);
+  const top = await h.call('GET', '/v1/leaderboard/top?board=abyss');
+  assert.deepEqual(top.body.entries.map((e) => [e.name, e.score, e.zoneIndex]), [['Abgrund_Frei', 350420, 3], ['Abgrund_Gesperrt', 90000, 3]]);
+  assert.deepEqual((await h.call('GET', '/v1/leaderboard/top')).body.entries.map((e) => [e.name, e.score]), [['Abgrund_Frei', 2000], ['Abgrund_Gesperrt', 1500]]);
+  // deleting by e-mail: only runs that never stood on a list may prove the account – an abyss run stood on 'abyss'
+  // alone, a normal run on ALLZEIT alone (the old check let an earlier abyss run hide a normal best and the other way round)
+  const c = (await register(h, 'Abgrund_Loeschen')).body.playerId;
+  add(c, 50000); // ALLZEIT best
+  add(c, 20100, { abyss: true }); // the first abyss run: the abyss best, public – below the normal run's points
+  add(c, 80900, { abyss: true }); // a deeper abyss best
+  const n2 = add(c, 40000); // below the ALLZEIT best: never on a list
+  const a2 = add(c, 70500, { abyss: true }); // below the abyss best: never on a list
+  add(c, 60000); // a new ALLZEIT best – below the abyss best's value, but that never stood on ALLZEIT
+  const held = add(c, 120060, { abyss: true, flags: FLAG.KILL_RATE }); // held back: never on a list
+  const [checkSql] = blockOf('SELECT s.created_at, s.score, s.time_s');
+  const listed = raw.prepare(checkSql).all('abgrund_loeschen');
+  const scoreOf = (id) => raw.prepare('SELECT score FROM scores WHERE score_id = ?').get(id).score;
+  assert.deepEqual(listed.map((r) => [r.score, r.mode]), [[scoreOf(held), 'abyss'], [scoreOf(a2), 'abyss'], [scoreOf(n2), null]], 'newest first: the held-back run, the abyss run below its best, the normal run below its best');
 });

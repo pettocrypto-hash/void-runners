@@ -4,11 +4,14 @@
 // Chests take precedence over pending level-ups.
 // 2.2 relics (world.rules, game/rules.js): Eine Waffe keeps the run to its start weapon (weaponSlots), raises it by
 // weaponSteps levels per level-up card (chests keep theirs) and deals no credit filler (creditFill).
+// 2.2 A (DER ABGRUND): a credit card banks through abyss.bankCredits and shows what it can still bank; at the abyss's
+// credit cap no credit filler is dealt.
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { createWeapon, refreshWeapon } from './weapons.js';
 import { recomputeStats } from './stats.js';
 import { healPlayer } from './player.js';
+import { abyssCapped, bankCredits, creditRoom } from './abyss.js';
 
 const RARITY_BY_LEVEL = ['common', 'common', 'common', 'common', 'rare', 'epic'];
 const RARITY_UP = { common: 'rare', rare: 'epic', epic: 'epic', legendary: 'legendary' };
@@ -112,7 +115,9 @@ function healCard() {
 
 function creditsCard(world, mul = 1) {
   // 2.1.2: × mods.pay – the card shows what it banks (the daily banks less than it drops)
-  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (world.mods.pay ?? 1));
+  let v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (world.mods.pay ?? 1));
+  // 2.2 A: … and in the abyss no more than it can still bank (its credit cap)
+  if (world.abyss) v = Math.min(v, Math.floor(creditRoom(world)));
   return {
     kind: 'credits',
     id: 'credits',
@@ -344,7 +349,8 @@ function dealOffer(world, avoid, chest) {
   if (choices.length < n) choices.push(healCard());
   // 2.2 relics (Eine Waffe): one weapon completes the build ~20 levels early – a credit filler on every later level
   // would be a hidden credit bonus (rules.creditFill false: the heal card alone)
-  if (choices.length < n && !(world.rules && world.rules.creditFill === false)) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
+  // 2.2 A: … and none at the abyss's credit cap (a card it could not pay: not a whole credit left)
+  if (choices.length < n && !(world.rules && world.rules.creditFill === false) && !(abyssCapped(world) || creditRoom(world) < 1)) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
   world.levelChoices = choices;
   return choices;
 }
@@ -402,7 +408,7 @@ export function applyCard(world, card) {
       healPlayer(world, world.player.maxHp * CONFIG.run.healCard);
       break;
     case 'credits':
-      world.credits += card.value || 0;
+      bankCredits(world, card.value || 0); // 2.2 A: the abyss banks up to its cap
       break;
     default:
       break;

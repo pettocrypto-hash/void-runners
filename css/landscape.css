@@ -254,6 +254,139 @@ html.vr-landscape .vr-menu-relic[hidden] {
   display: none;
 }
 
+/* ------------------------------------------------------------------------------------------------
+   2.2 A DER ABGRUND (decision 1b): the fifth tile is a third column over both zone rows, so the zone block keeps
+   its height and START stays where it was (the RELIKT field showed what a row more in the right half does: START
+   under the edge at 640 × 360). contain: size keeps the tile's text out of the row heights; its parts stack. The
+   zone tiles beside it keep one line per part ("…" for a name that does not fit) and drop the cleared check –
+   every zone is cleared once the abyss is open. Sizes from the Roboto bound (tests/abyss-ui.test.mjs): from 844 px
+   the zone tiles' own sizes, 720–843 px compact, below 720 px smaller still; the next title only from 844 px. */
+html.vr-landscape .vr-zones.is-4.has-abyss {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.78fr);
+  gap: 6px;
+}
+
+html.vr-landscape .vr-zones.has-abyss > .vr-abyss {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  contain: size;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 8px 7px 8px 10px;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-top,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-sub,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-best {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  max-width: 100%;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-name {
+  max-width: 100%;
+  font-size: 13px;
+  white-space: normal;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-title,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-next {
+  max-width: 100%;
+  margin-left: 0;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-best,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-best.is-desc,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-title > span,
+html.vr-landscape .vr-zones.has-abyss .vr-abyss-next {
+  white-space: normal;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-zone-n,
+html.vr-landscape .vr-zones.has-abyss .vr-zone-best {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-zone-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.vr-landscape .vr-zones.has-abyss .vr-zone-check {
+  display: none;
+}
+
+@container vrui (max-width: 843px) {
+  html.vr-landscape .vr-zones.has-abyss .vr-zone,
+  html.vr-landscape .vr-zones.has-abyss > .vr-abyss {
+    padding: 7px 6px 7px 9px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-n,
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-k {
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-name {
+    font-size: 13px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-best {
+    gap: 2px 6px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-title {
+    font-size: 10px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-next {
+    display: none;
+  }
+}
+
+@container vrui (max-width: 719px) {
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-n {
+    letter-spacing: 0.08em;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-heat {
+    gap: 1px;
+    padding-left: 3px;
+    letter-spacing: 0.02em;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-heat .vr-icon {
+    font-size: 9px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-name {
+    font-size: 11.5px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-best,
+  html.vr-landscape .vr-zones.has-abyss .vr-zone-best .vr-icon,
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-sub,
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-best small,
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-best .vr-icon {
+    font-size: 10px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-name {
+    font-size: 12.5px;
+  }
+
+  html.vr-landscape .vr-zones.has-abyss .vr-abyss-title .vr-icon {
+    display: none;
+  }
+}
+
 /* the foot: the progress hub on top, SHOP · extra · settings and START in one row under it.
    2.0.1: START is never narrower than its word (minmax(min-content, …)). It used to get only what
    SHOP + login gift + offer + gear left over and shrank to a sliver on 640–780 px screens, its label

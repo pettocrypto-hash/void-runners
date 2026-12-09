@@ -4003,3 +4003,207 @@ Version 2.2.0, und der Worker kann das nicht erkennen. Ein Notfall-Rollback-Buil
   Datumsprüfung offline, mit falscher Uhr und nach der Rückkehr, NOCHMAL, Werbung, Outbox 2 bei `api` 1 und 2,
   Buchungswege, Bretter, Hinweis `plan`, Fortsetzen, Dev-Runs) und `tests/app-flow.test.mjs` (Relikt-Runs warten auf
   `/v2`, nie über v1).
+
+## 39. 2.2 – Der Abgrund (A)
+
+Gebaut am 09.12.2026 im Zweig `claude/void-runners-2-2-bf3df9` (noch nicht am Handy geprüft), in drei Stufen: A1
+Simulation, Meta und Server, A2 App und Bildschirme, A3 Doku und Prüfung. Plan: `PLAN-2.2.md` §1 (Bauplan, 13
+Punkte), Empfehlungen 1a–8 vom Nutzer angenommen. Der Abgrund ist der Endlos-Modus für alle, die TEMPEST besiegt
+haben:
+- Alle 120 s geht es eine Tiefe hinab.
+- Am Ende jeder fünften Tiefe kommt ein Wächter.
+- Danach steht 30 s ein goldenes Portal offen. Es ist der einzige Ausgang.
+
+Kein Modus zahlt mehr als ein normaler Run. Der Lohn sind die Tiefe, Titel, Rahmen, ein Skin und eine eigene
+Rangliste.
+
+**Entscheidungen** (`DECISIONS.md`):
+- **Freischaltung:** `profile.zoneBest[3].cleared`, derselbe Wert wie beim Erfolg „Sturmbrecher“; kein eigener
+  Zähler.
+  - Die erste Freischaltung setzt `reward.abyssUnlocked` und den Hinweis „DER ABGRUND ist offen“ (einmal).
+  - `selected.abyss` gilt nur, solange der Abgrund offen ist.
+- **Was gilt:** Shop, Kernboost, Fähigkeiten, Arsenal, Skin-Bonus, Missionen sowie Pass- und Meisterschafts-XP.
+- **Was nicht gilt:**
+  - Heat: Der Run spielt Zone 4 auf Heat 0 (`world.mods = heatMods(zones[3], 3, 0)`), die Heat im Profil bleibt.
+  - Relikte.
+  - Zonen: `zoneBest`, die Zonen-Freischaltung, Zonen-Erfolge und die Mission `zoneExtractions` zählen ihn nie.
+- **Credits:**
+  - Höchstens `creditCap` 600 je Run, so viel wie ein starker Zone-4-Run auf Heat 0.
+  - Jeder Credit zählt beim Gutschreiben × `pay` 0,7.
+  - Der Ausstieg behält alles, ein Tod den Rückhalt wie sonst (30 %, mit Tresor bis 50 %).
+  - Booster und CREDITS VERDOPPELN rechnen danach wie nach jedem Run.
+  - Gemessen bringt der beste Ausstieg (nach dem ersten Wächter) etwa die Hälfte von Zone 4 je Minute (0,51 / 0,52).
+  - Pass- und Meisterschafts-XP liegen je Minute höchstens 3 % über Zone 4.
+- **Lohn:**
+  - Erfolge `abyss5`, `abyss10`, `abyss15`, `abyss20` (stat `abyssDepth`) geben die Titel Taucher, Tiefgänger,
+    Schattenläufer und Abgrundläufer.
+  - Die Rahmen Bronze, Silber, Gold und Meister (`CONFIG.abyss.frames`, die Meisterschafts-Rahmen) folgen aus der
+    besten Tiefe.
+  - `abyss25` gibt den Skin `abyssal` „Tiefenrausch“ mit +10 % Fläche, nie in der Daily oder der Woche (§31). Er ist
+    nicht stärker als Weltenbrecher.
+  - Die Texte der Rahmen stehen in `src/meta/frames.js` (`FRAME_TEXT`), für Meisterschaft und Abgrund gemeinsam:
+    eigenes Modul, weil `profile.js` → `abyss.js` → `mastery.js` → `profile.js` sonst einen Kreis schlösse.
+- **Rangliste:**
+  - Ein eigenes Brett `'abyss'`, nur über `POST /v2/scores` (Outbox 2, erst bei `api: 2`).
+  - Wert `depth × 10000 + min(9999, time)`: die beste Tiefe zählt, bei Gleichstand die längere Zeit.
+  - Keine neue Migration: Es reicht 0003 aus B/C.
+
+**Werte** (`CONFIG.abyss`; was jeder Wert tut, steht im Kommentar darüber):
+
+| Wert | Stand | Bedeutung |
+|---|---|---|
+| `every` / `block` | 120 / 5 | s je Tiefe; ein Wächter am Ende jeder 5. Tiefe. **Server-gekoppelt** |
+| `curve` (ab Tiefe 5) | HP 1,2, Schaden 1,08, Rate 1,05 (≤ 1,6), Menge 1,02 (≤ 1,1), Tempo 1,02 (≤ 1,2) | je Tiefe hoch n |
+| `late` | ab Tiefe 22: × 1,35 HP / 1,15 Schaden je Tiefe | hält Rekord-Runs nahe einer Stunde |
+| `maxAlive` | 480 | Regler für alte Handys (die Engine-Grenze bleibt) |
+| `bosses` / `boss` | OVERSEER, SANDWURM, VOID-HERZ, TEMPEST im Kreis; je Block HP +50 %, Rate +10 %, Schaden +25 % | auf den Zone-4-Werten von 2.1.2 |
+| `mini.repMax` | 3 | Mini-Boss zu Beginn jeder Tiefe außer der ersten eines Blocks |
+| `stormFrom` | 16 | der Ion-Sturm in voller Stärke |
+| `creditCap` / `pay` | 600 / 0,7 | siehe oben |
+| `music` | zone1…zone4 | ein Stück je Block, der Reihe nach |
+
+**Messung** (W, 09.12.2026, `tools/balance/abyss.mjs`, `A-MESSUNG.md` im Notizordner der Sitzung):
+- 300 ehrliche Bot-Runs: vex / nova / krait × volle und halbe Ausrüstung × 20 Seeds, dazu 10 starke Seeds je Runner,
+  2 Familien.
+- Volle Ausrüstung: Median Tiefe 16, P90 24, Tiefe 25 in 7,5 %, höchstens 27.
+- Halbe Ausrüstung: Median 10, Tiefe 5 in jedem Run.
+- Jeder Run bleibt bei höchstens 600 Credits und höchstens 473 Gegnern.
+- Wie schwer es sich anfühlt, entscheidet der Nutzer beim Handy-Test.
+
+**Simulation** (`src/game/abyss.js`, rein):
+- `createWorld({ abyss: true })` (oder `{ abyss: { dev: true } }`) legt `world.abyss` an: `depth`, `clock`, `gate`,
+  `bosses`, `minis`, `cap`, `capHit`, `stormOn`, die Faktoren `f` und `dev`. Dazu kommen Zone 4 auf Heat 0, `world.zone` als Mischzone (die
+  Gegner aller vier Zonen, kein Zonen-Boss, kein eigener Sturm), kein Relikt, keine Woche und keine Daily.
+- Zufall nur aus `world.rngAbyss` (Fork `'abyss'`). Normale Runs bleiben bitgleich, die Goldens unverändert.
+- **Uhr:** `updateAbyss` zählt die Tiefen und steht, solange ein Wächter lebt. Am Ende eines Blocks öffnet sie das
+  Tor: Ereignis `abyssGate`, dann `spawnBoss` (Art 2), der Wächter wartet auf einen freien Boss-Platz. Nach seinem
+  Tod (`abyssBossDown`) beginnt die nächste Tiefe, und das goldene Portal steht 30 s offen. Ein Ausstieg geht also
+  nur bei Tiefe 5k + 1.
+- **Ereignisse:** `abyssDepth` (jede neue Tiefe), `abyssGate`, `abyssCap` (einmal, wenn der Deckel erreicht ist).
+- **Credit-Deckel:**
+  - Jede Credit-Quelle bucht über `bankCredits(world, n)`: Münze, Cache, Truhe, Credit-Karte, Boss-Beute und
+    `cheats.addCredits`.
+  - Dort wirken Deckel und `pay`. Ein ungültiger Betrag (NaN, ±Infinity, ≤ 0, keine Zahl) bucht 0 (Prüfung L-S1).
+  - Am Deckel fällt keine Münze mehr und keine Credit-Karte. Münzen und Caches auf dem Feld verschwinden
+    (`clearCoins`, Prüfung L-S2), Truhen, XP und Reparatur-Kits bleiben.
+  - Eine Truhe zahlt nur den Rest, danach 0, öffnet aber ihr Angebot weiter.
+- **Test-Runs:** Jeder Cheat in einem Abgrund-Run setzt `abyss.dev` (`markTest` in `cheats.js`, Prüfung N-S1); der
+  Test verlangt jeden Export von `cheats.js` in seiner Tabelle. Ein normaler Run bekommt nie einen Abgrund-Block.
+- **Summary:**
+  - `abyss` (die Tiefe), `abyssBosses`, `abyssCap` und, nur bei einem Test-Run, `abyssDev`. Der Ausstieg ist
+    `extracted` wie sonst.
+  - Normale, Daily-, Wochen- und Relikt-Summaries sind unverändert.
+- **Snapshot:**
+  - `world.abyss` steht im Snapshot. `restoreWorld` prüft ihn mit `abyssWorldOk` und `miniScaleOk` (Skalen, die die
+    Simulation aus der Tiefe so gebaut hätte); passt etwas nicht, gibt es null zurück.
+  - `SNAPSHOT_VERSION` bleibt 1.
+  - Ein Snapshot, der vor dem Fix L-S2 gespeichert wurde (Deckel erreicht, Münzen noch auf dem Feld), läuft weiter;
+    seine Münzen buchen 0.
+
+**Meta** (`src/meta/abyss.js`, rein):
+- **Ein Marker, eine Regel:** `ABYSS_MARKERS` und `hasAbyssMarker(s)`. Ein Run ist ein Abgrund-Run, sobald einer der
+  Schlüssel `abyss`, `abyssBosses`, `abyssCap`, `abyssDev` oder `depth` einen Wert hat (nicht `undefined` oder
+  `null`).
+- **Was in `applyRunResult` daran hängt:**
+  - der Deckel `min(kept, 600)`;
+  - die Heat bleibt unverändert;
+  - keine Zonen-Freischaltung, kein `zoneBest`, kein Relikt.
+
+  Diese Regeln hängen nie an einer gültigen Tiefe (Prüfung L-A1: Ein kaputter Marker darf nicht durchfallen).
+- **Buchung:**
+  - Nur eine gültige Tiefe (`isAbyssSummary`) bucht `recordAbyss` (`profile.abyss = { best, time, runs, exits }`) und
+    `reward.abyss`; sonst bleibt `reward.abyss` null, und das Ergebnis zeigt keine Karte.
+  - `PROFILE_VERSION` bleibt 5 (unveröffentlicht); 2.1.x behält unbekannte Felder.
+- **Anzeige-Modelle:** `menuModel().abyss` (null, solange zu) und `abyssResultModel(reward.abyss)` in `views.js`.
+
+**Server** (`src/meta/ranking.js`, `backend/src/worker.js`):
+- **`checkAbyssRun` urteilt mit festen Regeln:**
+  - Zeit ≥ 120 · (Tiefe − 1) − 2;
+  - Wächter und Mini-Bosse passend zur Tiefe;
+  - ein Ausstieg nur bei 5k + 1;
+  - Zone 3, Heat 0, kein Relikt, keine Woche, keine Daily;
+  - Tiefe 1…`depthMax` 200, Zeit ≤ `timeMax` 14400.
+- **Flags** (der Run wartet auf die Moderation, er wird nicht abgelehnt):
+  - Kills und Level über den gemessenen Linien `killsAt` / `levelAt` (Rate);
+  - ein Run über `longRun` 4800 s;
+  - `ABYSS_FLAG.DEPTH` (128) über Tiefe `depthFlag` 34.
+- **`ABYSS_FLAG`** steht getrennt von `FLAG`; `FLAG` bleibt bei den 7 Bits von v1, das Urteils-Golden bleibt gleich.
+- **Die Linien** stammen aus der Messung: Mit allen 300 ehrlichen Runs liegt keine Sekunde über 0,80 einer Linie.
+  Die vorläufigen Linien hätten 279 von 300 markiert.
+- **Worker:** `servedBoard('abyss')`; Top und eigener Platz wie bei jedem Brett. Moderation und Löschen:
+  `backend/README.md`.
+
+**App** (`src/main.js`):
+- **Start:** `startRun` und `enterRun` mit `runAbyss`. START, NEUSTART und NOCHMAL spielen den Abgrund, solange
+  `selected.abyss`. Wer eine Zone tippt, verlässt ihn.
+- **Weg in die Rangliste:** `onlinePath` schickt einen Abgrund-Run nur nach `'v2'`, wenn alles passt:
+  - Tiefe ganz und in 1…`depthMax`;
+  - Zone 3, Heat 0;
+  - keine Daily, kein Relikt, keine Woche;
+  - kein `abyssDev`.
+
+  Sonst bleibt er auf dem Gerät (null), nie v1. Die fünf Marker stehen dort ausgeschrieben (`weekly-app` führt
+  `onlinePath` allein aus); ein Test in `app-flow` hält sie gleich mit `ABYSS_MARKERS`.
+- **Ansagen:**
+  - ein Toast je Tiefe;
+  - beim Wächter das Boss-Banner mit eigenem Kicker „ACHTUNG – WÄCHTER DER TIEFE“, dem Namen und „Tiefe n“
+    (`ui.showBossBanner(name, kind, title, kicker)`);
+  - ein Toast am Deckel.
+- **HUD:** Der Chip zeigt „TIEFE n“ mit Countdown, „WÄCHTER“ am Tor und danach das Portal. Die Lebensleiste des
+  Wächters sagt „WÄCHTER“ statt „ZONEN-BOSS“ (`hud.setupBoss`: ein Zonen-Boss, dessen Leiste bei offenem Tor erscheint;
+  das Merkmal hält bis die Leiste geht, denn ein später Treffer im Schritt schließt das Tor einen Frame früher).
+- **Musik:** ein Stück je Block; jeder Wächter mit dem Boss-Stück seiner Zone (sonst `'boss'`), in den letzten 10 s
+  vorab dekodiert.
+- **Rangliste:** der 4. Reiter ABGRUND, nur bei `api ≥ 2` und offenem Abgrund, und der Rang-Toast „Platz n im
+  Abgrund“.
+- **Debug-Taste 0:** im Run eine Tiefe weiter (ein Test-Run), im Menü „Abgrund offen (Test)“ nur im Speicher.
+- **Schnittstelle zu den Bildschirmen:** Normalisierer in `src/ui/models.js` (`normAbyssMenu`, `normAbyssResult`,
+  `normAbyssPause`, `normAbyssRow`).
+
+**Bildschirme:**
+- Menü: die fünfte Kachel DER ABGRUND (Kicker ENDLOS, beste Tiefe und Zeit, Titel, Rahmen, NEU, nächster Titel).
+  Während sie gewählt ist, zeigen der Heat-Regler „Heat gilt hier nicht“ und das Relikt-Feld „Im Abgrund ohne
+  Relikt“. Ohne Freischaltung ist das Menü byte-gleich.
+- Ergebnis: die Abgrund-Karte (Kicker „DER ABGRUND · TIEFE n“, Ausgestiegen oder Gefallen, beste Tiefe, Titel,
+  Rahmen, nächster Titel, die Credit-Grenze nur bei `capHit`); bei einem Abgrund-Run keine Heat-Zeile, keine Zone und
+  kein HEAT in der Unterzeile, keine Relikt-Marke. Daily und Woche haben Vorrang.
+- Pause: „DER ABGRUND · TIEFE n“, am Tor dazu „WÄCHTER“, mit Bestwert „Beste Tiefe n“ (`is-ahead`, wenn der Run tiefer
+  ist).
+- Rangliste: Reiter in Vierteln (`is-4`); Zeilen „Tiefe n · m:ss“ mit Rahmen statt Punkten (`fmtDur` wie Kachel und
+  Ergebnis, §14.1); die eigene Zeile mit Platz, Tiefe und Zeit. Zeilen ohne lesbare Tiefe fallen weg.
+- Querformat: die Kachel in Spalte 3 über beide Zonenzeilen (`contain: size`, nimmt keine Höhe); START bleibt bei
+  640/740/800 × 360 ganz sichtbar (Browser-Check 09.12.2026). Hochformat: eine eigene Zeile unter den Zonen; bei
+  360 × 640 und 360 × 740 lag START schon vorher unter dem Rand (das Menü scrollt), die Kachel kostet 34 px.
+
+**Checkliste für spätere Änderungen:**
+- **Server-gekoppelt:** `CONFIG.abyss.every` / `block` und `ABYSS_LIMITS` liest das Urteil am Server.
+  - Bis zum ersten Deploy von Worker v2 frei.
+  - Danach nur noch lockerer: Ein längeres `every` oder eine strengere Linie lehnte ehrliche Runs älterer Versionen ab.
+- **Snapshots über ein Update:** Ein Update, das `CONFIG.abyss` oder `zones[3]` neu stimmt, lässt einen vorher
+  gespeicherten, unterbrochenen Abgrund-Run als null zurückkommen (Prüfung N-S2). Er wird dann gebucht, wie er
+  gespeichert war: als verlorener Run mit seinen Markern (`tests/abyss-app.test.mjs`).
+- **Neue Quellen:**
+  - Jede neue Credit-Quelle im Abgrund bucht über `bankCredits`, sonst greifen weder Deckel noch `pay`.
+  - Jeder neue Cheat ruft `markTest`; der Test erzwingt das.
+- **R3, Rückweg-Build:** 2.1.x kennt den Abgrund nicht. Einen von 2.2 gespeicherten Abgrund-Run (Snapshot oder
+  wartender Tod) buchte es als Zone-4-Run: eine Zonen-Bestzeit von 40 Minuten samt „Auge des Sturms“ und Skin, dazu
+  ein normaler Run über v1. Ein Notfall-Rollback-Build muss darum `abyss` wie `relic` und `weekly` in `queueOnline`
+  sperren und Abgrund-Snapshots und -Tode verwerfen (`backend/README.md`, „Rückweg“).
+- **Bekannte Grenze (Prüfung R3-L1):** Wie bei den v1-Brettern vertraut der Server dem Client. Ein erfundener Run bei
+  Tiefe 30–34 mit plausiblen Zahlen bekommt kein Flag. Neue Spitzenreiter im Abgrund deshalb in der Moderation
+  ansehen (`backend/README.md`).
+- **Beim Handy-Test prüfen:**
+  - Ein Spieler, der stärker ist als der Bot, könnte in den ersten zehn Minuten nahe der Kill-Linie landen (Prüfung
+    R3-N1, Anteil 0,78 bei 421 s). Ein markierter Run wartet auf die Freigabe.
+  - Lange Runs auf alten Handys ab Tiefe 15 mit dem FPS-Overlay.
+  - Die Dauer bis Tiefe 25 (≈ 50 Minuten).
+
+**Tests:**
+- Simulation: `tests/abyss-sim.test.mjs` (22), `tests/abyss-config.test.mjs` (4), `tests/snapshot.test.mjs`.
+- Meta: `tests/abyss-meta.test.mjs` (23), dazu `meta`, `profile-2.1`, `saves`, `saves-2.0.4`, `relics-meta`,
+  `balance-2.0.4`, `skin-bonus`.
+- Server: `tests/abyss-ranking.test.mjs` (16, mit ehrlichen Bot-Runs, jede Sekunde geurteilt), `tests/lb-backend.test.mjs`,
+  `tests/online-board.test.mjs`, `tests/ranking.test.mjs` (Golden).
+- App: `tests/abyss-app.test.mjs` (20, die echte App im Kindprozess: auch ein fortgesetzter Test-Run und sein NEUSTART
+  bleiben Test-Runs, die Pause am Tor, kein Rang-Toast ohne Verbesserung), `tests/app-flow.test.mjs`.
+- Bildschirme: `tests/abyss-ui.test.mjs` (24, auch der Kicker des Banners escaped und die Lebensleiste des Wächters).

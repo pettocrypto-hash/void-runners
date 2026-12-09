@@ -592,6 +592,7 @@ test('profile: defaults have the v5 shape of §13.3 / §14.4 / §26 / §31 / §3
     'name', 'lastSeenAt', 'daily', 'login', 'missions', 'mining', 'collection', 'achievements', 'pass', 'cosmetics', 'purchases', 'boostUntil', 'ads', 'seen',
     'mastery', 'weekly', // 2.1: appended, the fields of 2.0 keep their place
     'relics', // 2.2: appended likewise
+    'abyss', // 2.2 A: DER ABGRUND, appended likewise
   ]);
   assert.equal(p.overclock, 0, 'stage 4: Kernboost starts at 0');
   assert.equal(PROFILE_VERSION, 5, '2.2 (step 4 → 5: the relics block and the five relic achievements survive a way back to 2.1.x)');
@@ -601,7 +602,7 @@ test('profile: defaults have the v5 shape of §13.3 / §14.4 / §26 / §31 / §3
   assert.equal(Object.keys(p.upgrades).length, 19, '15 stage-2 upgrades + Mining-Rig + 3 of 2.0 Phase 6');
   assert.ok(Object.values(p.upgrades).every((l) => l === 0));
   assert.deepEqual(p.characters, ['vex']);
-  assert.deepEqual(p.selected, { character: 'vex', zone: 0 });
+  assert.deepEqual(p.selected, { character: 'vex', zone: 0, abyss: false }, '2.2 A: the abyss tile not chosen');
   assert.deepEqual(Object.keys(p.stats), [
     'runs', 'deaths', 'extractions', 'kills', 'playTime', 'creditsEarned', 'bossKills', 'miniBossKills', 'chestsOpened', 'evolutions',
     'dailyRuns', 'loginClaims', 'missionsDone', 'adsWatched', 'novaUses', 'dashUses', 'stormUses',
@@ -626,6 +627,7 @@ test('profile: defaults have the v5 shape of §13.3 / §14.4 / §26 / §31 / §3
   assert.deepEqual(p.seen, { missions: null, achievements: 0, collection: 0 });
   assert.deepEqual(p.mastery, { runners: { vex: 0, nova: 0, krait: 0 }, weapons: { plasma: 0, drones: 0, chain: 0, wave: 0, railgun: 0, mines: 0 } });
   assert.deepEqual(p.weekly, { lastRewardWeek: null, tierWeeks: [0, 0, 0], weeks: {} });
+  assert.deepEqual(p.abyss, { best: 0, time: 0, runs: 0, exits: 0 }, '2.2 A: no abyss run yet');
   assert.deepEqual(normalizeProfile(clone(p), { now: 5 }), p, 'normalising a valid profile changes nothing');
   assert.deepEqual(defaultProfile(0).mining, { lastAt: 0 }, 'without a time the first load starts it');
 });
@@ -856,7 +858,7 @@ test('profile: migration 1 → 2 keeps every v1 value and starts the stage-3 blo
   const p = r.data;
   assert.equal(p.version, PROFILE_VERSION, "stepwise up to today");
   for (const k of ['createdAt', 'updatedAt', 'credits', 'heat', 'bestHeat', 'characters', 'weapons', 'selected', 'zonesUnlocked', 'best', 'lastRunId']) {
-    assert.deepEqual(p[k], v1[k], k);
+    assert.deepEqual(p[k], k === 'selected' ? { ...v1.selected, abyss: false } : v1[k], k); // 2.2 A: + the abyss tile, not chosen
   }
   assert.deepEqual(p.settings, { ...v1.settings, musicVol: 1, sfxVol: 1, quality: 'auto', stickRight: false, orientation: 'landscape', lang: 'auto', landscapeDefault: true }, 'settings kept, 2.0 volume sliders at full, graphics on auto, stick left');
   assert.equal(p.upgrades.hp, 2);
@@ -2397,8 +2399,10 @@ test('views: menuModel shape and content', () => {
     'daily', 'login', 'missions', 'mining', 'pass', 'collectionPct', 'collectionBadge', 'achievements', 'offer',
     'relic', // 2.2: the RELIKT field
     'weekly', // 2.2 C: this week's challenge (played, tier) | null
+    'abyss', // 2.2 A: the DER ABGRUND tile | null
   ]);
   assert.equal(m.weekly, null, '2.2 C: November 2026 lies before the first week of the plan');
+  assert.equal(m.abyss, null, '2.2 A: no tile before TEMPEST is beaten');
   assert.equal(m.credits, 1234);
   assert.equal(m.creditsText, '1.234');
   assert.deepEqual(m.heatInfo, { ...heatInfo(3), label: heatLabel(3), detail: heatDetail(3) });

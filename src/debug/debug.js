@@ -5,7 +5,8 @@
 // stage 4: E evolve every weapon (evolution highlight), Q combo to the next milestone, V every shop
 // upgrade on max – unlocks „Kernboost"); 2.2: Z the app's update prompt with a test answer, I a test relic
 // for the next runs (none, each relic in turn, off), F a test week for the WOCHE tab (each later week of the plan
-// in turn, off).
+// in turn, off); 2.2 A: 0 DER ABGRUND – in an abyss run one depth further (a test run from then on: never online), in
+// the menu „Abgrund offen (Test)" on / off (never saved).
 // While enabled it also lists runtime errors on screen. Independently of debug mode it can show
 // a minimal FPS counter (player setting "showFps").
 //
@@ -27,6 +28,8 @@
 //     onUpdatePrompt: () => string|false,// Z (2.2): the app's update prompt with a test answer, Z again: forced, then closed
 //     onRelic: () => string|false,      // I (2.2): a test relic for the next runs (menu only; never saved); returns the toast text
 //     onTestWeek: () => string|false,   // F (2.2 C): a test week for the WOCHE tab (menu only; never saved); returns the toast text
+//     onAbyss: () => string|false,      // 0 (2.2 A): +1 depth in an abyss run, else (menu) the test unlock of the abyss
+//                                       // on / off (never saved); returns the toast text
 //     getLog: () => string,             // LOG button (outside a run, also on release hosts): the
 //                                       // lifecycle diagnosis as text, with KOPIEREN (clipboard)
 //   });
@@ -66,6 +69,7 @@ export function createDebug(root, opts = {}) {
   const onUpdatePrompt = opts.onUpdatePrompt || (() => false);
   const onRelic = opts.onRelic || (() => false);
   const onTestWeek = opts.onTestWeek || (() => false);
+  const onAbyss = opts.onAbyss || (() => false);
   const getLog = typeof opts.getLog === 'function' ? opts.getLog : null;
 
   let enabled = false;
@@ -217,6 +221,9 @@ export function createDebug(root, opts = {}) {
         // 2.2 C: a test week for the WOCHE tab (the DEV app's phone test of every mutator) – F again: the next week,
         // at the end off. F, not a letter of WASD: those move the runner on a keyboard
         KeyF: ['F', 'Test-Woche', () => sayResult(onTestWeek(), 'Nur im Menü'), true],
+        // 2.2 A: DER ABGRUND – in an abyss run one depth further (the run is a test run from then on: never online), in
+        // the menu „Abgrund offen (Test)" on / off (never saved). A digit: every letter is taken (WASD, R, the keys above)
+        Digit0: ['0', 'Abgrund', () => sayResult(onAbyss(), 'Nur im Abgrund-Run oder im Menü')],
       }
     : {};
 
@@ -313,6 +320,9 @@ export function createDebug(root, opts = {}) {
         `  HP ${Math.ceil((w.player && w.player.hp) || 0)}/${Math.ceil((w.player && w.player.maxHp) || 0)}` +
         `\nE ${pc(w.enemies)}  B ${pc(w.bullets)}  EB ${pc(w.enemyBullets)}  P ${pc(w.pickups)}  FX ${getParticles()}` +
         `\nSeed ${w.seed}${w.daily ? '  DAILY' : ''}${w.debug && w.debug.god ? '  GOTT' : ''}${isBot() ? '  BOT' : ''}`;
+      // 2.2 A: the abyss's depth, its depth boss and the test mark
+      const ab = w.abyss;
+      if (ab) text += `\nTiefe ${ab.depth | 0}  Uhr ${fmt1(ab.clock)} s${ab.gate > 0 ? '  WÄCHTER' : ''}${ab.dev ? '  TEST' : ''}`;
       // stage 2: heat, open portal (life / charge), boss bar
       const pt = w.portal;
       const bb = w.bossBar;

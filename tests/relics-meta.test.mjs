@@ -216,7 +216,8 @@ test('relics 2.2 (profile): version 5 – the default block, its normalisation c
   const d = defaultProfile(NOW);
   assert.equal(d.version, 5);
   assert.deepEqual(d.relics, EMPTY);
-  assert.deepEqual(Object.keys(d).slice(-3), ['mastery', 'weekly', 'relics'], 'appended: the fields of 2.1 keep their place');
+  // 2.2 A: the abyss block follows the relics
+  assert.deepEqual(Object.keys(d).slice(-4), ['mastery', 'weekly', 'relics', 'abyss'], 'appended: the fields of 2.1 keep their place');
   assert.notEqual(defaultProfile(NOW).relics, d.relics, 'every profile gets its own block');
   assert.notEqual(defaultProfile(NOW).relics.wins, d.relics.wins);
   assert.deepEqual(load(d), d, 'a default profile survives the normalisation unchanged');
@@ -302,8 +303,8 @@ function v4(over = {}) {
 }
 
 test('relics 2.2 (step 4 → 5): a 2.1 save gets the empty block – nothing renamed, nothing re-seeded, every id kept', () => {
-  // 2.2 C: weekly4 (the weekly challenge) is new in 2.2 as well – a 2.1 save cannot hold it
-  const old = CONFIG.achievements.filter((a) => !a.relic && a.id !== 'weekly4').map((a) => a.id);
+  // 2.2 C: weekly4 (the weekly challenge) is new in 2.2 as well – a 2.1 save cannot hold it; 2.2 A: so are the abyss ones
+  const old = CONFIG.achievements.filter((a) => !a.relic && a.id !== 'weekly4' && a.stat !== 'abyssDepth').map((a) => a.id);
   assert.equal(old.length, 40, 'the achievements of 2.1.4');
   const save = v4({
     credits: 4321,

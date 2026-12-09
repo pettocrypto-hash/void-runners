@@ -16,10 +16,14 @@
 // line, next to the run's current points from the HUD chip. 2.0: opts.note (text) adds a short line under
 // the title – "Run wiederhergestellt" when the app continues a run the system had ended. Sounds: WEITER 'close', switches
 // 'toggle', NEUSTART armed 'tap' → confirmed 'start', RUN AUFGEBEN armed 'tap' → confirmed 'close'.
+// 2.2 A DER ABGRUND (A2-SCHNITTSTELLE.md §3): opts.abyss (main.js pauseOptions in an abyss run, models.normAbyssPause:
+// { depth, warden, best }) adds 'DER ABGRUND · TIEFE 7' under the run line – with 'WÄCHTER' while the depth's warden is
+// due or alive (the abyss clock stands) and the best depth before this run; without it the pause is as before.
 
 import { icon } from '../icons.js';
 import { createArmer, esc, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
 import { retentionShare } from '../data.js';
+import { normAbyssPause } from '../models.js';
 import { applySettingClick, applyVolumeInput, createDebugTaps, normalizeSettings, settingsRowsHtml, versionLabel } from './settings.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { t } from '../../core/i18n.js';
@@ -92,6 +96,22 @@ export function createPause(layer, ctx) {
     );
   }
 
+  /**
+   * 2.2 A: an abyss run – the depth now ('DER ABGRUND · TIEFE 7'), 'WÄCHTER' while its warden is due or alive, and the
+   * best depth before this run (is-ahead once this run is deeper).
+   */
+  function abyssLine() {
+    const a = normAbyssPause(opts.abyss);
+    if (!a) return '';
+    return (
+      `<div class="vr-pause-abyss${a.warden ? ' is-warden' : ''}${a.best > 0 && a.depth > a.best ? ' is-ahead' : ''}">${icon('down', null, { glow: false })}` +
+      `<span>${t('DER ABGRUND · TIEFE {0}', a.depth)}</span>` +
+      (a.warden ? `<i aria-hidden="true">·</i><b class="vr-pause-warden">${t('WÄCHTER')}</b>` : '') +
+      (a.best > 0 ? `<i aria-hidden="true">·</i><span>${t('Beste Tiefe {0}', `<b>${a.best}</b>`)}</span>` : '') +
+      '</div>'
+    );
+  }
+
   /** opts.note: why this pause is on screen (e.g. a run continued after the app was ended). */
   function noteLine() {
     if (typeof opts.note !== 'string' || !opts.note) return '';
@@ -109,6 +129,7 @@ export function createPause(layer, ctx) {
       `<header class="vr-pause-head"><h2 class="vr-pause-title">${t('PAUSE')}</h2>` +
       runLine() +
       dailyLine() +
+      abyssLine() +
       noteLine() +
       '</header>' +
       // the run-ending buttons sit up top, far from the thumb; the settings separate them from WEITER

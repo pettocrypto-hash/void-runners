@@ -37,6 +37,12 @@
 // kicker 'WOCHEN-HERAUSFORDERUNG', no heat change (heat stays, like the daily), no relic mark, and opts.weekly
 // (views.weeklyResultModel(reward.weekly), models.normWeeklyResult) → the weekly card after the daily card's place:
 // points, place, best and each tier – paid now, 'schon erhalten' (an earlier run of the week) or open.
+// 2.2 A DER ABGRUND (A2-SCHNITTSTELLE.md §2): opts.abyssRun (the summary carries an abyss marker) – no heat change
+// (an abyss run leaves the heat as it is), no zone in the sub line (the abyss plays on zone 4's ground), no relic mark;
+// opts.abyss (views.abyssResultModel(reward.abyss), models.normAbyssResult; null for a broken depth or a run booked
+// before) → the kicker 'DER ABGRUND · TIEFE 14' ('DER ABGRUND' without a card) and the abyss card where the heat change
+// stood (abyssCardHtml): the headline ('Gefallen in Tiefe 14'), the time, the best ('Neue beste Tiefe!'), the title and
+// frame of the best depth, the next title, and the credit cap's line when the run reached it.
 // 2.0 Phase 6: "NÄCHSTES ZIEL" under the balance (models.runGoal from the MenuModel / ShopModel the UI
 // saw before the run, ctx.models(): something affordable, the frontier zone's boss or the credits to
 // the cheapest purchase, with a bar of what this result added; recomputed after a double), beaten
@@ -76,7 +82,7 @@ import {
   prefersReducedMotion,
 } from '../dom.js';
 import { characterName, entryInfo, evolutionOf, itemColor, itemIcon, itemName, kindColor, skinInfo, zoneName, zonePalette } from '../data.js';
-import { normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, normWeeklyResult, runGoal, weekKey } from '../models.js';
+import { normAbyssResult, normMasteryRun, normRelicMark, normRunExtras, normWeaponMarks, normWeeklyResult, runGoal, weekKey } from '../models.js';
 import { clearTimer, setTimer } from '../../core/timers.js';
 import { NUM, t } from '../../core/i18n.js';
 
@@ -272,6 +278,34 @@ export function weeklyCardHtml(w) {
     `<div class="vr-rd-top">${icon('medal', null, { glow: false })}<span>${t('WOCHEN-ERGEBNIS')}</span>${w.isBest ? `<em class="vr-rd-new">${t('NEUER BESTWERT')}</em>` : ''}</div>` +
     `<div class="vr-rd-main"><b class="vr-rd-score">${fmtInt(w.score)}</b><small>${t('Punkte')}</small>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
     (tiers ? `<ol class="vr-rwk-tiers">${tiers}</ol>` : '') +
+    '</div>'
+  );
+}
+
+/**
+ * 2.2 A: the abyss card (models.normAbyssResult of views.abyssResultModel(reward.abyss)) in the daily card's look, in the
+ * abyss violet and with the frame of the best depth: the headline ('Ausgestiegen in Tiefe 14' / 'Gefallen in Tiefe 14')
+ * with 'Neue beste Tiefe!', the depth large with the time and (not a new best) the best depth, then the title and frame
+ * of the best depth, the next title and – only when the run reached it – the credit cap ('Credit-Grenze erreicht (600)').
+ */
+export function abyssCardHtml(a) {
+  if (!a) return '';
+  const meta = [a.timeText ? `${icon('clock', null, { glow: false })}<b>${esc(a.timeText)}</b>` : '', !a.isBest && a.bestText ? esc(a.bestText) : '']
+    .filter(Boolean)
+    .join('<i>·</i>');
+  const line = (cls, ico, text) => (text ? `<li class="vr-rab-${cls}">${icon(ico, null, { glow: false })}<span>${esc(text)}</span></li>` : '');
+  const lines =
+    line('title', 'medal', a.titleText) +
+    (a.frameText ? `<li class="vr-rab-frame${a.frame ? ' fr-' + a.frame : ''}"><i class="vr-rab-sw" aria-hidden="true"></i><span>${esc(a.frameText)}</span></li>` : '') +
+    line('next', 'down', a.nextText) +
+    line('cap', 'credits', a.capText);
+  return (
+    `<div class="vr-rd is-abyss${a.isBest ? ' is-best' : ''}${a.frame ? ' fr-' + a.frame : ''}${a.exited ? ' is-exit' : ''}" data-depth="${a.depth}">` +
+    `<div class="vr-rd-top">${icon(a.exited ? 'portal' : 'down', null, { glow: false })}<span>${esc(a.headline)}</span>` +
+    (a.isBest && a.isBestText ? `<em class="vr-rd-new">${esc(a.isBestText)}</em>` : '') +
+    '</div>' +
+    `<div class="vr-rd-main"><b class="vr-rd-score">${esc(a.depthText || String(a.depth))}</b>${meta ? `<span class="vr-rd-meta">${meta}</span>` : ''}</div>` +
+    (lines ? `<ul class="vr-rab-lines">${lines}</ul>` : '') +
     '</div>'
   );
 }
@@ -543,11 +577,11 @@ export function createResults(layer, ctx) {
     if (a < 1 || b < 1 || c < 1) raf = requestAnimationFrame(tick);
   }
 
-  function rewardHtml(reward, s) {
+  function rewardHtml(reward, s, abyssRun = false) {
     if (!reward || typeof reward !== 'object') return '';
     const hasBal = reward.balance != null && Number.isFinite(Number(reward.balance));
-    // 2.2 C: heat stays in a weekly run too (like the daily) – no heat change to show
-    const hasHeat = !s.daily && !weekRun(s) && reward.heatBefore != null && reward.heatAfter != null;
+    // 2.2 C: heat stays in a weekly run too (like the daily) – no heat change to show; 2.2 A: and in the abyss
+    const hasHeat = !s.daily && !weekRun(s) && !abyssRun && reward.heatBefore != null && reward.heatAfter != null;
     if (!hasBal && !hasHeat) return '';
     return (
       '<div class="vr-reward">' +
@@ -700,10 +734,15 @@ export function createResults(layer, ctx) {
     doubleState = typeof opts.onDouble === 'function' && kept > 0 && !(reward && reward.duplicate) && allowed ? 'ready' : '';
     if (x.adDouble && x.adDouble.done && typeof opts.onDouble === 'function') doubleState = 'done';
 
+    // 2.2 A: an abyss run (main.js: the summary carries an abyss marker; a card says so too) – never a daily or a week
+    const abyss = normAbyssResult(opts.abyss);
+    const abyssRun = !s.daily && !weekRun(s) && (opts.abyssRun === true || !!abyss);
+
     const sub = [];
-    if (s.zoneIndex != null) sub.push(esc(zoneName(s.zoneIndex)));
+    // 2.2 A: the abyss plays on zone 4's ground at heat 0 – its kicker names it, the zone and heat would mislead
+    if (s.zoneIndex != null && !abyssRun) sub.push(esc(zoneName(s.zoneIndex)));
     if (s.characterId) sub.push(esc(characterName(s.characterId)));
-    if (num(s.heat) > 0) sub.push(t('HEAT {0}', esc(fmtHeat(s.heat))));
+    if (num(s.heat) > 0 && !abyssRun) sub.push(t('HEAT {0}', esc(fmtHeat(s.heat))));
 
     const extra = [];
     if (reward) {
@@ -750,11 +789,13 @@ export function createResults(layer, ctx) {
       ? `<span class="vr-daily">${t('DAILY CHALLENGE')}</span>`
       : weekRun(s)
         ? `<span class="vr-weekly">${t('WOCHEN-HERAUSFORDERUNG')}</span>`
-        : extracted && zoneDone
-          ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
-          : t('RUN BEENDET');
-    // 2.2 relics: never on a daily (it is always played without a relic); 2.2 C: nor in the week
-    const relicMark = s.daily || weekRun(s) ? '' : relicMarkHtml(normRelicMark(opts.relic));
+        : abyssRun
+          ? `<span class="vr-abyss-kicker">${abyss ? t('DER ABGRUND · TIEFE {0}', abyss.depth) : t('DER ABGRUND')}</span>`
+          : extracted && zoneDone
+            ? `<span class="vr-res-done">${t('ZONE GESCHAFFT')}</span>`
+            : t('RUN BEENDET');
+    // 2.2 relics: never on a daily (it is always played without a relic); 2.2 C: nor in the week; 2.2 A: nor in the abyss
+    const relicMark = s.daily || weekRun(s) || abyssRun ? '' : relicMarkHtml(normRelicMark(opts.relic));
 
     root.className = 'vr-screen vr-results ' + (extracted ? 'is-extracted' : 'is-dead');
     root.setAttribute('aria-label', title);
@@ -784,7 +825,8 @@ export function createResults(layer, ctx) {
       // first death: right under "Behalten (30 %)", visible without scrolling (§14.1) – the
       // stage-3 rows below (balance, daily, pass, missions, achievements, book) can scroll
       (explain ? explainHtml(s, retention) : '') +
-      rewardHtml(reward, s) +
+      rewardHtml(reward, s, abyssRun) +
+      (abyssRun ? abyssCardHtml(abyss) : '') + // 2.2 A: where the heat change stands after other runs
       goalHtml(goalShown) +
       dailyHtml(x.daily) +
       (weekRun(s) ? weeklyCardHtml(normWeeklyResult(opts.weekly)) : '') +
@@ -914,7 +956,8 @@ export function createResults(layer, ctx) {
     if (old && !html) old.remove();
     else if (old) old.outerHTML = html;
     else if (html) {
-      const at = root.querySelector('.vr-reward');
+      // 2.2 A: after the abyss card, which follows the balance there
+      const at = root.querySelector('.vr-rd.is-abyss') || root.querySelector('.vr-reward');
       if (at) at.insertAdjacentHTML('afterend', html);
     }
     const shown = root.querySelector('.vr-goal');

@@ -11,6 +11,7 @@ import { defaultProfile, normalizeProfile } from '../src/meta/profile.js';
 import { isWeekKey, msUntilNextWeek, weekKeyOf, weekOfSeed, weekPlan, weekSeed } from '../src/meta/weekplan.js';
 import { SKIN_IDS, skinBonus, skinEffect, skinOrder } from '../src/meta/cosmetics.js';
 import { hasIcon } from '../src/ui/icons.js';
+import { cmpVersion } from '../src/meta/ranking.js';
 
 const W = CONFIG.weekly;
 const WEEK_MS = 7 * DAY_MS;
@@ -307,7 +308,10 @@ test('weekplan.js is pure: only the config and core/time.js, no clock, no browse
 
 test('achievement weekly4: tier 3 in four weeks, appended at the very end, the skin and never credits', () => {
   const list = CONFIG.achievements;
-  const a = list[list.length - 1];
+  // 2.2 A: only the depths of DER ABGRUND came after it
+  const LATER = ['abyss5', 'abyss10', 'abyss15', 'abyss20', 'abyss25'];
+  assert.deepEqual(list.slice(-LATER.length).map((x) => x.id), LATER, 'after it only achievements added later');
+  const a = list[list.length - 1 - LATER.length];
   assert.equal(a.id, 'weekly4', 'new achievements only at the end');
   assert.equal(list.filter((x) => x.id === 'weekly4').length, 1);
   assert.equal(a.stat, 'weeklyTier3');
@@ -322,7 +326,9 @@ test('achievement weekly4: tier 3 in four weeks, appended at the very end, the s
 test('skin beacon: appended at the very end, for the achievement, +5 % damage and +5 % HP (user decision 09.12.2026, replaces F5), a valid effect, far from every look', () => {
   const S = CONFIG.cosmetics.skins;
   const ids = Object.keys(S);
-  assert.equal(ids[ids.length - 1], 'beacon', 'new skins only at the end (a save keeps the list in config order)');
+  // 2.2 A: only Tiefenrausch came after it
+  assert.deepEqual(ids.slice(-1), ['abyssal'], 'after it only skins added later');
+  assert.equal(ids[ids.length - 2], 'beacon', 'new skins only at the end (a save keeps the list in config order)');
   assert.deepEqual(SKIN_IDS, ids);
   const s = S.beacon;
   assert.equal(s.source, 'achievement');
@@ -355,7 +361,8 @@ test('skin beacon: appended at the very end, for the achievement, +5 % damage an
   // shown among the bonus skins of weight 0.1 (ties in config order: the last of them), before Sternenfeuer
   const order = skinOrder();
   assert.equal(order.indexOf('beacon'), order.indexOf('kraitmaster') + 1);
-  assert.equal(order.indexOf('beacon') + 1, order.indexOf('novamaster'));
+  // 2.2 A: between it and Sternenfeuer only Tiefenrausch (+10 % area as well, later in config order)
+  assert.deepEqual(order.slice(order.indexOf('beacon') + 1, order.indexOf('novamaster')), ['abyssal']);
   assert.ok(order.indexOf('beacon') > order.indexOf('starter'));
 });
 
@@ -377,3 +384,10 @@ function dE(a, b) {
   const y = oklab(b);
   return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
 }
+
+test('weekly plan (2.2 N1): the app carries at least every row’s minVersion – an older build would see every weekly run of that row refused by the server (rule week, never version), and the DEV app never goes online to show it', () => {
+  assert.match(CONFIG.version, /^\d+\.\d+\.\d+$/);
+  for (const r of CONFIG.weekly.rotations) {
+    assert.ok(cmpVersion(CONFIG.version, r.minVersion) >= 0, r.week + ': the app is ' + CONFIG.version + ', the row needs ' + r.minVersion);
+  }
+});

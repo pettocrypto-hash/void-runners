@@ -53,11 +53,13 @@ function open(storage, now) {
 
 /** The profile without what the steps 3 → 4 and 4 → 5 add (and the clock, which follows every load). */
 // (2.1 also changes one setting once: "Ausrichtung" opens in the new default, landscape, and the save gets its mark;
-// 2.2 adds the block `relics` – the update test checks it is the empty default)
+// 2.2 adds the block `relics` – the update test checks it is the empty default – and 2.2 A the block `abyss` and
+// `selected.abyss`, checked the same way)
 function without21(p) {
-  const { version, mastery, weekly, relics, lastSeenAt, ...rest } = p;
+  const { version, mastery, weekly, relics, abyss, lastSeenAt, ...rest } = p;
   const { orientation, landscapeDefault, ...settings } = rest.settings;
-  return { ...rest, settings };
+  const { abyss: tile, ...selected } = rest.selected; // 2.2 A: the abyss tile's choice
+  return { ...rest, settings, selected };
 }
 
 /** What the step 3 → 4 gives a 2.0.x save: the start value from its collection book and runners. */
@@ -135,7 +137,7 @@ test('saves 2.0.4: no 2.0.4 id renamed, no list shortened', () => {
   assert.ok(C.heat.max >= IDS.heatMax);
   const dp = P.defaultProfile(0);
   assert.ok(startsWith(Object.keys(dp), IDS.profileKeys), 'profile fields: those of 2.0.4 in their place, new ones appended');
-  assert.deepEqual(Object.keys(dp).slice(IDS.profileKeys.length), ['mastery', 'weekly', 'relics'], 'what 2.1 and 2.2 add');
+  assert.deepEqual(Object.keys(dp).slice(IDS.profileKeys.length), ['mastery', 'weekly', 'relics', 'abyss'], 'what 2.1 and 2.2 add');
   assert.ok(isSubset(IDS.settingsKeys, Object.keys(P.DEFAULT_SETTINGS)), 'settings');
   assert.ok(isSubset(IDS.statKeys, Object.keys(dp.stats)), 'stats');
   assert.ok(isSubset(IDS.bestKeys, Object.keys(dp.best)), 'records');
@@ -193,6 +195,9 @@ for (const name of CAREERS) {
     assert.deepEqual(p.weekly, EMPTY_WEEKLY);
     // 2.2: no relic chosen, none won
     assert.deepEqual(p.relics, { selected: null, wins: {} });
+    // 2.2 A: no abyss run, the tile not chosen – but a save that beat TEMPEST has the abyss at once (A-BAUPLAN 1a)
+    assert.deepEqual([p.abyss, p.selected.abyss], [{ best: 0, time: 0, runs: 0, exits: 0 }, false]);
+    assert.equal(menuModel(p, now).abyss !== null, old.zoneBest[3].cleared === true, 'the tile exactly when TEMPEST was beaten');
     // every screen can show it
     assert.doesNotThrow(() => {
       menuModel(p, now);

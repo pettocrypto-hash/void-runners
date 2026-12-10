@@ -40,7 +40,8 @@ Mit vollem Shop kam der Test-Bot im Mittel bis Tiefe 8, mit halbem Shop bis Tief
 1. Spiele bis zum ersten Wächter. Erwartet: Nach 60 Sekunden gerät er in Wut (rote Krone, schnellere Angriffe, ein
    eigener Ton).
 2. Wenn du so weit kommst: Prüfe in Tiefe 6 und 11 den Hinweis und die Last.
-3. Schneller mit dem Debug-Knopf **0** (eine Tiefe weiter). Gesprungene Tiefen zahlen keinen Lohn.
+3. Schneller mit dem Debug-Knopf **0** (eine Tiefe weiter). Auch eine gesprungene Tiefe zahlt ihren Lohn; der Run ist dann
+   ein Test-Run und kommt nicht in die Rangliste.
 
 Bitte sag mir: zu leicht, passend oder zu schwer – und in welcher Tiefe du mit deinem echten Spielstand etwa stirbst.
 

@@ -62,7 +62,7 @@ New in 2.3:
 • Pacts: a deal after every warden – a drawback for the whole run for a higher wage.
 • Skins in a fixed order, the Battle Pass by tier.
 
-## What's new in version 2.2.1 (max. 500 characters, draft of 09.12.2026, not in the Play Console yet)
+## What's new in version 2.2.1 (draft of 09.12.2026; dropped: 2.2.1 ships only as part of 2.3.0, decided on 10.12.2026)
 
 New in 2.2.1:
 • Skins in a fixed order: the shop lists them in sections – Shop, Battle Pass, Achievements, Exclusive and With a bonus.

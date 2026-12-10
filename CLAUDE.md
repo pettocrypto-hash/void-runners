@@ -49,7 +49,8 @@ eigene Musik, Klänge und Optik (A), mit jedem Block eine neue Last und viel meh
 statt Münzen (C: 25 je Tiefe, 100 je Wächter) und Pakte nach jedem Wächter (D). Der Nutzer hat A in der Vorschau
 abgenommen und die Zahlen von B, C und D vorgegeben; der Handy-Test steht aus (`TESTANLEITUNG-2.3.md`). Plan und
 Entscheidungen: `PLAN-2.3.md`; Technik: `ARCHITECTURE.md` §41. Zum Release gehört zuerst der neue Worker
-(`backend/README.md`, Abschnitt „2.3“), dann das Spiel, beides nur mit OK des Nutzers.
+(`backend/README.md`, Abschnitt „2.3“), dann das Spiel, beides nur mit OK des Nutzers. 2.2.1 erscheint nicht allein,
+sondern nur als Teil von 2.3.0 (Entscheidung des Nutzers vom 10.12.2026).
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 

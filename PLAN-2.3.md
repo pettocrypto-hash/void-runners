@@ -196,6 +196,7 @@ Nr. 3. Dort gilt deine Vorgabe: keine eigene Rangliste, „das aktuelle einfach 
 Alles liegt auf dem Zweig `claude/mystifying-bardeen-8dff58`, nichts ist gepusht oder veröffentlicht.
 
 **E (2.2.1):** Skins in Abschnitten mit Überschrift, der Pass nach Stufe, die Skin-Leiste im Menü in derselben Ordnung.
+Du hast am 10.12.2026 entschieden: 2.2.1 erscheint nicht vorab allein, sondern nur als Teil von 2.3.0.
 
 **A:** eigene Musik, Klänge, Optik und Anzeige. Von dir in der Vorschau abgenommen.
 

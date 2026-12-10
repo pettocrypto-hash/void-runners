@@ -66,7 +66,7 @@ Neu in 2.3:
 • Pakte: Nach jedem Wächter ein Handel – ein Nachteil für den ganzen Run gegen mehr Lohn.
 • Skins in fester Ordnung, der Battle Pass nach Stufe.
 
-## Neuigkeiten in Version 2.2.1 (max. 500 Zeichen, Entwurf vom 09.12.2026, noch nicht in der Play Console)
+## Neuigkeiten in Version 2.2.1 (Entwurf vom 09.12.2026; entfällt: 2.2.1 erscheint nur als Teil von 2.3.0, Entscheidung vom 10.12.2026)
 
 Neu in 2.2.1:
 • Skins in fester Ordnung: Der Shop zeigt sie in Abschnitten – Shop, Battle Pass, Erfolge, Exklusiv und Mit Bonus.

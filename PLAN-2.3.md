@@ -5,8 +5,9 @@ gewöhnliche Zone, er ist immer noch viel zu einfach, und die Credit-Grenze pass
 Skins und die Frage, ob die Relikte Sinn ergeben. Am selben Abend hast du alle Empfehlungen
 angenommen, bis auf die eigene Rangliste: Der verbesserte Abgrund ersetzt einfach den alten (Abschnitt 8).
 
-**Stand 10.12.2026: A, B, C, D und E sind gebaut, nichts ist veröffentlicht.** Was genau gebaut wurde und was die
-Messung ergab, steht in Abschnitt 10. Offen sind dein Handy-Test (`TESTANLEITUNG-2.3.md`) und der Release.
+**Stand 10.12.2026: A, B, C, D und E sind als 2.3.0 (versionCode 20300) seit 16:06 Uhr im Play Store veröffentlicht**
+(von dir ohne Handy-Test freigegeben). Was genau gebaut wurde und was die Messung ergab, steht in Abschnitt 10. Offen
+ist dein Test auf der echten App (`TESTANLEITUNG-2.3.md`).
 
 ## Auf einen Blick
 
@@ -193,7 +194,8 @@ Nr. 3. Dort gilt deine Vorgabe: keine eigene Rangliste, „das aktuelle einfach 
 
 ## 10. Gebaut (Stand 10.12.2026)
 
-Alles liegt auf dem Zweig `claude/mystifying-bardeen-8dff58`, nichts ist gepusht oder veröffentlicht.
+Gebaut auf dem Zweig `claude/mystifying-bardeen-8dff58`, am 10.12.2026 nach `feature/v2.0` und `main` übernommen und als
+2.3.0 veröffentlicht (Worker, Web-Demo, Play Store).
 
 **E (2.2.1):** Skins in Abschnitten mit Überschrift, der Pass nach Stufe, die Skin-Leiste im Menü in derselben Ordnung.
 Du hast am 10.12.2026 entschieden: 2.2.1 erscheint nicht vorab allein, sondern nur als Teil von 2.3.0.

@@ -57,7 +57,7 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
-## Neuigkeiten in Version 2.3.0 (max. 500 Zeichen, Entwurf vom 10.12.2026, noch nicht in der Play Console)
+## Neuigkeiten in Version 2.3.0 (max. 500 Zeichen, so am 10.12.2026 in der Play Console)
 
 Neu in 2.3:
 • Der Abgrund, neu gedacht: eigene Musik, eigene Klänge, eigene Optik.

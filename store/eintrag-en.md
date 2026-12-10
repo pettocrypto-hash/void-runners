@@ -53,7 +53,7 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
-## What's new in version 2.3.0 (max. 500 characters, draft of 10.12.2026, not in the Play Console yet)
+## What's new in version 2.3.0 (max. 500 characters, in the Play Console since 10.12.2026)
 
 New in 2.3:
 • The Abyss, rethought: its own music, its own sounds, its own look.

@@ -1,7 +1,8 @@
 # VOID RUNNERS 2.3 – Anleitung für den Handy-Test
 
 Stand: 10.12.2026. Enthält 2.2.1 (Skins in fester Ordnung) und 2.3 (Der Abgrund, neu gedacht: A Stimmung, B Lasten,
-C fester Lohn, D Pakte). Alles hier tippst du selbst; ich veröffentliche nichts und lade nichts in die Play Console hoch.
+C fester Lohn, D Pakte). 2.3.0 ist seit dem 10.12.2026 im Play Store: Alles hier kannst du auch auf der echten App
+prüfen, dort mit deinem echten Spielstand.
 
 Die DEV-APK (Paket `.dev`) liegt neben deiner echten App und hat einen eigenen Spielstand. Der Abgrund ist dort erst
 offen, wenn TEMPEST (Boss von Zone 4) einmal besiegt ist. Schneller geht es über das Debug-Fenster (5× auf die

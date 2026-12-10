@@ -4261,7 +4261,8 @@ ungerader Zahl von Skins neben seinem letzten Skin eine Lücke, zum Beispiel neb
 
 Plan und Entscheidungen: `PLAN-2.3.md` (vom Nutzer am 09.12.2026 angenommen, §8). Gebaut im Zweig
 `claude/mystifying-bardeen-8dff58` in Stufen: A (Look und Klang, `c63cf35`), S1 (Server-Regeln, `74483e7`), dann B/D/C
-(Lasten, Pakte, Lohn). Der verbesserte Abgrund ersetzt den alten auf derselben Liste ABGRUND.
+(Lasten, Pakte, Lohn). Der verbesserte Abgrund ersetzt den alten auf derselben Liste ABGRUND. Veröffentlicht als 2.3.0
+(versionCode 20300) am 10.12.2026: zuerst der Worker, dann Web-Demo und App.
 
 **A – eigene Stimmung (nur Darstellung und Ton; die Vorschau hat der Nutzer abgenommen):**
 - **Musik:** eigene Suno-Songs `abyss1` (Tiefe 1–10), `abyss2` (11–20), `abyss3` (ab 21) und `warden` für jeden

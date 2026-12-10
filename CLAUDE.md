@@ -42,15 +42,15 @@ Roll-out, 178 Länder/Regionen; vom Nutzer ohne Handy-Test freigegeben). Die Web
 Update-Hinweis (E), In-App-Bewertung (G), Relikte (B), Wochen-Herausforderung (C) und der Abgrund (A, Endlos-Modus).
 Plan und Entscheidungen: `PLAN-2.2.md`; Technik: `ARCHITECTURE.md` §36–§39; Handy-Test: `TESTANLEITUNG-2.2.md`. Der
 Server-Teil (Migration `0003`, Worker v2) ist seit demselben Tag online (`backend/README.md`). Erinnerungen und der
-vierte Runner sind auf 2.3 verschoben (`PLAN-2.2.md` §6).
-**2.2.1 (Skins in fester Ordnung) und 2.3.0 (versionCode 20300, der verbesserte Abgrund) sind gebaut, aber nicht
-veröffentlicht** (Stand 10.12.2026, Zweig `claude/mystifying-bardeen-8dff58`, nichts gepusht). 2.3 bringt dem Abgrund
-eigene Musik, Klänge und Optik (A), mit jedem Block eine neue Last und viel mehr Schwierigkeit (B), einen festen Lohn
-statt Münzen (C: 25 je Tiefe, 100 je Wächter) und Pakte nach jedem Wächter (D). Der Nutzer hat A in der Vorschau
-abgenommen und die Zahlen von B, C und D vorgegeben; der Handy-Test steht aus (`TESTANLEITUNG-2.3.md`). Plan und
-Entscheidungen: `PLAN-2.3.md`; Technik: `ARCHITECTURE.md` §41. Zum Release gehört zuerst der neue Worker
-(`backend/README.md`, Abschnitt „2.3“), dann das Spiel, beides nur mit OK des Nutzers. 2.2.1 erscheint nicht allein,
-sondern nur als Teil von 2.3.0 (Entscheidung des Nutzers vom 10.12.2026).
+vierte Runner sind auf 2.4 verschoben (`PLAN-2.3.md` §8, Nr. 7).
+**2.3.0 (versionCode 20300, der verbesserte Abgrund) ist seit dem 10.12.2026, 16:06 Uhr im Play Store veröffentlicht**
+(Produktion, voller Roll-out, 178 Länder/Regionen; vom Nutzer ohne Handy-Test freigegeben: „so teste ich am besten“).
+Die Web-Demo ist ebenfalls 2.3.0, der Worker 2.3 ist seit demselben Tag online (`backend/README.md`, Abschnitt „2.3“).
+2.3 enthält 2.2.1 (Skins in fester Ordnung; erschien nie allein, Entscheidung des Nutzers vom 10.12.2026) und bringt dem
+Abgrund eigene Musik, Klänge und Optik (A), mit jedem Block eine neue Last und viel mehr Schwierigkeit (B), einen festen
+Lohn statt Münzen (C: 25 je Tiefe, 100 je Wächter) und Pakte nach jedem Wächter (D). Der Nutzer hat A in der Vorschau
+abgenommen und die Zahlen von B, C und D vorgegeben; sein Test auf der echten App steht aus (`TESTANLEITUNG-2.3.md`).
+Plan und Entscheidungen: `PLAN-2.3.md`; Technik: `ARCHITECTURE.md` §41.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 

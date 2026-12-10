@@ -18,6 +18,9 @@
 // and the depth boss of a gate once a slot is free (spots from world.rngAbyss, one draw per spawn); its kill opens the
 // golden portal as a zone boss's does and starts the next depth (abyssBossDown). A slot's hpScale / rateMul (1 in every
 // other run) carry the boss's abyss scale: its HP (also what the abilities take, abilities.bossScale) and its rate.
+// 2.3 (PLAN-2.3.md B, C, D): a depth boss (warden) enrages after CONFIG.abyss.rage.after s × rage.mul (the pact
+// Zeitdruck: sooner; event 'wardenRage' once); its kill pays the wage instead of a credit cache (the abyss drops no
+// boss credits, its chests are worth 0) and deals the pacts (pacts.dealPacts) – every other run as before.
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { isLive } from '../core/pool.js';
@@ -26,7 +29,8 @@ import { dropXp, spawnBossLoot, spawnPickup } from './pickups.js';
 import { fitDirection, openFinalPortal } from './extraction.js';
 import { spawnBeam, spawnEye, spawnStrike } from './hazards.js';
 import { zoneBossAt } from './rules.js';
-import { abyssBossDown, abyssCapped, abyssGateBoss, abyssMinisDue } from './abyss.js';
+import { abyssBossDown, abyssGateBoss, abyssMinisDue, abyssRageAfter } from './abyss.js';
+import { dealPacts } from './pacts.js';
 
 const MAX_BOSSES = 4;
 const MAX_PATTERNS = 8;
@@ -669,10 +673,17 @@ function updateBoss(world, s, dt) {
     e.phase = s.phase;
     world.events.emit('bossPhase', e.x, e.y, s.phase, s.kind, 0, null);
   }
-  if (!e.enraged && s.alive >= B.enrageAfter) e.enraged = true;
+  // 2.3 B: a warden (the abyss's depth boss) enrages after CONFIG.abyss.rage.after s (the pact Zeitdruck: sooner) and
+  // harder (rage.mul); every other boss – the abyss's mini-bosses, zone runs, the daily, the weekly – as before
+  const warden = s.kind === 2 && !!world.abyss;
+  if (!e.enraged && s.alive >= (warden ? abyssRageAfter(world) : B.enrageAfter)) {
+    e.enraged = true;
+    if (warden) world.events.emit('wardenRage', e.x, e.y, 0, world.abyss.gate, 0, null);
+  }
+  const rageMul = warden ? CONFIG.abyss.rage.mul : B.enrageMul;
   // 2.1.2: × mods.bossRate for the zone boss (later zones: faster patterns); 2.2 A: × the slot's rateMul (a depth
   // boss of a later block; 1 everywhere else, and x × 1 is x: the other runs are unchanged)
-  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? B.enrageMul : 1) * (s.kind === 2 ? (world.mods.bossRate ?? 1) : 1) * s.rateMul;
+  const rate = (1 + B.phaseRate * s.phase) * (e.enraged ? rageMul : 1) * (s.kind === 2 ? (world.mods.bossRate ?? 1) : 1) * s.rateMul;
 
   const dx = p.x - e.x;
   const dy = p.y - e.y;
@@ -688,7 +699,7 @@ function updateBoss(world, s, dt) {
 
   // movement intent: chase, or hover at keepDist circling the player; off screen or far behind it
   // catches up (leash), so kiting never parks a boss outside the guns' reach
-  let spd = e.speed * (e.enraged ? B.enrageMul : 1);
+  let spd = e.speed * (e.enraged ? rageMul : 1);
   const leash = !onScreen || d > B.leash.dist;
   if (leash) {
     spd *= B.leash.speedMul;
@@ -745,7 +756,7 @@ function updateBoss(world, s, dt) {
     else {
       let da = Math.atan2(ny, nx) - e.face;
       da -= TAU * Math.round(da / TAU);
-      const turn = cfg.shield.turn * (e.enraged ? B.enrageMul : 1) * dt;
+      const turn = cfg.shield.turn * (e.enraged ? rageMul : 1) * dt;
       e.face += da > turn ? turn : da < -turn ? -turn : da;
       if (e.face > Math.PI) e.face -= TAU;
       else if (e.face < -Math.PI) e.face += TAU;
@@ -835,9 +846,11 @@ export function bossKilled(world, e) {
   if (e.boss === 2) {
     world.bossKilled = true;
     world.zoneBossDone = true;
-    // 2.2 A: a depth boss – the gate opens, the next depth starts now (its golden portal is the abyss's exit)
-    if (world.abyss) abyssBossDown(world);
+    // 2.2 A: a depth boss – the gate opens, the next depth starts now (its golden portal is the abyss's exit); 2.3:
+    // it pays the warden's wage (abyssBossDown) and the pacts are dealt once its portal is open
+    const down = world.abyss ? abyssBossDown(world) : false;
     const pt = openFinalPortal(world, e.x, e.y);
+    if (down) dealPacts(world);
     // keep the loot just outside the portal on the player's side (collecting it never charges the portal)
     const gx = p.x - pt.x;
     const gy = p.y - pt.y;
@@ -860,8 +873,8 @@ export function bossKilled(world, e) {
   const ql = Math.sqrt(qx * qx + qy * qy) || 1;
   qx = (qx / ql) * 15;
   qy = (qy / ql) * 15;
-  // 2.2 A: at the abyss's credit cap no cache (a coin it could not bank); the chest still comes for its cards
-  if (!abyssCapped(world)) spawnBossLoot(world, 'credit', lx - qx, ly - qy, Math.max(1, Math.round(cfg.credits * gain)));
-  if (cfg.chest) spawnBossLoot(world, 'chest', lx + qx, ly + qy, Math.max(1, Math.round(cfg.chestCredits * gain)));
+  // 2.3 C: the abyss pays its wage only – no credit cache, and the chest comes for its cards alone (worth 0)
+  if (!world.abyss) spawnBossLoot(world, 'credit', lx - qx, ly - qy, Math.max(1, Math.round(cfg.credits * gain)));
+  if (cfg.chest) spawnBossLoot(world, 'chest', lx + qx, ly + qy, world.abyss ? 0 : Math.max(1, Math.round(cfg.chestCredits * gain)));
   if (cfg.heal) spawnPickup(world, 'heal', lx, ly, 0);
 }

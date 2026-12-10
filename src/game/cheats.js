@@ -9,7 +9,8 @@ import { addWeapon, checkLevelUp, evolveWeapon, findWeapon, isWeaponUnlocked, se
 import { openPortalNow, skipPortalSchedule } from './extraction.js';
 import { skipBossSchedule, spawnAbyssBosses, spawnBossNow } from './bosses.js';
 import { spawnBossLoot } from './pickups.js';
-import { abyssEndDepth, abyssHasMini, abyssMinisDue, bankCredits } from './abyss.js';
+import { abyssEndDepth, abyssHasMini, abyssMinisDue, bankCredits, depthStart } from './abyss.js';
+import { checkPact, dealPacts } from './pacts.js';
 
 const spot = { x: 0, y: 0 };
 
@@ -39,7 +40,7 @@ export function levelUp(world, n = 1) {
 
 export function addCredits(world, n) {
   markTest(world);
-  bankCredits(world, n); // 2.2 A: the abyss's credit cap holds for the debug panel too
+  bankCredits(world, n); // 2.2 A: the one bank path (2.3 C: no cap in the abyss – but the run is a test run now)
   return world.credits;
 }
 
@@ -142,7 +143,7 @@ export function abyssDepth(world, n = 1) {
   let moved = 0;
   let advanced = false;
   for (let i = 0; i < steps && ab.gate === 0; i++) {
-    const skip = CONFIG.abyss.every * ab.depth - ab.clock;
+    const skip = depthStart(ab.depth + 1) - ab.clock; // 2.3 B: the depth's end on the clock (fast from fast.from)
     if (skip > 0) skipTime(world, skip);
     const d = ab.depth;
     abyssEndDepth(world);
@@ -159,10 +160,27 @@ export function abyssDepth(world, n = 1) {
   return ab.depth;
 }
 
-/** Drops a boss chest on the player (collected next step: bonus credits + chest offer). Returns the pickup. */
+/**
+ * Drops a boss chest on the player (collected next step: bonus credits + chest offer). Returns the pickup. 2.3 C: in
+ * the abyss a chest is worth 0, as a boss's there (only its cards).
+ */
 export function giveChest(world) {
   markTest(world);
   const p = world.player;
-  const value = Math.max(1, Math.round(CONFIG.bosses.hunter.chestCredits * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1)));
+  const value = world.abyss ? 0 : Math.max(1, Math.round(CONFIG.bosses.hunter.chestCredits * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1)));
   return spawnBossLoot(world, 'chest', p.x, p.y, value);
+}
+
+/**
+ * 2.3 D (__vr.abyssPact): the pacts' offer now, as after a warden (pacts.dealPacts, drawn from world.rngAbyss) – the
+ * run waits for the choice at once (state 'pact'). The run counts as a test from then on. Only in an abyss run while
+ * playing without an open offer; → the offer, or null (none: not an abyss run, not playing, every pact taken).
+ */
+export function abyssPact(world) {
+  markTest(world);
+  const ab = world.abyss;
+  if (!ab || world.state !== 'playing' || ab.offer !== null) return null;
+  const offer = dealPacts(world);
+  if (offer !== null) checkPact(world);
+  return offer;
 }

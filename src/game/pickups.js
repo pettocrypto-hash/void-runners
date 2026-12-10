@@ -1,12 +1,12 @@
 // Pickups: XP crystals (3 tiers), credits (tier 1 = boss credit cache), heal, magnet and boss chests.
 // Magnet radius from stats, magnetised pickups accelerate to the player, far crystals merge when the
 // pool gets crowded. Credit drops follow CONFIG.pickups.creditPace (run time → drop chance factor).
-// 2.2 A: credits are banked through abyss.bankCredits (a normal run: all of it, as before; the abyss: up to its cap,
-// and at the cap no coin drops any more).
+// 2.2 A: credits are banked through abyss.bankCredits (a normal run: all of it, as before). 2.3 C: the abyss pays only
+// its wage (abyss.js) – no coin ever drops there, and its chests bank nothing (their cards stay).
 import { CONFIG } from '../config.js';
 import { Pool } from '../core/pool.js';
 import { gainXp, healPlayer } from './player.js';
-import { abyssCapped, bankCredits } from './abyss.js';
+import { bankCredits } from './abyss.js';
 
 const MAX_ANCHORS = 24;
 const anchors = new Array(MAX_ANCHORS).fill(null);
@@ -204,7 +204,7 @@ function takeFlow(world, max) {
  * „+0"). It stays in the pool, so the run itself – pool, loot rolls, everything the score comes from – is as before.
  */
 function dropCredit(world, x, y, value) {
-  if (abyssCapped(world)) return null; // 2.2 A: the abyss banks no more – no coin it could not pay
+  if (world.abyss) return null; // 2.3 C: the abyss pays its wage only – no coins (PLAN-2.3.md C)
   const pk = spawnPickup(world, 'credit', x, y, value);
   const pay = world.mods.pay ?? 1;
   if (pk === null || pay === 1) return pk;
@@ -295,14 +295,18 @@ function collect(world, pk) {
     }
     case 'credit': {
       if (!(pk.value > 0)) break; // 2.1.2: an unseen coin of the daily (dropCredit)
-      // 2.2 A: what it banked (the abyss: up to its cap) – nothing banked, nothing shown
+      // 2.3 C: the abyss pays its wage only. No coin or cache drops there, so one that lies there all the same (a
+      // forged snapshot) banks nothing – else it would pay beside the wage (world.credits = abyss.wage, snapshot.js)
+      if (world.abyss) break;
+      // 2.2 A: what it banked – nothing banked, nothing shown
       const v = bankCredits(world, pk.value);
       if (v > 0) world.events.emit('credit', pk.x, pk.y, v, pk.tier, 0, null);
       break;
     }
     case 'chest': {
       // bonus credits now, the card offer ('TRUHE') opens at the end of the step (upgrades.checkChest)
-      const v = bankCredits(world, pk.value); // 2.2 A: what it banked (the abyss: up to its cap)
+      // 2.2 A: what it banked. 2.3 C: nothing in the abyss, whatever the chest carries (its own are worth 0)
+      const v = world.abyss ? 0 : bankCredits(world, pk.value);
       world.pendingChests++;
       world.events.emit('chest', pk.x, pk.y, v, 0, 0, null);
       break;

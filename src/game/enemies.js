@@ -7,6 +7,7 @@ import { Pool } from '../core/pool.js';
 import { TAU } from '../core/math.js';
 import { damagePlayer } from './player.js';
 import { spawnTrail } from './hazards.js';
+import { abyssEnemySpeed } from './abyss.js';
 
 export const AI_CHASE = 0;
 export const AI_DASHER = 1;
@@ -138,6 +139,11 @@ export function spawnEnemy(world, type, x, y, elite = false, child = false, pare
   // (spawnBossEntity, bosses.js mods.speed) keep their pace
   const es = world.rules ? world.rules.enemySpeed : 1;
   if (es > 1) speed *= es;
+  // 2.3 B: the abyss's speed load the same way (from loads.speed.from on; the bosses keep theirs)
+  if (world.abyss) {
+    const as = abyssEnemySpeed(world);
+    if (as > 1) speed *= as;
+  }
   let dmg = c.damage * d.dmgMul * m.damage;
   let xp = c.xp * m.xp; // zone.xpMul (world.mods.xp); fractional XP is fine (crystals store floats)
   let credit = c.credit;
@@ -478,6 +484,10 @@ export function updateEnemies(world, dt) {
         if (e.cdT <= 0) {
           let bs = c.bulletSpeed * world.mods.speed;
           if (world.rules && world.rules.enemySpeed > 1) bs *= world.rules.enemySpeed; // 2.2 C (TURBO-HORDE): their shots too
+          if (world.abyss) {
+            const as = abyssEnemySpeed(world); // 2.3 B: the abyss's speed load too – as at the spawn, only a faster one
+            if (as > 1) bs *= as;
+          }
           const bdmg = c.bulletDmg * world.director.dmgMul * world.mods.damage * (e.elite ? CONFIG.elite.damageMul : 1);
           spawnEnemyBullet(world, e.x + nx * e.r, e.y + ny * e.r, nx * bs, ny * bs, c.bulletRadius, bdmg, c.bulletLife);
           if (e.elite) {

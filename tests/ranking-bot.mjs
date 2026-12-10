@@ -13,7 +13,9 @@
 //   j.meta 'mid': every upgrade at half its maximum (rounded up), abilities at 2, no Kernboost, arsenal weapon or skin;
 //   j.lag n: the bot decides every n frames (tools/balance/lib.mjs 'lag'); without it every frame, as before;
 //   j.envelope: every second judged as a run that ended there (dead; extracted too while a golden portal is open);
-//   j.summary: the summary itself comes back (pass and mastery XP: meta/battlepass.js runPassXp).
+//   j.summary: the summary itself comes back (pass and mastery XP: meta/battlepass.js runPassXp);
+//   j.pacts (2.3 D): the bot's pact policy after every warden – 'none' (default: declines) or 'first' (game/bot.js
+//     botPact); the run waits in state 'pact' until the bot chose (choosePact), here and in every exit copy.
 // None of these change a job without them.
 import { parentPort, workerData } from 'node:worker_threads';
 import * as G from '../src/game/index.js';
@@ -77,7 +79,10 @@ const w = G.createWorld({
   abyss: abyssJob ? true : undefined, // 2.2 A
 });
 w.bot = { extractAt: j.extractAt, extractFinal: j.extractFinal, abilities: true };
-if (abyssJob) w.bot.abyssExit = Number(j.abyss.exit) || 0;
+if (abyssJob) {
+  w.bot.abyssExit = Number(j.abyss.exit) || 0;
+  w.bot.pacts = j.pacts === 'first' ? 'first' : 'none'; // 2.3 D
+}
 if (j.god) w.debug.god = true;
 const input = { mx: 0, my: 0 };
 let guard = 0;
@@ -114,6 +119,11 @@ while (w.time < j.maxTime) {
   if (w.state === 'portal') {
     if (++guard > 5) break;
     G.chooseExtraction(w, G.botPortal(w));
+    continue;
+  }
+  if (w.state === 'pact') {
+    // 2.3 D: the abyss's pacts after a warden – the bot's choice (one of the offer or none: never refused)
+    if (++guard > 5 || !G.choosePact(w, G.botPact(w))) break;
     continue;
   }
   if (w.state === 'dead' && j.adRevive && !adRevived && !w.daily && !w.weekly) {
@@ -184,7 +194,8 @@ parentPort.postMessage({
   heat: w.heat,
   meta: w.meta !== null,
   // 2.2 A: the abyss run (null outside it)
-  abyss: w.abyss ? { depth: w.abyss.depth, bosses: w.abyss.bosses, minis: w.abyss.minis, gate: w.abyss.gate, capHit: w.abyss.capHit, dev: w.abyss.dev } : null,
+  // 2.3 C/D: its wage (all it banked) and the pacts it took
+  abyss: w.abyss ? { depth: w.abyss.depth, bosses: w.abyss.bosses, minis: w.abyss.minis, gate: w.abyss.gate, wage: w.abyss.wage, pacts: w.abyss.pacts.slice(), dev: w.abyss.dev } : null,
   envelope: env,
   exits: abyssJob ? exits : null,
   perf: perf === null ? null : { maxAlive: perf.maxAlive, alive: perf.alive, minutes: perf.minutes, ms: Math.round(performance.now() - perf.t0) },
@@ -271,6 +282,10 @@ function playExit(world, k, revived) {
       G.chooseExtraction(r, G.botPortal(r));
       continue;
     }
+    if (r.state === 'pact') {
+      if (++g > 5 || !G.choosePact(r, G.botPact(r))) break; // 2.3 D
+      continue;
+    }
     if (r.state === 'dead' && j.adRevive && !ad) {
       ad = true;
       G.revivePlayer(r, 0.5);
@@ -296,5 +311,5 @@ function playExit(world, k, revived) {
   const s = G.getRunSummary(r);
   const run = toRunV2(s, { version: CONFIG.version, endedAt });
   const verdict = checkRunV2(run, { now: endedAt, minVersion: '2.0.1' });
-  return { k, state: r.state, outcome: s.outcome, time: s.time, depth: r.abyss.depth, kills: s.kills, level: s.level, credits: { kept: s.creditsKept, earned: s.credits }, verdict, summary: j.summary ? s : undefined, ms: Math.round(performance.now() - t0) };
+  return { k, state: r.state, outcome: s.outcome, time: s.time, depth: r.abyss.depth, bosses: r.abyss.bosses, pacts: r.abyss.pacts.slice(), kills: s.kills, level: s.level, credits: { kept: s.creditsKept, earned: s.credits }, verdict, summary: j.summary ? s : undefined, ms: Math.round(performance.now() - t0) };
 }

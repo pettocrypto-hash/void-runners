@@ -1,11 +1,12 @@
 // 2.2 A DER ABGRUND, meta side (A-BAUPLAN §3.3, stage A1 „M“): meta/abyss.js (the unlock, the profile block, the
 // record, frames and titles), profile.js (the block `abyss` and selected.abyss), progression.applyRunResult for an abyss
-// run (the credit cap as the second line of defence, heat stays, no zone unlock and no zone records, no relic, the
-// unlock note), missions (zoneExtractions), the achievements abyss5–abyss25 and the view models (menuModel().abyss,
-// abyssResultModel). Summaries are made by hand as game/world.js getRunSummary writes them (summary.abyss = the depth,
-// zoneIndex 3, heat 0, no relic, no week); the simulation side is tests/abyss-sim.test.mjs, the judge
-// tests/abyss-ranking.test.mjs. Review L-A1 (the last tests): a summary with any abyss marker is booked as an abyss run
-// even when its depth is broken – fail closed, never as a zone-4 run.
+// run (2.3 C: the wage's bound abyssKeepMax as the second line of defence – it replaced 2.2's cap of 600 –, heat stays,
+// no zone unlock and no zone records, no relic, the unlock note), missions (zoneExtractions), the achievements
+// abyss5–abyss25 and the view models (menuModel().abyss, abyssResultModel). Summaries are made by hand as game/world.js
+// getRunSummary writes them (summary.abyss = the depth, zoneIndex 3, heat 0, no relic, no week); the simulation side is
+// tests/abyss-sim.test.mjs, the judge tests/abyss-ranking.test.mjs, the wage's rules in full
+// tests/abyss-wage-meta.test.mjs. Review L-A1 (the last tests): a summary with any abyss marker is booked as an abyss
+// run even when its depth is broken – fail closed, never as a zone-4 run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
@@ -15,10 +16,10 @@ import {
   ABYSS_BEST_MAX,
   ABYSS_TIME_MAX,
   ABYSS_UNLOCK_ZONE,
-  abyssCreditCap,
   abyssFrame,
   abyssFrameAt,
   abyssFrameText,
+  abyssKeepMax,
   abyssNext,
   abyssTitle,
   abyssUnlocked,
@@ -41,7 +42,17 @@ const W1 = '2026-12-07'; // row 1 of the weekly plan
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const load = (doc, now = NOW) => normalizeProfile(clone(doc), { now });
 const EMPTY = Object.freeze({ best: 0, time: 0, runs: 0, exits: 0 });
-const CAP = 600; // A-BAUPLAN §2 decision 4: never more than a zone-4 run at heat 0
+const WAGE = CONFIG.abyss.wage; // 2.3 C: what a depth and a warden pay, and what a pact adds
+/**
+ * 2.3 C: the most the meta layer books for an abyss run at `depth` – the wage of its depths and wardens with a pact
+ * after every warden (the test's own sum: meta/abyss.js abyssKeepMax has to agree with it).
+ */
+function bound(depth, bosses = Math.floor((depth - 1) / CONFIG.abyss.block)) {
+  const m = 1 + WAGE.pact * bosses;
+  return depth * Math.round(WAGE.depth * m) + bosses * Math.round(WAGE.warden * m);
+}
+/** 2.3 C: what an honest run at `depth` earned without a pact – the depths before it and its wardens. */
+const wageAt = (depth, bosses = Math.floor((depth - 1) / CONFIG.abyss.block)) => WAGE.depth * (depth - 1) + WAGE.warden * bosses;
 const ABYSS_ACH = CONFIG.achievements.filter((a) => a.stat === 'abyssDepth');
 
 let seq = 0;
@@ -49,12 +60,13 @@ let seq = 0;
 function abyssRun(depth, over = {}) {
   const block = CONFIG.abyss.block;
   const bosses = Math.floor((depth - 1) / block);
+  const wage = wageAt(depth, bosses); // 2.3 C: the wage is the run's only credits
   return {
     runId: 'abyss-' + ++seq,
     outcome: 'dead',
     retention: 0.3,
-    credits: 400,
-    creditsKept: 120,
+    credits: wage,
+    creditsKept: Math.floor((wage * 30) / 100),
     time: CONFIG.abyss.every * (depth - 1) + 60,
     kills: 500 * depth,
     level: 10 + 3 * depth,
@@ -72,11 +84,13 @@ function abyssRun(depth, over = {}) {
     abyss: depth,
     abyssBosses: bosses,
     abyssCap: false,
+    abyssWage: wage,
+    abyssPacts: [],
     ...over,
   };
 }
 /** An exit through the golden portal after a depth boss: everything kept. */
-const exitAt = (depth, over = {}) => abyssRun(depth, { outcome: 'extracted', retention: 1, creditsKept: 400, ...over });
+const exitAt = (depth, over = {}) => abyssRun(depth, { outcome: 'extracted', retention: 1, creditsKept: wageAt(depth), ...over });
 
 /**
  * A save that beat every zone boss, TEMPEST too (the abyss is open), at heat 6 in ION-STURM. Every achievement but the
@@ -270,34 +284,42 @@ test('abyss 2.2 A: frames, titles and the next title follow the achievements aby
   assert.equal(abyssTitle(12.9), 'Tiefgänger');
 });
 
-test('abyss 2.2 A: abyssCreditCap – 600 as configured; a broken value banks nothing (fail closed)', () => {
-  assert.equal(CONFIG.abyss.creditCap, CAP);
-  assert.equal(abyssCreditCap(), CAP);
-  const was = CONFIG.abyss.creditCap;
+test('abyss 2.3 C: abyssKeepMax – the wage’s bound replaced 2.2’s cap of 600; a broken rule banks nothing (fail closed)', () => {
+  assert.equal(CONFIG.abyss.creditCap, undefined, '2.2’s cap is gone');
+  const s = exitAt(6);
+  assert.equal(abyssKeepMax(s), bound(6, 1));
+  assert.equal(abyssKeepMax(abyssRun(3)), bound(3, 0));
+  const wage = CONFIG.abyss.wage;
+  const block = CONFIG.abyss.block;
   try {
-    for (const [v, want] of [['600', 0], [-5, 0], [NaN, 0], [Infinity, 0], [null, 0], [600.7, 600]]) {
-      CONFIG.abyss.creditCap = v;
-      assert.equal(abyssCreditCap(), want, String(v));
+    for (const bad of [undefined, null, 'x', 600, { ...wage, depth: '25' }, { ...wage, warden: -5 }, { ...wage, pact: NaN }, { ...wage, depth: Infinity }, { depth: wage.depth }]) {
+      CONFIG.abyss.wage = bad;
+      assert.equal(abyssKeepMax(s), 0, 'wage ' + JSON.stringify(bad));
+      assert.equal(applyRunResult(opened(), { ...s }, { now: NOW }).credits, 0, 'a broken wage rule: the run banks nothing');
     }
-    CONFIG.abyss.creditCap = 'x';
-    const p = opened();
-    const r = applyRunResult(p, exitAt(6, { creditsKept: 500 }), { now: NOW });
-    assert.equal(r.credits, 0, 'a broken cap: the run banks nothing');
+    CONFIG.abyss.wage = wage;
+    for (const bad of [0, -5, 2.5, '5', NaN, null, undefined]) {
+      CONFIG.abyss.block = bad;
+      assert.equal(abyssKeepMax(s), 0, 'block ' + String(bad));
+      assert.equal(applyRunResult(opened(), { ...s }, { now: NOW }).credits, 0, 'a broken block: the run banks nothing');
+    }
   } finally {
-    CONFIG.abyss.creditCap = was;
+    CONFIG.abyss.wage = wage;
+    CONFIG.abyss.block = block;
   }
-  assert.equal(abyssCreditCap(), CAP);
+  assert.equal(abyssKeepMax(s), bound(6, 1));
 });
 
-test('abyss 2.2 A: an abyss exit – at most 600 credits, heat stays, no zone unlock or zone record; stats and records count', () => {
+test('abyss 2.3 C: an abyss exit – at most the wage’s bound, heat stays, no zone unlock or zone record; stats and records count', () => {
   const p = opened();
   const before = clone(p);
-  const s = exitAt(11, { credits: 900, creditsKept: 900, time: 1302.7, kills: 9000, level: 60, miniBossKills: 8, abyssCap: true });
+  const MAX = bound(11); // depth 11, two wardens
+  const s = exitAt(11, { credits: MAX + 900, creditsKept: MAX + 900, abyssWage: MAX + 900, time: 1302.7, kills: 9000, level: 60, miniBossKills: 8 });
   const r = applyRunResult(p, s, { now: NOW });
-  // credits: the sim caps already; this is the second line of defence (a summary above the cap is cut)
-  assert.equal(r.credits, CAP);
+  // credits: the sim pays the wage only; this is the second line of defence (a summary above the bound is cut)
+  assert.equal(r.credits, MAX);
   assert.equal(r.boostCredits, 0);
-  assert.deepEqual(r.adDouble, { available: true, credits: CAP, done: false });
+  assert.deepEqual(r.adDouble, { available: true, credits: MAX, done: false });
   // heat: like the daily – the profile's heat stays, no cap shown
   assert.deepEqual([r.heatBefore, r.heatAfter, r.heatCap, p.heat, p.bestHeat], [6, 6, null, 6, 7]);
   // no zone: nothing opens, no zone record moves (a 40-minute run would else be ION-STURM's best time)
@@ -305,20 +327,20 @@ test('abyss 2.2 A: an abyss exit – at most 600 credits, heat stays, no zone un
   assert.equal(p.zonesUnlocked, before.zonesUnlocked);
   assert.deepEqual(p.zoneBest, before.zoneBest);
   assert.equal(r.relic, null);
-  // stats and records count (the records see the capped credits)
+  // stats and records count (the records see the bounded credits)
   const st = (k) => p.stats[k] - before.stats[k];
   assert.deepEqual(
     ['runs', 'extractions', 'deaths', 'kills', 'creditsEarned', 'bossKills', 'miniBossKills', 'dailyRuns'].map(st),
-    [1, 1, 0, 9000, CAP, 1, 8, 0],
+    [1, 1, 0, 9000, MAX, 1, 8, 0],
   );
   assert.equal(p.stats.playTime, before.stats.playTime + 1302.7);
   assert.deepEqual(r.records.map((x) => x.key).sort(), ['credits', 'kills', 'level', 'time']);
-  assert.deepEqual([p.best.time, p.best.kills, p.best.level, p.best.credits], [1302.7, 9000, 60, CAP]);
-  // the abyss's own record and what the best depth earns
+  assert.deepEqual([p.best.time, p.best.kills, p.best.level, p.best.credits], [1302.7, 9000, 60, MAX]);
+  // the abyss's own record and what the best depth earns; the card's wage never above the bound either
   assert.deepEqual(p.abyss, { best: 11, time: 1302, runs: 1, exits: 1 });
   assert.deepEqual(r.abyss, {
     depth: 11, time: 1302, best: 11, prevBest: 0, isBest: true, exited: true,
-    frame: 'silver', title: 'Tiefgänger', next: 15, capHit: true, cap: CAP,
+    frame: 'silver', title: 'Tiefgänger', next: 15, wage: MAX, pacts: [],
   });
   assert.equal(r.abyssUnlocked, false, 'it was open before');
   assert.ok(!r.notes.some((n) => n.icon === 'down'), 'no unlock note');
@@ -329,37 +351,57 @@ test('abyss 2.2 A: an abyss exit – at most 600 credits, heat stays, no zone un
   const again = applyRunResult(p, s, { now: NOW + 1000 });
   assert.equal(again.duplicate, true);
   assert.deepEqual(p.abyss, { best: 11, time: 1302, runs: 1, exits: 1 });
+  // an honest exit after the first warden keeps its whole wage – more than 2.2's 600 is possible deeper down
+  const h = applyRunResult(opened(), exitAt(6), { now: NOW });
+  assert.deepEqual([h.credits, h.abyss.wage], [wageAt(6), wageAt(6)]);
+  assert.ok(wageAt(6) > 0 && wageAt(6) <= bound(6));
+  assert.ok(bound(21) > 600, 'no cap of 600 any more');
 });
 
-test('abyss 2.2 A: an abyss death – the run’s share as ever, below the cap no cap note; capHit from the sim or the meta', () => {
+test('abyss 2.3 C: an abyss death – the run’s share of its wage as ever; the wage and the pacts ride on the reward, never above the bound', () => {
   const p = opened();
-  const r = applyRunResult(p, abyssRun(3, { credits: 400, creditsKept: 120 }), { now: NOW });
-  assert.equal(r.credits, 120);
-  assert.deepEqual([r.abyss.depth, r.abyss.exited, r.abyss.capHit, r.abyss.isBest], [3, false, false, true]);
+  const r = applyRunResult(p, abyssRun(3), { now: NOW });
+  const wage = wageAt(3); // two depths paid
+  assert.ok(wage > 0);
+  assert.equal(r.credits, Math.floor((wage * 30) / 100));
+  assert.deepEqual([r.abyss.depth, r.abyss.exited, r.abyss.wage, r.abyss.pacts, r.abyss.isBest], [3, false, wage, [], true]);
   assert.deepEqual(p.abyss, { best: 3, time: 300, runs: 1, exits: 0 });
   assert.deepEqual([r.heatAfter, r.heatCap, p.stats.deaths, p.stats.bossKills], [6, null, 1, 0]);
   assert.deepEqual(r.achievements, [], 'depth 3: no achievement');
-  // the sim reached the cap (600 earned, 30 % kept): capHit without a cut
+  // a run with a pact after each of its two wardens: the wage as the sim counted it, the pacts in the order taken
+  const B = CONFIG.abyss.block;
+  const pacts = CONFIG.abyss.pacts.order.slice(0, 2);
+  const pay = (base, n) => Math.round(base * (1 + WAGE.pact * n));
+  const earned = B * WAGE.depth + WAGE.warden + B * pay(WAGE.depth, 1) + pay(WAGE.warden, 1) + pay(WAGE.depth, 2);
+  const deep = 2 * B + 2;
+  assert.ok(earned <= bound(deep), 'an honest run stays under the bound');
   const q = opened();
-  const c = applyRunResult(q, abyssRun(9, { credits: 600, creditsKept: 180, abyssCap: true }), { now: NOW });
-  assert.deepEqual([c.credits, c.abyss.capHit, c.abyss.cap], [180, true, CAP]);
-  // a summary above the cap without the sim's flag: cut, and capHit says so
+  const kept = Math.floor((earned * 30) / 100);
+  const c = applyRunResult(q, abyssRun(deep, { credits: earned, creditsKept: kept, abyssWage: earned, abyssPacts: pacts }), { now: NOW });
+  assert.deepEqual([c.credits, c.abyss.wage, c.abyss.pacts], [kept, earned, pacts]);
+  // a summary above the bound: cut (an exit keeps everything, so the bound is what it books)
+  const MAX = bound(6);
   const x = opened();
-  const k = applyRunResult(x, exitAt(6, { creditsKept: 601 }), { now: NOW });
-  assert.deepEqual([k.credits, k.abyss.capHit], [CAP, true]);
+  const k = applyRunResult(x, exitAt(6, { credits: MAX + 1, creditsKept: MAX + 1, abyssWage: MAX + 1 }), { now: NOW });
+  assert.deepEqual([k.credits, k.abyss.wage], [MAX, MAX]);
   const y = opened();
-  const e = applyRunResult(y, exitAt(6, { creditsKept: CAP }), { now: NOW });
-  assert.deepEqual([e.credits, e.abyss.capHit], [CAP, false], 'exactly the cap is no cut');
+  const e = applyRunResult(y, exitAt(6, { credits: MAX, creditsKept: MAX, abyssWage: MAX }), { now: NOW });
+  assert.deepEqual([e.credits, e.abyss.wage], [MAX, MAX], 'exactly the bound is no cut');
 });
 
-test('abyss 2.2 A: the booster and CREDITS VERDOPPELN work on the capped credits, like after every run (decision 4)', () => {
+test('abyss 2.3 C: the booster and CREDITS VERDOPPELN work on the booked wage, like after every run', () => {
   const p = opened({ boostUntil: NOW + DAY });
-  const r = applyRunResult(p, exitAt(6, { creditsKept: 2000 }), { now: NOW });
+  const MAX = bound(6);
+  const r = applyRunResult(p, exitAt(6, { credits: 2000, creditsKept: 2000 }), { now: NOW });
   assert.equal(CONFIG.boost.multiplier, 2);
-  assert.deepEqual([r.credits, r.boostCredits], [CAP, CAP], 'the booster doubles the capped 600, not the 2.000');
+  assert.ok(MAX < 2000);
+  assert.deepEqual([r.credits, r.boostCredits], [MAX, MAX], 'the booster doubles the bounded wage, not the 2.000');
   const before = p.credits;
   const d = applyAdDouble(p, r, { ad: false });
-  assert.deepEqual([d.ok, d.credits, p.credits - before], [true, CAP, CAP]);
+  assert.deepEqual([d.ok, d.credits, p.credits - before], [true, MAX, MAX]);
+  // an honest exit: its wage, once more from the booster
+  const h = applyRunResult(opened({ boostUntil: NOW + DAY }), exitAt(6), { now: NOW });
+  assert.deepEqual([h.credits, h.boostCredits], [wageAt(6), wageAt(6)]);
 });
 
 test('abyss 2.2 A: no heat note after an abyss run, not even for a summary the sim never writes', () => {
@@ -517,20 +559,26 @@ test('abyss 2.2 A: menuModel().abyss – no tile while closed (the menu as befor
   assert.deepEqual([menuModel(p, NOW).abyss.isNew, menuModel(p, NOW).abyss.bestText], [false, '']);
 });
 
-test('abyss 2.2 A: abyssResultModel – the results card of an abyss run, null for any other', () => {
+test('abyss 2.2 A / 2.3 C: abyssResultModel – the results card of an abyss run (the wage line and the pacts’ marks in place of 2.2’s credit limit), null for any other', () => {
   const p = opened();
-  const r = applyRunResult(p, exitAt(11, { creditsKept: 900, time: 1302.7, abyssCap: true }), { now: NOW });
-  assert.deepEqual(abyssResultModel(r.abyss), {
+  const P = CONFIG.abyss.pacts;
+  const pacts = P.order.slice(0, 2);
+  const step = Math.round(WAGE.pact * 100);
+  const r = applyRunResult(p, exitAt(11, { credits: 450, creditsKept: 450, abyssWage: 450, abyssPacts: pacts, time: 1302.7 }), { now: NOW });
+  const card = abyssResultModel(r.abyss);
+  assert.deepEqual(card, {
     depth: 11, depthText: 'Tiefe 11', time: 1302, timeText: '21:42', exited: true, headline: 'Ausgestiegen in Tiefe 11',
     best: 11, bestText: 'Beste Tiefe 11', prevBest: 0, isBest: true, isBestText: 'Neue beste Tiefe!',
     frame: 'silver', frameText: 'Kartenrahmen Silber', title: 'Tiefgänger', titleText: 'Titel „Tiefgänger“',
-    next: 15, nextText: 'Nächster Titel bei Tiefe 15', capHit: true, cap: CAP, capText: 'Credit-Grenze erreicht (600)',
+    next: 15, nextText: 'Nächster Titel bei Tiefe 15', wage: 450, wageText: `Lohn 450 · 2 Pakte +${2 * step} %`,
+    pacts: pacts.map((id) => ({ id, name: P[id].name, icon: P[id].icon, color: P[id].color })),
   });
+  assert.ok(!('capHit' in card) && !('cap' in card) && !('capText' in card), '2.2’s credit limit is gone from the card');
   const d = abyssResultModel(applyRunResult(p, abyssRun(3), { now: NOW }).abyss);
   assert.deepEqual(
-    [d.headline, d.depthText, d.bestText, d.isBest, d.isBestText, d.capText, d.frameText, d.titleText, d.nextText],
-    ['Gefallen in Tiefe 3', 'Tiefe 3', 'Beste Tiefe 11', false, '', '', 'Kartenrahmen Silber', 'Titel „Tiefgänger“', 'Nächster Titel bei Tiefe 15'],
-    'the card shows what the best depth earns',
+    [d.headline, d.depthText, d.bestText, d.isBest, d.isBestText, d.wageText, d.pacts, d.frameText, d.titleText, d.nextText],
+    ['Gefallen in Tiefe 3', 'Tiefe 3', 'Beste Tiefe 11', false, '', 'Lohn ' + wageAt(3), [], 'Kartenrahmen Silber', 'Titel „Tiefgänger“', 'Nächster Titel bei Tiefe 15'],
+    'the card shows what the best depth earns, and the run’s wage',
   );
   const first = abyssResultModel(applyRunResult(opened(), abyssRun(2), { now: NOW }).abyss);
   assert.deepEqual([first.frame, first.frameText, first.title, first.titleText, first.next], ['', '', '', '', 5]);
@@ -539,9 +587,14 @@ test('abyss 2.2 A: abyssResultModel – the results card of an abyss run, null f
     assert.equal(abyssResultModel(bad), null, JSON.stringify(bad));
   }
   assert.equal(applyRunResult(opened(), { runId: 'n1', outcome: 'dead', time: 100, kills: 10, level: 2, zoneIndex: 0, characterId: 'vex', heat: 0, daily: false }, { now: NOW }).abyss, null);
-  // a forged card stays in its lane: an unknown frame and a next goal below the best are dropped
-  const f = abyssResultModel({ depth: 4, best: 12, frame: 'diamond', next: 10, cap: -1, time: -5 });
-  assert.deepEqual([f.best, f.frame, f.frameText, f.next, f.nextText, f.cap, f.time], [12, '', '', null, '', 0, 0]);
+  // a forged card stays in its lane: an unknown frame and a next goal below the best are dropped, a wage that is no
+  // number reads 0, and only known pacts get a mark (each once)
+  const f = abyssResultModel({ depth: 4, best: 12, frame: 'diamond', next: 10, wage: -1, time: -5, pacts: ['nope', pacts[0], pacts[0], 7, null] });
+  assert.deepEqual([f.best, f.frame, f.frameText, f.next, f.nextText, f.wage, f.wageText, f.time], [12, '', '', null, '', 0, `Lohn 0 · 1 Pakt +${step} %`, 0]);
+  assert.deepEqual(f.pacts.map((m) => m.id), [pacts[0]]);
+  for (const junk of ['450', NaN, Infinity, null, undefined, {}, [450]]) {
+    assert.deepEqual([abyssResultModel({ depth: 4, wage: junk }).wage, abyssResultModel({ depth: 4, wage: junk }).wageText], [0, 'Lohn 0'], 'wage ' + String(junk));
+  }
 });
 
 // --- review L-A1: a marked summary with a broken depth fails closed -------------------------------------------------
@@ -590,7 +643,7 @@ test('abyss 2.2 A review L-A1: hasAbyssMarker – any of abyss, abyssBosses, aby
   for (const bad of [null, undefined, 'abyss', 42, [], true]) assert.equal(hasAbyssMarker(bad), false, String(bad));
 });
 
-test('abyss 2.2 A review L-A1: any abyss marker with a broken depth – at most 600 credits, heat, zones and the relic untouched, no record', () => {
+test('abyss 2.2 A review L-A1 (2.3 C: the wage’s bound): any abyss marker with a broken depth – no credits at all, heat, zones and the relic untouched, no record', () => {
   const huge = { credits: 1e9, creditsKept: 1e9 };
   for (const [over, why] of [
     [{ abyss: NaN, abyssCap: true }, 'abyss NaN, the cap flag set'],
@@ -607,8 +660,9 @@ test('abyss 2.2 A review L-A1: any abyss marker with a broken depth – at most 
     const before = clone(p);
     const s = zone4Run({ ...huge, ...over });
     const r = applyRunResult(p, s, { now: NOW });
-    assert.equal(r.credits, CAP, why + ': at most the cap');
-    assert.equal(p.best.credits, CAP, why + ': the record sees the cap');
+    assert.equal(r.credits, 0, why + ': a depth that pays no wage books nothing (2.2: at most the cap of 600)');
+    assert.equal(p.credits, before.credits + r.missions.reduce((a, m) => a + m.reward, 0), why + ': the wallet got the missions’ credits and nothing else');
+    assert.equal(p.best.credits, before.best.credits, why + ': no credit record');
     assert.equal(r.abyss, null, why + ': no abyss record without a valid depth');
     assert.deepEqual(p.abyss, before.abyss, why + ': the block untouched');
     assert.deepEqual([r.heatBefore, r.heatAfter, r.heatCap, p.heat, p.bestHeat], [6, 6, null, 6, 7], why + ': heat stays');
@@ -622,7 +676,7 @@ test('abyss 2.2 A review L-A1: any abyss marker with a broken depth – at most 
   // before TEMPEST such a summary beats nothing: ION-STURM stays unbeaten, the abyss closed
   const q = beforeTempest();
   const r = applyRunResult(q, zone4Run({ ...huge, abyss: NaN }), { now: NOW });
-  assert.deepEqual([q.zoneBest[3].cleared, abyssUnlocked(q), r.abyssUnlocked, r.credits], [false, false, false, CAP]);
+  assert.deepEqual([q.zoneBest[3].cleared, abyssUnlocked(q), r.abyssUnlocked, r.credits], [false, false, false, 0]);
   // the mission „Extrahiere im Ion-Sturm“ stays where it is
   const m = opened();
   m.missions = { day: dayKey(NOW), list: [{ id: 'ionExtract', tier: 0, progress: 0, done: false }], swaps: 0 };

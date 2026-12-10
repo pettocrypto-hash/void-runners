@@ -29,12 +29,13 @@
 //                 relic: relicId | null              the relic the run wore (relics.runRelicOf: never a daily),
 //                 relicsUnlocked: [{ id, name, icon, color }],   relics this result unlocked (their achievement)
 //                 // 2.2 A DER ABGRUND (meta/abyss.js)
-//                 abyss: null | { depth, time, best, prevBest, isBest, exited, frame, title, next, capHit, cap }   an
+//                 abyss: null | { depth, time, best, prevBest, isBest, exited, frame, title, next, wage, pacts }   an
 //                                                     abyss run: its depth and time (s, whole), the best depth after
 //                                                     it and before, isBest (a new deepest depth), exited (through a
 //                                                     golden portal), the frame / title / next title depth of the best
-//                                                     depth (abyssFrame, abyssTitle, abyssNext), capHit (the run hit
-//                                                     CONFIG.abyss.creditCap: summary.abyssCap or kept above it), cap,
+//                                                     depth (abyssFrame, abyssTitle, abyssNext), 2.3: wage (the run's
+//                                                     wage, abyss.abyssWageOf) and pacts (the pact ids it took, in
+//                                                     order: abyss.abyssPactsOf),
 //                 abyssUnlocked: boolean }            this result opened the abyss (TEMPEST beaten for the first time:
 //                                                     zoneBest[3].cleared) – with the note 'DER ABGRUND ist offen'
 //   runBooked(profile, runId) → boolean   2.0: the run is among the booked ones (lastRunId or the ring
@@ -115,8 +116,10 @@
 // - 2.2 A DER ABGRUND: an abyss run is any summary with an abyss marker (meta/abyss.js hasAbyssMarker: abyss,
 //   abyssBosses, abyssCap, abyssDev or depth with a value), neither daily nor weekly (their flags win). Review L-A1: the
 //   rules below hold for every marked summary, valid or not – one with a broken depth fails closed instead of passing as
-//   a zone-4 run. The run banks at most CONFIG.abyss.creditCap (the sim caps it already; this is the second line of
-//   defence – kept, the record and stats.creditsEarned see the capped value); heat stays like the daily (heatCap null, no
+//   a zone-4 run. 2.3 C: the run books at most abyss.abyssKeepMax – what its depth and wardens could pay as the wage
+//   with a pact after every warden (the sim pays nothing else; this is the second line of defence, in place of 2.2's
+//   credit cap: kept, the record and stats.creditsEarned see the bounded value; junk books 0); the booster and CREDITS
+//   VERDOPPELN act on it as on every run; heat stays like the daily (heatCap null, no
 //   heat notes); no zone unlock and no zoneBest (the abyss is no zone: a 40-minute run would else be ION-STURM's best
 //   time); no relic (the sim wears none). Stats, records, missions (but zoneExtractions, missions.js), mastery, pass,
 //   collection and achievements count. Only a valid depth (abyss.isAbyssSummary: summary.abyss a whole depth ≥ 1) is
@@ -138,7 +141,7 @@ import { syncMasterSkins } from './cosmetics.js';
 import { nearMissNotes } from './nearmiss.js';
 import { MAX_CREDITS, RECENT_RUNS, boostInfo, normalizeRunId, touchClock } from './profile.js';
 import { addRelicWin, relicActiveIn, relicMark, runRelicOf, unlockedRelics } from './relics.js';
-import { abyssCreditCap, abyssFrame, abyssNext, abyssTitle, abyssUnlocked, hasAbyssMarker, isAbyssSummary, recordAbyss } from './abyss.js';
+import { abyssFrame, abyssKeepMax, abyssNext, abyssPactsOf, abyssTitle, abyssUnlocked, abyssWageOf, hasAbyssMarker, isAbyssSummary, recordAbyss } from './abyss.js';
 import { grantReward } from './rewards.js';
 import { recordWeekly } from './weekly.js';
 import { isWeekKey } from './weekplan.js';
@@ -246,8 +249,8 @@ function abyssOpenNote() {
   return { text: t('DER ABGRUND ist offen'), kind: 'info', icon: 'down' };
 }
 
-/** 2.2 A: RunReward.abyss from recordAbyss – what the best depth earns, and whether the run hit the credit cap. */
-function abyssReward(rec, summary, keptRaw, cap) {
+/** 2.2 A: RunReward.abyss from recordAbyss – what the best depth earns; 2.3: the run's wage and its pacts. */
+function abyssReward(rec, summary) {
   if (!rec) return null;
   return {
     depth: rec.depth,
@@ -259,8 +262,8 @@ function abyssReward(rec, summary, keptRaw, cap) {
     frame: abyssFrame(rec.best),
     title: abyssTitle(rec.best),
     next: abyssNext(rec.best),
-    capHit: summary.abyssCap === true || keptRaw > cap,
-    cap,
+    wage: abyssWageOf(summary),
+    pacts: abyssPactsOf(summary),
   };
 }
 
@@ -389,15 +392,15 @@ export function applyRunResult(profile, summary, opts) {
   const daily = summary.daily === true;
   // 2.2 C: a weekly run – the daily flag wins (a run is never both); heat, notes and dailyRuns as below
   const weekly = !daily && isWeekKey(summary.weekly);
-  // 2.2 A: an abyss run – never a daily or a weekly one (their flags win); it banks at most the abyss's credit cap,
-  // whatever the summary says (the sim caps it already: the second line of defence). Review L-A1: any abyss marker
-  // makes it one, also with a broken depth (NaN, 0, '11', a depth field alone): the cap, the heat rule and the zone and
-  // relic skips never hang on a valid depth – only the record does (abyssDepthOk)
+  // 2.2 A: an abyss run – never a daily or a weekly one (their flags win). 2.3 C: it books at most what its depth and
+  // wardens could pay as the wage (abyss.abyssKeepMax), whatever the summary says (the sim pays nothing else: the
+  // second line of defence). Review L-A1: any abyss marker makes it one, also with a broken depth (NaN, 0, '11', a
+  // depth field alone): the bound (0 then), the heat rule and the zone and relic skips never hang on a valid depth –
+  // only the record does (abyssDepthOk)
   const abyss = !daily && !weekly && hasAbyssMarker(summary);
   const abyssDepthOk = abyss && isAbyssSummary(summary);
   const keptRaw = keptCredits(summary);
-  const cap = abyss ? abyssCreditCap() : 0;
-  const kept = abyss ? Math.min(keptRaw, cap) : keptRaw;
+  const kept = abyss ? Math.min(keptRaw, abyssKeepMax(summary)) : keptRaw;
   const abyssBefore = abyssUnlocked(profile);
   const time = seconds(summary.time);
   const bossKilled = summary.bossKilled === true || summary.zoneCleared === true;
@@ -497,7 +500,7 @@ export function applyRunResult(profile, summary, opts) {
   if (weekly) reward.weekly = recordWeekly(profile, summary, t);
   // 2.2 A: depth, time and exit of an abyss run, before the achievements (stat abyssDepth: its titles and the skin) –
   // only with a valid depth; a marked summary without one keeps reward.abyss null (review L-A1)
-  if (abyssDepthOk) reward.abyss = abyssReward(recordAbyss(profile, summary), summary, keptRaw, cap);
+  if (abyssDepthOk) reward.abyss = abyssReward(recordAbyss(profile, summary), summary);
   reward.collectionNew = updateCollection(profile, summary);
   // 2.1: mastery XP for the run's runner and the weapons held at its end – once per run (a booked run id
   // never gets here again), from the summary alone: no ad, booster or purchase adds to it

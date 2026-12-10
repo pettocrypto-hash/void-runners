@@ -1,6 +1,7 @@
 // Player: movement, regeneration, i-frames, damage intake, XP/levels and revive.
 import { CONFIG } from '../config.js';
 import { damp } from '../core/math.js';
+import { abyssHealMul } from './abyss.js';
 
 const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
@@ -66,7 +67,9 @@ export function updatePlayer(world, dt, input) {
   if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
   const s = world.stats;
   if (s.regen > 0 && p.hp > 0 && p.hp < p.maxHp) {
-    p.hp = Math.min(p.maxHp, p.hp + s.regen * dt);
+    // 2.3 B/D: in the abyss × its heal factor (the heal load, none with Blutdurst); every other run as before
+    const regen = world.abyss ? s.regen * abyssHealMul(world) : s.regen;
+    p.hp = Math.min(p.maxHp, p.hp + regen * dt);
   }
 }
 
@@ -115,10 +118,11 @@ export function damagePlayer(world, amount) {
   return dmg;
 }
 
+/** A heal (repair kit, heal card) → the HP it gave. 2.3 B/D: in the abyss × its heal factor (abyss.abyssHealMul). */
 export function healPlayer(world, amount) {
   const p = world.player;
   const before = p.hp;
-  p.hp = Math.min(p.maxHp, p.hp + amount);
+  p.hp = Math.min(p.maxHp, p.hp + (world.abyss ? amount * abyssHealMul(world) : amount));
   return p.hp - before;
 }
 

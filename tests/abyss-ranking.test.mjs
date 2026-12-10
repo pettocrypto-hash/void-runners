@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { CONFIG } from '../src/config.js';
+import { abyssKeepMax } from '../src/meta/abyss.js';
 import {
   ABYSS_BOARD,
   ABYSS_FLAG,
@@ -77,11 +78,11 @@ test('2.2 A: the contract – the board „abyss“, the server-coupled clock (e
       depthMax: 200,
       timeMax: 14400,
       slack: 2,
-      // measured (A1, group W, 09.12.2026, tools/balance/abyss.mjs): every honest second ≤ 0.798 of them
-      killsAt: [[0, 400], [60, 400], [180, 1300], [420, 6200], [700, 13700], [1300, 32700], [1900, 55900], [2500, 80000], [3100, 104100], [3700, 128300], [4500, 160500], [7200, 269100]],
-      levelAt: [[0, 13], [60, 21], [180, 45], [420, 69], [700, 86], [1300, 108], [1900, 136], [2500, 158], [3100, 173], [3700, 181], [4500, 191], [7200, 224]],
-      longRun: 4800,
-      depthFlag: 34,
+      // measured for 2.3 (10.12.2026, tools/balance/abyss.mjs, 300 runs): every honest second ≤ 0.8 of them
+      killsAt: [[0, 400], [60, 400], [180, 1500], [420, 7900], [700, 18000], [1300, 41000], [1900, 65300], [2500, 89500], [3100, 113700], [3700, 137900], [4500, 170200], [7200, 279200]],
+      levelAt: [[0, 14], [60, 21], [180, 46], [420, 72], [700, 92], [1300, 116], [1900, 145], [2500, 157], [3100, 170], [3700, 182], [4500, 199], [7200, 255]],
+      longRun: 3600,
+      depthFlag: 26,
     },
   );
   assert.ok(Object.isFrozen(ABYSS_LIMITS) && Object.isFrozen(ABYSS_LIMITS.killsAt) && Object.isFrozen(ABYSS_LIMITS.killsAt[0]));
@@ -90,6 +91,12 @@ test('2.2 A: the contract – the board „abyss“, the server-coupled clock (e
   }
   assert.ok(ABYSS_LIMITS.depthFlag < ABYSS_LIMITS.depthMax && ABYSS_LIMITS.longRun < ABYSS_LIMITS.timeMax);
   assert.ok(abyssMinTime(ABYSS_LIMITS.depthFlag) < ABYSS_LIMITS.longRun, 'the depth flag comes before the long-run flag');
+  // the game's own last goal (the skin Tiefenrausch at depth 25) is never flagged for its depth or its length: the
+  // clock to the end of depth 25 and two minutes a warden on top
+  const goal = Math.max(...CONFIG.achievements.filter((a) => a.stat === 'abyssDepth').map((a) => a.n));
+  assert.equal(goal, 25);
+  assert.ok(ABYSS_LIMITS.depthFlag > goal, 'depthFlag beyond the last depth goal');
+  assert.ok(abyssMinTime(goal + 1) + 120 * Math.floor(goal / BLOCK) <= ABYSS_LIMITS.longRun, 'longRun leaves room for it');
 });
 
 test('2.2 A: ABYSS_FLAG.DEPTH is bit 128 of its own – FLAG stays exactly checkRun’s set, plainly enumerable (review L-A2)', () => {
@@ -143,7 +150,9 @@ test('2.2 A: the value – depth × 10.000 + whole seconds (≤ 9.999), its part
 });
 
 test('2.2 A: abyssLine – linear between its points, the first value before them, the last beyond them', () => {
-  const L = ABYSS_LIMITS.killsAt;
+  // (the lines of 2.2 as sample data: the live ones are measured again with every change of the abyss)
+  const L = [[0, 400], [60, 400], [180, 1300], [420, 6200], [700, 13700], [1300, 32700], [1900, 55900], [2500, 80000], [3100, 104100], [3700, 128300], [4500, 160500], [7200, 269100]];
+  const LV = [[0, 13], [60, 21], [180, 45], [420, 69], [700, 86], [1300, 108], [1900, 136], [2500, 158], [3100, 173], [3700, 181], [4500, 191], [7200, 224]];
   assert.equal(abyssLine(L, 0), 400);
   assert.equal(abyssLine(L, 30), 400, 'flat through the first minute');
   assert.equal(abyssLine(L, 120), 850, 'halfway from 60 to 180 s');
@@ -155,9 +164,12 @@ test('2.2 A: abyssLine – linear between its points, the first value before the
   assert.equal(abyssLine(L, 14400), 269100);
   assert.equal(abyssLine(L, -50), 400);
   assert.equal(abyssLine(L, NaN), 400);
-  assert.equal(abyssLine(ABYSS_LIMITS.levelAt, 3100), 173);
-  assert.equal(abyssLine(ABYSS_LIMITS.levelAt, 2800), 165.5, 'halfway from 2.500 to 3.100 s');
-  assert.equal(abyssLine(ABYSS_LIMITS.levelAt, 155), 40);
+  assert.equal(abyssLine(LV, 3100), 173);
+  assert.equal(abyssLine(LV, 2800), 165.5, 'halfway from 2.500 to 3.100 s');
+  assert.equal(abyssLine(LV, 155), 40);
+  // … and the live lines end where their last point says
+  assert.equal(abyssLine(ABYSS_LIMITS.killsAt, 1e6), ABYSS_LIMITS.killsAt.at(-1)[1]);
+  assert.equal(abyssLine(ABYSS_LIMITS.levelAt, 1e6), ABYSS_LIMITS.levelAt.at(-1)[1]);
   assert.equal(abyssLine([], 100), 0);
   assert.equal(abyssLine(null, 100), 0);
 });
@@ -223,10 +235,12 @@ test('2.2 A: honest abyss runs pass with 0 flags on the board „abyss“ – de
 
 test('2.2 A: an abyss run between 3.600 and 14.400 s is accepted (checkRun’s 3.600-s bound is not its bound) – flagged only past its lines', () => {
   for (const [d, time, flags] of [
-    [30, 3601, 0],
-    [31, 3700, 0],
-    [34, 4800, 0],
-    [34, 4800.5, FLAG.LONG_RUN],
+    // (2.3: longRun an hour, depthFlag 26 – the run is accepted all the same, only flagged)
+    [26, 3600, 0],
+    [26, 3601, FLAG.LONG_RUN],
+    [27, 3600, ABYSS_FLAG.DEPTH],
+    [31, 3700, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
+    [34, 4800.5, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
     [40, 7200, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
     [40, 14400, FLAG.LONG_RUN | ABYSS_FLAG.DEPTH],
     // 2.3 B: 100 s a depth from depth 11 – depth 143 starts at 14.400 s
@@ -344,8 +358,8 @@ test('2.2 A: the shared format checks come first, as in checkRun – „version�
 });
 
 test('2.2 A: each flag fires on its line – kills and level over the time, the long run, the depth, a clock ahead', () => {
-  for (const time of [60, 155, 180, 350, 700, 1000, 1900, 2600, 3700, 4079]) {
-    const d = Math.floor(time / EVERY) + 1;
+  for (const time of [60, 155, 180, 350, 700, 1000, 1900, 2600, 3100, ABYSS_LIMITS.longRun]) {
+    const d = Math.min(Math.floor(time / EVERY) + 1, ABYSS_LIMITS.depthFlag);
     const minis = d - 1 - Math.floor((d - 1) / BLOCK);
     const kills = Math.floor(abyssLine(ABYSS_LIMITS.killsAt, time));
     const level = Math.floor(abyssLine(ABYSS_LIMITS.levelAt, time));
@@ -355,12 +369,14 @@ test('2.2 A: each flag fires on its line – kills and level over the time, the 
     assert.equal(judge(abyssRun(d, { ...base, level: level + 1 })).flags, FLAG.LEVEL_RATE, `a level more at ${time} s`);
   }
   // beyond the last point the last value holds
-  const late = judge(abyssRun(80, { time: 9600, kills: 269101, level: 225 }));
+  const lastKills = ABYSS_LIMITS.killsAt.at(-1)[1];
+  const lastLevel = ABYSS_LIMITS.levelAt.at(-1)[1];
+  const late = judge(abyssRun(80, { time: 9600, kills: lastKills + 1, level: lastLevel + 1 }));
   assert.equal(late.flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE), FLAG.KILL_RATE | FLAG.LEVEL_RATE);
-  assert.equal(judge(abyssRun(80, { time: 9600, kills: 269100, level: 224 })).flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE), 0);
+  assert.equal(judge(abyssRun(80, { time: 9600, kills: lastKills, level: lastLevel })).flags & (FLAG.KILL_RATE | FLAG.LEVEL_RATE), 0);
   // the long run
-  assert.equal(judge(abyssRun(30, { time: ABYSS_LIMITS.longRun })).flags, 0);
-  assert.equal(judge(abyssRun(30, { time: ABYSS_LIMITS.longRun + 0.01 })).flags, FLAG.LONG_RUN);
+  assert.equal(judge(abyssRun(ABYSS_LIMITS.depthFlag, { time: ABYSS_LIMITS.longRun })).flags, 0);
+  assert.equal(judge(abyssRun(ABYSS_LIMITS.depthFlag, { time: ABYSS_LIMITS.longRun + 0.01 })).flags, FLAG.LONG_RUN);
   // the depth
   const at = ABYSS_LIMITS.depthFlag;
   assert.equal(judge(abyssRun(at)).flags, 0);
@@ -388,10 +404,11 @@ test('2.2 A: the measured lines – W’s honest run after 155 s (level 30: 1.11
   const honest = abyssRun(2, { time: 155, kills: 779, level: 30, miniBossKills: 1 });
   assert.ok(honest.level > 1.1 * abyssLine(PROVISIONAL.levelAt, 155), 'above the provisional level line, as W measured');
   assert.deepEqual(judge(honest), { ok: true, flags: 0, score: 20155, boards: ['abyss'] });
-  assert.equal(honest.level / abyssLine(ABYSS_LIMITS.levelAt, 155), 0.75, 'level 30 of 40');
-  assert.ok(honest.kills / abyssLine(ABYSS_LIMITS.killsAt, 155) < 0.71, '779 of 1112.5');
+  // (on 2.2's lines it stood at 0.75 – level 30 of 40 – and 779 of 1112.5 kills; 2.3's lines lie higher there)
+  assert.ok(honest.level / abyssLine(ABYSS_LIMITS.levelAt, 155) <= 0.8, 'level 30 within 0.8 of the line');
+  assert.ok(honest.kills / abyssLine(ABYSS_LIMITS.killsAt, 155) < 0.71, 'its kills well below');
   // clearly above – a quarter over a line, early and late: flagged for that line, and only for it
-  for (const [d, time, minis] of [[2, 155, 1], [10, 1200, 8], [31, 3700, 24]]) {
+  for (const [d, time, minis] of [[2, 155, 1], [10, 1200, 8], [22, 2600, 17]]) {
     const kills = Math.ceil(1.25 * abyssLine(ABYSS_LIMITS.killsAt, time));
     const level = Math.ceil(1.25 * abyssLine(ABYSS_LIMITS.levelAt, time));
     const base = { time, miniBossKills: minis };
@@ -509,7 +526,7 @@ function runBots(jobs) {
   });
 }
 
-test('2.2 A: honest bot runs (real simulation) – every runner leaves at depth 6 after the first depth boss and dives on to its end; all pass with 0 flags on „abyss“, at their end and at every second before it', { timeout: 600000 }, async () => {
+test('2.2 A / 2.3: honest bot runs (real simulation) – a runner that beats the first warden leaves at depth 6 with its wage, and each dives on to its end; all pass with 0 flags on „abyss“, at their end and at every second before it', { timeout: 600000 }, async () => {
   const DIVE = 2400; // s: 40 minutes – a run still alive then is judged as it stands (no exit: a death there)
   const jobs = [];
   for (const characterId of Object.keys(CONFIG.characters)) {
@@ -537,14 +554,20 @@ test('2.2 A: honest bot runs (real simulation) – every runner leaves at depth 
     assert.deepEqual([env.flags, env.errors], [0, []], id + ': every second on the lines ' + JSON.stringify(env));
     assert.ok(env.judged >= Math.floor(r.time) - 1, id + ': every second judged (' + env.judged + ' of ' + Math.floor(r.time) + ')');
     assert.equal(r.run.score, abyssScore(r.run));
-    assert.ok(r.credits.kept <= CONFIG.abyss.creditCap, id + ': never more than the cap (' + r.credits.kept + ')');
-    if (exit) {
-      assert.deepEqual([r.state, r.run.extracted, r.abyss.depth, r.abyss.bosses], ['extracted', true, 6, 1], id + ': out through the golden portal after the first depth boss');
+    // 2.3 C: the fixed wage – never more than the meta layer books at most (meta/abyss.js abyssKeepMax)
+    assert.ok(r.credits.kept <= abyssKeepMax({ abyss: r.abyss.depth, abyssBosses: r.abyss.bosses }), id + ': never more than the wage’s bound (' + r.credits.kept + ')');
+    assert.ok(r.state === 'dead' || r.state === 'extracted' || (r.state === 'playing' && r.time >= r.job.maxTime), id + ': it ended, or was judged as it stood at the end of its time (' + r.state + ')');
+    // (how deep a runner comes is the tuning of CONFIG.abyss – 2.3 made the abyss far harder: tools/balance/abyss.mjs
+    // measures it; here every run is judged wherever it ends)
+    if (exit && r.state === 'extracted') {
+      const W = CONFIG.abyss.wage;
+      assert.deepEqual([r.run.extracted, r.abyss.depth, r.abyss.bosses], [true, CONFIG.abyss.block + 1, 1], id + ': out through the golden portal after the first warden');
+      assert.equal(r.credits.kept, CONFIG.abyss.block * W.depth + W.warden, id + ': its wage in full (the bot takes no pact)');
     } else {
+      // (an exit job that did not leave fell before the first warden did – or missed its golden portal and dived on)
       assert.equal(r.run.extracted, false, id + ': no exit');
-      assert.ok(r.state === 'dead' || (r.state === 'playing' && r.time >= DIVE), id + ': dead, or alive at the end of the dive (' + r.state + ')');
-      assert.ok(r.abyss.depth > 6 && r.abyss.bosses >= 1, id + ': past the first depth boss (depth ' + r.abyss.depth + ')');
     }
   }
-  assert.ok(results.some((r) => r.job.abyss.exit === 0 && r.state === 'dead'), 'at least one dive ends in a real death');
+  assert.ok(results.some((r) => r.state === 'dead'), 'at least one run ends in a real death');
+  assert.ok(results.some((r) => r.abyss.bosses >= 1), 'at least one run beats the first warden: the gate, the pact offer and the golden portal are judged too');
 });

@@ -53,6 +53,15 @@ HP) – none of it counts in the Daily Challenge: everyone starts the same there
 
 Plus: its own soundtrack, vibration, offline play, landscape or portrait, in English or German.
 
+## What's new in version 2.3.0 (max. 500 characters, draft of 10.12.2026, not in the Play Console yet)
+
+New in 2.3:
+• The Abyss, rethought: its own music, its own sounds, its own look.
+• Much harder: every block adds a new burden – darkness, ion storm, elite packs, less healing, cracks in the floor.
+• A fixed wage instead of coins: credits for every depth and every warden.
+• Pacts: a deal after every warden – a drawback for the whole run for a higher wage.
+• Skins in a fixed order, the Battle Pass by tier.
+
 ## What's new in version 2.2.1 (max. 500 characters, draft of 09.12.2026, not in the Play Console yet)
 
 New in 2.2.1:

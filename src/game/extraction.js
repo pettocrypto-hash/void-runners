@@ -6,7 +6,8 @@
 // opens the golden final portal where it died (clamped into reach). A scheduled portal that finds
 // another portal still open is skipped (the open one stays the exit). 2.2 relics: Zeitdruck moves the
 // boss slot to world.rules.bossAt (4:00, rules.zoneBossAt; 5:00 is a normal portal then) and closes
-// normal portals after rules.portalLife s – the golden one keeps CONFIG.portal.finalLife.
+// normal portals after rules.portalLife s – the golden one keeps CONFIG.portal.finalLife. 2.3 D: the abyss's pact
+// Zeitdruck (rules finalLife) closes the golden portal after a warden sooner (game/pacts.js clamps an open one).
 // Placement: exactly two rngEvents draws per scheduled slot (also when skipped), so the event stream
 // of a seed never depends on how the player plays (daily challenge). Final portals and cheats draw
 // nothing from rngEvents. 2.0 landscape (world.frame.landscape): CONFIG.portal.landscapeBox instead of
@@ -19,6 +20,7 @@ import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { clearEnemyBullets, AI_DASHER, DASH_RECOVER, DASH_RUN, DASH_TELE } from './enemies.js';
 import { zoneBossAt } from './rules.js';
+import { pactLeast } from './abyss.js';
 
 let portalSeq = 0; // portal ids: unique within the session (like pool ids), never part of a summary
 const spot = { x: 0, y: 0 };
@@ -135,8 +137,10 @@ function clampIntoReach(world, x, y, out) {
 
 function openAt(world, x, y, final) {
   const P = CONFIG.portal;
-  // 2.2 relics: Zeitdruck's normal portals close sooner; the golden one after the boss keeps its time
-  const life = final ? P.finalLife : world.rules && world.rules.portalLife > 0 ? world.rules.portalLife : P.life;
+  // 2.2 relics: Zeitdruck's normal portals close sooner; the golden one after the boss keeps its time – 2.3 D: but
+  // in the abyss the pact Zeitdruck closes it sooner (pactLeast: CONFIG.portal.finalLife in every other run)
+  const fin = world.abyss ? pactLeast(world, 'finalLife', P.finalLife) : P.finalLife;
+  const life = final ? fin : world.rules && world.rules.portalLife > 0 ? world.rules.portalLife : P.life;
   world.portalsOpened++;
   const portal = {
     x,

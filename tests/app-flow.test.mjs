@@ -910,7 +910,7 @@ test('relics (2.2) and the weekly challenge (2.2 C), the global leaderboard: que
 
 // --- 2.2 A: DER ABGRUND (tests/abyss-app.test.mjs plays it; here: its one way to the board) -------------------------
 
-test('abyss (2.2 A, the global leaderboard): onlinePath judges any abyss marker first – the fields of abyss.ABYSS_MARKERS, before the relic and week checks – and fallbackSummary keeps the abyss markers; without main.js’s abyss module a normal run goes over v1 exactly as before', () => {
+test('abyss (2.2 A, the global leaderboard): onlinePath judges any abyss marker first – the fields of abyss.ABYSS_MARKERS, before the relic and week checks – and fallbackSummary keeps the abyss markers (2.3: the cap marker always false, the wage and the pacts beside them); without main.js’s abyss module a normal run goes over v1 exactly as before', () => {
   const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const path = mainFn(src, 'onlinePath');
   // written out (tests/weekly-app.test.mjs runs onlinePath on its own, with weekPlan, RELIC_LIMITS and isObj alone)
@@ -919,7 +919,17 @@ test('abyss (2.2 A, the global leaderboard): onlinePath judges any abyss marker 
   assert.deepEqual(list[1].split(',').map((x) => x.trim().replace(/^'|'$/g, '')), [...ABYSS_MARKERS], 'the same fields as meta/abyss.js');
   for (const later of ["const relic = set('relic')", 'if (weekly) {', 'RELIC_LIMITS']) assert.ok(list.index < path.indexOf(later), `before ${later}`);
   const fb = mainFn(src, 'fallbackSummary');
-  for (const line of ['s.abyss = ab.depth;', 's.abyssBosses = ab.bosses;', 's.abyssCap = ab.capHit === true;', 'if (ab.dev === true) s.abyssDev = true;']) assert.ok(fb.includes(line), line);
+  // 2.3 C: no credit cap any more – the cap marker stays and is always false (ab.capHit is gone from the world); 2.3 C / D:
+  // the wage and the pacts ride along for the results card (tests/abyss-app-2.3.test.mjs runs it against getRunSummary)
+  for (const line of ['s.abyss = ab.depth;', 's.abyssBosses = ab.bosses;', 's.abyssCap = false;', 's.abyssWage = Number.isInteger(ab.wage) ? ab.wage : 0;', 's.abyssPacts = Array.isArray(ab.pacts) ? ab.pacts.slice() : [];', 'if (ab.dev === true) s.abyssDev = true;']) assert.ok(fb.includes(line), line);
+  assert.ok(!/capHit|creditCap/.test(src.replace(/\/\/[^\n]*/g, '')), 'main.js reads no cap of 2.2 any more');
+  const block = /\n {2}if \(isObj\(ab\)\) \{\n([\s\S]*?)\n {2}\}\n/.exec(fb);
+  assert.ok(block, 'fallbackSummary has its abyss block');
+  const keys = [...block[1].matchAll(/\bs\.(\w+) = /g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['abyss', 'abyssBosses', 'abyssCap', 'abyssWage', 'abyssPacts', 'abyssDev'], 'what it writes for an abyss run');
+  // every marker the simulation writes ('depth' is the server run's own name for it) – and nothing else but the wage and the pacts
+  for (const k of ABYSS_MARKERS) if (k !== 'depth') assert.ok(keys.includes(k), `the marker ${k}`);
+  for (const k of keys) assert.ok(ABYSS_MARKERS.includes(k) || k === 'abyssWage' || k === 'abyssPacts', `${k} is a marker, the wage or the pacts`);
   // main.js without its abyss module (metaCall answers undefined): the menu, a normal run and its way to the board as before
   const lb = { 'voidrunners.lbId': JSON.stringify({ key: 'k'.repeat(43), playerId: 'player-1', name: 'TESTER' }) };
   const f = start({ scenario: 'abyss', url: 'http://localhost:5173/?lb=http://127.0.0.1:9', scores: { status: 200, body: { boards: {} }, hold: true }, net: {}, spyMenu: true, broken: './meta/abyss.js', storage: { ...save(), ...lb }, steps: ['tile', 'normal', 'die', 'wait:1000'] });

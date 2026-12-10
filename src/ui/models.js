@@ -1291,7 +1291,8 @@ export function abyssDepthColor(depth) {
  * views.abyssResultModel(reward.abyss) → null (no card: no model, no valid depth – reward.abyss is null for a marked run
  * with a broken depth and for a run booked before) | the card: { depth, color (2.3 A: its block's, abyssDepthColor),
  * depthText, time, timeText, exited, headline, best (≥ depth), bestText, prevBest, isBest, isBestText, frame, frameText,
- * title, titleText, next (> best | null), nextText, capHit, cap, capText }.
+ * title, titleText, next (> best | null), nextText, 2.3: wage (whole ≥ 0), wageText ('Lohn 450 · 2 Pakte +40 %'), pacts
+ * ([{ id, name, icon, color }]: the pacts' marks, plain ids and colours only) }.
  */
 export function normAbyssResult(v) {
   const src = obj(v);
@@ -1301,7 +1302,6 @@ export function normAbyssResult(v) {
   const isBest = src.isBest === true;
   const next = abyssDepth(src.next);
   const hasNext = next !== null && next > best;
-  const capHit = src.capHit === true;
   return {
     depth,
     color: abyssDepthColor(depth), // 2.3 A: the card in its block's colour
@@ -1321,17 +1321,77 @@ export function normAbyssResult(v) {
     titleText: nbsp(str(src.titleText)),
     next: hasNext ? next : null,
     nextText: hasNext ? nbsp(str(src.nextText)) : '',
-    capHit,
-    cap: int0(src.cap),
-    capText: capHit ? nbsp(str(src.capText)) : '',
+    wage: int0(src.wage),
+    wageText: nbsp(str(src.wageText)),
+    pacts: pactMarks0(src.pacts),
   };
 }
 
-/** pauseOptions().abyss (main.js) → null | { depth, warden (the depth boss is due or alive), best (before this run) }. */
+/**
+ * 2.3 D: the pact ids the loaded config knows (CONFIG.abyss.pacts.order, each with its entry) – null without a config
+ * or its pact list: then the shape of an id is all there is to check.
+ */
+function pactIds() {
+  const cfg = getConfig();
+  const A = obj(cfg && cfg.abyss);
+  const P = obj(A && A.pacts);
+  return P && Array.isArray(P.order) ? P.order.filter((id) => relicId(id) !== null && obj(P[id]) !== null) : null;
+}
+
+/**
+ * 2.3 D: a list of pact marks → [{ id, name, icon, color }] – plain ids (relicId's rule) the config knows (pactIds),
+ * each once, at most 8.
+ */
+function pactMarks0(v) {
+  const out = [];
+  if (!Array.isArray(v)) return out;
+  const known = pactIds();
+  for (const m of v) {
+    const src = obj(m);
+    const id = src ? relicId(src.id) : null;
+    if (!id || (known !== null && !known.includes(id)) || out.some((x) => x.id === id) || out.length >= 8) continue;
+    out.push({ id, name: str(src.name, id), icon: icon0(src.icon, 'skull'), color: safeColor(src.color) || '#ff3b5c' });
+  }
+  return out;
+}
+
+/**
+ * pauseOptions().abyss (main.js) → null | { depth, warden (the depth boss is due or alive), best (before this run), 2.3:
+ * wageText ('Lohn 175 · 1 Pakt +20 %': the wage so far, '' without), pacts (the pacts' marks) }.
+ */
 export function normAbyssPause(v) {
   const src = obj(v);
   const depth = src ? abyssDepth(src.depth) : null;
-  return depth === null ? null : { depth, warden: src.warden === true, best: abyssDepth0(src.best) };
+  return depth === null ? null : { depth, warden: src.warden === true, best: abyssDepth0(src.best), wageText: nbsp(str(src.wageText)), pacts: pactMarks0(src.pacts) };
+}
+
+/**
+ * 2.3 D: the pact dialog's model (main.js pactModel) → null (no dialog: no valid card) | { kicker, title, note, cards:
+ * [{ id, name, bad, good, wage ('+20 % Lohn'), icon, color }] (1–3: plain ids the config knows, each once), noneText
+ * ('Kein Pakt'), wageText (the wage so far, '' without), taken: [marks] (the pacts already taken) }.
+ */
+export function normPact(v) {
+  const src = obj(v);
+  if (!src || !Array.isArray(src.cards)) return null;
+  const known = pactIds();
+  const cards = [];
+  for (const c of src.cards) {
+    const o = obj(c);
+    const id = o ? relicId(o.id) : null;
+    // a pact the config does not know could not be taken (sim.choosePact refuses it): no card for it
+    if (!id || (known !== null && !known.includes(id)) || cards.some((x) => x.id === id) || cards.length >= 3) continue;
+    cards.push({ id, name: nbsp(str(o.name, id)), bad: nbsp(str(o.bad)), good: nbsp(str(o.good)), wage: nbsp(str(o.wage)), icon: icon0(o.icon, 'skull'), color: safeColor(o.color) || '#ff3b5c' });
+  }
+  if (cards.length === 0) return null;
+  return {
+    kicker: nbsp(str(src.kicker)),
+    title: nbsp(str(src.title)),
+    note: nbsp(str(src.note)),
+    cards,
+    noneText: nbsp(str(src.noneText)),
+    wageText: nbsp(str(src.wageText)),
+    taken: pactMarks0(src.taken),
+  };
 }
 
 /** A row of the ABGRUND board (entries[i].abyss, me.abyss: main.js) → null | { depth, time, timeText, frame }. */

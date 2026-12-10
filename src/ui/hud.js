@@ -72,11 +72,28 @@ const P_MODE_CLASS = ['vr-pchip', 'vr-pchip is-next', 'vr-pchip is-open', 'vr-pc
 const P_LABEL = ['', t('Portal'), t('PORTAL'), t('PORTAL'), '', ''];
 const WARDEN = t('WÄCHTER');
 
-/** CONFIG.abyss.every: s of the abyss clock per depth (game/abyss.js; 120 when unknown). */
+/**
+ * 2.3 B: the abyss clock of CONFIG.abyss (game/abyss.js depthStart) as { every, from, fast } – `every` s a depth, from
+ * depth `from` on `fast` s (CONFIG.abyss.fast; without it from = Infinity); 120 s when unknown. `cfgAbyss` defaults to
+ * getConfig().abyss.
+ */
+export function abyssClockOf(cfgAbyss) {
+  const A = cfgAbyss !== undefined ? cfgAbyss : getConfig() && getConfig().abyss;
+  const n = Number(A ? A.every : NaN);
+  const every = Number.isFinite(n) && n > 0 ? n : 120;
+  const F = A && A.fast && typeof A.fast === 'object' ? A.fast : null;
+  const from = F && Number.isInteger(F.from) && F.from >= 2 ? F.from : Infinity;
+  const fe = F ? Number(F.every) : NaN;
+  return { every, from: Number.isFinite(fe) && fe > 0 ? from : Infinity, fast: Number.isFinite(fe) && fe > 0 ? fe : every };
+}
+
+/** 2.3 B: s on clock `c` (abyssClockOf) when depth `d` starts – the same rule as game/abyss.js depthStart. */
+export function abyssDepthStartOf(c, d) {
+  return c.every * (Math.min(d, c.from) - 1) + c.fast * Math.max(0, d - c.from);
+}
+
 function abyssEvery() {
-  const cfg = getConfig();
-  const n = Number(cfg && cfg.abyss ? cfg.abyss.every : NaN);
-  return Number.isFinite(n) && n > 0 ? n : 120;
+  return abyssClockOf();
 }
 
 // 2.3 A: the depth gauge (abyssGauge) – the depths of a block (CONFIG.abyss.block), the alarm's lead before the gate
@@ -103,9 +120,10 @@ function abyssAlarmLead() {
  * 2.3 A: the depth gauge of world.abyss `ab` (into `out`, no allocation): on (an abyss run), depth, seg (the depth's
  * place in its block of `size`, 0 … size − 1), q (how far the abyss clock is through that depth, 0…1; 1 at the gate),
  * gate (the warden is due or alive: the clock stands) and near (the last `alarm` s of a block's last depth – main.js
- * sounds the alarm then). Reads only; depth d runs from every × (d − 1) to every × d on the clock (game/abyss.js).
+ * sounds the alarm then). Reads only; depth d runs from depthStart(d) to depthStart(d + 1) on the clock (game/abyss.js;
+ * 2.3 B: `clock` the abyss clock, abyssClockOf – 100 s a depth from depth 11 on; a plain number: `every` s a depth).
  */
-export function abyssGauge(ab, every, size, alarm, out) {
+export function abyssGauge(ab, clock, size, alarm, out) {
   const o = out || { on: false, depth: 0, seg: 0, q: 0, gate: false, near: false };
   if (!ab || typeof ab !== 'object') {
     o.on = false;
@@ -114,17 +132,19 @@ export function abyssGauge(ab, every, size, alarm, out) {
     return o;
   }
   const n = size >= 1 ? Math.floor(size) : 5;
-  const e = every > 0 ? every : 120;
+  const c = clock !== null && typeof clock === 'object' ? clock : { every: clock > 0 ? clock : 120, from: Infinity, fast: clock > 0 ? clock : 120 };
   const depth = ab.depth >= 1 ? Math.floor(ab.depth) : 1;
-  const clock = +ab.clock || 0;
+  const now = +ab.clock || 0;
   const gate = +ab.gate > 0;
-  const into = clock - e * (depth - 1);
+  const start = abyssDepthStartOf(c, depth);
+  const len = abyssDepthStartOf(c, depth + 1) - start;
+  const into = now - start;
   o.on = true;
   o.depth = depth;
   o.seg = (depth - 1) % n;
-  o.q = gate ? 1 : into > 0 ? (into < e ? into / e : 1) : 0;
+  o.q = gate ? 1 : into > 0 ? (into < len ? into / len : 1) : 0;
   o.gate = gate;
-  o.near = !gate && o.seg === n - 1 && alarm > 0 && e * depth - clock <= alarm;
+  o.near = !gate && o.seg === n - 1 && alarm > 0 && start + len - now <= alarm;
   return o;
 }
 
@@ -242,7 +262,7 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
   const bossTrail = $('.vr-bb-bar .vr-bar-trail');
   let pipEls = [];
   let warnAt = portalWarnAt();
-  let every = abyssEvery(); // 2.2 A
+  let every = abyssEvery(); // 2.2 A; 2.3 B: the abyss clock (abyssClockOf), not a number
   // 2.3 A: the depth gauge – its segments (one per depth of a block) and their fills
   const gaugeEl = $('.vr-dgauge');
   const gaugeSegs = $('.vr-dg-segs');
@@ -651,11 +671,11 @@ export function createHud(parent, { onPause, sfx, onAbility, abilities } = {}) {
       // the countdown to the next portal only while the run goes on (not during the death / extraction FX)
       const ab = world.abyss;
       if (ab) {
-        // 2.2 A: no planned portal in the abyss – the depth and the time to the next one (depth d ends at every × d
-        // on the abyss clock), or the depth boss (gate > 0: the clock stands until it dies)
+        // 2.2 A: no planned portal in the abyss – the depth and the time to the next one (2.3 B: depth d ends where
+        // d + 1 starts on the abyss clock, abyssDepthStartOf), or the depth boss (gate > 0: the clock stands until it dies)
         if (+ab.gate > 0) pmode = 5;
         else {
-          const left = every * (ab.depth | 0) - (+ab.clock || 0);
+          const left = abyssDepthStartOf(every, (ab.depth | 0) + 1) - (+ab.clock || 0);
           if (left > 0 && left < 3600) {
             psec = Math.ceil(left);
             pmode = 4;

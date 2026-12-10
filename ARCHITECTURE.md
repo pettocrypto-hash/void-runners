@@ -4294,3 +4294,73 @@ Plan und Entscheidungen: `PLAN-2.3.md` (vom Nutzer am 09.12.2026 angenommen, §8
   Helfer; ein Test vergleicht beide. Ein kaputtes `fast` schließt das Urteil (jeder Run `'abyss'`).
 - Reihenfolge beim Veröffentlichen: erst der Worker, dann das Spiel. Ein alter Worker urteilt mit 120 s je Tiefe und
   lehnt ehrliche 2.3-Runs ab Tiefe 12 ab.
+
+**B – mehr Druck mit jeder Tiefe (`CONFIG.abyss.curve`, `late`, `loads`, `rage`; `src/game/abyss.js`):**
+- **Kurve:** `curve.after` darf unter 1 liegen. Mit −2 trägt schon Tiefe 1 drei Schritte (HP × 1,82, Schaden × 1,33),
+  danach je Tiefe HP × 1,22 und Schaden × 1,10; ab Tiefe 12 (`late.after` 11) kommt der späte Schritt dazu.
+  `abyssFactors(d)` rechnet alles; kein Test nagelt die abgestimmten Zahlen fest.
+- **Lasten** beginnen mit einem Block und bleiben bis zum Ende (`abyssLoad(world, id)`):
+  - `dark` ab Tiefe 6: Gruppen und Schwärme erscheinen näher (`spawn` 0,8 × Abstand).
+  - Ion-Sturm (`stormFrom` 11) und `elite` ab Tiefe 11: doppelte Elite-Chance und zu Beginn jeder Tiefe ein Rudel.
+  - `heal` × 0,5 und `speed` × 1,15 ab Tiefe 16 (Bosse behalten ihr Tempo).
+  - `cracks` ab Tiefe 21: Risse im Boden, 1 s Warnung (Fairness-Regel: mindestens 0,6 s), dann Schaden.
+  - Der Sturz-Hinweis nennt die Last (`loadToasts`, `main.js` `onAbyssDepth`).
+- **Uhr:** `depthStart(d)` in der Simulation, `abyssMinTime(d)` im Urteil, `abyssDepthStart` in `main.js` und `ui/hud.js`
+  (Anzeige). Tests vergleichen sie; nichts rechnet mehr mit 120 s für jede Tiefe.
+- **Wut:** Ein Wächter gerät nach `rage.after` 60 s in Wut (× `rage.mul` 1,45, Ereignis `wardenRage`). Mini-Bosse und
+  alle Bosse außerhalb des Abgrunds behalten 90 s / 1,3.
+- **Zufall:** Rudel, Risse und Pakt-Angebot ziehen nur aus `world.rngAbyss`; `world.rng` bleibt unberührt.
+
+**C – fester Lohn statt Münzen (`CONFIG.abyss.wage` `{ depth: 25, warden: 100, pact: 0.2 }`):**
+- Im Abgrund fällt keine Münze, kein Cache, keine Credit-Karte; Truhen buchen nichts. `world.credits` ist immer genau
+  `world.abyss.wage`. `CONFIG.abyss.pay` und `creditCap` gibt es nicht mehr.
+- Gezahlt wird, wenn die Uhr eine Tiefe beendet (25) und wenn ein Wächter fällt (100), jede Zahlung × (1 + 0,2 × Pakte)
+  und für sich gerundet. Ausstieg nach Wächter 1 / 2 / 4 ohne Pakt: 225 / 450 / 900.
+- **Zweite Linie in der Meta:** `progression.applyRunResult` bucht höchstens `abyssKeepMax(summary)` (= `abyssWageMax`
+  der Simulation: ein Pakt nach jedem Wächter). Kaputte Tiefe oder Wächterzahl bucht 0. Ob ein Run ein Abgrund-Run ist,
+  sagt weiter `hasAbyssMarker`; `abyssCap` bleibt als Marker und ist immer `false`.
+- Tod behält 30 % (Tresor 50 %), Booster und „Credits verdoppeln“ wirken wie in jedem Run.
+
+**D – Pakte nach jedem Wächter (`CONFIG.abyss.pacts`, `src/game/pacts.js`, `src/ui/screens/pact.js`):**
+- Fällt ein Wächter, zieht `dealPacts` zwei noch nicht genommene Pakte; der Schritt endet im Zustand `'pact'`. Die
+  Simulation steht, das goldene Portal läuft erst nach der Wahl an. `choosePact(world, id | null)` nimmt einen oder keinen.
+- Sechs Pakte: Glasherz, Stille, Sturmfront, Zeitdruck, Blutdurst, Schwerkraft. Jeder gilt bis zum Run-Ende und erhöht
+  jeden weiteren Lohn um 20 %. Ihre Regeln liest der Code nur über die Helfer in `abyss.js` (`pactMul`, `pactSum`,
+  `pactHas`, `pactLeast`, `abyssRageAfter`, `abyssHealMul`, `abyssKillHeal`), nie über `world.rules`. `solo` ist kein Pakt.
+- Die Relikte vor dem Run bleiben unverändert; ein Abgrund-Run trägt weiter kein Relikt.
+- **App:** `main.js` zeigt das Fenster `PACT_DELAY` nach dem Tod des Wächters (Phasen `pactWait` / `pact`), der Bot wählt
+  nach `world.bot.pacts` (`'none'` | `'first'`). Summary: `abyssWage`, `abyssPacts`. Über `/v2` geht weder Lohn noch
+  Pakt; die fünf Marker bleiben dieselben.
+
+**Spielstand eines laufenden Runs (`src/game/snapshot.js`):**
+- Der Abgrund-Block hat die Schlüssel `depth, clock, gate, bosses, minis, wage, pacts, offer, packDue, crackT, stormOn,
+  f, dev`. Geprüft wird fail closed: die Uhr nach `depthStart`, der Lohn als ganze Zahl innerhalb seiner Grenzen und
+  gleich `world.credits` (ehrlicher Run), Pakte als bekannte Ids, je einmal, höchstens einer je Wächter, ein Angebot nur
+  mit offenem Pakt. Die Listen werden beim Wiederherstellen kopiert, damit keine auf ein `CONFIG`-Array zeigt.
+- Ein Snapshot einer anderen Spielversion wird wie bei jedem Update nicht fortgesetzt (die Shell bucht den Run aus
+  seiner gespeicherten Summary). Ein Abgrund-Block von 2.2 würde auch sonst abgelehnt.
+- `tests/abyss-snapshot-2.3.test.mjs` spielt Snapshots des veröffentlichten 2.2.0 weiter
+  (`tests/fixtures/snapshots-2.2.0.json`, erzeugt mit `tools/make-snapshot-fixtures-2.2.mjs`): Zonen-, Relikt- und
+  Wochen-Runs laufen in 2.3 exakt wie in 2.2.0. Außerhalb des Abgrunds hat sich die Simulation nicht geändert.
+
+**Abstimmung und Messung (10.12.2026, `tools/balance/abyss.mjs seeds=20 strong=10 pacts=none,first`, 300 Runs):**
+
+| Ausrüstung | Median | P90 | tiefster Run | Ziel des Nutzers |
+|---|---|---|---|---|
+| voller Shop | 8 | 14 | 18 | Median 8–10, P90 ≤ 14, Tiefe 20 in ≤ 3 % |
+| halber Shop | 5 | 9 | 12 | Median 5–6 |
+| stärkster Bot (jedes Bild) | 9 | 16 | 20 (mit Pakten) | – |
+
+- Pakte machen es nie leichter (Paarvergleich je Seed: im Mittel −0,5 Tiefen beim vollen Shop).
+- Ein zäherer oder früher wütender erster Wächter und zähere Mini-Bosse änderten den Median des halben Shops nicht;
+  erst die zähere Horde ab Tiefe 1 trennt die beiden. `boss.base` (HP jedes Wächters) bleibt als Hebel bei 1.
+- Lohn je Minute: etwa ein Siebtel eines Zone-4-Runs bei Heat 0 (voller Shop: 225 Credits nach gut 10 Minuten gegen
+  580 Credits in gut 5 Minuten). Das sind die Zahlen des Nutzers (C).
+- Tiefe 25 (Skin Tiefenrausch) erreichte kein Bot mehr.
+- **`ABYSS_LIMITS` neu gemessen:** 278.177 Sekunden geurteilt, keine über 0,8 der neuen Linien. `longRun` 3.600 s und
+  `depthFlag` 26 lassen Platz für das letzte Ziel des Spiels (Tiefe 25). Die Linien von 2.2 hätten eine ehrliche Sekunde
+  markiert (Kills bei 1,01).
+
+**Wer `CONFIG.abyss` ändert:** `tools/balance/abyss.mjs` neu laufen lassen, den Vorschlag für `ABYSS_LIMITS` übernehmen
+und vor dem Spiel den Worker veröffentlichen (nur mit OK des Nutzers). Nach dem 2.3-Deploy gilt wieder: nur noch
+lockerer.

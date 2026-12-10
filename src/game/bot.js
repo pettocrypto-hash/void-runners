@@ -10,6 +10,9 @@
 //   abyssExit   2.2 A (DER ABGRUND, whose only exit is the golden portal after a depth boss): extract at the golden
 //               portal once this many depth bosses fell (k = 1: after the first), 0 = never; without it extractFinal
 //               decides (true: the first). extractAt counts for nothing there (the abyss plans no portal)
+//   pacts       2.3 D (the abyss's pacts after every warden): 'none' (default) declines every offer, 'first' takes
+//               the first pact offered (offer[0]). botPact(world) returns the choice for state 'pact' (the caller
+//               applies it with choosePact) – always null or a pact choosePact takes, so the bot never hangs there
 // When the bot intends to extract it flies into the portal and holds still inside; otherwise it
 // keeps out of portals. botPortal(world) returns the decision for state 'portal' (the caller
 // applies it with chooseExtraction).
@@ -69,6 +72,18 @@ function wantsExtract(st, pt, ab) {
 export function botPortal(world) {
   if (world.state !== 'portal' || world.portal === null) return false;
   return wantsExtract(botState(world), world.portal, world.abyss);
+}
+
+/** 2.3 D: the choice for state 'pact' (pacts policy, see the header): a pact id of the offer, or null (none). */
+export function botPact(world) {
+  const ab = world.abyss;
+  if (!ab || world.state !== 'pact' || !Array.isArray(ab.offer) || ab.offer.length === 0) return null;
+  const st = botState(world);
+  if (st.pacts !== 'first') return null;
+  // 2.3 review: only what choosePact takes – a pact that exists and is not taken yet (an offer never holds anything
+  // else); a caller that applies the answer as it comes would wait on a refused one for ever
+  const id = ab.offer[0];
+  return typeof id === 'string' && CONFIG.abyss.pacts.order.indexOf(id) >= 0 && ab.pacts.indexOf(id) < 0 ? id : null;
 }
 
 /** Distance² from the player to a hazard's segment (trail, beam). */

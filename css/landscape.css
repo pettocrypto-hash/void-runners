@@ -1111,3 +1111,89 @@ html.vr-landscape .vr-rv-foot > .vr-btn > span:first-of-type {
 html.vr-landscape .vr-rv-fine {
   flex: 1 0 100%;
 }
+
+/* ------------------------------------------------------------------------------------------------
+   2.3 D: the pact dialog „PAKT DES ABGRUNDS" – the head on top, the cards side by side and „Kein Pakt" beside the wage
+   line at the bottom (≈ 300 px at 640 × 360); a large system font scrolls the panel instead of cutting it. */
+
+html.vr-landscape .vr-pact-in {
+  max-width: 700px;
+  justify-content: center;
+  justify-content: safe center;
+  padding-top: calc(var(--vr-sat) + 10px);
+  padding-bottom: calc(var(--vr-sab) + 10px);
+}
+
+html.vr-landscape .vr-pact-head {
+  margin-top: 0;
+}
+
+html.vr-landscape .vr-pact-title {
+  margin-top: 6px;
+  font-size: 28px;
+}
+
+html.vr-landscape .vr-pact-sub {
+  max-width: 520px;
+  margin-top: 4px;
+}
+
+html.vr-landscape .vr-pact-cards {
+  margin-top: 10px;
+}
+
+html.vr-landscape .vr-pact-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'ico name'
+    'ico bad'
+    'ico good'
+    'ico wage';
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+html.vr-landscape .vr-pact-ico {
+  grid-area: ico;
+  align-self: center;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+}
+
+html.vr-landscape .vr-pact-name {
+  grid-area: name;
+  font-size: 15px;
+}
+
+html.vr-landscape .vr-pact-bad {
+  grid-area: bad;
+}
+
+html.vr-landscape .vr-pact-good {
+  grid-area: good;
+}
+
+html.vr-landscape .vr-pact-wage {
+  grid-area: wage;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+html.vr-landscape .vr-pact-now {
+  margin-top: 8px;
+}
+
+html.vr-landscape .vr-pact-foot {
+  margin-top: 0;
+  padding-top: 10px;
+}
+
+html.vr-landscape .vr-pact-none {
+  min-height: 46px;
+  max-width: 320px;
+}

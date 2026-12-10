@@ -2,8 +2,11 @@
 
 Stand: 09.12.2026. Angelegt nach deiner Rückmeldung zu 2.2 vom selben Tag: Der Abgrund klingt und sieht aus wie eine
 gewöhnliche Zone, er ist immer noch viel zu einfach, und die Credit-Grenze passt nicht. Dazu kommen die Reihenfolge der
-Skins und die Frage, ob die Relikte Sinn ergeben. Noch nichts davon ist gebaut. Am selben Abend hast du alle Empfehlungen
+Skins und die Frage, ob die Relikte Sinn ergeben. Am selben Abend hast du alle Empfehlungen
 angenommen, bis auf die eigene Rangliste: Der verbesserte Abgrund ersetzt einfach den alten (Abschnitt 8).
+
+**Stand 10.12.2026: A, B, C, D und E sind gebaut, nichts ist veröffentlicht.** Was genau gebaut wurde und was die
+Messung ergab, steht in Abschnitt 10. Offen sind dein Handy-Test (`TESTANLEITUNG-2.3.md`) und der Release.
 
 ## Auf einen Blick
 
@@ -187,3 +190,51 @@ Nr. 3. Dort gilt deine Vorgabe: keine eigene Rangliste, „das aktuelle einfach 
 - Alle Zahlen in B und C sind Vorschläge. Gemessen wird mit dem Bot; wie es sich anfühlt, entscheidest du am Handy.
 - Ob Dunkelheit und Risse auf älteren Handys flüssig laufen, zeigt erst die Vorschau.
 - Ob dein Suno-Abo verlängert ist, weiß ich nicht.
+
+## 10. Gebaut (Stand 10.12.2026)
+
+Alles liegt auf dem Zweig `claude/mystifying-bardeen-8dff58`, nichts ist gepusht oder veröffentlicht.
+
+**E (2.2.1):** Skins in Abschnitten mit Überschrift, der Pass nach Stufe, die Skin-Leiste im Menü in derselben Ordnung.
+
+**A:** eigene Musik, Klänge, Optik und Anzeige. Von dir in der Vorschau abgenommen.
+
+**B, so gebaut:**
+
+| Ab Tiefe | Neue Last (bleibt bis zum Ende) |
+|---|---|
+| 1 | Gegner halten mehr aus und treffen härter als in 2.2, jede Tiefe legt nach (Leben +22 %, Schaden +10 %) |
+| 6 | Dunkelheit, Gegner tauchen näher auf |
+| 11 | Ion-Sturm, doppelt so viele Elite-Gegner, zu Beginn jeder Tiefe ein Elite-Rudel, eine Tiefe dauert nur noch 100 s |
+| 16 | Heilung halbiert, Gegner 15 % schneller |
+| 21 | Risse im Boden (1 s Warnung, dann Schaden) |
+
+Ein Wächter gerät nach 60 s in Wut (vorher 90 s) und schlägt dann 45 % härter zu.
+
+**C, so gebaut:** keine Münzen im Abgrund. 25 Credits je überstandener Tiefe, 100 je Wächter, jeder Pakt +20 % auf jeden
+weiteren Lohn. Aussteigen nach Wächter 1 / 2 / 4 ohne Pakt: 225 / 450 / 900. Tod behält 30 % (Tresor 50 %). Die Grenze
+von 600 gibt es nicht mehr.
+
+**D, so gebaut:** Nach jedem Wächter stehen zwei von sechs Pakten zur Wahl (oder „Kein Pakt“): Glasherz, Stille,
+Sturmfront, Zeitdruck, Blutdurst, Schwerkraft. Ein Pakt gilt bis zum Ende des Runs. Die Relikte vor dem Run bleiben.
+
+**Messung (300 Bot-Runs, 10.12.2026):**
+
+| Ausrüstung | Tiefe im Mittel | 9 von 10 Runs enden bis | tiefster Run | dein Ziel |
+|---|---|---|---|---|
+| voller Shop | 8 | Tiefe 14 | 18 | Mittel 8–10, Tiefe 20 in höchstens 3 % |
+| halber Shop | 5 | Tiefe 9 | 12 | Mittel 5–6 |
+
+Tiefe 20 erreichte nur der stärkste Bot in einem von 60 Runs. Pakte machen es nie leichter. Der Lohn liegt bei etwa
+einem Siebtel dessen, was Zone 4 je Minute zahlt.
+
+**Was ich ohne dich entschieden habe (10.12.2026, du hast geschlafen):**
+- Schon Tiefe 1 ist härter als in 2.2. Nur so kam der halbe Shop auf dein Ziel; ein zäherer erster Wächter allein
+  änderte nichts.
+- Der Ion-Sturm beginnt bei Tiefe 11 statt 16, zusammen mit den Elite-Rudeln.
+- Die Server-Grenzen sind neu gemessen. Ein Run wird erst ab Tiefe 27 oder nach einer Stunde zur Prüfung markiert, damit
+  Tiefe 25 (der Skin Tiefenrausch) nie auffällt.
+- Ein laufender Abgrund-Run aus 2.2 wird nach dem Update nicht fortgesetzt, sondern wie bei jedem Update abgerechnet.
+
+**Nicht geprüft:** das Spielgefühl am Handy (zu schwer, zu leicht, Lautstärke, Ruckeln beim Wechsel der Tiefe), die Risse
+und die Dunkelheit auf einem älteren Handy. Tiefe 25 hat kein Bot mehr erreicht; ob ein Mensch sie schafft, weiß ich nicht.

@@ -15,20 +15,27 @@
 //   canAdReroll(world) → boolean           stage 3: offer "GRATIS NEU MISCHEN ▶" (no reroll left, ad reroll left, offer can change)
 //   adRerollsLeft(world) → n               stage 3: rewarded rerolls left this run (0 in the daily and the weekly)
 //   revivePlayer(world, hpFraction = 0.5)  'dead' → 'playing'
+//   xpForLevel(level, daily = false) → xp  XP from `level` to the next (the daily keeps its own curve, CONFIG.xpDaily)
 //   chooseExtraction(world, extract) → boolean   state 'portal' only: true = EXTRAHIEREN, false = WEITERKÄMPFEN
-//   abandonRun(world) → boolean            'playing' | 'levelup' | 'portal' → 'dead' (no auto-revive)
+//   abandonRun(world) → boolean            'playing' | 'levelup' | 'portal' | 'pact' → 'dead' (no auto-revive)
+//   choosePact(world, id | null) → boolean 2.3 D: state 'pact' only (the abyss's pacts after a warden): an id of
+//                                          world.abyss.offer takes it, null none → 'playing'; anything else false
+//   checkPact(world) → boolean             2.3 D: an offer dealt outside a step (a cheat's kill) → state 'pact' now
 //   isWeaponUnlocked(world, id) → boolean  arsenal weapons only after purchase (opts.meta.weapons)
 //   getRunSummary(world) → RunSummary      stage 3: + deathContext (outcome 'dead' only); 2.0 QA: + damageOutput
 //                                          (every hit in full, overkill included) and damageMult (stats.damage);
 //                                          2.2: + relic (the relic's id) – only when one is worn; 2.2 C: + weekly
 //                                          ('YYYY-MM-DD') and mutators ([ids]) – only in a weekly run (then no relic);
-//                                          2.2 A: + abyss (depth), abyssBosses, abyssCap (boolean: the credit cap was
-//                                          reached), abyssDev (only when true: a test run – any cheat marks one)
+//                                          2.2 A: + abyss (depth), abyssBosses, abyssCap (2.3 C: always false, a
+//                                          marker), abyssDev (only when true: a test run – any cheat marks one),
+//                                          2.3: abyssWage (the wage banked) and abyssPacts ([ids] in order)
 //                                          – only in an abyss run
 //   botInput / botChoose / botPortal       autoplay (bot.js); botPortal returns the decision, the caller applies it
+//   botPact(world) → id | null             2.3 D: the bot's pact for state 'pact' (world.bot.pacts 'none' | 'first')
 //   snapshotWorld(world) → data            2.0: JSON-safe run snapshot (throws on a value kind without codec)
 //   restoreWorld(data) → World|null        2.0: continue a snapshotted run (null: corrupt / other version); never throws
 //   worldDigest(world) → string            2.0: hash of the future-relevant state (tests)
+//   SNAPSHOT_VERSION                       2.0: the snapshot format's version, data.v (restoreWorld takes no other)
 //   ABILITY_IDS                            2.0 Phase 5: CONFIG.abilities.order (input.ab = index + 1)
 //   abilityReady(world, key) → boolean     'playing', player alive, cooldown 0 (world.abilities[key].cd)
 //   useAbility(world, key) → boolean       fires it now (false when not ready); stepWorld does it for input.ab
@@ -41,13 +48,17 @@
 //   abyssGateBoss(block) → { type, hpScale, dmg, rateMul, rep } 2.2 A: the depth boss of a block
 //   ABYSS_ZONE                             2.2 A: the zone an abyss run plays at (3: ION-STURM)
 //   cheats.abyssDepth(world, n = 1)        2.2 A: debug jump n depths on (into a gate at most) → depth | false; a test run
+//   cheats.abyssPact(world) → offer|null   2.3 D: the pacts' offer now (state 'pact'); a test run
+//   depthStart(d) → s                      2.3 B: s on the abyss clock when depth d starts (CONFIG.abyss.every / fast)
+//   abyssWageMax(depths, bosses) → n       2.3 C: the most an abyss run's wage can be (a pact after every warden)
 export { createWorld, stepWorld, getRunSummary, abandonRun } from './world.js';
 export { applyChoice, rerollChoices, canReroll, isWeaponUnlocked, grantRerolls, canAdReroll, adRerollsLeft } from './upgrades.js';
 export { revivePlayer, xpForLevel } from './player.js';
 export { chooseExtraction } from './extraction.js';
-export { botInput, botChoose, botPortal } from './bot.js';
+export { botInput, botChoose, botPortal, botPact } from './bot.js';
+export { checkPact, choosePact } from './pacts.js';
 export * as cheats from './cheats.js';
 export { SNAPSHOT_VERSION, snapshotWorld, restoreWorld, worldDigest } from './snapshot.js';
 export { ABILITY_IDS, abilityReady, useAbility } from './abilities.js';
 export { buildRules, buildWeekRules, zoneBossAt } from './rules.js';
-export { ABYSS_ZONE, abyssFactors, abyssGateBoss } from './abyss.js';
+export { ABYSS_ZONE, abyssFactors, abyssGateBoss, abyssWageMax, depthStart } from './abyss.js';

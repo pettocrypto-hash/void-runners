@@ -1,7 +1,9 @@
 // Stat derivation: character base ⊕ meta bonuses (stage 2) ⊕ passives → world.stats (ARCHITECTURE §5.5);
-// 2.1: × meta.mul (the worn skin's bonus) on the result; 2.2: × the relic's factors (world.rules, game/rules.js).
+// 2.1: × meta.mul (the worn skin's bonus) on the result; 2.2: × the relic's factors (world.rules, game/rules.js);
+// 2.3 D: × the factors of the abyss's pacts taken (world.abyss.pacts, game/pacts.js – recomputed when one is taken).
 // Recomputed on every build change (never per frame). Modifier format: { add: {stat: n}, pct: {stat: n} }.
 import { CONFIG } from '../config.js';
+import { pactMul } from './abyss.js';
 
 const ADD = {};
 const PCT = {};
@@ -60,6 +62,14 @@ export function recomputeStats(world) {
     s.maxHp *= R.maxHp;
     s.damage *= R.damage;
   }
+  // 2.3 D: the abyss's pacts the same way (Glasherz, Schwerkraft: HP, damage, move speed) – an abyss run has no rules;
+  // every other run has no pacts and skips this
+  const pacts = world.abyss && Array.isArray(world.abyss.pacts) && world.abyss.pacts.length > 0;
+  if (pacts) {
+    s.maxHp *= pactMul(world, 'maxHp');
+    s.damage *= pactMul(world, 'damage');
+    s.moveSpeed *= pactMul(world, 'moveSpeed');
+  }
 
   const mn = CONFIG.stats.min;
   const mx = CONFIG.stats.max;
@@ -68,6 +78,10 @@ export function recomputeStats(world) {
   if (mul && typeof mul.cooldown === 'number' && Number.isFinite(mul.cooldown) && mul.cooldown > 0 && mul.cooldown <= 1) s.cooldown *= mul.cooldown;
   // 2.2 relics (Stille): -20 % weapon cooldown after the clamp, like a skin's factor (user decision 05.12.2026)
   if (R && R.cooldown < 1) s.cooldown *= R.cooldown;
+  if (pacts) {
+    const c = pactMul(world, 'cooldown'); // 2.3 D (Stille): after the clamp, like the relic
+    if (c < 1) s.cooldown *= c;
+  }
   if (s.armor < 0) s.armor = 0;
   if (s.regen < 0) s.regen = 0;
   if (s.crit < 0) s.crit = 0;

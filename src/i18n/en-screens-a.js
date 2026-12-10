@@ -360,4 +360,5 @@ export default {
   'Heat gilt hier nicht': 'Heat does not apply here',
   'Im Abgrund ohne Relikt': 'No relic in the Abyss',
   'DER ABGRUND · TIEFE {0}': 'THE ABYSS · DEPTH {0}',
+  'Pakte: {0}': 'Pacts: {0}', // 2.3 D: the pacts taken (results card, pause, the pact dialog)
 };

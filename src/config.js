@@ -2095,23 +2095,61 @@ export const CONFIG = {
   //   zone           world.zone of an abyss run: the enemies of all four zones mixed (the mean of their mixes, FUNKE
   //                  and WEBER half as often as in ION-STURM), no zone boss, no storm of its own (stormFrom). Only
   //                  the fields the game reads from world.zone – the multipliers come from zones[3]
-  //   curve / late   per depth after the 4th (n = depth − after): horde HP × hp^n, damage × damage^n, spawn rate ×
+  //   curve / late   per depth after depth `after` (n = depth − after, never below 0; an `after` below 1 means the
+  //                  curve has taken 1 − after steps when depth 1 begins): horde HP × hp^n, damage × damage^n, spawn rate ×
   //                  rate^n (≤ rateMax), alive enemies × alive^n (≤ aliveMax, never over maxAlive and the pool), speed
   //                  × speed^n (≤ speedMax); after depth late.after also × late.hp / late.damage per depth (keeps
   //                  record runs near an hour). No overtime in the abyss: the depths are its overtime
   //   maxAlive       a knob for old phones (the engine's own limit stays limits.enemies − 20)
   //   bosses / boss  the depth boss of block b: bosses[(b − 1) % 4] at zone 4's 2.1.2 boss values (mods.bossHp,
-  //                  bossRate, bossDamage), its HP × (1 + boss.hp × (b − 1)), its pattern rate × (1 + boss.rate ×
-  //                  (b − 1)), its damage × (1 + boss.damage × (b − 1)); it waits for a free boss slot
+  //                  bossRate, bossDamage), its HP × boss.base × (1 + boss.hp × (b − 1)), its pattern rate × (1 +
+  //                  boss.rate × (b − 1)), its damage × (1 + boss.damage × (b − 1)); it waits for a free boss slot.
+  //                  boss.base (2.3 B): every warden's HP, the first one's too – a full shop killed warden 1 in about
+  //                  20 s (no fight, never enraged); with it the rage (below) checks the damage a build brings
   //   mini           a mini-boss at the start of every depth but the first of a block; its repeat step (hpRepeat /
   //                  dmgRepeat) is min(mini-bosses so far, repMax), times the depth's HP and damage factors
-  //   stormFrom      ION-STURM's storm (zones[3].storm) from this depth on, at full strength
-  //   creditCap      the credits a run can bank – what a strong zone-4 run at heat 0 banks (578–613 measured, full
-  //                  shop, extracted): the abyss never pays more than a normal run (decision 2). The sim enforces it
-  //                  at every credit source; at the cap no coin drops and no credit card
-  //   pay            × every credit as it is banked (world.mods.pay, like the daily's runPay and the weekly's pay):
-  //                  the first block plays at zone 4's values for 10 minutes, so without it the way out after the
-  //                  first depth boss paid a player with half a shop 0.82 × what zone 4 pays a minute
+  //   stormFrom      ION-STURM's storm (zones[3].storm) from this depth on, at full strength (2.3 B: the load of the
+  //                  third block, with the elite packs)
+  //   loads          2.3 B (PLAN-2.3.md B, decision 1: every block brings one more load, and it stays): each from its
+  //                  depth `from` on, for the rest of the run – read by the simulation only from world.abyss.depth
+  //     dark         director groups and swarms appear at `spawn` × their distance (spawner.spawnPointAt): out of
+  //                  the black, closer to the player; rings and scripted elite events keep theirs. The darkness
+  //                  itself is look.dark (display only)
+  //     elite        the director's elite chance × `mul`, and at the start of every depth a pack of `pack` elites
+  //                  (spawner.spawnEvent 'elite', placed from world.rngAbyss; the type in turn from `types`)
+  //     heal         regeneration and every heal (repair kit, heal card, a kill's heal of Blutdurst) × `mul`
+  //     speed        normal enemies (and their shots) × `mul` at their spawn, like rules.enemySpeed; bosses keep
+  //                  their pace
+  //     cracks       a crack in the ground (hazards.js HZ_TRAIL, style 2) every `every` s at `near` units from the
+  //                  player: `length` long, `width` its half width, live after `warn` s (≥ 0.6: the fairness rule)
+  //                  for `life` s, hurting the player only with `dmg` × the director's and the zone's damage (like
+  //                  the storm's strikes); inside the attack frame, never under the HUD; drawn from world.rngAbyss
+  //   loadToasts     the line of the depth toast where loads start („Tiefe 11 · Ion-Sturm und Elite-Rudel“, main.js)
+  //                  – one per start depth of `loads` and stormFrom (tests/abyss-loads.test.mjs holds them in step)
+  //   rage           2.3 B: a depth boss (warden) alive `after` s enrages × `mul` (patterns, movement – more
+  //                  bullets); every other boss keeps CONFIG.bosses.enrageAfter / enrageMul (zone runs, daily, weekly)
+  //   wage           2.3 C (PLAN-2.3.md C, the user's decision 09.12.2026: a fixed wage, no coins, no cap): the run
+  //                  banks `depth` when the clock ends a depth (a block's last one too, when its gate opens) and
+  //                  `warden` when a depth boss dies, each × (1 + `pact` × the pacts taken so far), rounded – no other
+  //                  credit source pays in the abyss (no coins, caches, credit cards, boss credits; a chest banks 0
+  //                  and keeps its cards), no cap and no pay factor (world.mods.pay 1). An exit after warden 1 / 2 / 4
+  //                  banks 225 / 450 / 900 without pacts; meta/progression.js books at most what the depth and the
+  //                  wardens could pay with a pact after every warden (abyssWageMax)
+  //   pacts          2.3 D (PLAN-2.3.md D): after every warden `offer` pacts not taken yet (world.rngAbyss); the game
+  //                  waits for the choice (state 'pact'). A pact lasts until the run ends, each id once; ids are
+  //                  stored (summary.abyssPacts) – never change or reuse one. The first four are relics of the same
+  //                  id, name, icon and colour (CONFIG.relics, which stay as they are before a normal run); `solo`
+  //                  is no pact (lead's decision: mid-run it either strips every other weapon or costs nothing).
+  //                  rules (a missing key: no effect):
+  //       maxHp, damage, moveSpeed   factors on the final stat, before the clamp (like the relics)
+  //       cooldown     weapon cooldown factor after the clamp (< 1)
+  //       noAbilities  no special ability from now on (the slots are locked when it is taken)
+  //       storm        ION-STURM's storm from now on, also before stormFrom; strikes × its volley (rounded)
+  //       rageAfter    a warden enrages after this many s (instead of rage.after)
+  //       finalLife    the golden portal closes after this many s (instead of CONFIG.portal.finalLife; an open one
+  //                    too, when the pact is taken)
+  //       noHeal       no regeneration, repair kits and heal cards heal nothing
+  //       killHeal     every kill heals this share of the max HP (× loads.heal from its depth on)
   //   frames         the frame a depth earns (the mastery frames, CONFIG.mastery.frames ids)
   //   music          one zone track per block, in turn (main.js)
   // Starting values measured with an emulation of the abyss (W, 09.12.2026: full shop + the strongest skin, honest
@@ -2120,6 +2158,14 @@ export const CONFIG = {
   // full shop reached P90 28 and depth 25 in 18 %, half a shop a median of 13, and its way out after the first depth
   // boss paid 0.70 × zone 4 a minute – hence tougher mini-bosses from depth 5 on (repMax 3), the steep step from
   // depth 22 on (late.after 21) and pay 0.7.
+  // 2.3 (PLAN-2.3.md, 10.12.2026): the user found the abyss far too easy and accepted the targets full shop median
+  // depth 8–10, P90 ≤ 14, depth 20 in ≤ 3 % – and half a shop a median of 5–6. Measured with the built 2.3 (loads,
+  // wage, pacts; 30 runs a group and variant, honest bot): the 2.2 curve from depth 3 on (after 2, damage 1.15) gave
+  // 9 / P90 15 and half a shop 8; a tougher or sooner raging first warden (boss.base 2–4, rage 30–45 s × 1.7–2.2) and
+  // tougher mini-bosses (repMax 5–6) moved the half shop's median not at all – it dies to the mini-bosses of depth
+  // 7–10, and only a horde that is tougher from the first depth on parts the two. Hence curve.after −2 (depth 1 already
+  // carries three steps: HP × 1.82, damage × 1.33), hp 1.22, damage 1.1 and the late step from depth 12 on (late.after
+  // 11): full shop median 8, P90 14, none past 16; half a shop median 5.5, P90 9. boss.base stays 1.
   abyss: {
     every: 120,
     block: 5,
@@ -2134,15 +2180,63 @@ export const CONFIG = {
       storm: null,
       music: 'zone4',
     },
-    curve: { after: 4, hp: 1.2, damage: 1.08, rate: 1.05, rateMax: 1.6, alive: 1.02, aliveMax: 1.1, speed: 1.02, speedMax: 1.2 },
-    late: { after: 21, hp: 1.35, damage: 1.15 },
+    curve: { after: -2, hp: 1.22, damage: 1.1, rate: 1.05, rateMax: 1.6, alive: 1.02, aliveMax: 1.1, speed: 1.02, speedMax: 1.2 },
+    late: { after: 11, hp: 1.35, damage: 1.15 },
     maxAlive: 480,
     bosses: ['boss1', 'boss2', 'boss3', 'boss4'],
-    boss: { hp: 0.5, rate: 0.1, damage: 0.25 },
+    boss: { base: 1, hp: 0.5, rate: 0.1, damage: 0.25 },
     mini: { repMax: 3 },
-    stormFrom: 16,
-    creditCap: 600,
-    pay: 0.7,
+    stormFrom: 11,
+    loads: {
+      dark: { from: 6, spawn: 0.8 },
+      elite: { from: 11, mul: 2, pack: 3, types: ['brute', 'dasher', 'shooter', 'splitter', 'glitch'] },
+      heal: { from: 16, mul: 0.5 },
+      speed: { from: 16, mul: 1.15 },
+      cracks: { from: 21, every: 6, warn: 1, life: 4, length: 240, width: 11, dmg: 14, near: [30, 120] },
+    },
+    loadToasts: {
+      6: t('Gegner kommen aus dem Dunkel'),
+      11: t('Ion-Sturm und Elite-Rudel'),
+      16: t('Halbe Heilung, schnellere Gegner'),
+      21: t('Risse im Boden'),
+    },
+    rage: { after: 60, mul: 1.45 },
+    wage: { depth: 25, warden: 100, pact: 0.2 },
+    pacts: {
+      offer: 2,
+      order: ['glass', 'silence', 'stormfront', 'rush', 'bloodlust', 'gravity'],
+      glass: {
+        name: t('Glasherz'), bad: t('Halbe HP'), good: t('+30 % Schaden'),
+        icon: 'heal', color: '#ff5c8a',
+        rules: { maxHp: 0.5, damage: 1.3 },
+      },
+      silence: {
+        name: t('Stille'), bad: t('Keine Spezialattacke'), good: t('-20 % Abklingzeit der Waffen'),
+        icon: 'mute', color: '#9aa8ff',
+        rules: { noAbilities: true, cooldown: 0.8 },
+      },
+      stormfront: {
+        name: t('Sturmfront'), bad: t('Der Ion-Sturm tobt ab sofort, mit 50 % mehr Blitzen'), good: t('Sie treffen auch die Gegner'),
+        icon: 'chain', color: '#fff27a',
+        rules: { storm: true, strikes: 1.5 },
+      },
+      rush: {
+        // no good side of its own: only the wage (PLAN-2.3.md D – Zeitdruck gets a real drawback)
+        name: t('Zeitdruck'), bad: t('Wächter rasen nach 20 Sekunden, das goldene Portal schließt nach 10'), good: '',
+        icon: 'clock', color: '#4dffd2',
+        rules: { rageAfter: 20, finalLife: 10 },
+      },
+      bloodlust: {
+        name: t('Blutdurst'), bad: t('Keine Heilung mehr'), good: t('Jeder Kill heilt dich ein wenig'),
+        icon: 'skull', color: '#ff3b5c',
+        rules: { noHeal: true, killHeal: 0.004 },
+      },
+      gravity: {
+        name: t('Schwerkraft'), bad: t('-15 % Tempo'), good: t('+20 % Schaden'),
+        icon: 'down', color: '#b48cff',
+        rules: { moveSpeed: 0.85, damage: 1.2 },
+      },
+    },
     frames: { 5: 'bronze', 10: 'silver', 15: 'gold', 20: 'master' },
     // 2.3 A (PLAN-2.3.md A: in 2.2 the abyss borrowed the four zone songs, the user missed a sound of its own): its own
     // Suno songs (assets/music/TRACKS.md), darker and faster with the depth – music[i] plays from depth
@@ -2170,7 +2264,8 @@ export const CONFIG = {
     //   dark     the darkness around the player's light: none before depth `from`, then a light of `start` world units
     //            (half dark there) that closes by `step` per depth down to `min` and stays closed; `alpha` its
     //            blackness; `rate` how fast the light follows (1/s). Bosses, telegraphs, hazards, the portal, every
-    //            shot, the FX, the enemy bullets and the off-screen markers stay above it; enemies fade into it
+    //            shot, the FX, the enemy bullets and the off-screen markers stay above it; enemies fade into it, and
+    //            so do the pickups (intended: the dark hides the field – 2.3 A review)
     //   fall     a new depth (event abyssDepth): its text drops in for `time` s, slow motion [scale, s], camera
     //            `shake`, a `flash` in the new block's colour when a block starts – no shake, slow motion or drop with
     //            reduced motion

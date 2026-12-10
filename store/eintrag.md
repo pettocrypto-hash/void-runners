@@ -57,6 +57,15 @@ Daily Challenge zählt nichts davon: Dort starten alle gleich.
 
 Dazu: eigener Soundtrack, Vibration, Spielen ohne Internet, Quer- oder Hochformat, auf Deutsch oder Englisch.
 
+## Neuigkeiten in Version 2.3.0 (max. 500 Zeichen, Entwurf vom 10.12.2026, noch nicht in der Play Console)
+
+Neu in 2.3:
+• Der Abgrund, neu gedacht: eigene Musik, eigene Klänge, eigene Optik.
+• Viel härter: Jeder Block bringt eine neue Last – Dunkelheit, Ion-Sturm, Elite-Rudel, weniger Heilung, Risse im Boden.
+• Fester Lohn statt Münzen: Credits für jede Tiefe und jeden Wächter.
+• Pakte: Nach jedem Wächter ein Handel – ein Nachteil für den ganzen Run gegen mehr Lohn.
+• Skins in fester Ordnung, der Battle Pass nach Stufe.
+
 ## Neuigkeiten in Version 2.2.1 (max. 500 Zeichen, Entwurf vom 09.12.2026, noch nicht in der Play Console)
 
 Neu in 2.2.1:

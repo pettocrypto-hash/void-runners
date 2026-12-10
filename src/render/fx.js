@@ -24,6 +24,9 @@
 // and a short slow motion; a warden's entrance (abyssGate) puts the lights out (fx.abyssOut) and pulses red where it
 // comes in (fx.abyssPulse at abyssPulseX / Y), with a strong shake. Reduced motion: no shake and no slow motion for
 // either (the boss's own arrival keeps its reduced dose).
+// 2.3 B/C/D: the wage (abyssWage: a gold „+25" over the ship and a gold ring – a warden's wider), an enraged warden
+// (wardenRage: red rings where it is, the red edge pulse, a shake – none with reduced motion), a crack tearing open
+// (abyssCrack: red splinters along it) and a pact taken (abyssPactTaken: rings in the pact's colour around the ship).
 // Stage 4 highlights: evolution = rings in the evolution colour + gold flash + ~0.6 s slow
 // motion (the UI adds the „EVOLUTION!" fusion banner); boss arrival, phase change, JÄGER and zone
 // boss deaths all slow time briefly; banked credits glint (a boss credit cache rings out).
@@ -1162,6 +1165,22 @@ export function createFx(opts = {}) {
           burst(e.x, e.y, 18, COL.magnet, 80, 300, 0.3, 0.7, 3, 6, 0.5);
           screenFlash(COL.magnet, 0.3);
           break;
+        // 2.3 B/C/D: DER ABGRUND – its wage, an enraged warden, a crack, a pact
+        case 'abyssWage':
+          onAbyssWage(e, world);
+          break;
+        case 'wardenRage':
+          onWardenRage(e);
+          break;
+        case 'abyssCrack':
+          if (sparkBudget > 0) {
+            sparkBudget -= 8;
+            burst(e.x, e.y, 8, COL.danger, 40, 160, 0.2, 0.45, 2, 4, 0.7);
+          }
+          break;
+        case 'abyssPactTaken':
+          if (e.b === 1) onPactTaken(e, world);
+          break;
         case 'credit':
           pickupNumber(e, NUM_GOLD, world);
           burst(e.x, e.y, 5, COL.credit, 50, 150, 0.2, 0.4, 3, 5, 0.5);
@@ -1266,6 +1285,43 @@ export function createFx(opts = {}) {
     // after the loop: the warden's lights out also swallow its boss flash (spawnBoss comes right after abyssGate)
     if (fallAt >= 0 && fallTo >= 1) onAbyssFall(fallTo);
     if (gateAt > fallAt) onAbyssGate(gateX, gateY);
+  }
+
+  /** 2.3 C: the abyss's wage was banked (e.a credits; e.b 1: a warden's) – a gold „+n" over the ship and a ring. */
+  function onAbyssWage(e, world) {
+    const v = e.a | 0;
+    if (!(v > 0)) return;
+    const p = world && world.player;
+    const ok = p && p.alive !== false && Number.isFinite(p.x) && Number.isFinite(p.y);
+    const x = ok ? p.x : e.x;
+    const y = ok ? p.y : e.y;
+    const r = ok && p.r > 0 ? p.r : 13;
+    addNumber(x, y - r - PICKUP_NUM_GAP, v, NUM_GOLD, true);
+    addRing(x, y, r, e.b === 1 ? 120 : 64, e.b === 1 ? 0.6 : 0.4, e.b === 1 ? 5 : 3, COL.credit, 0);
+    flashAt(x, y, COL.credit, e.b === 1 ? 90 : 46, 0.22, 0.6, true);
+  }
+
+  /** 2.3 B: a warden enrages at (e.x, e.y) – red rings out of it, the red edge pulse and a shake (not reduced). */
+  function onWardenRage(e) {
+    addRing(e.x, e.y, 40, 240, 0.7, 6, COL.danger, 0);
+    addRing(e.x, e.y, 30, 180, 0.7, 4, COL.danger, 0.25);
+    flashAt(e.x, e.y, COL.danger, 160, 0.4, 0.8, true);
+    burst(e.x, e.y, 20, COL.danger, 120, 360, 0.3, 0.7, 3, 6, 0.6);
+    fx.warnA = 1;
+    if (!reduced) shake(0.5);
+  }
+
+  /** 2.3 D: a pact was taken (e.ref its id) – rings in its colour (CONFIG.abyss.pacts) close in on the ship. */
+  function onPactTaken(e, world) {
+    const pacts = config.abyss && config.abyss.pacts;
+    const def = pacts && typeof e.ref === 'string' && Object.prototype.hasOwnProperty.call(pacts, e.ref) ? pacts[e.ref] : null;
+    const color = def && typeof def.color === 'string' ? def.color : COL.danger;
+    const p = world && world.player;
+    const x = p && Number.isFinite(p.x) ? p.x : e.x;
+    const y = p && Number.isFinite(p.y) ? p.y : e.y;
+    addRing(x, y, 200, 20, 0.6, 5, color, 0);
+    addRing(x, y, 150, 16, 0.6, 3, color, 0.15);
+    flashAt(x, y, color, 120, 0.35, 0.7, true);
   }
 
   /** 2.3 A: a new depth – the fall (the renderer draws it from fx.abyssFall); a warden's lights out end with it. */

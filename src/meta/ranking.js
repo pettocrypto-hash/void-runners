@@ -625,6 +625,14 @@ function flagsV2(r, now, score, rules, limits, daily) {
 // falls; no honest second and none of the 836 run ends lies above 0.798 of it (the level after 1.090 s). The
 // provisional lines (the emulation × 1.25–1.3) flagged honest runs: the level at 1.11 of its line after 155 s. The
 // longest honest run took 3.658 s (longRun), the deepest reached depth 30 (depthFlag).
+// MEASURED AGAIN for 2.3 (10.12.2026, the same tool and method, 300 runs with and without pacts; the worker judges
+// abyss runs from ABYSS_MIN_VERSION on only, so no run of the old rules meets these lines): the abyss is far harder
+// and its horde thicker from the first depth on (CONFIG.abyss.curve, loads, pacts) – the lines of 2.2 flagged an honest
+// second (kills at 1.01 after 584 s). 278.177 seconds judged: none above 0.8 of the new lines. The longest honest run
+// took 2.450 s, the deepest reached depth 20. longRun and depthFlag leave room for the game's own last goal, depth 25
+// (the skin Tiefenrausch): a run that earns it is never flagged for its depth or its length – 26 (at least 4 beyond
+// the deepest honest run) and an hour (at least 1.25 × the longest honest run; depth 26 takes 45 minutes on the clock
+// and its five wardens' fights on top).
 export const ABYSS_SCORE_DEPTH = 10000; // the value of one depth; the seconds fill the rest (≤ 9.999)
 const ABYSS_ZONE = 3; // an abyss run plays at ION-STURM's values (game/world.js createWorld forces zoneIndex 3, heat 0)
 const line = (points) => Object.freeze(points.map((p) => Object.freeze(p)));
@@ -633,10 +641,10 @@ export const ABYSS_LIMITS = Object.freeze({
   timeMax: 14400, // s (4 hours): 'abyss'
   slack: 2, // s: world.time against the abyss clock (rounding)
   // [s, value]: linear between the points, the last value beyond them (abyssLine)
-  killsAt: line([[0, 400], [60, 400], [180, 1300], [420, 6200], [700, 13700], [1300, 32700], [1900, 55900], [2500, 80000], [3100, 104100], [3700, 128300], [4500, 160500], [7200, 269100]]),
-  levelAt: line([[0, 13], [60, 21], [180, 45], [420, 69], [700, 86], [1300, 108], [1900, 136], [2500, 158], [3100, 173], [3700, 181], [4500, 191], [7200, 224]]),
-  longRun: 4800, // s: longer is flagged (FLAG.LONG_RUN) – at least 1.25 × the longest honest run
-  depthFlag: 34, // deeper is flagged (ABYSS_FLAG.DEPTH) – 4 depths beyond the deepest honest run
+  killsAt: line([[0, 400], [60, 400], [180, 1500], [420, 7900], [700, 18000], [1300, 41000], [1900, 65300], [2500, 89500], [3100, 113700], [3700, 137900], [4500, 170200], [7200, 279200]]),
+  levelAt: line([[0, 14], [60, 21], [180, 46], [420, 72], [700, 92], [1300, 116], [1900, 145], [2500, 157], [3100, 170], [3700, 182], [4500, 199], [7200, 255]]),
+  longRun: 3600, // s: longer is flagged (FLAG.LONG_RUN) – at least 1.25 × the longest honest run, and room for depth 25
+  depthFlag: 26, // deeper is flagged (ABYSS_FLAG.DEPTH) – at least 4 depths beyond the deepest honest run, never before depth 25
 });
 
 /** The value of an ABYSS_LIMITS line at `t` s: linear between its points, its last value beyond them. */

@@ -1332,7 +1332,7 @@ test('2.2 A: ranks on the abyss board hold across depths – the deeper run firs
     ['Tief_Drei', abyssRun(3, { time: 300 })], // 30.300
     ['Tief_Drei_Lang', abyssRun(3, { time: 340 })], // 30.340: the same depth, longer
     ['Tief_Zwoelf', abyssRun(12, { time: 1500, miniBossKills: 7 })], // 121.500
-    ['Tief_Acht', abyssRun(8, { time: 4700 })], // 84.700: an hour longer than depth 9 below, still behind it
+    ['Tief_Acht', abyssRun(8, { time: 3500 })], // 83.500: 42 minutes longer than depth 9 below, still behind it
     ['Tief_Neun', abyssRun(9, { time: 960 })], // 90.960
   ];
   const keys = {};
@@ -1343,7 +1343,7 @@ test('2.2 A: ranks on the abyss board hold across depths – the deeper run firs
     assert.equal(res.status, 200, name + ' ' + JSON.stringify(res.body));
     assert.equal(res.body.flagged, false, name);
   }
-  assert.equal(runs[3][1].score, 84700);
+  assert.equal(runs[3][1].score, 83500);
   h.tick(61);
   const order = ['Tief_Zwoelf', 'Tief_Neun', 'Tief_Acht', 'Tief_Drei_Lang', 'Tief_Drei'];
   const top = await h.call('GET', '/v1/leaderboard/top?board=abyss');
@@ -1382,12 +1382,12 @@ test('2.2 A: ranks on the abyss board hold across depths – the deeper run firs
 test('2.2 A: a flagged abyss run (too deep, too many kills or levels, too long, a clock ahead) is stored but stays off the board', async () => {
   const h = setupWeek();
   const raw = h.env.DB.raw;
-  const deep = ABYSS_LIMITS.depthFlag + 1; // 35: its clock 68:00, below the long run (80:00)
+  const deep = ABYSS_LIMITS.depthFlag + 1; // 27: its clock 46:40, below the long run (60:00)
   const cases = [
     [abyssRun(deep, { miniBossKills: 20 }), ABYSS_FLAG.DEPTH, 'deeper than depthFlag'],
     [abyssRun(7, { kills: 50000 }), FLAG.KILL_RATE, 'kills above the line'],
     [abyssRun(7, { level: 120 }), FLAG.LEVEL_RATE, 'a level above the line'],
-    [abyssRun(30, { time: ABYSS_LIMITS.longRun + 60 }), FLAG.LONG_RUN, 'longer than longRun'],
+    [abyssRun(ABYSS_LIMITS.depthFlag, { time: ABYSS_LIMITS.longRun + 60, miniBossKills: 20 }), FLAG.LONG_RUN, 'longer than longRun'],
     [abyssRun(7, { endedAt: TW + 2 * 86400000 }), FLAG.CLOCK, 'ended two days ahead'],
   ];
   assert.equal(ABYSS_FLAG.DEPTH, 128);

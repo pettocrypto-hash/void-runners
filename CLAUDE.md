@@ -43,6 +43,13 @@ Update-Hinweis (E), In-App-Bewertung (G), Relikte (B), Wochen-Herausforderung (C
 Plan und Entscheidungen: `PLAN-2.2.md`; Technik: `ARCHITECTURE.md` §36–§39; Handy-Test: `TESTANLEITUNG-2.2.md`. Der
 Server-Teil (Migration `0003`, Worker v2) ist seit demselben Tag online (`backend/README.md`). Erinnerungen und der
 vierte Runner sind auf 2.3 verschoben (`PLAN-2.2.md` §6).
+**2.2.1 (Skins in fester Ordnung) und 2.3.0 (versionCode 20300, der verbesserte Abgrund) sind gebaut, aber nicht
+veröffentlicht** (Stand 10.12.2026, Zweig `claude/mystifying-bardeen-8dff58`, nichts gepusht). 2.3 bringt dem Abgrund
+eigene Musik, Klänge und Optik (A), mit jedem Block eine neue Last und viel mehr Schwierigkeit (B), einen festen Lohn
+statt Münzen (C: 25 je Tiefe, 100 je Wächter) und Pakte nach jedem Wächter (D). Der Nutzer hat A in der Vorschau
+abgenommen und die Zahlen von B, C und D vorgegeben; der Handy-Test steht aus (`TESTANLEITUNG-2.3.md`). Plan und
+Entscheidungen: `PLAN-2.3.md`; Technik: `ARCHITECTURE.md` §41. Zum Release gehört zuerst der neue Worker
+(`backend/README.md`, Abschnitt „2.3“), dann das Spiel, beides nur mit OK des Nutzers.
 Die verwaltete Veröffentlichung ist an: Auch nach Googles Freigabe geht nichts von selbst live.
 Arbeitszweig: `feature/v2.0`.
 
@@ -135,9 +142,19 @@ lesen: `grep -n "^## " ARCHITECTURE.md` listet die Abschnitte, dann nur den pass
   Id. Der Worker bündelt den Plan: Neue Zeilen brauchen vor ihrem ersten Montag den neuen Worker (Deploy nur mit OK des
   Nutzers), sonst lehnt er die Wochen-Runs ab. Checkliste: `ARCHITECTURE.md` §38.
 - Der Abgrund (2.2 A): `CONFIG.abyss.every` / `block` und `ABYSS_LIMITS` (`src/meta/ranking.js`) liest das Urteil am Server.
-  Bis zum ersten Deploy von Worker v2 sind sie frei, danach nur noch lockerer. Jede Credit-Quelle im Abgrund bucht über
-  `bankCredits` (Deckel 600, `pay`), jeder neue Cheat ruft `markTest`, und ob ein Run ein Abgrund-Run ist, sagt
-  `hasAbyssMarker` (`onlinePath` schreibt dieselben fünf Marker aus). Checkliste: `ARCHITECTURE.md` §39.
+  Bis zum ersten Deploy von Worker v2 sind sie frei, danach nur noch lockerer. Jeder neue Cheat ruft `markTest`, und
+  ob ein Run ein Abgrund-Run ist, sagt `hasAbyssMarker` (`onlinePath` schreibt dieselben fünf Marker aus). Checkliste:
+  `ARCHITECTURE.md` §39.
+- Der Abgrund seit 2.3: Er zahlt **nur den festen Lohn** (`CONFIG.abyss.wage`, `payWage` in `src/game/abyss.js`).
+  Münzen, Caches, Credit-Karten und Truhen buchen dort nichts, und `world.credits` ist immer gleich `world.abyss.wage`.
+  Wer eine neue Credit-Quelle baut, lässt sie im Abgrund aus; die Meta bucht höchstens `abyssKeepMax`
+  (`src/meta/abyss.js`, gleich `abyssWageMax` der Simulation, `tests/abyss-wage-meta.test.mjs` vergleicht beide).
+- Pakte (2.3 D) liest der Code nur über die Helfer in `src/game/abyss.js` (`pactMul`, `pactHas` …), nie über
+  `world.rules`. Ein neuer Pakt kommt hinten an `CONFIG.abyss.pacts.order`; der Snapshot prüft Ids, Anzahl und Angebot.
+- `CONFIG.abyss.curve.after` darf unter 1 liegen (2.3: −2, schon Tiefe 1 ist härter). Wer `CONFIG.abyss` ändert
+  (`fast`, `curve`, `loads`, `rage`, `pacts`), misst mit `node tools/balance/abyss.mjs` neu, übernimmt den Vorschlag für
+  `ABYSS_LIMITS` und braucht den neuen Worker vor dem Spiel. Abgrund-Runs nimmt der Worker erst ab `ABYSS_MIN_VERSION`
+  (2.3.0) an; ältere bekommen 422 `abyss`, nie `version`. Checkliste: `ARCHITECTURE.md` §41.
 
 ## Commits
 Commit-Nachrichten auf Deutsch: erste Zeile „Bereich: was sich ändert“, darunter kurz das Warum.

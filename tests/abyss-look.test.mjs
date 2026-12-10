@@ -394,7 +394,9 @@ test('fx 2.3 A: a new depth starts the fall (look.fall: its time, slow motion, a
   for (const reducedMotion of [false, true]) {
     const slow = [];
     const trauma = [];
-    const fx = createFx({ sprites: {}, camera: { addTrauma: (v) => trauma.push(v) }, config: CONFIG, onSlowMo: (s, d) => slow.push([s, d]), reducedMotion });
+    const sprite = () => ({ w: 1, h: 1 });
+    const sprites = new Proxy({}, { get: () => sprite }); // (nothing is drawn here: whatever sprite an event asks for)
+    const fx = createFx({ sprites, camera: { addTrauma: (v) => trauma.push(v) }, config: CONFIG, onSlowMo: (s, d) => slow.push([s, d]), reducedMotion });
     fx.consume(ev({ type: 'abyssDepth', a: 6 }, { type: 'abyssDepth', a: 7 }), null);
     assert.deepEqual([fx.abyssFall, fx.abyssDepth, fx.abyssOut], [LOOK.fall.time, 7, 0], 'the deepest depth of the frame');
     assert.deepEqual(slow, reducedMotion ? [] : [LOOK.fall.slowMo]);
@@ -409,6 +411,11 @@ test('fx 2.3 A: a new depth starts the fall (look.fall: its time, slow motion, a
     assert.equal(fx.warnA, 1);
     assert.equal(trauma.length, reducedMotion ? 0 : 1);
     if (!reducedMotion) near(trauma[0], LOOK.warden.shake, 1e-9, 'the warden’s strong shake');
+    // 2.3 A review: the gate and its boss come in one batch (spawnBoss right after abyssGate) – the boss's own arrival
+    // flash is swallowed as well (the reset runs after the loop)
+    fx.consume(ev({ type: 'abyssGate', x: 120, y: -40, a: 1, ref: 'OVERSEER' }, { type: 'spawnBoss', x: 120, y: -40, a: 2, ref: 'OVERSEER' }), null);
+    assert.equal(fx.flashA, 0, 'no white flash in the dark – the boss of the same batch included');
+    assert.ok(fx.abyssOut > 0 && fx.abyssPulse > 0, 'the lights are out, the pulse beats');
     // a fall after the gate in one frame (the warden died at once): the fall wins, the lights come back
     fx.consume(ev({ type: 'abyssGate', x: 1, y: 2, a: 2 }, { type: 'abyssDepth', a: 11 }), null);
     assert.deepEqual([fx.abyssOut, fx.abyssPulse, fx.abyssDepth], [0, 0, 11]);
@@ -496,7 +503,9 @@ test('hud 2.3 A: the depth gauge in the HUD – hidden outside the abyss, in an 
   assert.equal(fills()[4], 'scaleY(1)');
   pg.ui.hud.update({ ...HUD_WORLD, abyss: { depth: 11, gate: 0, clock: 1230 } });
   assert.deepEqual([g.className, g.style.getPropertyValue('--g'), g.style.getPropertyValue('--g-rgb')], ['vr-dgauge', B[2], '198, 255, 77'], 'block 3');
-  assert.deepEqual(fills(), ['scaleY(0.25)', 'scaleY(0)', 'scaleY(0)', 'scaleY(0)', 'scaleY(0)']);
+  // 2.3 B: 30 s into depth 11, which lasts fast.every s from fast.from on – in the gauge's 48 steps (ui/hud.js)
+  const len11 = A.fast && 11 >= A.fast.from ? A.fast.every : A.every;
+  assert.deepEqual(fills(), ['scaleY(' + Math.round((30 / len11) * 48) / 48 + ')', 'scaleY(0)', 'scaleY(0)', 'scaleY(0)', 'scaleY(0)']);
   pg.ui.hud.update({ ...HUD_WORLD, abyss: { depth: 21, gate: 0, clock: 2400 } });
   assert.equal(g.style.getPropertyValue('--g'), B[4], 'block 5');
   pg.ui.hud.hide();
@@ -773,7 +782,7 @@ test('audio 2.3 A: audio.cue – the alarm (the music dips under it), the darkne
   assert.deepEqual(a.stats().fired, fired);
 });
 
-test('audio 2.3 A: audio.setMusicDepth – the music chain as before until asked; then a low-pass (900 Hz → open through the block, the curve 0.6) and a low shelf (+1.5 → +4 dB) behind the music’s dip, for every song; null opens both fully again, exactly; asked before the first gesture it applies once the context exists', async (t) => {
+test('audio 2.3 A: audio.setMusicDepth – the music chain as before until asked; then a low-pass (1800 Hz → open through the block, the curve 0.6) and a low shelf (+1.5 → +4 dB) behind the music’s dip, for every song; null opens both fully again, exactly; asked before the first gesture it applies once the context exists', async (t) => {
   const { a, ctx } = sound(t);
   const filters = () => ctx.nodes.filter((n) => n.kind === 'filter' && (n.type === 'lowshelf' || (n.type === 'lowpass' && n.Q.base === 0)));
   a.setMusicDepth(null);
@@ -792,10 +801,10 @@ test('audio 2.3 A: audio.setMusicDepth – the music chain as before until asked
   assert.equal(into(master).length, toMaster, 'the same number of paths into the master');
   const target = (p) => p.events.filter((e) => e.type === 'target').at(-1);
   assert.equal(lp.frequency.base, ctx.sampleRate / 2, 'it starts open and glides in');
-  assert.deepEqual([target(lp.frequency).value, target(lp.frequency).tc], [900, 0.6]);
+  assert.deepEqual([target(lp.frequency).value, target(lp.frequency).tc], [1800, 0.6]);
   near(target(shelf.gain).value, 1.5, 1e-9, 'the bass lifts');
   a.setMusicDepth(0.5);
-  near(target(lp.frequency).value, 900 * Math.pow(16000 / 900, Math.pow(0.5, 0.6)), 1e-6, 'halfway');
+  near(target(lp.frequency).value, 1800 * Math.pow(16000 / 1800, Math.pow(0.5, 0.6)), 1e-6, 'halfway');
   near(target(shelf.gain).value, 2.75, 1e-9, 'halfway');
   a.setMusicDepth(1);
   assert.deepEqual([target(lp.frequency).value, target(shelf.gain).value], [16000, 4]);
@@ -827,7 +836,7 @@ test('audio 2.3 A: audio.setMusicDepth – the music chain as before until asked
     const c = Ctx.last;
     const lp2 = c.nodes.find((n) => n.kind === 'filter' && n.type === 'lowpass' && n.Q.base === 0);
     assert.ok(lp2, 'built with the graph');
-    near(lp2.frequency.events.filter((e) => e.type === 'target').at(-1).value, 900 * Math.pow(16000 / 900, Math.pow(0.25, 0.6)), 1e-6, 'the depth asked for');
+    near(lp2.frequency.events.filter((e) => e.type === 'target').at(-1).value, 1800 * Math.pow(16000 / 1800, Math.pow(0.25, 0.6)), 1e-6, 'the depth asked for');
   } finally {
     delete globalThis.AudioContext;
   }
@@ -982,9 +991,11 @@ function previewFacts() {
     const $$ = (s) => [...env.document.querySelectorAll(s)];
     const heard = () => globalThis.__heard.splice(0).map((x) => JSON.parse(JSON.stringify(x === undefined ? null : x)));
     const gauge = () => { const g = $('.vr-dgauge'); return { hidden: g.hidden, cls: g.className, color: g.style.getPropertyValue('--g'), segs: $$('.vr-dg-seg').map((s) => s.className) }; };
-    const abyss = () => { const ab = vr.world().abyss; return { depth: ab.depth, gate: ab.gate, dev: ab.dev === true, left: Math.round((${A.every} * ab.depth - ab.clock) * 1000) / 1000, state: vr.world().state }; };
+    const abyss = () => { const ab = vr.world().abyss; return { depth: ab.depth, gate: ab.gate, dev: ab.dev === true, left: Math.round((${A.every} * (Math.min(ab.depth + 1, ${A.fast ? A.fast.from : 'Infinity'}) - 1) + ${A.fast ? A.fast.every : A.every} * Math.max(0, ab.depth + 1 - ${A.fast ? A.fast.from : 'Infinity'}) - ab.clock) * 1000) / 1000, state: vr.world().state }; };
     // the player takes no damage in these runs (the HP the test sets stay): the heartbeat only where the test asks for it
-    const shield = () => { const w = vr.world(); w.debug.god = true; w.player.iframes = 1e9; };
+    // – and never levels up: the cards would stop the run and its clock in the middle of the alarm (how fast a ship
+    // levels down there is the tuning of CONFIG.abyss.curve)
+    const shield = () => { const w = vr.world(); w.debug.god = true; w.player.iframes = 1e9; w.xpToNext = 1e12; };
     const out = { inMenu: heard() };
     out.preview = vr.abyssPreview(11);
     out.start = abyss();
@@ -1003,10 +1014,14 @@ function previewFacts() {
     out.gate = { gauge: gauge(), abyss: abyss(), kind: $('.vr-bb-kind') ? $('.vr-bb-kind').textContent : null };
     out.heardWarden = heard();
     const p = vr.world().player;
-    p.hp = Math.max(1, Math.round(p.maxHp * 0.1));
+    // the HP pinned for these 1.5 s: a heal pickup lifted them over the threshold and stopped the beat (seen with the
+    // curve of 2.3 B) – the heartbeat is the test here, not the healing
+    const low = Math.max(1, Math.round(p.maxHp * 0.1));
+    Object.defineProperty(p, 'hp', { get: () => low, set: () => {}, enumerable: true, configurable: true });
     out.hp = p.hp / p.maxHp;
     await env.advance(1500);
     out.heardHeart = heard();
+    Object.defineProperty(p, 'hp', { value: low, writable: true, enumerable: true, configurable: true });
     env.key('Escape');
     await env.advance(1500);
     out.heardPaused = heard();
@@ -1035,9 +1050,11 @@ test('main 2.3 A (dev host): __vr.abyssPreview(depth) drops into a test abyss ru
   assert.deepEqual(f.inMenu, [], 'the menu never touches the music’s depth');
   // the preview: depth 11 (two wardens on the way), a test run (never online), the fall’s slow motion and toast
   assert.equal(f.preview, 11);
-  assert.deepEqual(f.start, { depth: 11, gate: 0, dev: true, left: A.every, state: 'playing' });
+  assert.deepEqual(f.start, { depth: 11, gate: 0, dev: true, left: G.depthStart(12) - G.depthStart(11), state: 'playing' }, 'a whole depth to go, on the abyss’s clock (2.3 B)');
   assert.ok(f.slow >= LOOK.fall.slowMo[0] - 1e-9 && f.slow < 0.45, 'the fall’s slow motion (easing back in): ' + f.slow);
-  assert.ok(f.toasts.includes('Tiefe 11 – die Gegner werden stärker'), JSON.stringify(f.toasts));
+  // 2.3 B: a depth where loads start names them (CONFIG.abyss.loadToasts) – every other depth keeps the plain line
+  const toast11 = A.loadToasts && A.loadToasts[11] ? 'Tiefe 11 · ' + A.loadToasts[11] : 'Tiefe 11 – die Gegner werden stärker';
+  assert.ok(f.toasts.includes(toast11), JSON.stringify(f.toasts));
   assert.equal(f.after.slow, 1);
   assert.deepEqual(f.after.gauge, { hidden: false, cls: 'vr-dgauge', color: B[2], segs: ['vr-dg-seg is-cur', 'vr-dg-seg', 'vr-dg-seg', 'vr-dg-seg', 'vr-dg-seg'] });
   const fallDepths = f.heardFall.filter((c) => c[0] === 'setMusicDepth');

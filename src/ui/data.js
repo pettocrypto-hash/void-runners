@@ -762,7 +762,8 @@ export function cardStats(card, world) {
     }
     case 'heal': {
       const p = world && isObj(world.player) ? world.player : null;
-      const share = Number(cfg?.run?.healCard);
+      // 2.3 B/D: an abyss card carries what it really heals (share: the heal load, Blutdurst 0 – no chip then)
+      const share = card.share !== undefined ? Number(card.share) : Number(cfg?.run?.healCard);
       if (!p || !(Number(p.maxHp) > 0) || !(share > 0)) return [];
       const hp = Math.max(0, Number(p.hp) || 0);
       const after = Math.min(p.maxHp, hp + p.maxHp * share);

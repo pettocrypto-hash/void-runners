@@ -54,7 +54,12 @@ if (job.late) globalThis.__vrMetaHeld = new Promise((r) => (letMetaArrive = r));
 // spyWorld: main.js gets a stand-in for ./game/index.js – the real simulation, its createWorld noting the opts first
 const worldsMade = [];
 globalThis.__vrWorldsMade = worldsMade;
-globalThis.__vrUiSeen = { menu: null, results: null, pause: null, ranking: null }; // 2.2 A: job.spyMenu
+// 2.2 A: job.spyMenu. 2.3 D: the pact dialog's last model (pact), how often it was shown, and how often it was hidden
+// while it was open (pactShown, pactHidden)
+globalThis.__vrUiSeen = { menu: null, results: null, pause: null, ranking: null, pact: null, pactShown: 0, pactHidden: 0 };
+globalThis.__vrPactOpen = false;
+globalThis.__vrPactHandlers = null; // the dialog's handlers as main.js handed them (the step 'pactcall')
+globalThis.__vrCues = []; // 2.3 (job.spyAudio): every audio.cue(name) main.js asked for, in order
 globalThis.__vrSpyWorlds = !!job.spyWorld;
 // spyAudio: main.js gets a stand-in for ./services/audio.js – the real service, each prepare(track) noted first
 const prepared = [];
@@ -113,6 +118,9 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic ||
           ' wrap("updateMenu", (model) => { ui.menu = copy(model && model.abyss); });' +
           ' wrap("showResults", (sum, o) => { ui.results = { abyss: copy(o && o.abyss), abyssRun: copy(o && o.abyssRun) }; });' +
           ' wrap("showPause", (settings, o) => { ui.pause = { abyss: copy(o && o.abyss), restart: !!(o && o.onRestart) }; });' +
+          // 2.3 D: the pact dialog – its model, each time it is shown, each time it is hidden while open; its handlers
+          ' wrap("showPact", (model, h) => { ui.pact = copy(model); ui.pactShown++; globalThis.__vrPactOpen = true; globalThis.__vrPactHandlers = h; });' +
+          ' wrap("hidePact", () => { if (globalThis.__vrPactOpen) ui.pactHidden++; globalThis.__vrPactOpen = false; });' +
           ' wrap("showRanking", (model) => { ui.ranking = model && model.view === "list" ? { boards: (model.boards || []).map((b) => b.id), board: model.board, rows: copy((model.entries || []).map((e) => e.abyss)), me: copy(model.me ? model.me.abyss : null) } : { view: model && model.view }; });' +
           ' return u; }';
         return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
@@ -122,7 +130,9 @@ if (job.broken || job.late || job.spyWorld || job.spyAudio || job.unlistRelic ||
         const spy =
           `import * as m from ${real}; export * from ${real};` +
           'export function createAudio(o) { const a = m.createAudio(o); if (!a) return a; const b = Object.create(a);' +
-          ' Object.defineProperty(b, "prepare", { value: (t) => { globalThis.__vrPrepared.push(t); return a.prepare(t); } }); return b; }';
+          ' Object.defineProperty(b, "prepare", { value: (t) => { globalThis.__vrPrepared.push(t); return a.prepare(t); } });' +
+          // 2.3: each cue main.js asks for (the pact dialog's, the alarm, the fall, the heartbeat)
+          ' Object.defineProperty(b, "cue", { value: (...x) => { globalThis.__vrCues.push(x[0]); return a.cue(...x); } }); return b; }';
         return { url: 'data:text/javascript,' + encodeURIComponent(spy), shortCircuit: true };
       }
       return next(specifier, context);
@@ -700,9 +710,37 @@ function abyssLook(vr) {
   const chip = $('.vr-pchip');
   const p = saved();
   const ab = w && w.abyss ? w.abyss : null;
+  const pact = $('.vr-pact');
+  const hudCredits = $('.vr-chip-credits b');
   return {
     ...weekLook(vr),
-    abyss: ab ? { depth: ab.depth, gate: ab.gate, dev: ab.dev === true, cap: ab.cap, capHit: ab.capHit === true, credits: Math.floor(w.credits), zoneIndex: w.zoneIndex, heat: w.heat, rules: w.rules ? w.rules.id : null, state: w.state } : null,
+    // 2.3 C / D: the wage banked so far, the pacts taken, the open offer; the run's clock (tick, time: does the sim step?)
+    abyss: ab
+      ? {
+          depth: ab.depth, gate: ab.gate, dev: ab.dev === true, wage: ab.wage, pacts: Array.isArray(ab.pacts) ? ab.pacts.slice() : null, offer: Array.isArray(ab.offer) ? ab.offer.slice() : null,
+          clock: ab.clock, credits: Math.floor(w.credits), zoneIndex: w.zoneIndex, heat: w.heat, rules: w.rules ? w.rules.id : null, state: w.state, tick: w.tick, time: w.time,
+        }
+      : null,
+    phase: r ? r.phase : null, // main.js's own phase ('play', 'pactWait', 'pact', …)
+    // 2.3 D: the pact dialog as it stands on screen (null: not on screen) – its cards, „Kein Pakt", the wage line
+    pact:
+      pact && onScreen('.vr-pact')
+        ? {
+            kicker: pact.querySelector('.vr-pact-kicker') ? pact.querySelector('.vr-pact-kicker').textContent : null,
+            cards: [...pact.querySelectorAll('.vr-pact-card')].map((c) => ({
+              name: c.querySelector('.vr-pact-name') ? c.querySelector('.vr-pact-name').textContent : null,
+              bad: c.querySelector('.vr-pact-bad') ? c.querySelector('.vr-pact-bad').textContent : null,
+              good: c.querySelector('.vr-pact-good') ? c.querySelector('.vr-pact-good').textContent : null,
+              wage: c.querySelector('.vr-pact-wage') ? c.querySelector('.vr-pact-wage').textContent : null,
+            })),
+            none: pact.querySelector('.vr-pact-none') ? pact.querySelector('.vr-pact-none').textContent : null,
+            now: pact.querySelector('.vr-pact-now') ? pact.querySelector('.vr-pact-now').textContent : null,
+            marks: pact.querySelectorAll('.vr-pact-mark').length,
+          }
+        : null,
+    pauseOpen: onScreen('.vr-pause'),
+    hudCredits: hudCredits ? hudCredits.textContent : null, // the HUD's credit chip
+    cues: (globalThis.__vrCues || []).slice(), // job.spyAudio: every cue main.js asked for
     reportAbyss: r ? (r.abyss === undefined ? '(none)' : r.abyss) : null,
     chip: chip && $('.vr-hud') && !$('.vr-hud').classList.contains('is-hidden') ? { cls: chip.className, label: chip.querySelector('small').textContent, value: chip.querySelector('b').textContent } : null,
     banner: $('.vr-bossban-band') ? $('.vr-bossban-band').textContent : null,
@@ -712,7 +750,8 @@ function abyssLook(vr) {
     prepared: (globalThis.__vrPrepared || []).slice(), // job.spyAudio: the songs decoded ahead
     end: last
       ? {
-          summary: { abyss: last.summary.abyss ?? null, abyssBosses: last.summary.abyssBosses ?? null, abyssCap: last.summary.abyssCap ?? null, abyssDev: last.summary.abyssDev ?? null, credits: last.summary.credits, creditsKept: last.summary.creditsKept, retention: last.summary.retention, zoneIndex: last.summary.zoneIndex, heat: last.summary.heat, daily: last.summary.daily, relic: last.summary.relic ?? null },
+          // 2.3: the wage and the pacts ride along (abyssWage, abyssPacts); the five markers as before
+          summary: { abyss: last.summary.abyss ?? null, abyssBosses: last.summary.abyssBosses ?? null, abyssCap: last.summary.abyssCap ?? null, abyssDev: last.summary.abyssDev ?? null, depth: last.summary.depth ?? null, abyssWage: last.summary.abyssWage ?? null, abyssPacts: last.summary.abyssPacts ?? null, credits: last.summary.credits, creditsKept: last.summary.creditsKept, retention: last.summary.retention, zoneIndex: last.summary.zoneIndex, heat: last.summary.heat, daily: last.summary.daily, relic: last.summary.relic ?? null },
           reward: last.reward ? { credits: last.reward.credits, heatAfter: last.reward.heatAfter, abyss: last.reward.abyss || null, duplicate: last.reward.duplicate === true } : null,
         }
       : null,
@@ -753,12 +792,74 @@ async function abyssStep(vr, step) {
       const i = arg.indexOf(':');
       return { cheat: i < 0 ? vr.cheats[arg]() : vr.cheats[arg.slice(0, i)](arg.slice(i + 1)) };
     }
-    case 'bank': { // credits banked the simulation's way (game/abyss.js bankCredits: the cap holds, no cheat)
+    case 'bank': { // credits banked the simulation's way (game/abyss.js bankCredits – 2.3 C: every credit, no cap; no cheat)
       const A = await import('../src/game/abyss.js');
       const banked = A.bankCredits(w, Number(arg));
       await env.advance(400);
       return { banked };
     }
+    case 'pact': // 2.3 D: __vr.abyssPact() – the pacts' offer now (a test run from then on); no frame passes here
+      return { offer: vr.abyssPact() };
+    case 'pick': { // 2.3 D: a tap on a card of the pact dialog ('pick:0') or on „Kein Pakt" ('pick:none'), as a thumb does
+      const el = $(`.vr-pact [data-pick="${arg}"]`);
+      if (!el || !onScreen('.vr-pact')) throw new Error(`no pact dialog to pick ${arg} from`);
+      env.tap(el);
+      await env.advance(600);
+      return {};
+    }
+    case 'pactcall': {
+      // 2.3 D: the dialog's handler onPick called with an id the offer does not hold – 'pactcall:bogus' (no pact at all),
+      // 'pactcall:@other' (a real pact that was not offered), 'pactcall:undefined' (no id)
+      const h = globalThis.__vrPactHandlers;
+      if (!h || typeof h.onPick !== 'function') throw new Error('main.js handed the pact dialog no onPick');
+      let id = arg;
+      if (arg === 'undefined') id = undefined;
+      else if (arg === '@other') {
+        const { CONFIG } = await import('../src/config.js');
+        id = CONFIG.abyss.pacts.order.find((x) => !w.abyss.offer.includes(x) && !w.abyss.pacts.includes(x));
+      }
+      h.onPick(id);
+      await env.advance(600);
+      return { called: id === undefined ? null : id };
+    }
+    case 'abandon': { // 2.3 D: the run given up where it stands (sim.abandonRun – RUN AUFGEBEN's own call), whatever is open
+      const sim = await import('../src/game/index.js');
+      const abandoned = sim.abandonRun(w);
+      await env.advance(300);
+      return { abandoned };
+    }
+    case 'vr': { // 2.3: a call of the dev API without arguments ('vr:openMenu', 'vr:abyssWarden') or with one ('vr:abyssPreview:11')
+      const i = arg.indexOf(':');
+      const name = i < 0 ? arg : arg.slice(0, i);
+      const out = i < 0 ? vr[name]() : vr[name](Number(arg.slice(i + 1)));
+      await env.advance(300);
+      return { out: out === undefined ? null : typeof out === 'object' && out !== null && !Array.isArray(out) ? true : out };
+    }
+    case 'abyssrun': // 2.3: a test abyss run started over the dev API (__vr.startRun({ abyss: true }))
+      vr.startRun({ abyss: true });
+      await env.advance(500);
+      return {};
+    case 'clockto': {
+      // 2.3 B: frames until the abyss clock stands arg s before the end of its depth, or its gate opened ('clockto:-1':
+      // past the end). Level-up cards on the way are picked (the first card), so the run never waits on them
+      const sim = await import('../src/game/index.js');
+      const depth = w.abyss.depth;
+      const end = sim.depthStart(depth + 1);
+      for (let guard = 0; guard < 600; guard++) {
+        if (vr.world() !== w || w.state === 'dead' || w.state === 'extracted') throw new Error('the run ended before the abyss clock got there');
+        if (w.abyss.gate > 0 || w.abyss.depth !== depth || end - w.abyss.clock <= Number(arg)) break;
+        if (vr.ui.isOpen('levelup') === true) {
+          await env.advance(800); // the cards' tap guard
+          const card = $('.vr-levelup [data-pick="0"]');
+          if (card) env.tap(card);
+        }
+        await env.advance(100);
+      }
+      return { left: end - w.abyss.clock };
+    }
+    case 'botpacts': // 2.3 D: the bot's pact policy for this run (game/bot.js world.bot.pacts: 'none' | 'first')
+      w.bot = { ...(w.bot || {}), pacts: arg };
+      return {};
     case 'forge': { // the run's world made to lie before it ends: a marker the server would refuse
       if (arg === 'relic') w.rules = { ...(w.rules || {}), id: 'glass' };
       else if (arg === 'daily') w.daily = true;
@@ -767,12 +868,19 @@ async function abyssStep(vr, step) {
       else if (arg === 'deep') w.abyss.depth = (await import('../src/meta/ranking.js')).ABYSS_LIMITS.depthMax + 1; // beyond the server
       else if (arg === 'zone2') w.zoneIndex = 2;
       else if (arg === 'heat1') w.heat = 1;
+      // 2.3 D: a pact as taken (the first of the order) – no cheat, the run stays a real one (what a warden's pact leaves)
+      else if (arg === 'pact') w.abyss.pacts.push((await import('../src/config.js')).CONFIG.abyss.pacts.order[0]);
+      // 2.3: the open portal closes within the next frames (a warden's golden portal hides the depth's countdown for 30 s)
+      else if (arg === 'noportal') {
+        if (w.portal) w.portal.life = 0.01;
+      }
       else throw new Error('unknown forge ' + arg);
       return {};
     }
     case 'clock': { // the abyss clock arg s before the end of its depth (the world's time moves along: clock ≤ time)
-      const { CONFIG } = await import('../src/config.js');
-      w.abyss.clock = CONFIG.abyss.every * w.abyss.depth - Number(arg);
+      // 2.3 B: by the abyss's own clock (sim.depthStart: 120 s a depth, 100 s from depth 11) – never every × depth
+      const sim = await import('../src/game/index.js');
+      w.abyss.clock = sim.depthStart(w.abyss.depth + 1) - Number(arg);
       if (w.time < w.abyss.clock) w.time = w.abyss.clock;
       await env.advance(300);
       return {};
@@ -786,15 +894,29 @@ let CONFIG_WEEK = null; // a Monday of the weekly plan (the step forge:week)
 const SCENARIOS = {
   /**
    * 2.2 A: job.steps in turn, a look after each (facts.looks, see abyssLook). Steps (abyssStep): 'tile[:off]', 'zone:<i>',
-   * 'start', 'jump', 'cheat:<name>[:<arg>]', 'bank:<n>', 'forge:<relic|daily|week|depth0|deep|zone2|heat1>', 'clock:<s>' –
-   * and every weekly step (weekStep: 'die', 'again', 'menu', 'pause', 'resume', 'away', 'hide', 'ranking',
-   * 'board:<id>', 'key:<code>', 'wait:<ms>', …).
+   * 'start', 'jump', 'cheat:<name>[:<arg>]', 'bank:<n>', 'forge:<relic|daily|week|depth0|deep|zone2|heat1|pact>',
+   * 'clock:<s>'; 2.3: 'pact' (__vr.abyssPact()), 'pick:<i|none>' (a tap in the pact dialog), 'pactcall:<id|@other|undefined>'
+   * (its handler onPick), 'abandon' (sim.abandonRun), 'vr:<name>[:<number>]' (the dev API), 'abyssrun' (a test abyss
+   * run), 'botpacts:<none|first>' – and every weekly step (weekStep: 'die', 'again', 'menu', 'pause', 'resume', 'away',
+   * 'hide', 'ranking', 'board:<id>', 'key:<code>', 'wait:<ms>', …).
    */
   async abyss(vr) {
     const { CONFIG } = await import('../src/config.js');
     CONFIG_WEEK = CONFIG.weekly.rotations[0].week;
     const looks = [];
     for (const step of job.steps || []) {
+      // job.autoCards (2.3): runs are seeded at random – level-up cards that opened on the way are picked (the first
+      // card) before the next step, so a step that needs the run in play (die, pause, pact) never meets them
+      if (job.autoCards) {
+        for (let guard = 0; guard < 12 && vr.world() && vr.world().state === 'levelup'; guard++) {
+          if (vr.ui.isOpen('levelup') === true) {
+            await env.advance(800); // the cards' tap guard
+            const card = $('.vr-levelup [data-pick="0"]');
+            if (card) env.tap(card);
+          }
+          await env.advance(300); // the cards come LEVELUP_DELAY after the level-up; the pick resumes the run
+        }
+      }
       const extra = await abyssStep(vr, String(step));
       looks.push({ step, ...abyssLook(vr), ...extra });
     }

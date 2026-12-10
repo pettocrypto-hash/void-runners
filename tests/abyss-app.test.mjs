@@ -3,7 +3,8 @@
 // - the tile (the menu's handler onAbyss) chooses the abyss once TEMPEST is beaten; START plays it: createWorld({ abyss:
 //   true }) without a relic, at heat 0; a zone's tile leaves it;
 // - the HUD chip counts the depths, the pause names the depth, the results get the abyss card (abyssRun);
-// - a death keeps the run's credits (the cap) × retention, the heat stays; the run goes over /v2 only (mode 'abyss')
+// - a death keeps the run's credits × retention (2.3 C: the wage, no cap – bounded by what its depth could pay), the heat
+//   stays; the run goes over /v2 only (mode 'abyss')
 //   once the server reports api 2, never over v1; a test run (the debug jump, any cheat, debug 0's test unlock) never;
 // - a lost run and a pending death are booked with their markers; forged markers stay on the device;
 // - a resumed abyss snapshot stays an abyss run; the ABGRUND board (api 2, unlocked) with its rows and the rank toast;
@@ -17,10 +18,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CONFIG } from '../src/config.js';
 import { dayKey } from '../src/core/time.js';
-import { ABYSS_MARKERS } from '../src/meta/abyss.js';
+import { ABYSS_MARKERS, abyssKeepMax, pactMarks } from '../src/meta/abyss.js';
 import { defaultProfile } from '../src/meta/profile.js';
 import { ABYSS_LIMITS, RELIC_LIMITS, abyssScore, toRunV2, weekPlan } from '../src/meta/ranking.js';
 import { runLockedAbilities } from '../src/meta/shop.js';
+import { abyssWageText } from '../src/meta/views.js';
 import * as M from '../src/ui/models.js';
 
 const CHILD = fileURLToPath(new URL('./app-child.mjs', import.meta.url));
@@ -32,7 +34,9 @@ const LB_URL = 'http://localhost:5173/?lb=http://127.0.0.1:9';
 const LB_ID = { 'voidrunners.lbId': JSON.stringify({ key: 'k'.repeat(43), playerId: 'player-1', name: 'TESTER' }) }; // an account
 const API2 = { 'voidrunners.lbApi': '2' }; // the server said it knows /v2 (online-board API_KEY)
 const HELD = { status: 200, body: { boards: {} }, hold: true }; // POST /v1/scores: counted, never answered
-const CAP_TEXT = 'Mehr Credits gibt es in diesem Run nicht';
+const CAP_TEXT = 'Mehr Credits gibt es in diesem Run nicht'; // 2.2's cap toast – 2.3 C: never said any more
+const WAGE = CONFIG.abyss.wage; // 2.3 C: 25 a depth, 100 a warden, +20 % per pact
+const json = (v) => JSON.parse(JSON.stringify(v));
 
 /** A returning player who beat every zone (TEMPEST too: the abyss is open), wearing Glasherz, on heat 3. */
 function player(fields = {}, { tempest = true } = {}) {
@@ -57,7 +61,7 @@ const store = (p, more = {}) => ({ 'voidrunners.save': JSON.stringify(p), ...mor
 
 /** One app start of the scenario 'abyss' → its facts (no failure, no error in a frame, a timer or a handler). */
 function abyss(job) {
-  const r = spawnSync(process.execPath, [CHILD], { cwd: ROOT, input: JSON.stringify({ scenario: 'abyss', wall: WALL, url: DEV_URL, spyMenu: true, ...job }), encoding: 'utf8', maxBuffer: 64 << 20 });
+  const r = spawnSync(process.execPath, [CHILD], { cwd: ROOT, input: JSON.stringify({ scenario: 'abyss', wall: WALL, url: DEV_URL, spyMenu: true, autoCards: true, ...job }), encoding: 'utf8', maxBuffer: 64 << 20 });
   assert.equal(r.status, 0, r.stderr);
   const facts = JSON.parse(r.stdout);
   assert.equal(facts.failed, undefined, facts.failed);
@@ -94,7 +98,7 @@ test('abyss (2.2 A): the tile chooses the abyss once TEMPEST is beaten; START pl
   assert.equal(played.chip.cls, 'vr-pchip is-next is-abyss', 'the portal chip counts the depths');
   assert.equal(played.chip.label, 'TIEFE 1');
   assert.match(played.chip.value, /^1:5\d$/, 'the time to the next depth (every 120 s)');
-  assert.deepEqual(paused.ui.pause, { abyss: { depth: 1, warden: false, best: 0 }, restart: true }, 'the pause names the depth; NEUSTART stays');
+  assert.deepEqual(paused.ui.pause, { abyss: { depth: 1, warden: false, best: 0, wageText: 'Lohn 0', pacts: [] }, restart: true }, 'the pause names the depth – 2.3 C / D: the wage so far, no pact yet; NEUSTART stays');
   // 2.3 A: the fake browser is offline (no tracks.json), so the abyss's own song cannot play: the 2.2 stand-in of block 1
   assert.equal(paused.music, CONFIG.abyss.fallbackMusic[0], 'block 1 plays its stand-in while its own song cannot play');
 });
@@ -119,42 +123,68 @@ test('abyss (2.2 A): a zone tile leaves the abyss – START plays that zone with
 
 // --- the end of a run: credits, heat, the online way --------------------------------------------------------------
 
-test('abyss (2.2 A): a death keeps the run’s credits – the cap of 600 – × retention, the heat stays; the results get the abyss card; the run goes over /v2 (mode abyss, depth × 10.000 + s) at api 2, never over v1; its rank toast', () => {
+test('abyss (2.2 A, 2.3 C): a death keeps the run’s credits × retention – no cap any more: the sim banks every credit, the wage pays the depth (HUD chip), and the meta layer books at most what the depth could pay; the heat stays; the results get the abyss card; the run goes over /v2 (mode abyss, depth × 10.000 + s) at api 2, never over v1; its rank toast', () => {
+  assert.deepEqual([WAGE.depth, WAGE.warden, WAGE.pact], [25, 100, 0.2], 'the wage of 2.3 C');
+  assert.equal(CONFIG.abyss.creditCap, undefined, 'no credit cap in CONFIG.abyss any more');
   const f = online({
     storage: store(player(), API2),
     spyWorld: true,
-    net: { api: 2, v2: true, boards: { abyss: { rank: 3, best: 10002, improved: true, previous: null, gapUp: 7 } } },
-    steps: ['tile', 'start', 'wait:1000', 'bank:1000', 'die', 'wait:1500'],
+    net: { api: 2, v2: true, boards: { abyss: { rank: 3, best: 20002, improved: true, previous: null, gapUp: 7 } } },
+    // depth 1 ends by its own clock (no cheat: the run stays a real one), then credits far beyond 2.2's cap
+    steps: ['tile', 'start', 'wait:1000', 'clock:0.5', 'wait:1200', 'bank:1000', 'die', 'wait:1500'],
   });
   const s = byStep(f);
-  const banked = s['3:bank:1000'];
-  assert.equal(banked.banked, CONFIG.abyss.creditCap, 'the sim banks up to the cap');
-  assert.equal(banked.abyss.credits, CONFIG.abyss.creditCap);
-  assert.equal(banked.abyss.capHit, true);
-  assert.ok(banked.toasts.includes(CAP_TEXT), 'the cap is said once');
-  const died = s['4:die'];
+  const paid = s['4:wait:1200'];
+  assert.deepEqual([paid.abyss.depth, paid.abyss.wage, paid.abyss.credits, paid.abyss.dev], [2, WAGE.depth, WAGE.depth, false], 'the end of depth 1 pays the wage – the run’s only credits');
+  assert.equal(paid.hudCredits, String(WAGE.depth), 'the HUD’s credit chip counts the wage');
+  const banked = s['5:bank:1000'];
+  assert.equal(banked.banked, 1000, 'the sim banks every credit – no cap');
+  assert.equal(banked.abyss.credits, WAGE.depth + 1000);
+  assert.equal(banked.abyss.wage, WAGE.depth, 'only the wage counts as wage');
+  assert.equal(banked.hudCredits.replace(/\D/g, ''), String(WAGE.depth + 1000), 'the chip shows them all');
+  assert.ok(!banked.toasts.includes(CAP_TEXT), 'no cap toast any more');
+  const died = s['6:die'];
   assert.equal(died.revive, true, 'the revive offer as after any death');
   const sum = died.end.summary;
-  assert.deepEqual([sum.abyss, sum.abyssCap, sum.abyssDev, sum.zoneIndex, sum.heat, sum.relic, sum.daily], [1, true, null, 3, 0, null, false], 'the summary’s markers');
-  assert.equal(sum.credits, CONFIG.abyss.creditCap);
-  const kept = Math.floor((CONFIG.abyss.creditCap * Math.round(sum.retention * 100)) / 100);
-  assert.equal(died.end.reward.credits, kept, 'the cap × retention');
-  assert.ok(died.end.reward.credits <= CONFIG.abyss.creditCap);
+  assert.deepEqual([sum.abyss, sum.abyssCap, sum.abyssDev, sum.zoneIndex, sum.heat, sum.relic, sum.daily], [2, false, null, 3, 0, null, false], 'the summary’s markers (abyssCap stays, always false)');
+  assert.deepEqual([sum.credits, sum.abyssWage, sum.abyssPacts], [WAGE.depth + 1000, WAGE.depth, []], 'its credits, its wage, no pact');
+  // what the death keeps: credits × retention – but never more than the depth could have paid (meta/abyss.js abyssKeepMax,
+  // the second line of defence in place of the cap: an honest run cannot reach it, a bug cannot pass it)
+  const keptRaw = Math.floor(((WAGE.depth + 1000) * Math.round(sum.retention * 100)) / 100);
+  const bound = abyssKeepMax({ abyss: 2, abyssBosses: 0 });
+  assert.equal(bound, 2 * WAGE.depth, 'depth 2, no warden: two depths’ wage at most');
+  assert.ok(keptRaw > bound, 'the forged thousand would keep more');
+  assert.equal(died.end.reward.credits, bound, 'booked: the bound');
   assert.equal(died.end.reward.heatAfter, 3, 'the heat stays (a death in zone 4 would lower it)');
   assert.equal(died.profileAbyss.heat, 3);
-  assert.deepEqual(died.profileAbyss.block, { best: 1, time: died.end.reward.abyss.time, runs: 1, exits: 0 }, 'booked in profile.abyss');
+  assert.deepEqual(died.profileAbyss.block, { best: 2, time: died.end.reward.abyss.time, runs: 1, exits: 0 }, 'booked in profile.abyss');
   assert.equal(died.ui.results.abyssRun, true, 'the results: no heat line');
-  assert.equal(died.ui.results.abyss.depth, 1, 'and the abyss card');
-  assert.equal(died.ui.results.abyss.headline, 'Gefallen in Tiefe 1');
+  assert.equal(died.ui.results.abyss.depth, 2, 'and the abyss card');
+  assert.equal(died.ui.results.abyss.headline, 'Gefallen in Tiefe 2');
+  assert.deepEqual([died.ui.results.abyss.wage, died.ui.results.abyss.wageText, died.ui.results.abyss.pacts], [WAGE.depth, abyssWageText(WAGE.depth, 0), []], '2.3 C: the wage line instead of the cap line');
+  assert.equal(died.ui.results.abyss.capText, undefined, 'no cap line');
   // the online way: /v2 alone
   const last = lastLook(f);
   assert.equal(last.v2Full.length, 1, 'sent over /v2');
-  assert.deepEqual([last.v2Full[0].mode, last.v2Full[0].depth], ['abyss', 1]);
-  assert.equal(last.v2Full[0].score, abyssScore({ depth: 1, time: f.net.v2runs[0].time }), 'its score: depth × 10.000 + seconds');
+  assert.deepEqual([last.v2Full[0].mode, last.v2Full[0].depth], ['abyss', 2]);
+  assert.equal(last.v2Full[0].score, abyssScore({ depth: 2, time: f.net.v2runs[0].time }), 'its score: depth × 10.000 + seconds');
   assert.equal(last.scorePosts, 0, 'never over v1');
   assert.deepEqual(v1Runs(f.storage), []);
   assert.ok(last.toasts.includes('Platz 3 im Abgrund'), 'the ABGRUND board’s rank toast');
   assert.ok(!last.toasts.some((x) => x.startsWith('Neuer Rang')), 'no ALLZEIT toast');
+});
+
+test('abyss (2.3 C): an honest wage is kept × retention – a death after the first warden keeps 30 % of 225, far under the bound', () => {
+  const f = abyss({ storage: store(player()), steps: ['tile', 'start', 'wait:500', 'jump', 'jump', 'jump', 'jump', 'cheat:killAll', 'wait:300', 'jump', 'wait:500', 'cheat:killAll', 'wait:1500', 'pick:none', 'die'] });
+  const died = lastLook(f);
+  const sum = died.end.summary;
+  const wage = 5 * WAGE.depth + WAGE.warden;
+  assert.equal(wage, 225, 'an exit after warden 1 would bank 225 (2.3-BDC-brief §2)');
+  assert.deepEqual([sum.abyss, sum.abyssBosses, sum.abyssWage, sum.credits, sum.abyssPacts], [6, 1, wage, wage, []], 'the wage is the run’s only credit source');
+  const kept = Math.floor((wage * Math.round(sum.retention * 100)) / 100);
+  assert.ok(kept < abyssKeepMax({ abyss: 6, abyssBosses: 1 }), 'under the bound');
+  assert.equal(died.end.reward.credits, kept, 'the death keeps wage × retention');
+  assert.equal(died.ui.results.abyss.wageText, 'Lohn 225');
 });
 
 test('abyss (2.2 A, QA N3): an abyss run that does not improve the ABGRUND board brings no rank toast – „Platz n im Abgrund" only for a new best', () => {
@@ -250,7 +280,7 @@ test('abyss (2.2 A): a resumed abyss snapshot stays an abyss run – the pause n
   assert.equal(back.scene, 'run');
   assert.equal(back.run.runId, rec.runId, 'the kept run is on screen');
   assert.equal(back.abyss.depth, 1, 'still an abyss run');
-  assert.deepEqual(back.ui.pause.abyss, { depth: 1, warden: false, best: 0 }, 'its pause names the depth');
+  assert.deepEqual(back.ui.pause.abyss, { depth: 1, warden: false, best: 0, wageText: 'Lohn 0', pacts: [] }, 'its pause names the depth (2.3: and the wage so far)');
   assert.equal(resumed.chip.label, 'TIEFE 1');
   assert.equal(died.end.summary.abyss, 1);
   assert.deepEqual(f.net.v2runs.map((x) => [x.runId, x.mode]), [[rec.runId, 'abyss']], 'over /v2 as an abyss run');
@@ -308,7 +338,9 @@ test('abyss (2.2 A, QA N2): a pause while the depth boss lives names the warden 
   const f = abyss({ storage: store(player()), steps: ['tile', 'start', 'wait:500', 'jump', 'jump', 'jump', 'jump', 'cheat:killAll', 'wait:300', 'jump', 'wait:300', 'pause'] });
   const paused = lastLook(f);
   assert.equal(paused.abyss.gate, 1, 'the gate of block 1 is open');
-  assert.deepEqual(paused.ui.pause, { abyss: { depth: 5, warden: true, best: 0 }, restart: true }, 'the pause: depth 5 and WÄCHTER');
+  // 2.3 C: five depths ended on the way (the last one as its gate opened) – 5 × 25
+  assert.deepEqual(paused.ui.pause, { abyss: { depth: 5, warden: true, best: 0, wageText: abyssWageText(5 * WAGE.depth, 0), pacts: [] }, restart: true }, 'the pause: depth 5 and WÄCHTER, the wage so far');
+  assert.equal(paused.ui.pause.abyss.wageText, 'Lohn 125');
 });
 
 test('abyss (2.2 A, lead): outside the abyss a boss banner keeps its own kicker – the warden’s warning line is the abyss’s alone', () => {
@@ -514,9 +546,31 @@ test('abyss (2.2 A): the normalizers of the abyss models drop garbage and keep t
   const card = M.normAbyssResult({ depth: 7, best: 3, next: 5, isBest: false, isBestText: 'Neue beste Tiefe!', capHit: false, capText: 'x', cap: 600, frame: 'bronze' });
   assert.equal(card.best, 7, 'never below the run’s own depth');
   assert.deepEqual([card.next, card.nextText], [null, ''], 'a next title above the best only');
-  assert.deepEqual([card.isBestText, card.capText, card.frame], ['', '', 'bronze']);
+  assert.deepEqual([card.isBestText, card.frame], ['', 'bronze']);
+  // 2.3 C: the cap is gone from the card (a stale model’s cap fields are dropped) – the wage line and the pacts’ marks instead
+  for (const k of ['capHit', 'capText', 'cap']) assert.ok(!(k in card), `no ${k} on the card`);
+  assert.deepEqual([card.wage, card.wageText, card.pacts], [0, '', []], 'no wage, no pact: empty, never missing');
+  const marks = json(pactMarks(['glass', 'rush']));
+  assert.equal(marks.length, 2, 'meta/abyss.js pactMarks knows the pacts');
+  const paid = M.normAbyssResult({ depth: 11, wage: 450, wageText: abyssWageText(450, 2), pacts: [...marks, marks[0], null, { id: 'no id!' }, 7] });
+  assert.equal(paid.wage, 450);
+  assert.equal(paid.wageText.replace(/\u00a0/g, ' '), 'Lohn 450 · 2 Pakte +40 %', 'the wage line (no-break spaces on screen)');
+  assert.deepEqual(paid.pacts, marks, 'the marks as main.js hands them: each pact once, junk dropped');
+  for (const bad of [-5, NaN, Infinity, null, undefined, {}, 'viel']) assert.equal(M.normAbyssResult({ depth: 3, wage: bad }).wage, 0, `wage ${String(bad)}: a whole number ≥ 0 or nothing`);
+  assert.equal(M.normAbyssResult({ depth: 3, wage: 449.9 }).wage, 449, 'never rounded up');
   assert.equal(M.normAbyssPause({ depth: 0 }), null);
-  assert.deepEqual(M.normAbyssPause({ depth: 4, warden: 1, best: 9 }), { depth: 4, warden: false, best: 9 });
+  assert.deepEqual(M.normAbyssPause({ depth: 4, warden: 1, best: 9 }), { depth: 4, warden: false, best: 9, wageText: '', pacts: [] });
+  assert.deepEqual(M.normAbyssPause({ depth: 4, warden: true, best: 9, wageText: 'Lohn 100', pacts: marks }), { depth: 4, warden: true, best: 9, wageText: 'Lohn 100', pacts: marks }, 'the pause: the wage so far and the pacts');
+  // 2.3 D: the pact dialog’s model – a card per valid pact (1–3, each once), no dialog without one
+  for (const bad of [null, {}, { cards: [] }, { cards: [null, { id: '' }, 7] }, { cards: 'glass' }]) assert.equal(M.normPact(bad), null, JSON.stringify(bad));
+  const P = CONFIG.abyss.pacts;
+  const cardOf = (id) => ({ id, name: P[id].name, bad: P[id].bad, good: P[id].good, wage: '+20 % Lohn', icon: P[id].icon, color: P[id].color });
+  const pact = M.normPact({ kicker: 'PAKT DES ABGRUNDS', title: 'Ein Pakt für die Tiefe?', note: 'x', cards: [cardOf('glass'), cardOf('glass'), null, cardOf('rush')], noneText: 'Kein Pakt', wageText: 'Lohn 225', taken: [marks[1], 'junk'] });
+  assert.deepEqual(pact.cards.map((c) => c.id), ['glass', 'rush'], 'each offered pact once, junk dropped');
+  assert.deepEqual([pact.cards[0].name, pact.cards[0].icon, pact.cards[0].color], [P.glass.name, P.glass.icon, P.glass.color], 'the pact’s own name, icon and colour reach the screen');
+  assert.equal(pact.cards[0].wage.replace(/\u00a0/g, ' '), '+20 % Lohn');
+  assert.deepEqual([pact.kicker, pact.noneText, pact.wageText, pact.taken], ['PAKT DES ABGRUNDS', 'Kein Pakt', 'Lohn 225', [marks[1]]]);
+  assert.equal(M.normPact({ cards: [cardOf('glass'), cardOf('rush'), cardOf('silence'), cardOf('gravity')] }).cards.length, 3, 'three cards at most');
   assert.equal(M.normAbyssRow(null), null);
   assert.equal(M.normAbyssRow({ depth: 0, time: 5 }), null);
   assert.deepEqual(M.normAbyssRow({ depth: 14, time: 1880, frame: 'silver' }), { depth: 14, time: 1880, timeText: '31:20', frame: 'silver' });

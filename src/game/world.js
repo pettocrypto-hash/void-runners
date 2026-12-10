@@ -13,10 +13,11 @@ import { updateWeapons } from './weapons.js';
 import { addWeapon, checkLevelUp, checkChest } from './upgrades.js';
 import { BOSS_TYPES, createBossState, updateBosses } from './bosses.js';
 import { checkPortal, firstPortalAt, updateExtraction } from './extraction.js';
-import { createHazardPool, createStorm, updateHazards, updateStorm } from './hazards.js';
+import { createHazardPool, createStorm, updateCracks, updateHazards, updateStorm } from './hazards.js';
 import { createAbilities, updateAbilities } from './abilities.js';
 import { buildRules, buildWeekRules, weekOf, weekPay } from './rules.js';
 import { ABYSS_ZONE, createAbyss, updateAbyss } from './abyss.js';
+import { checkPact } from './pacts.js';
 
 /**
  * 2.1: the highest heat a run in `zone` plays at (zone.heatMax, never above CONFIG.heat.max; a zone without one:
@@ -101,15 +102,13 @@ function weekBossPay(mods, zoneIndex, payZone) {
 }
 
 /**
- * 2.2 A: world.mods of an abyss run – ION-STURM at heat 0, as a normal run there, but every credit banked ×
- * CONFIG.abyss.pay (mods.pay, as the daily's and the weekly's pay; A1 measurement: the first block alone paid half a
- * shop 0.82 × zone 4 a minute). A pay outside (0, 1] counts as 1 – never more than a normal run. createWorld uses it,
- * snapshot.js checks a restored abyss run against it.
+ * 2.2 A: world.mods of an abyss run – ION-STURM at heat 0, as a normal run there. 2.3 C: mods.pay 1 – the abyss pays
+ * its fixed wage (CONFIG.abyss.wage) and nothing else, so no pay factor (2.2's CONFIG.abyss.pay is gone). createWorld
+ * uses it, snapshot.js checks a restored abyss run against it.
  */
 export function abyssMods() {
   const m = heatMods(CONFIG.zones[ABYSS_ZONE], ABYSS_ZONE, 0, false);
-  const pay = +CONFIG.abyss.pay;
-  m.pay = Number.isFinite(pay) && pay > 0 && pay <= 1 ? pay : 1;
+  m.pay = 1;
   return m;
 }
 
@@ -232,7 +231,9 @@ export function createWorld(opts = {}) {
     rngEvents: rng.fork('events'), // scripted events: director events, portal and boss spawns (fixed draws)
     rngBoss: rng.fork('boss'), // boss attack details (play-dependent)
     rngStorm: rng.fork('storm'), // 2.0: the zone's lightning (fixed draws per volley; a fork never advances rng)
-    rngAbyss: abyss ? rng.fork('abyss') : null, // 2.2 A: the depth bosses' and mini-bosses' spots (bosses.js)
+    // 2.2 A: the depth bosses' and mini-bosses' spots (bosses.js); 2.3: the pacts offered (pacts.js), the elite packs'
+    // spots (spawner.js) and the cracks (hazards.js)
+    rngAbyss: abyss ? rng.fork('abyss') : null,
     runId: opts.runId ?? null,
     time: 0,
     tick: 0,
@@ -386,6 +387,7 @@ export function stepWorld(world, dt, input) {
   if (world.abyss !== null) updateAbyss(world, dt); // 2.2 A: the abyss clock – what comes due spawns in updateBosses
   updateBosses(world, dt);
   updateStorm(world, dt);
+  if (world.abyss !== null) updateCracks(world, dt); // 2.3 B: the cracks in the ground (loads.cracks)
   updateHazards(world, dt);
   updateExtraction(world, dt);
   updateCombo(world, dt);
@@ -394,19 +396,21 @@ export function stepWorld(world, dt, input) {
   world.enemyBullets.sweep();
   world.pickups.sweep();
   world.hazards.sweep();
-  // death (or automatic revive) first, then the portal decision, then chests before level-ups
+  // death (or automatic revive) first, then the portal decision, then the abyss's pacts (2.3 D: state 'pact'), then
+  // chests before level-ups
   if (checkDeath(world)) return;
   if (checkPortal(world)) return;
+  if (world.abyss !== null && checkPact(world)) return;
   if (!checkChest(world)) checkLevelUp(world);
 }
 
 /**
- * 'playing' | 'levelup' | 'portal' → 'dead' ("RUN AUFGEBEN" counts as a death; never auto-revived).
+ * 'playing' | 'levelup' | 'portal' | 'pact' (2.3 D) → 'dead' ("RUN AUFGEBEN" counts as a death; never auto-revived).
  * Returns false in any other state.
  */
 export function abandonRun(world) {
   const s = world.state;
-  if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return false;
+  if (s !== 'playing' && s !== 'levelup' && s !== 'portal' && s !== 'pact') return false;
   const p = world.player;
   world.abandoned = true;
   p.hp = 0;
@@ -447,10 +451,11 @@ function deathContext(world) {
  * 2.2 relics: + relic (the CONFIG.relics id) – only when one was worn: the daily replay compares the whole summary.
  * 2.2 C: + weekly (the week, 'YYYY-MM-DD') and mutators (their ids, a copy) – only in a weekly run, which has no relic
  *   (its world.rules are the mutators' – summary.relic would name 'week:…').
- * 2.2 A: + abyss (the depth reached, ≥ 1), abyssBosses (depth bosses killed), abyssCap (true: the credit cap was
- *   reached) and abyssDev (only when true: a test run – started as one or a debug cheat ran on it, cheats.js; never
- *   online) – only in an abyss run, which has neither a relic nor a week. zoneIndex is 3 and heat 0 there; bossKilled /
- *   zoneCleared hold from the first depth boss.
+ * 2.2 A: + abyss (the depth reached, ≥ 1), abyssBosses (depth bosses killed), abyssCap and abyssDev (only when true:
+ *   a test run – started as one or a debug cheat ran on it, cheats.js; never online) – only in an abyss run, which has
+ *   neither a relic nor a week. zoneIndex is 3 and heat 0 there; bossKilled / zoneCleared hold from the first depth boss.
+ *   2.3 C: abyssCap is always false (no cap any more) – it stays as one of the abyss markers (meta/abyss.js
+ *   ABYSS_MARKERS); + abyssWage (the credits banked as the wage) and 2.3 D abyssPacts (the pact ids taken, in order).
  */
 export function getRunSummary(world) {
   const outcome = world.state === 'extracted' ? 'extracted' : 'dead';
@@ -507,7 +512,9 @@ export function getRunSummary(world) {
   if (ab) {
     out.abyss = ab.depth;
     out.abyssBosses = ab.bosses;
-    out.abyssCap = ab.capHit === true;
+    out.abyssCap = false; // 2.3 C: no cap any more – the marker stays (meta/abyss.js ABYSS_MARKERS)
+    out.abyssWage = ab.wage;
+    out.abyssPacts = ab.pacts.slice();
     if (ab.dev === true) out.abyssDev = true;
   }
   return out;

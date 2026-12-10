@@ -4,14 +4,14 @@
 // Chests take precedence over pending level-ups.
 // 2.2 relics (world.rules, game/rules.js): Eine Waffe keeps the run to its start weapon (weaponSlots), raises it by
 // weaponSteps levels per level-up card (chests keep theirs) and deals no credit filler (creditFill).
-// 2.2 A (DER ABGRUND): a credit card banks through abyss.bankCredits and shows what it can still bank; at the abyss's
-// credit cap no credit filler is dealt.
+// 2.2 A (DER ABGRUND): a credit card banks through abyss.bankCredits. 2.3 C: the abyss pays its wage only – no credit
+// filler there; 2.3 B/D: its heal card says what it heals (the heal load, Blutdurst: nothing).
 import { CONFIG } from '../config.js';
 import { NUM, t } from '../core/i18n.js';
 import { createWeapon, refreshWeapon } from './weapons.js';
 import { recomputeStats } from './stats.js';
 import { healPlayer } from './player.js';
-import { abyssCapped, bankCredits, creditRoom } from './abyss.js';
+import { abyssHealMul, bankCredits } from './abyss.js';
 
 const RARITY_BY_LEVEL = ['common', 'common', 'common', 'common', 'rare', 'epic'];
 const RARITY_UP = { common: 'rare', rare: 'epic', epic: 'epic', legendary: 'legendary' };
@@ -98,9 +98,9 @@ function evolutionCard(w) {
   };
 }
 
-function healCard() {
+function healCard(world) {
   const pct = Math.round(CONFIG.run.healCard * 100);
-  return {
+  const card = {
     kind: 'heal',
     id: 'heal',
     level: 0,
@@ -111,13 +111,20 @@ function healCard() {
     color: CONFIG.colors.heal,
     rarity: 'common',
   };
+  if (world.abyss) {
+    // 2.3 B/D: what it really heals there (healPlayer × abyssHealMul) – the card's text and its HP chip (ui/data.js
+    // reads share); every other run's card is the same object as before
+    const share = CONFIG.run.healCard * abyssHealMul(world);
+    card.share = share;
+    if (share > 0) card.desc = t('Stellt {0} % deiner HP wieder her.', Math.round(share * 100));
+    else card.desc = t('Heilt nichts – Blutdurst.');
+  }
+  return card;
 }
 
 function creditsCard(world, mul = 1) {
   // 2.1.2: × mods.pay – the card shows what it banks (the daily banks less than it drops)
-  let v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (world.mods.pay ?? 1));
-  // 2.2 A: … and in the abyss no more than it can still bank (its credit cap)
-  if (world.abyss) v = Math.min(v, Math.floor(creditRoom(world)));
+  const v = Math.round(CONFIG.run.creditsCard * mul * world.stats.creditGain * world.mods.credits * (world.mods.cache ?? 1) * (world.mods.pay ?? 1));
   return {
     kind: 'credits',
     id: 'credits',
@@ -346,11 +353,11 @@ function dealOffer(world, avoid, chest) {
     weights.splice(pick, 1);
     if (stale !== null) stale.splice(pick, 1);
   }
-  if (choices.length < n) choices.push(healCard());
+  if (choices.length < n) choices.push(healCard(world));
   // 2.2 relics (Eine Waffe): one weapon completes the build ~20 levels early – a credit filler on every later level
   // would be a hidden credit bonus (rules.creditFill false: the heal card alone)
-  // 2.2 A: … and none at the abyss's credit cap (a card it could not pay: not a whole credit left)
-  if (choices.length < n && !(world.rules && world.rules.creditFill === false) && !(abyssCapped(world) || creditRoom(world) < 1)) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
+  // 2.3 C: … and never in the abyss (it pays its wage only)
+  if (choices.length < n && !(world.rules && world.rules.creditFill === false) && !world.abyss) choices.push(creditsCard(world, chest ? CONFIG.chest.creditsMul : 1));
   world.levelChoices = choices;
   return choices;
 }
@@ -408,7 +415,9 @@ export function applyCard(world, card) {
       healPlayer(world, world.player.maxHp * CONFIG.run.healCard);
       break;
     case 'credits':
-      bankCredits(world, card.value || 0); // 2.2 A: the abyss banks up to its cap
+      // 2.2 A: the one bank path. 2.3 C: the abyss pays its wage only – it deals no credit card (dealOffer), and one
+      // that is offered all the same (a forged snapshot's offer) banks nothing
+      if (!world.abyss) bankCredits(world, card.value || 0);
       break;
     default:
       break;

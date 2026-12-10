@@ -218,5 +218,8 @@ export default {
   'Gefallen in Tiefe {0}': 'Fell at depth {0}',
   'Nächster Titel bei Tiefe {0}': 'Next title at depth {0}',
   'DER ABGRUND ist offen': 'THE ABYSS is open',
-  'Credit-Grenze erreicht ({0})': 'Credit limit reached ({0})',
+  // 2.3 C: the abyss's wage on the results card and in the pause ({0} pacts taken, {1} their extra wage in %)
+  'Lohn {0}': 'Wage {0}',
+  '1 Pakt +{0} %': '1 pact +{0}%',
+  '{0} Pakte +{1} %': '{0} pacts +{1}%',
 };

@@ -5,6 +5,7 @@ import { TAU } from '../core/math.js';
 import { dropLoot } from './pickups.js';
 import { spawnEnemy } from './enemies.js';
 import { bossKilled } from './bosses.js';
+import { abyssKillHeal } from './abyss.js';
 
 /** Result of the last damageEnemy() call: true when it was a critical hit. */
 export const lastHit = { crit: false, killed: false, dealt: 0 };
@@ -85,6 +86,12 @@ export function killEnemy(world, e, allowSplit = true) {
   if (combo.count > combo.best) combo.best = combo.count;
   if (e.boss > 0) bossKilled(world, e);
   else dropLoot(world, e);
+  if (world.abyss) {
+    // 2.3 D (Blutdurst): every kill heals a share of the max HP – its only heal (× the heal load from its depth on)
+    const k = abyssKillHeal(world);
+    const p = world.player;
+    if (k > 0 && p.alive && p.hp > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * k);
+  }
   const flags = (e.elite ? 1 : 0) | (e.boss === 1 ? 2 : 0) | (e.boss === 2 ? 4 : 0);
   world.events.emit('kill', e.x, e.y, e.r, flags, 0, e.color);
 

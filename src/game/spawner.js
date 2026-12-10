@@ -7,6 +7,7 @@
 import { CONFIG } from '../config.js';
 import { TAU } from '../core/math.js';
 import { spawnEnemy, DASH_APPROACH } from './enemies.js';
+import { abyssLoad, abyssSpawnScale } from './abyss.js';
 
 const TYPES = Object.keys(CONFIG.enemies);
 const spot = { x: 0, y: 0 };
@@ -94,13 +95,19 @@ export function updateDirectorValues(world) {
   // group, so the same groups of the same types come, just more of them elite
   const R = world.rules;
   if (R && R.eliteMul > 1) d.eliteChance *= R.eliteMul;
+  // 2.3 B: the abyss's elite load the same way (from loads.elite.from on)
+  if (ab !== null) {
+    const L = abyssLoad(world, 'elite');
+    if (L !== null) d.eliteChance *= L.mul;
+  }
 }
 
 /**
  * Writes a spawn point just outside the simulation frame (centred on the player) into `out`.
- * angle = direction from the player; the point lies on the frame rectangle + margin.
+ * angle = direction from the player; the point lies on the frame rectangle + margin. 2.3 B: `scale` × that distance
+ * (the abyss's dark load: closer, out of the black); without it, or 1, the point of before.
  */
-export function spawnPointAt(world, angle, extra, out) {
+export function spawnPointAt(world, angle, extra, out, scale) {
   const p = world.player;
   const hw = world.frame.spawnHW + CONFIG.spawner.margin + extra;
   const hh = world.frame.spawnHH + CONFIG.spawner.margin + extra;
@@ -108,7 +115,8 @@ export function spawnPointAt(world, angle, extra, out) {
   const s = Math.sin(angle);
   const tx = Math.abs(c) > 1e-6 ? hw / Math.abs(c) : Infinity;
   const ty = Math.abs(s) > 1e-6 ? hh / Math.abs(s) : Infinity;
-  const t = tx < ty ? tx : ty;
+  let t = tx < ty ? tx : ty;
+  if (scale !== undefined && scale !== 1) t *= scale;
   out.x = p.x + c * t;
   out.y = p.y + s * t;
   return out;
@@ -142,7 +150,7 @@ function spawnGroup(world, type) {
   const c = CONFIG.enemies[type];
   const g = rng.next();
   const n = c.group ? c.group[0] + Math.floor(g * (c.group[1] - c.group[0] + 1)) : 1;
-  spawnPointAt(world, randomSpawnAngle(world, rng), 0, spot);
+  spawnPointAt(world, randomSpawnAngle(world, rng), 0, spot, abyssSpawnScale(world)); // 2.3 B: the dark load
   const elite = rollElite(world);
   const scatter = world.rngAI;
   for (let i = 0; i < n; i++) {
@@ -156,10 +164,10 @@ function spawnGroup(world, type) {
 /**
  * Spawns a scripted event: 'ring' (circle around the player), 'swarm' (pack from one side), 'elite'.
  * Placement draws come from rngEvents with a fixed count per event; the swarm's member scatter can
- * stop early (pool full), so it comes from rngAI.
+ * stop early (pool full), so it comes from rngAI. 2.3 B: `rng` another stream for the placement (the abyss's
+ * elite packs: world.rngAbyss), rngEvents without it.
  */
-export function spawnEvent(world, ev) {
-  const rng = world.rngEvents;
+export function spawnEvent(world, ev, rng = world.rngEvents) {
   const p = world.player;
   const n = ev.count || 1;
   const swap = world.zone.eventTypes; // 2.0: the zone's own types for the scripted events
@@ -173,7 +181,7 @@ export function spawnEvent(world, ev) {
       if (spawnEnemy(world, type, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, false, false, null) === null) break;
     }
   } else if (ev.kind === 'swarm') {
-    spawnPointAt(world, randomSpawnAngle(world, rng), 30, spot);
+    spawnPointAt(world, randomSpawnAngle(world, rng), 30, spot, abyssSpawnScale(world)); // 2.3 B: the dark load
     const scatter = world.rngAI;
     for (let i = 0; i < n; i++) {
       const a = scatter.angle();
@@ -212,6 +220,19 @@ function recycleFarEnemies(world) {
   }
 }
 
+/**
+ * 2.3 B: the elite pack at the start of an abyss depth from loads.elite.from on (world.abyss.packDue, set by the new
+ * depth): loads.elite.pack elites of the type in turn (loads.elite.types by depth) from just outside the frame, like a
+ * scripted elite event, placed from world.rngAbyss.
+ */
+function spawnAbyssPack(world) {
+  const ab = world.abyss;
+  ab.packDue = false;
+  const L = CONFIG.abyss.loads.elite;
+  const type = L.types[Math.max(0, ab.depth - L.from) % L.types.length];
+  spawnEvent(world, { kind: 'elite', type, count: L.pack }, world.rngAbyss);
+}
+
 export function updateSpawner(world, dt) {
   const d = world.director;
   updateDirectorValues(world);
@@ -221,6 +242,7 @@ export function updateSpawner(world, dt) {
     spawnEvent(world, evs[d.eventIdx]);
     d.eventIdx++;
   }
+  if (world.abyss && world.abyss.packDue) spawnAbyssPack(world);
 
   d.acc += d.rate * dt;
   if (d.acc > CONFIG.spawner.maxBacklog) d.acc = CONFIG.spawner.maxBacklog;

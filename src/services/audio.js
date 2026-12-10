@@ -34,11 +34,13 @@
 //   audio.setIntensity(0..1)           // combat intensity: music layers and brightness
 //   audio.cue(name, arg?, delay?)      // 2.3 A: DER ABGRUND's cues main.js times from the run's state:
 //                                      // 'abyssAlarm' (the warden is near), 'abyssSuck' (the darkness
-//                                      // closes in), 'heartbeat' (arg = urgency 0..1, one lub-dub per call)
+//                                      // closes in), 'heartbeat' (arg = urgency 0..1, one lub-dub per call),
+//                                      // 2.3 D 'abyssPact' (the pact dialog opens: a short dark chord)
 //                                      // – its events play on their own: 'abyssDepth' (the fall's
-//                                      // rumble), 'abyssGate' (the warden's roar)
+//                                      // rumble), 'abyssGate' (the warden's roar), 2.3 B 'wardenRage' (an
+//                                      // enraged warden's snarl), 'abyssCrack' (a crack tearing open)
 //   audio.setMusicDepth(0..1 | null)   // 2.3 A: the depth through an abyss block on any song: a low-pass
-//                                      // opens from ~900 Hz, the bass lifts a little; null: open again
+//                                      // opens from ~1800 Hz, the bass lifts a little; null: open again
 //   audio.setMusicEnabled(on); audio.setSfxEnabled(on)
 //   audio.setMusicVolume(0..1); audio.setSfxVolume(0..1)   // 2.0 Phase 7: the settings sliders
 //                                      // (perceptual: gain = v², 0.5 ≈ −12 dB); also options.settings
@@ -110,14 +112,17 @@ const LEVEL_DB = {
   // 2.3 A: DER ABGRUND's own sounds – set by ear from the neighbours they sound with (the fall like a boss kill, the
   // alarm like portalWarn, the roar like bossPhase, the heartbeat under the combat bed), not yet measured in the lab
   abyssDepth: 2, abyssAlarm: 9, wardenRoar: 3, heartbeat: 2, abyssSuck: 6,
+  // 2.3 B/D: the warden's rage like its roar, a crack under the strikes' warning, the pact's chord like a UI moment
+  wardenRage: 3, abyssCrack: 12, abyssPact: 8,
 };
 // 2.3 A: the abyss's cues main.js times from the run's state (cue()), and their gaps (s)
-const CUE_GAP = { abyssAlarm: 2.5, abyssSuck: 1.5, heartbeat: 0.3 };
+const CUE_GAP = { abyssAlarm: 2.5, abyssSuck: 1.5, heartbeat: 0.3, abyssPact: 1 }; // 2.3 D: + the pact dialog
 // 2.3 A: the music's depth (setMusicDepth): a low-pass opening from DEPTH_LP[0] Hz at a block's start to DEPTH_LP[1]
+// (2.3 A review: 900 Hz muffled the songs too much at a block's start – 1800)
 // at its end (exponential, x^DEPTH_CURVE: the first depth is the dull one), a low shelf at DEPTH_SHELF Hz lifting the
 // bass DEPTH_BASS[0] → [1] dB; DEPTH_TC the glide (s). Outside the abyss both are open (a low-pass at Nyquist and a
 // shelf at 0 dB pass every song untouched).
-const DEPTH_LP = [900, 16000];
+const DEPTH_LP = [1800, 16000];
 const DEPTH_CURVE = 0.6;
 const DEPTH_SHELF = 160;
 const DEPTH_BASS = [1.5, 4];
@@ -935,6 +940,30 @@ export function createAudio(options = {}) {
       tone(t + gap, 'triangle', 110, 80, 0.15, 0.07 * v, { attack: 0.005, filter: 'lowpass', ff0: 1200 });
       noise(t + gap, 0.05, 0.035 * v, { type: 'bandpass', f0: 800, q: 1.4 });
     },
+    wardenRage(t) {
+      // 2.3 B: the warden enrages – its roar's snarl climbing (detuned saws rising against each other), a hiss of noise
+      // tearing upward and a hard thud: angrier, not deeper
+      tone(t, 'sawtooth', 70, 140, 0.9, 0.11, { attack: 0.04, detune: -30, filter: 'lowpass', ff0: 700, ff1: 2600, send: 0.35 });
+      tone(t, 'sawtooth', 72, 146, 0.9, 0.11, { attack: 0.04, detune: 34, filter: 'lowpass', ff0: 700, ff1: 2600, send: 0.35 });
+      tone(t + 0.05, 'square', 150, 300, 0.7, 0.05, { attack: 0.05, filter: 'bandpass', ff0: 900, ff1: 2200, q: 2.4 });
+      noise(t, 0.8, 0.12, { type: 'bandpass', f0: 500, f1: 4200, q: 1.5, attack: 0.1, send: 0.3 });
+      tone(t, 'sine', 60, 32, 0.6, 0.24, { attack: 0.01 });
+    },
+    abyssCrack(t) {
+      // 2.3 B: a crack tears the ground open: a dry splintering burst of noise, a short saw groan sinking and a knock
+      noise(t, 0.35, 0.09, { type: 'bandpass', f0: 2600, f1: 700, q: 2, send: 0.25 });
+      tone(t, 'sawtooth', 210, 90, 0.4, 0.05, { filter: 'lowpass', ff0: 1600, ff1: 400, send: 0.25 });
+      tone(t, 'sine', 90, 45, 0.25, 0.12);
+    },
+    abyssPact(t) {
+      // 2.3 D: the pact dialog opens – a low minor chord swelling out of a hiss, a bell-like tritone above it
+      const n = [45, 48, 52];
+      for (let i = 0; i < n.length; i++) tone(t + i * 0.03, 'sawtooth', mtof(n[i]), mtof(n[i]), 1.1, 0.035, { attack: 0.25, filter: 'lowpass', ff0: 700, ff1: 1500, send: 0.5 });
+      tone(t + 0.12, 'sine', mtof(81), mtof(81), 0.9, 0.025, { send: 0.6 });
+      tone(t + 0.12, 'sine', mtof(87), mtof(87), 0.9, 0.018, { send: 0.6 });
+      noise(t, 0.6, 0.04, { type: 'lowpass', f0: 1200, f1: 300, attack: 0.3, send: 0.4 });
+      tone(t, 'sine', 55, 40, 0.8, 0.14, { attack: 0.08 });
+    },
     abyssSuck(t) {
       // the darkness closes in: a reversed swell (noise and a rising saw swelling up), cut off by a thud
       noise(t, 1, 0.1, { type: 'bandpass', f0: 300, f1: 3800, q: 1.6, attack: 0.92, send: 0.5 });
@@ -1119,6 +1148,8 @@ export function createAudio(options = {}) {
     let bossMine = false; // 2.0 QA: a PHALANX mine went off
     let abyssFall = false; // 2.3 A: a new depth
     let abyssRoar = false; // 2.3 A: a warden comes in
+    let abyssRage = false; // 2.3 B: a warden enrages
+    let abyssCrack = false; // 2.3 B: a crack tears open
     for (let i = 0; i < n; i++) {
       const e = items[i];
       switch (e.type) {
@@ -1284,6 +1315,12 @@ export function createAudio(options = {}) {
         case 'abyssGate':
           abyssRoar = true;
           break;
+        case 'wardenRage':
+          abyssRage = true;
+          break;
+        case 'abyssCrack':
+          abyssCrack = true;
+          break;
         default:
           break;
       }
@@ -1299,6 +1336,11 @@ export function createAudio(options = {}) {
       fire('wardenRoar', t + 0.45);
       dip(0.5, 1.6);
     }
+    if (abyssRage && gate('wardenRage', 1, t)) {
+      fire('wardenRage', t);
+      dip(0.6, 1);
+    }
+    if (abyssCrack && gate('abyssCrack', 0.5, t)) fire('abyssCrack', t);
 
     // bosses and elites
     if (killFlags & 6) {

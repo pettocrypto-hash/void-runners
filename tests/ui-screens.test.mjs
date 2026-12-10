@@ -23,7 +23,9 @@
 //   in the footer is seen without scrolling at 640 / 740 / 800 × 360 on both tabs; WOCHE in two columns in landscape
 //   (behaviour: weekly-ui.test.mjs);
 // - 2.2 A DER ABGRUND: the fifth tile in the menu – before the first descent and at depth 14, chosen (behaviour, fits
-//   and colours: abyss-ui.test.mjs).
+//   and colours: abyss-ui.test.mjs);
+// - 2.3 D: the pact dialog after a warden, so its landscape rules aim at something (behaviour, fits and motion:
+//   pact-ui.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -46,6 +48,7 @@ const V = await import('../src/meta/views.js');
 const BP = await import('../src/meta/battlepass.js');
 const AC = await import('../src/meta/achievements.js');
 const CO = await import('../src/meta/collection.js');
+const ABY = await import('../src/meta/abyss.js');
 
 const CSS = loadCss();
 const NOW = Date.UTC(2026, 11, 3, 12);
@@ -136,6 +139,21 @@ const abyssProfile = (abyss, chosen = false) => {
 };
 const ABYSS_NEW = abyssProfile({ best: 0, time: 0, runs: 0, exits: 0 });
 const ABYSS_DEEP = abyssProfile({ best: 14, time: 1880, runs: 5, exits: 2 }, true);
+// 2.3 D: the pact dialog as main.js pactModel builds it – a pact with a good side and one without (Zeitdruck), the wage
+// so far and a pact taken before
+const pactCard = (id) => {
+  const p = CONFIG.abyss.pacts[id];
+  return { id, name: p.name, bad: p.bad, good: p.good, wage: t('+{0} % Lohn', Math.round(CONFIG.abyss.wage.pact * 100)), icon: p.icon, color: p.color };
+};
+const PACT = {
+  kicker: t('PAKT DES ABGRUNDS'),
+  title: t('Ein Pakt für die Tiefe?'),
+  note: t('Er gilt bis zum Ende des Runs. Jeder Pakt hebt deinen Lohn.'),
+  cards: ['stormfront', 'rush'].map(pactCard),
+  noneText: t('Kein Pakt'),
+  wageText: V.abyssWageText(270, 1),
+  taken: ABY.pactMarks(['glass']),
+};
 const relicResults = (ui) =>
   ui.showResults(RELIC_SUMMARY, { onRestart: noop, onMenu: noop, notes: NOTES, reward: { ...REWARD, relicsUnlocked: [V.relicMarkModel({ relic: 'solo' })] }, relic: V.relicMarkModel(RELIC_SUMMARY) });
 
@@ -188,6 +206,7 @@ function renderAll(landscape) {
   add((ui) => ui.showUpdate({ version: '2.3.0', current: '2.2.0', forced: false }, handlers())); // 2.2: the app's update prompt
   add((ui) => ui.showUpdate({ version: '2.3.0', current: '2.2.0', forced: true }, handlers()));
   add((ui) => ui.showPortal(PORTAL, { onExtract: noop, onContinue: noop }));
+  add((ui) => assert.equal(ui.showPact(PACT, { onPick: noop, onNone: noop }), true)); // 2.3 D: the pact after a warden
   add((ui) => ui.showRevive({ seconds: 5, noAds: false, hpPct: 0.5 }, { onAccept: noop, onDecline: noop }));
   dom.advance(0);
   return pages;

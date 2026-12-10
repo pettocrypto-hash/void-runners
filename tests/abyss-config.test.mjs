@@ -48,9 +48,10 @@ test('abyss config: the clock, the zone object with every field the game reads, 
   }
 });
 
-test('abyss config: the curve per depth, the depth bosses, the mini-bosses, the storm, the cap and the limits', () => {
+test('abyss config: the curve per depth, the depth bosses, the mini-bosses, the storm, the wage, the loads and the limits', () => {
   const c = A.curve;
-  assert.ok(Number.isInteger(c.after) && c.after >= 0);
+  // 2.3 tuning: the curve may start before depth 1 (after below 1: depth 1 carries 1 − after steps already)
+  assert.ok(Number.isInteger(c.after) && c.after >= -10 && c.after < A.block, 'curve.after');
   for (const k of ['hp', 'damage', 'rate', 'alive', 'speed']) assert.ok(c[k] >= 1, 'curve.' + k + ' never makes it easier');
   for (const k of ['rateMax', 'aliveMax', 'speedMax']) assert.ok(c[k] >= 1, 'curve.' + k);
   assert.ok(Number.isInteger(A.late.after) && A.late.after > c.after && A.late.hp >= 1 && A.late.damage >= 1);
@@ -63,13 +64,25 @@ test('abyss config: the curve per depth, the depth bosses, the mini-bosses, the 
   }
   assert.deepEqual(A.bosses, CONFIG.zones.map((z) => z.boss), 'the four zone bosses in their order');
   for (const k of ['hp', 'rate', 'damage']) assert.ok(A.boss[k] >= 0, 'boss.' + k);
+  assert.ok(A.boss.base > 0 && Number.isFinite(A.boss.base), 'boss.base: every warden’s HP');
   assert.ok(Number.isInteger(A.mini.repMax) && A.mini.repMax >= 0);
   assert.ok(Number.isInteger(A.stormFrom) && A.stormFrom > 1);
   assert.ok(CONFIG.zones[3].storm && typeof CONFIG.zones[3].storm === 'object', 'ION-STURM has the storm the abyss borrows');
-  // decision 2 of PLAN-2.2.md §6: never more than a strong zone-4 run at heat 0
-  assert.ok(Number.isInteger(A.creditCap) && A.creditCap > 0 && A.creditCap <= 1000, 'creditCap');
-  // … and every credit banked × pay (world.mods.pay): never more than zone 4 pays (A1 measurement: 0.7)
-  assert.ok(typeof A.pay === 'number' && A.pay > 0 && A.pay <= 1, 'pay');
+  // 2.3 C (the user's decision of 09.12.2026, PLAN-2.3.md): a fixed wage instead of coins – 25 a depth, 100 a warden,
+  // + 20 % a pact; the cap of 600 and the pay factor of 2.2 are gone (an exit after warden 1 / 2 / 4: 225 / 450 / 900)
+  assert.deepEqual(A.wage, { depth: 25, warden: 100, pact: 0.2 });
+  assert.deepEqual(['creditCap' in A, 'pay' in A], [false, false], 'no cap, no pay factor');
+  // 2.3 B: every load starts with a block and stays – the storm is one of them; a crack warns long enough to dodge
+  // (the fairness rule: ≥ 0.6 s); a warden rages sooner and harder than every other boss
+  for (const [k, l] of Object.entries(A.loads)) {
+    assert.ok(Number.isInteger(l.from) && l.from > A.block && (l.from - 1) % A.block === 0, 'loads.' + k + ' starts with a block after the first');
+  }
+  assert.equal((A.stormFrom - 1) % A.block, 0, 'the storm starts with a block');
+  assert.deepEqual(Object.keys(A.loadToasts).map(Number).sort((a, b) => a - b), [...new Set([A.stormFrom, ...Object.values(A.loads).map((l) => l.from)])].sort((a, b) => a - b), 'one toast line per depth where a load starts');
+  assert.ok(A.loads.cracks.warn >= 0.6 && A.loads.cracks.life > 0 && A.loads.cracks.every > A.loads.cracks.warn, 'cracks');
+  assert.ok(A.rage.after > 0 && A.rage.after <= CONFIG.bosses.enrageAfter && A.rage.mul >= CONFIG.bosses.enrageMul, 'rage');
+  // 2.3 D: six pacts, two offered after every warden
+  assert.deepEqual([A.pacts.offer, A.pacts.order.length], [2, 6]);
   // 2.3 A: its own songs by depth and the warden's; while one cannot play, main.js falls back to the 2.2 zone songs
   assert.deepEqual(A.music, ['abyss1', 'abyss2', 'abyss3']);
   assert.equal(A.wardenMusic, 'warden');

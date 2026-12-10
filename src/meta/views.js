@@ -26,7 +26,8 @@
 //                                 { id, name, icon, color } of the relic a run wore (results), null without one
 //   weeklyModel(profile, now) → WeeklyModel | null (2.2 C, shape below; null while the week has no plan row) ·
 //                                 weeklyResultModel(reward.weekly) → WeeklyResultModel | null (the results card)
-//   abyssResultModel(reward.abyss) → AbyssResultModel | null (2.2 A, the results card of an abyss run; shape below)
+//   abyssResultModel(reward.abyss) → AbyssResultModel | null (2.2 A, the results card of an abyss run; shape below) ·
+//                                 abyssWageText(wage, pacts) → 'Lohn 450 · 2 Pakte +40 %' (2.3: the card, the pause)
 //   dailyModel(profile, now) → DailyModel · missionsModel(profile, now) → { list, swapsLeft, … }
 //   loginModel(profile, now) = login.loginStatus
 //   upgradeEffectText(id, level) → string ('–' at level 0; the mining rig shows its rate at every
@@ -86,7 +87,8 @@
 // AbyssResultModel = { depth, depthText 'Tiefe 14', time, timeText '31:20', exited, headline 'Ausgestiegen in Tiefe 6' |
 //   'Gefallen in Tiefe 14', best, bestText 'Beste Tiefe 16', prevBest, isBest, isBestText 'Neue beste Tiefe!' | '',
 //   frame, frameText 'Kartenrahmen Gold' | '', title, titleText 'Titel „Schattenläufer“' | '', next, nextText
-//   'Nächster Titel bei Tiefe 20' | '', capHit, cap, capText 'Credit-Grenze erreicht (600)' | '' }   (2.2 A)
+//   'Nächster Titel bei Tiefe 20' | '', wage, wageText 'Lohn 450 · 2 Pakte +40 %', pacts [{ id, name, icon, color }] }
+//   (2.2 A; 2.3 C/D: the wage line and the pacts' marks in place of 2.2's credit cap)
 // RelicsModel = { selected: relicId | null, rows: [Row], info: [string, string] }   (2.2)
 //   rows[0] = { id: null, name 'Kein Relikt', desc, icon 'close', color, unlocked: true, selected } (no relic), then
 //   one per CONFIG.relics.order: { id, name, bad (the drawback), good (the advantage), icon, color, unlocked,
@@ -202,7 +204,7 @@ import { weeklyBest, weeklyBoard, weeklyInfo, weeklyStatus } from './weekly.js';
 import { weekPlan } from './weekplan.js';
 import { RELIC_LIMITS } from './ranking.js';
 import { RELIC_IDS, relicActiveIn, relicDef, relicMark, relicUnlocked, runRelicOf, selectedRelic, unlockedRelics } from './relics.js';
-import { abyssFrame, abyssFrameText, abyssNext, abyssTitle, abyssUnlocked, normAbyssBlock } from './abyss.js';
+import { abyssFrame, abyssFrameText, abyssNext, abyssTitle, abyssUnlocked, normAbyssBlock, pactMarks } from './abyss.js';
 import { boostFullUntil, offerDue } from './rewards.js';
 import {
   abilityCost,
@@ -1300,6 +1302,20 @@ function abyssMenu(p) {
   };
 }
 
+/**
+ * 2.3 C/D: the wage line of an abyss run – „Lohn 450“, with pacts „Lohn 450 · 1 Pakt +20 %“ / „… · 2 Pakte +40 %“ (each
+ * pact raises the wage by CONFIG.abyss.wage.pact). The results card and main.js's pause use it.
+ */
+export function abyssWageText(wage, pacts) {
+  const W = isObj(CONFIG.abyss) && isObj(CONFIG.abyss.wage) ? CONFIG.abyss.wage : {};
+  const step = finite(W.pact) && W.pact > 0 ? W.pact : 0;
+  const base = t('Lohn {0}', fmtInt(abyssWhole(wage)));
+  const n = Number.isInteger(pacts) && pacts > 0 ? pacts : 0;
+  if (n === 0) return base;
+  const pct = Math.round(step * n * 100);
+  return base + ' · ' + (n === 1 ? t('1 Pakt +{0} %', pct) : t('{0} Pakte +{1} %', n, pct));
+}
+
 /** The results card of an abyss run (progression.applyRunResult reward.abyss) – null for any other run. */
 export function abyssResultModel(ra) {
   if (!isObj(ra) || !Number.isInteger(ra.depth) || ra.depth < 1) return null;
@@ -1311,8 +1327,8 @@ export function abyssResultModel(ra) {
   const frame = typeof ra.frame === 'string' && ABYSS_FRAMES.has(ra.frame) ? ra.frame : '';
   const title = typeof ra.title === 'string' ? ra.title : '';
   const next = Number.isInteger(ra.next) && ra.next > best ? ra.next : null;
-  const capHit = ra.capHit === true;
-  const cap = abyssWhole(ra.cap);
+  const wage = abyssWhole(ra.wage);
+  const pacts = pactMarks(ra.pacts);
   return {
     depth,
     depthText: t('Tiefe {0}', depth),
@@ -1331,9 +1347,9 @@ export function abyssResultModel(ra) {
     titleText: title ? t('Titel „{0}“', title) : '',
     next,
     nextText: next !== null ? t('Nächster Titel bei Tiefe {0}', next) : '',
-    capHit,
-    cap,
-    capText: capHit ? t('Credit-Grenze erreicht ({0})', fmtInt(cap)) : '',
+    wage,
+    wageText: abyssWageText(wage, pacts.length),
+    pacts,
   };
 }
 

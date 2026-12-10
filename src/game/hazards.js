@@ -7,7 +7,7 @@
 //              (damagePlayer, i-frames apply) and every normal enemy (damageEnemy, never a boss);
 //              the flash stays `life` s. Event 'strike' (x, y, r, a = 1 when the player was hit).
 //   HZ_TRAIL   segment (x, y)–(x2, y2) of half width r: live after `warn` s for `life` s, hurts
-//              the player only.
+//              the player only. 2.3 B: style 2 = a crack in the abyss's ground (updateCracks; its own look).
 //   HZ_BEAM    spoke of a boss (slot / sid): from the boss centre `len` long at angle `a`, turning
 //              `w` rad/s; dim for `warn` s, then live for `life` s. Ends with its boss.
 //   HZ_EYE     storm eye centred on (x, y): after `warn` s its radius shrinks from r to r2 within
@@ -24,12 +24,13 @@ import { Pool, isLive } from '../core/pool.js';
 import { TAU } from '../core/math.js';
 import { damagePlayer } from './player.js';
 import { damageEnemy } from './combat.js';
-import { ABYSS_ZONE } from './abyss.js';
+import { ABYSS_ZONE, abyssLoad, pactHas, pactMul } from './abyss.js';
 
 export const HZ_STRIKE = 1;
 export const HZ_TRAIL = 2;
 export const HZ_BEAM = 3;
 export const HZ_EYE = 4;
+export const STYLE_CRACK = 2; // 2.3 B: a trail's look – a crack in the abyss's ground (renderer)
 
 const STRIKE_FLASH = 0.22; // s the strike stays visible after hitting
 const STRIKE_KB = 220; // knockback speed on enemies (outwards)
@@ -59,7 +60,7 @@ function hazardFactory() {
     slot: -1, // beam: boss slot index …
     sid: 0, // … and that boss's id (isLive)
     boss: false, // spawned by a boss (render tint, bot)
-    style: 0, // strike look: 0 lightning, 1 mine (2.0 PHALANX: no bolt, an explosion; event 'bossMine')
+    style: 0, // strike look: 0 lightning, 1 mine (2.0 PHALANX: no bolt, an explosion; event 'bossMine'); trail: 2 crack (2.3 B)
   };
 }
 
@@ -292,13 +293,16 @@ export function createStorm() {
  * attack frame: a warning is never hidden under the HUD.
  * 2.2 relics (Sturmfront, world.rules.stormZone): ION-STURM's storm in a zone without one of its own – never a
  * second storm. Its damage scales with the zone played (director, mods), and it hits the horde as in ION-STURM.
+ * 2.3 D: the abyss's pact Sturmfront (rules storm, strikes) – the storm from the moment it is taken, also before
+ * CONFIG.abyss.stormFrom, with strikes × its volley (rounded; the draws per volley grow with it: 2 per possible strike).
  */
 export function updateStorm(world, dt) {
   const R = world.rules;
   const from = R && R.stormZone >= 0 ? CONFIG.zones[R.stormZone] : null;
   // 2.2 A: DER ABGRUND – ION-STURM's storm from CONFIG.abyss.stormFrom on (world.abyss.stormOn), at full strength
   const ab = world.abyss || null;
-  const cfg = world.zone.storm || (from ? from.storm : null) || (ab !== null && ab.stormOn ? CONFIG.zones[ABYSS_ZONE].storm : null);
+  const on = ab !== null && (ab.stormOn || pactHas(world, 'storm'));
+  const cfg = world.zone.storm || (from ? from.storm : null) || (on ? CONFIG.zones[ABYSS_ZONE].storm : null);
   if (!cfg) return;
   const st = world.storm;
   if (st.next < 0) st.next = cfg.start;
@@ -309,8 +313,13 @@ export function updateStorm(world, dt) {
   st.volleys++;
   world.events.emit('stormWarn', world.player.x, world.player.y, 0, 0, 0, null);
   const rng = world.rngStorm;
-  const maxN = cfg.count[1];
-  const n = Math.max(1, Math.min(maxN, Math.round(cfg.count[0] + (cfg.count[1] - cfg.count[0]) * k)));
+  let maxN = cfg.count[1];
+  let n = Math.max(1, Math.min(maxN, Math.round(cfg.count[0] + (cfg.count[1] - cfg.count[0]) * k)));
+  const more = ab !== null ? pactMul(world, 'strikes') : 1;
+  if (more > 1) {
+    maxN = Math.ceil(maxN * more);
+    n = Math.min(maxN, Math.round(n * more));
+  }
   const d = world.director;
   const m = world.mods;
   const dmg = cfg.dmg * d.dmgMul * m.damage;
@@ -335,4 +344,61 @@ export function updateStorm(world, dt) {
     else if (oy < -up) oy = -up;
     spawnStrike(world, p.x + ox, p.y + oy, r, cfg.warn + i * 0.12, dmg, edmg, false);
   }
+}
+
+// --- 2.3 B: the abyss's cracks ---------------------------------------------------------------------------------------
+
+const crackSpot = { x: 0, y: 0 };
+
+/** Clamps the offset (dx, dy) from the player into the box ±hx, −up … +down (+y is down) – into crackSpot. */
+function clampOffset(dx, dy, hx, up, down) {
+  crackSpot.x = dx > hx ? hx : dx < -hx ? -hx : dx;
+  crackSpot.y = dy > down ? down : dy < -up ? -up : dy;
+  return crackSpot;
+}
+
+/**
+ * 2.3 B (CONFIG.abyss.loads.cracks): from its depth on, a crack in the ground every `every` s near the player – a trail
+ * (HZ_TRAIL, style 2) `length` long across a spot `near` units away, live after `warn` s for `life` s, hurting the
+ * player with `dmg` × the director's and the zone's damage (like the storm's strikes). Both ends lie inside the attack
+ * frame (never under the HUD). Three draws from world.rngAbyss per crack, whatever happens (a full pool, a dead
+ * player): its rhythm never depends on play. world.abyss.crackT counts down (stepWorld, abyss runs only).
+ */
+export function updateCracks(world, dt) {
+  const ab = world.abyss;
+  const C = abyssLoad(world, 'cracks');
+  if (C === null) return;
+  ab.crackT -= dt;
+  if (ab.crackT > 0) return;
+  ab.crackT += C.every;
+  if (ab.crackT <= 0) ab.crackT = C.every; // a step longer than `every` never builds a backlog
+  const rng = world.rngAbyss;
+  const a = rng.angle(); // the spot's direction from the player
+  const u = rng.next(); // its distance in `near`
+  const b = rng.angle(); // the crack's own direction
+  const p = world.player;
+  if (!p.alive) return;
+  const F = world.frame;
+  const w = C.width;
+  const hx = F.attackHW - w - 6;
+  const up = F.up - w - 6;
+  const down = F.down - w - 6;
+  const dist = C.near[0] + (C.near[1] - C.near[0]) * u;
+  const cx = Math.cos(a) * dist;
+  const cy = Math.sin(a) * dist;
+  const half = C.length / 2;
+  const ex = Math.cos(b) * half;
+  const ey = Math.sin(b) * half;
+  clampOffset(cx - ex, cy - ey, hx, up, down);
+  const x1 = p.x + crackSpot.x;
+  const y1 = p.y + crackSpot.y;
+  clampOffset(cx + ex, cy + ey, hx, up, down);
+  const x2 = p.x + crackSpot.x;
+  const y2 = p.y + crackSpot.y;
+  const d = world.director;
+  const m = world.mods;
+  const h = spawnTrail(world, x1, y1, x2, y2, w, C.warn, C.life, C.dmg * d.dmgMul * m.damage);
+  if (h === null) return;
+  h.style = STYLE_CRACK;
+  world.events.emit('abyssCrack', (x1 + x2) / 2, (y1 + y2) / 2, C.length, 0, 0, null);
 }

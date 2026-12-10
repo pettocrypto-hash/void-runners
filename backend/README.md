@@ -156,7 +156,7 @@ Keine eigene Migration und kein eigener Schritt: Der Abgrund kommt mit dem Worke
 **Das Urteil** (`checkAbyssRun` in `src/meta/ranking.js`):
 - Feste Regeln, sonst 422 `abyss`: Tiefe 1–200, Zeit 1–14.400 s, Zone 4, Heat 0, keine Daily, kein Relikt, keine Woche. Dazu passt die Zeit zur Tiefe (je Tiefe 120 s, `CONFIG.abyss.every`), der Wächter-Sieg zur Tiefe (ab Tiefe 6), die Zahl der Mini-Bosse zur Tiefe, und ein Ausstieg liegt in der ersten Tiefe nach einem Wächter (6, 11, 16 …).
 - Passt der Wert nicht zu Tiefe und Zeit: 422 `score`. `version` kommt wie immer nur von `MIN_VERSION`.
-- Flags nach `ABYSS_LIMITS`: Kills und Level über die Zeit, länger als 80 Minuten, tiefer als 34 (Flag 128). Gemessen am 09.12.2026 mit 300 ehrlichen Bot-Runs (`tools/balance/abyss.mjs`): Keiner kam über 0,8 einer Linie, keiner über 3.658 s oder Tiefe 30. Ein Flag liegt also gut ein Viertel über dem besten Bot; ein echter Ausnahmespieler kann trotzdem darüber kommen, darum zurückgehaltene Abgrund-Runs wie die anderen ansehen. Umgekehrt vertraut der Server dem Spiel wie bei den anderen Listen: Ein erfundener Run bei Tiefe 30–34 mit passenden Zahlen bekommt kein Flag (Prüfung R3-L1, 09.12.2026). Darum auch einen neuen Spitzenreiter im Abgrund ansehen: Die Abfrage „Zurückgehaltene Abgrund-Runs“ unten zeigt ohne `AND s.flags <> 0` die Spitze mit Tiefe und Zeit.
+- Flags nach `ABYSS_LIMITS`: Kills und Level über die Zeit, länger als 60 Minuten, tiefer als 26 (Flag 128). Für 2.3 neu gemessen am 10.12.2026 mit 300 ehrlichen Bot-Runs (`tools/balance/abyss.mjs`, mit und ohne Pakte): Keiner kam über 0,8 einer Linie, keiner über 2.450 s oder Tiefe 20. Die beiden letzten Grenzen lassen Platz für das letzte Ziel des Spiels, Tiefe 25. (2.2: 80 Minuten, Tiefe 34; gemessen am 09.12.2026, kein Run über 3.658 s oder Tiefe 30.) Ein Flag liegt also gut ein Viertel über dem besten Bot; ein echter Ausnahmespieler kann trotzdem darüber kommen, darum zurückgehaltene Abgrund-Runs wie die anderen ansehen. Umgekehrt vertraut der Server dem Spiel wie bei den anderen Listen: Ein erfundener Run bei Tiefe 30–34 mit passenden Zahlen bekommt kein Flag (Prüfung R3-L1, 09.12.2026). Darum auch einen neuen Spitzenreiter im Abgrund ansehen: Die Abfrage „Zurückgehaltene Abgrund-Runs“ unten zeigt ohne `AND s.flags <> 0` die Spitze mit Tiefe und Zeit.
 
 **An den Server gekoppelt:** `CONFIG.abyss.every`, `block`, `fast` (seit 2.3) und `ABYSS_LIMITS` gehören zum Urteil, der Worker bündelt sie. Bis zum ersten Deploy dieses Workers dürfen sie sich frei ändern, danach nur noch lockerer: Sonst lehnt der Worker ehrliche Runs älterer Spielversionen ab. Eine Änderung wirkt erst mit einem neuen Worker (Deploy nur mit dem OK des Nutzers).
 
@@ -164,11 +164,12 @@ Keine eigene Migration und kein eigener Schritt: Der Abgrund kommt mit dem Worke
 
 ## 2.3 (der verbesserte Abgrund): Server-Update, veröffentlichen in dieser Reihenfolge
 
-**Stand 09.12.2026: gebaut, noch nicht veröffentlicht.** Deploy nur mit dem OK des Nutzers. Entschieden in `PLAN-2.3.md` §8, Nr. 3: Der verbesserte Abgrund ersetzt den alten auf derselben Liste `abyss`, es gibt keine eigene Liste und keine Migration.
+**Stand 10.12.2026: gebaut und gemessen, noch nicht veröffentlicht.** Deploy nur mit dem OK des Nutzers. Entschieden in `PLAN-2.3.md` §8, Nr. 3: Der verbesserte Abgrund ersetzt den alten auf derselben Liste `abyss`, es gibt keine eigene Liste und keine Migration.
 
 - **Abgrund-Runs erst ab 2.3.0** (`ABYSS_MIN_VERSION` in `src/meta/ranking.js`). Ein Abgrund-Run einer älteren Version (2.2.x, dort der leichtere Abgrund) bekommt 422 `abyss`, **nie** `version`. Ein 2.2-Spiel wirft jede 422 still weg (Prüfung R10, 09.12.2026); nur `version` würde dort bei jedem Run das Update erzwingen. Seine beste Tiefe bleibt auf dem Gerät, und Einträge aus 2.2 bleiben auf der Liste stehen. Die Liste nie pauschal leeren.
 - **Die Uhr:** je Tiefe 120 s bis Tiefe 10, ab Tiefe 11 100 s (`CONFIG.abyss.fast`; `abyssMinTime` im Urteil). Das ist lockerer als in 2.2.
-- **`ABYSS_LIMITS`** sind für 2.3 neu gemessen (Kills, Level, lange Runs, Tiefen-Flag; Messung in `ARCHITECTURE.md` §41).
+- **`ABYSS_LIMITS`** sind für 2.3 neu gemessen (10.12.2026; Kills, Level, lange Runs ab 60 Minuten, Tiefen-Flag ab Tiefe 27; Messung in `ARCHITECTURE.md` §41). Die Linien für Kills und Level liegen höher als in 2.2, weil die Horde von der ersten Tiefe an dichter ist; `longRun` und `depthFlag` sind enger, was nur Runs zur Prüfung markiert und nie ablehnt.
+- **Lohn und Pakte** gehen nicht an den Server: Ein Abgrund-Run trägt weiter nur Tiefe, Zeit, Kills, Level und Bosse.
 - **Alles andere bleibt:** Normale, Daily-, Wochen- und Relikt-Runs jeder Version werden geurteilt wie bisher (`tests/fixtures/ranking-verdicts-v1.json` unverändert). `MIN_VERSION` bleibt 2.0.1.
 
 1. **Zuerst eine Sicherung** wie bei 2.2 (`npx wrangler d1 export void-runners-lb --remote --output=lb-backup-vor-2.3.sql`, nur lokal, nie ins Repo).
@@ -237,8 +238,8 @@ Gemessen in `tests/lb-backend.test.mjs` auf einer Liste mit 100.000 Einträgen, 
     - 16: Uhr in der Zukunft
     - 32: länger als 20 Minuten (`LIMITS.longRun`)
     - 64: mehr als das 1,25-Fache der Punkte, die die besten ehrlichen Bots zu dieser Zeit und Heat hatten (`ENVELOPE`, seit 2.0.1)
-    - 128: tiefer als Tiefe 34 (`ABYSS_FLAG.DEPTH`, Grenze `ABYSS_LIMITS.depthFlag`, nur Abgrund-Runs, seit 2.2)
-  - Bei Abgrund-Runs messen 1 und 2 an den Linien `ABYSS_LIMITS.killsAt` und `levelAt` und 32 an 80 Minuten (`longRun`). 4, 8 und 64 kommen dort nicht vor: Wächter, Ausstieg und Wert sind feste Regeln, ein Verstoß wird abgelehnt (422 `abyss` bzw. `score`).
+    - 128: tiefer als Tiefe 26 (`ABYSS_FLAG.DEPTH`, Grenze `ABYSS_LIMITS.depthFlag`, nur Abgrund-Runs, seit 2.2; bis zum Worker von 2.3: 34)
+  - Bei Abgrund-Runs messen 1 und 2 an den Linien `ABYSS_LIMITS.killsAt` und `levelAt` und 32 an 60 Minuten (`longRun`; bis zum Worker von 2.3: 80). 4, 8 und 64 kommen dort nicht vor: Wächter, Ausstieg und Wert sind feste Regeln, ein Verstoß wird abgelehnt (422 `abyss` bzw. `score`).
   - Kills wachsen bis 15:00 mit t², danach linear bis 20:00 (`LIMITS.horizon`, `longRun`), das Level nur bis 15:00. Seit 2.0.1 haben auch die Punkte eine Grenze, seit der Entscheidung „Streng“ (03.12.2026) das 1,25-Fache der besten ehrlichen Bots zu dieser Zeit und Heat (gemessen mit `node tools/ranking-envelope.mjs`), höchstens 125.000 (Daily 57.500). Das beste ehrliche Ergebnis lag bei 96.369 (Daily 43.982), ehrliche Bot-Runs kommen auf höchstens das 1,10-Fache. **Darüber wird alles zurückgehalten, auch ein echter Ausnahmespieler:** Die Liste oben darum regelmäßig ansehen (etwa einmal die Woche) und echte Ergebnisse freigeben; erfundene bleiben zurückgehalten, der Spieler wird notfalls gesperrt.
 - **Sperren** – beides, sonst zählt der Eintrag beim Rang der anderen weiter mit (Rang-Zähler und Listen folgen über die Trigger von selbst):
   ```sql

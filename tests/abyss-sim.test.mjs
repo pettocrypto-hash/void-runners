@@ -1,8 +1,11 @@
 // 2.2 A (PLAN-2.2.md §1, the build plan's §3.2): DER ABGRUND in the simulation – createWorld({ abyss }), the abyss clock
 // and its depths, the gates and their depth bosses, the mini-bosses, the director without overtime, the abilities'
-// share of a boss, the credit cap, the storm from depth 16, the debug jump, the bot's exit, the summary and the
-// snapshot rules (game/abyss.js, bosses.js, spawner.js, pickups.js, upgrades.js, hazards.js, snapshot.js). Normal runs
-// stay byte-identical: tests/run-golden.test.mjs and tests/balance-2.1.test.mjs replay them.
+// share of a boss, the debug jump, the bot's exit, the summary and the snapshot rules (game/abyss.js, bosses.js,
+// spawner.js, pickups.js, upgrades.js, hazards.js, snapshot.js). 2.3 (PLAN-2.3.md B, C, D) changed the rules these
+// tests play by: a pact offer after every warden (declined here), a fixed wage instead of coins and the cap, loads per
+// block. Their own tests: tests/abyss-loads.test.mjs (clock, loads, factors, wardens, rage), abyss-wage.test.mjs,
+// abyss-pacts.test.mjs and abyss-snapshot-2.3.test.mjs. Normal runs stay byte-identical: tests/run-golden.test.mjs and
+// tests/balance-2.1.test.mjs replay them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,10 +13,8 @@ import { CONFIG } from '../src/config.js';
 import * as G from '../src/game/index.js';
 import { RNG } from '../src/core/rng.js';
 import { killEnemy } from '../src/game/combat.js';
-import { spawnBossLoot, spawnPickup } from '../src/game/pickups.js';
 import { bankCredits } from '../src/game/abyss.js';
 import { abilityDamage, bossScale } from '../src/game/abilities.js';
-import { rollChoices, setPassiveLevel } from '../src/game/upgrades.js';
 
 const A = CONFIG.abyss;
 const DT = 1 / 60;
@@ -59,6 +60,10 @@ function play(w, frames, { input = IDLE, each = null, until = null, extract = fa
       G.chooseExtraction(w, extract);
       continue;
     }
+    if (w.state === 'pact') {
+      assert.equal(G.choosePact(w, null), true); // 2.3 D: these tests take no pact
+      continue;
+    }
     if (w.state !== 'playing') break;
     G.stepWorld(w, DT, input);
     if (each) each(w, i);
@@ -74,6 +79,13 @@ function bosses(w) {
   return w.bossState.slots.filter((s) => s.e !== null && s.e.alive && s.e.id === s.id).map((s) => ({ e: s.e, slot: s }));
 }
 
+/** 2.3 D: the offer a warden's death left, declined – also one dealt outside a step (a kill by hand). */
+function declinePact(w) {
+  if (!w.abyss || w.abyss.offer === null) return;
+  G.checkPact(w);
+  assert.equal(G.choosePact(w, null), true, 'the offer is declined');
+}
+
 /**
  * cheats.abyssDepth until the start of depth `d` (a test run from then on): a gate's boss is killed on the way, and so
  * are the mini-bosses before each jump (four alive would hold the gate's boss back) – the one of depth `d` stays.
@@ -86,6 +98,7 @@ function toDepth(w, d) {
       const b = bosses(w).find((x) => x.slot.kind === 2);
       assert.ok(b, 'the gate has its boss');
       killEnemy(w, b.e, false);
+      declinePact(w);
     } else {
       for (const b of bosses(w)) killEnemy(w, b.e, false);
       assert.notEqual(G.cheats.abyssDepth(w), false);
@@ -123,14 +136,17 @@ test('createWorld({ abyss }): zone 4 at heat 0 in the abyss zone – no daily, w
   assert.equal(w.characterId, 'krait');
   assert.equal(w.meta, meta, 'the shop counts');
   assert.equal(w.abilities.storm.level, 0, 'locked abilities stay locked');
-  // the world of ION-STURM at heat 0: the same mods as a normal run there – every credit banked × CONFIG.abyss.pay
+  // the world of ION-STURM at heat 0: the mods of a normal run there – 2.3 C: no pay factor (the wage is fixed)
   const z4 = G.createWorld({ seed: 'force', zoneIndex: 3, heat: 0 });
   assert.equal(z4.mods.pay, 1);
-  assert.ok(A.pay > 0 && A.pay < 1, 'the abyss pays less than zone 4 (A1 measurement)');
-  assert.deepEqual(w.mods, { ...z4.mods, pay: A.pay });
+  assert.deepEqual(['pay' in A, 'creditCap' in A], [false, false], '2.3 C: CONFIG.abyss.pay and creditCap are gone');
+  assert.deepEqual(w.mods, z4.mods);
   assert.deepEqual([w.nextPortalAt, w.nextMiniBossAt], [Infinity, Infinity]);
   assert.ok(w.rngAbyss instanceof RNG);
-  assert.deepEqual(w.abyss, { depth: 1, clock: 0, gate: 0, bosses: 0, minis: 0, cap: A.creditCap, capHit: false, stormOn: false, f: { hp: 1, damage: 1, rate: 1, alive: 1, speed: 1 }, dev: false });
+  assert.deepEqual(w.abyss, {
+    depth: 1, clock: 0, gate: 0, bosses: 0, minis: 0, wage: 0, pacts: [], offer: null,
+    packDue: 1 >= A.loads.elite.from, crackT: A.loads.cracks.every, stormOn: 1 >= A.stormFrom, f: G.abyssFactors(1), dev: false,
+  });
   // every other stream is the normal run's (a fork never advances the base generator)
   const plain = G.createWorld({ seed: 'force', zoneIndex: 3 });
   for (const k of ['rng', 'rngSpawn', 'rngCards', 'rngLoot', 'rngAI', 'rngEvents', 'rngBoss', 'rngStorm']) assert.deepEqual({ ...w[k] }, { ...plain[k] }, k);
@@ -159,9 +175,10 @@ test('abyss clock: depth 2 and its mini-boss at 2:00 – no portal, no normal sc
   assert.deepEqual([w.portalsOpened, w.portal], [0, null], 'no planned portal');
   const mini = bosses(w).find((b) => b.slot.kind === 1);
   if (mini) {
-    // depth 2: factors 1, repeat step 0
-    assert.equal(mini.e.maxHp, Math.max(1, Math.round(CONFIG.bosses.hunter.hp * w.mods.miniHp)));
-    assert.deepEqual([mini.slot.hpScale, mini.slot.rateMul], [1, 1]);
+    // depth 2: its factors, repeat step 0
+    const f2 = G.abyssFactors(2);
+    assert.equal(mini.e.maxHp, Math.max(1, Math.round(CONFIG.bosses.hunter.hp * w.mods.miniHp * f2.hp)));
+    assert.deepEqual([mini.slot.hpScale, mini.slot.rateMul], [f2.hp, 1]);
   }
   const s = G.getRunSummary(w);
   assert.deepEqual([s.abyss, s.abyssBosses, s.abyssCap, 'abyssDev' in s], [2, 0, false, false]);
@@ -185,8 +202,8 @@ test('abyss gate: at 10:00 the depth boss (OVERSEER at 26000 × mods.bossHp); th
   assert.deepEqual([events[gate + 1].type, events[gate + 1].a, events[gate + 1].ref], ['spawnBoss', 2, 'OVERSEER'], 'followed by the usual spawnBoss of kind 2');
   const boss = bosses(w).find((b) => b.slot.kind === 2);
   assert.equal(boss.e.type, 'boss1');
-  assert.equal(boss.e.maxHp, Math.round(26000 * w.mods.bossHp));
-  assert.deepEqual([boss.slot.hpScale, boss.slot.rateMul], [1, 1], 'block 1: zone 4\'s boss values');
+  assert.equal(boss.e.maxHp, Math.round(26000 * w.mods.bossHp * A.boss.base));
+  assert.deepEqual([boss.slot.hpScale, boss.slot.rateMul], [A.boss.base, 1], 'block 1: zone 4\'s boss values');
   close(boss.slot.dmgMul, w.mods.damage * w.mods.bossDamage, 'its damage');
   // the clock stands while the boss lives – time spent on it brings no depth
   const t0 = w.time;
@@ -217,7 +234,7 @@ test('abyss gate: at 10:00 the depth boss (OVERSEER at 26000 × mods.bossHp); th
   assert.equal(s.creditsKept, s.credits, 'an exit keeps every credit');
 });
 
-test('abyss director: depth 8 – the last keyframe × the depth factors, no overtime; the late step after late.after', () => {
+test('abyss director: depth 8 – the last keyframe × the depth factors, no overtime', () => {
   const w = abyssWorld();
   toDepth(w, 8);
   play(w, 2); // (the director reads bossState.zoneAlive of the step before: the gate's boss died without a step)
@@ -225,30 +242,19 @@ test('abyss director: depth 8 – the last keyframe × the depth factors, no ove
   const m = w.mods;
   assert.ok(w.time > LAST.t + 60, 'well past the last keyframe');
   assert.equal(bosses(w).some((b) => b.slot.kind === 2), false);
-  close(d.hpMul, LAST.hp * 1.2 ** 4, 'hpMul = timeline(360).hp × 1.2^4');
-  close(d.dmgMul, LAST.dmg * 1.08 ** 4, 'dmgMul');
-  close(d.spdMul, LAST.spd * 1.02 ** 4, 'spdMul');
-  close(d.rate, LAST.rate * m.spawn * 1.05 ** 4, 'rate');
-  assert.equal(d.max, Math.min(CONFIG.limits.enemies - 20, A.maxAlive, Math.round(LAST.max * m.spawnMax * 1.02 ** 4)));
+  const f = G.abyssFactors(8);
+  close(d.hpMul, LAST.hp * f.hp, 'hpMul = timeline(360).hp × the depth’s factor');
+  close(d.dmgMul, LAST.dmg * f.damage, 'dmgMul');
+  close(d.spdMul, LAST.spd * f.speed, 'spdMul');
+  close(d.rate, LAST.rate * m.spawn * f.rate, 'rate');
+  assert.equal(d.max, Math.min(CONFIG.limits.enemies - 20, A.maxAlive, Math.round(LAST.max * m.spawnMax * f.alive)));
   // a normal zone-4 run at that time has overtime on top
   const z = G.createWorld({ seed: 'abyss-test', zoneIndex: 3 });
   G.cheats.skipTime(z, w.time);
   assert.ok(z.director.hpMul > LAST.hp * 2, 'a normal run grows by overtime');
-  // the factors: caps and the late step
-  const f = G.abyssFactors(4);
-  assert.deepEqual(f, { hp: 1, damage: 1, rate: 1, alive: 1, speed: 1 }, 'depth 1–4: none');
-  const f30 = G.abyssFactors(30);
-  const late = A.late;
-  assert.ok(late.after > A.curve.after && late.after < 30);
-  close(f30.hp, 1.2 ** 26 * late.hp ** (30 - late.after), 'hp at 30');
-  close(f30.damage, 1.08 ** 26 * late.damage ** (30 - late.after), 'damage at 30');
-  assert.deepEqual([f30.rate, f30.alive, f30.speed], [A.curve.rateMax, A.curve.aliveMax, A.curve.speedMax], 'the caps');
-  close(G.abyssFactors(late.after + 1).hp / G.abyssFactors(late.after).hp, 1.2 * late.hp, 'the late step from late.after + 1');
-  close(G.abyssFactors(late.after + 1).damage / G.abyssFactors(late.after).damage, 1.08 * late.damage);
-  close(G.abyssFactors(late.after).hp / G.abyssFactors(late.after - 1).hp, 1.2, 'not before');
 });
 
-test('abyss depth bosses: OVERSEER, SANDWURM, VOID-HERZ, TEMPEST, then OVERSEER again – HP +50 %, rate +10 %, damage +25 % per block', () => {
+test('abyss depth bosses: OVERSEER, SANDWURM, VOID-HERZ, TEMPEST, then OVERSEER again – HP, rate and damage step per block (boss.hp, boss.rate, boss.damage) on boss.base', () => {
   const w = abyssWorld();
   const m = w.mods;
   const types = [];
@@ -261,11 +267,13 @@ test('abyss depth bosses: OVERSEER, SANDWURM, VOID-HERZ, TEMPEST, then OVERSEER 
     types.push(b.e.type);
     const cfg = CONFIG.bosses[b.e.type];
     const k = block - 1;
-    assert.equal(b.e.maxHp, Math.round(cfg.hp * m.bossHp * (1 + 0.5 * k)), 'block ' + block + ' HP');
-    close(b.slot.hpScale, 1 + 0.5 * k, 'hpScale');
-    close(b.slot.rateMul, 1 + 0.1 * k, 'rateMul');
-    close(b.slot.dmgMul, m.damage * m.bossDamage * (1 + 0.25 * k), 'dmgMul');
-    assert.deepEqual(G.abyssGateBoss(block), { type: b.e.type, rep: 0, hpScale: 1 + 0.5 * k, dmg: 1 + 0.25 * k, rateMul: 1 + 0.1 * k });
+    const B = A.boss;
+    const hpScale = B.base * (1 + B.hp * k);
+    assert.equal(b.e.maxHp, Math.round(cfg.hp * m.bossHp * hpScale), 'block ' + block + ' HP');
+    close(b.slot.hpScale, hpScale, 'hpScale');
+    close(b.slot.rateMul, 1 + B.rate * k, 'rateMul');
+    close(b.slot.dmgMul, m.damage * m.bossDamage * (1 + B.damage * k), 'dmgMul');
+    assert.deepEqual(G.abyssGateBoss(block), { type: b.e.type, rep: 0, hpScale, dmg: 1 + B.damage * k, rateMul: 1 + B.rate * k });
     assert.equal(G.cheats.abyssDepth(w), false, 'no jump out of a gate');
   }
   assert.deepEqual(types, ['boss1', 'boss2', 'boss3', 'boss4', 'boss1']);
@@ -361,177 +369,30 @@ test('abyss abilities: an ability takes the same share of a depth boss in every 
   s.hpScale = 1;
 });
 
-test('abyss credit cap: coins, a chest, a credit card and the debug panel bank at most the cap – then no coin, no cache, no credit card; abyssCap once', () => {
-  const cap = A.creditCap;
-  const w = abyssWorld();
-  const p = w.player;
-  G.cheats.addCredits(w, cap - 10);
-  assert.equal(w.credits, cap - 10);
-  // a coin worth 25 banks the last 10
-  spawnPickup(w, 'credit', p.x, p.y, 25);
-  let events = play(w, 3);
-  assert.equal(w.credits, cap);
-  assert.equal(w.abyss.capHit, true);
-  assert.deepEqual(events.filter((e) => e.type === 'abyssCap').map((e) => e.a), [cap]);
-  assert.deepEqual(events.filter((e) => e.type === 'credit').map((e) => e.v), [10], 'the coin shows what it banked');
-  // more coins and a chest: nothing more banked, no second abyssCap, the chest still opens its offer
-  spawnPickup(w, 'credit', p.x, p.y, 40);
-  G.cheats.giveChest(w);
-  events = [];
-  for (let i = 0; i < 4 && w.state === 'playing'; i++) {
-    G.stepWorld(w, DT, IDLE);
-    events.push(...drain(w));
-  }
-  assert.equal(w.credits, cap);
-  assert.equal(events.filter((e) => e.type === 'abyssCap').length, 0, 'abyssCap fires once');
-  assert.equal(events.filter((e) => e.type === 'credit').length, 0, 'a coin that banks nothing shows nothing');
-  assert.deepEqual(events.filter((e) => e.type === 'chest').map((e) => e.v), [0]);
-  assert.equal(w.state, 'levelup');
-  assert.equal(w.choiceSource, 'chest');
-  assert.equal(w.levelChoices.some((c) => c.kind === 'credits'), false, 'no credit card at the cap');
-  G.applyChoice(w, 0);
-  G.cheats.addCredits(w, 500);
-  assert.equal(w.credits, cap, 'the debug panel too');
-  // kills drop no coin at the cap, a mini-boss no cache (its chest still comes)
-  G.cheats.skipTime(w, 150);
-  G.cheats.spawn(w, 'glitch', 40);
-  const coins = () => {
-    let n = 0;
-    for (let i = 0; i < w.pickups.count; i++) if (w.pickups.items[i].alive && w.pickups.items[i].kind === 'credit') n++;
-    return n;
-  };
-  const had = coins();
-  G.cheats.killAll(w);
-  const mini = G.cheats.spawnBoss(w, 'mini');
-  killEnemy(w, mini, false);
-  assert.equal(coins(), had, 'no coin and no cache at the cap');
-  let chests = 0;
-  for (let i = 0; i < w.pickups.count; i++) if (w.pickups.items[i].alive && w.pickups.items[i].kind === 'chest') chests++;
-  assert.equal(chests, 1, 'the mini-boss\'s chest');
-  // the same kills in an abyss run below the cap drop coins
-  const v = abyssWorld();
-  G.cheats.skipTime(v, 150);
-  G.cheats.spawn(v, 'glitch', 40);
-  G.cheats.killAll(v);
-  let vc = 0;
-  for (let i = 0; i < v.pickups.count; i++) if (v.pickups.items[i].alive && v.pickups.items[i].kind === 'credit') vc++;
-  assert.ok(vc > 0, 'below the cap the kills drop coins');
-  const s = G.getRunSummary(w);
-  assert.deepEqual([s.credits, s.abyssCap], [cap, true]);
-  assert.ok(s.creditsKept <= cap);
-  assert.equal(s.abyssDev, true, 'the debug panel made it a test run (security review N-S1)');
-});
-
-test('abyss bankCredits: only a real amount banks – NaN, ±Infinity, a non-number, 0 or less bank nothing and fire no abyssCap (security review L-S1)', () => {
-  for (const start of [0, A.creditCap - 10]) {
+test('abyss bankCredits: only a real amount banks – NaN, ±Infinity, a non-number, 0 or less bank nothing (security review L-S1); 2.3 C: no cap, a real amount banks in full', () => {
+  const OLD_CAP = 600; // 2.2's credit cap
+  for (const start of [0, OLD_CAP - 10]) {
     for (const n of [NaN, -1, 0, -0, Infinity, -Infinity, '25', undefined, null]) {
       const w = abyssWorld();
       if (start > 0) bankCredits(w, start);
       w.events.clear();
       const what = `${String(n)} at ${start}`;
       assert.equal(bankCredits(w, n), 0, what);
-      assert.deepEqual([w.credits, w.abyss.capHit], [start, false], what);
+      assert.equal(w.credits, start, what);
       assert.equal(drain(w).some((e) => e.type === 'abyssCap'), false, what + ': no abyssCap');
     }
   }
-  // control: a real amount still banks up to the cap and says so once
+  // control: a real amount banks in full, past 2.2's cap too, and nothing says abyssCap any more
   const w = abyssWorld();
-  assert.equal(bankCredits(w, A.creditCap - 10), A.creditCap - 10);
-  assert.equal(bankCredits(w, 25), 10, 'the last 10');
-  assert.deepEqual([w.credits, w.abyss.capHit], [A.creditCap, true]);
-  assert.deepEqual(drain(w).filter((e) => e.type === 'abyssCap').map((e) => e.a), [A.creditCap]);
+  assert.equal(bankCredits(w, OLD_CAP - 10), OLD_CAP - 10);
+  assert.equal(bankCredits(w, 25), 25, 'no cap');
+  assert.equal(w.credits, OLD_CAP + 15);
+  assert.equal(drain(w).some((e) => e.type === 'abyssCap'), false);
+  assert.equal(G.getRunSummary(w).abyssCap, false, 'the marker stays, always false');
   // a normal run banks as before (its line is untouched: tests/run-golden.test.mjs replays it)
   const z = G.createWorld({ seed: 'abyss-test', zoneIndex: 3 });
   assert.equal(bankCredits(z, 25), 25);
   assert.equal(z.credits, 25);
-});
-
-test('abyss credit cap: the coins and caches still on the field go with the cap – chests, crystals and kits stay, nothing is drawn (security review L-S2)', () => {
-  const STREAMS = ['rng', 'rngSpawn', 'rngCards', 'rngLoot', 'rngAI', 'rngEvents', 'rngBoss', 'rngStorm', 'rngAbyss'];
-  const streams = (w) => STREAMS.map((k) => (w[k] ? { ...w[k] } : null));
-  const live = (w, kind) => {
-    const out = [];
-    for (let i = 0; i < w.pickups.count; i++) if (w.pickups.items[i].alive && w.pickups.items[i].kind === kind) out.push(w.pickups.items[i].id);
-    return out;
-  };
-  /** Far from the ship (never collected in these steps): two coins, an unseen one (value 0), a cache, a chest, a crystal, a kit. */
-  const field = (w) => {
-    const p = w.player;
-    const at = (k) => [p.x + 700 + 40 * k, p.y + 700];
-    return {
-      coins: [5, 0, 12].map((v, k) => spawnPickup(w, 'credit', ...at(k), v).id),
-      cache: spawnBossLoot(w, 'credit', ...at(3), 30).id,
-      stay: [spawnBossLoot(w, 'chest', ...at(4), 20), spawnPickup(w, 'xp', ...at(5), 3), spawnPickup(w, 'heal', ...at(6), 0)].map((pk) => pk.id),
-    };
-  };
-  // the cap reached outside a step (the debug panel's path): they go at once, and no stream moves
-  const w = abyssWorld();
-  bankCredits(w, A.creditCap - 10);
-  const f = field(w);
-  assert.deepEqual(live(w, 'credit'), [...f.coins, f.cache], 'below the cap they lie there');
-  const before = streams(w);
-  assert.equal(bankCredits(w, 25), 10);
-  assert.equal(w.abyss.capHit, true);
-  assert.deepEqual(live(w, 'credit'), [], 'the coins and the cache went with the cap');
-  assert.deepEqual([...live(w, 'chest'), ...live(w, 'xp'), ...live(w, 'heal')], f.stay, 'the chest, the crystal and the kit stay');
-  assert.deepEqual(streams(w), before, 'no draw');
-  play(w, 2);
-  assert.deepEqual(live(w, 'credit'), [], 'swept, and no new coin at the cap');
-  assert.ok(f.stay.every((id) => live(w, 'chest').includes(id) || live(w, 'xp').includes(id) || live(w, 'heal').includes(id)), 'still there after the sweep');
-  // the cap reached by a coin collected in a step (the honest path): the others go in that step
-  const v = abyssWorld();
-  bankCredits(v, A.creditCap - 10);
-  const g = field(v);
-  spawnPickup(v, 'credit', v.player.x, v.player.y, 25);
-  const events = play(v, 3);
-  assert.deepEqual(events.filter((e) => e.type === 'credit').map((e) => e.v), [10], 'the coin at the ship banked the last 10');
-  assert.deepEqual(events.filter((e) => e.type === 'abyssCap').map((e) => e.a), [A.creditCap]);
-  assert.deepEqual(live(v, 'credit'), [], 'no coin left for the bot to chase or to pay 0');
-  assert.equal(live(v, 'chest').includes(g.stay[0]), true, 'the chest stays: its card offer still opens');
-  // a normal run has no cap: its coins stay whatever it banks
-  const z = G.createWorld({ seed: 'abyss-test', zoneIndex: 3 });
-  const h = field(z);
-  bankCredits(z, 100000);
-  assert.deepEqual(live(z, 'credit'), [...h.coins, h.cache]);
-});
-
-test('abyss credit card: it shows what it can still bank, and none is dealt at the cap (a normal run keeps its filler)', () => {
-  const fill = (w) => {
-    G.cheats.maxWeapons(w, true);
-    for (const id in CONFIG.passives) setPassiveLevel(w, id, CONFIG.passives[id].maxLevel);
-    return rollChoices(w).map((c) => [c.kind, c.value]);
-  };
-  // the filler of a run without meta: creditsCard × zone 4's credits × cache × pay (the abyss: × CONFIG.abyss.pay)
-  const cardOf = (x) => Math.round(CONFIG.run.creditsCard * x.mods.credits * (x.mods.cache ?? 1) * (x.mods.pay ?? 1));
-  const w = abyssWorld();
-  const full = cardOf(w);
-  assert.ok(full < cardOf(G.createWorld({ zoneIndex: 3 })), 'the abyss pays its card × pay');
-  assert.deepEqual(fill(w), [['heal', undefined], ['credits', full]], 'no options left: heal and the credit filler');
-  G.cheats.addCredits(w, A.creditCap - 3);
-  assert.deepEqual(rollChoices(w).map((c) => [c.kind, c.value]), [['heal', undefined], ['credits', 3]], 'the card shows the 3 left');
-  G.cheats.addCredits(w, 3);
-  assert.deepEqual(rollChoices(w).map((c) => c.kind), ['heal'], 'at the cap no credit card');
-  const z = G.createWorld({ seed: 'abyss-test', zoneIndex: 3 });
-  G.cheats.addCredits(z, 5000);
-  assert.deepEqual(fill(z), [['heal', undefined], ['credits', cardOf(z)]], 'a normal run: no cap');
-  assert.equal(z.credits, 5000);
-});
-
-test('abyss storm: ION-STURM\'s storm at full strength from depth 16 – not before', () => {
-  const w = abyssWorld();
-  toDepth(w, 15);
-  assert.equal(w.abyss.stormOn, false);
-  let events = play(w, 20 * 60);
-  assert.equal(w.storm.volleys, 0, 'depth 15: no storm');
-  assert.equal(events.some((e) => e.type === 'stormWarn'), false);
-  toDepth(w, 16);
-  assert.equal(w.abyss.stormOn, true);
-  events = play(w, 20 * 60);
-  assert.ok(w.storm.volleys >= 3, 'depth 16: the storm rages (' + w.storm.volleys + ' volleys)');
-  assert.ok(events.some((e) => e.type === 'stormWarn'));
-  // full strength: the volley interval of the end of the ramp
-  const cfg = CONFIG.zones[3].storm;
-  assert.ok(w.storm.next - w.time <= cfg.every[1] / (w.bossState.zoneAlive ? cfg.bossRelief : 1) + 1e-9);
 });
 
 test('abyss gate slot: with four mini-bosses alive the depth boss waits – it comes when one of them dies', () => {
@@ -640,8 +501,7 @@ test('abyss snapshots: a forged or inconsistent abyss block restores to null –
   play(w, 30);
   const data = JSON.parse(JSON.stringify(G.snapshotWorld(w)));
   assert.ok(G.restoreWorld(data), 'the honest one restores');
-  const W0 = data.objs[data.root[0]];
-  assert.ok(W0.credits < A.creditCap && data.objs[W0.abyss[0]].capHit === false, 'the honest one: below the cap, capHit false');
+  const W1 = data.objs[data.objs[data.root[0]].abyss[0]];
   const slotOf = (objs, W, kind) => {
     const st = objs[W.bossState[0]];
     const slots = objs[st.slots[0]];
@@ -659,18 +519,13 @@ test('abyss snapshots: a forged or inconsistent abyss block restores to null –
     'clock off the end of the block': (W, o, ab) => { ab.clock = 590; },
     'clock ahead of the run': (W, o, ab) => { W.time = 500; },
     'minis': (W, o, ab) => { ab.minis = 0; },
-    'cap raised': (W, o, ab) => { ab.cap = 6000; },
-    'credits over the cap (capHit false)': (W, o, ab) => { W.credits = A.creditCap + 1; ab.capHit = false; },
-    'credits over the cap with capHit (QA A1 S6)': (W, o, ab) => { W.credits = A.creditCap + 1; ab.capHit = true; },
-    'credits a fraction over the cap with capHit (QA A1 S6)': (W, o, ab) => { W.credits = A.creditCap + 0.25; ab.capHit = true; },
-    'credits far over the cap with capHit (QA A1 S6)': (W, o, ab) => { W.credits = A.creditCap * 100; ab.capHit = true; },
-    'capHit without the cap': (W, o, ab) => { ab.capHit = true; },
     'storm on too early': (W, o, ab) => { ab.stormOn = true; },
     'dev not a boolean': (W, o, ab) => { ab.dev = 0; },
     'an extra key': (W, o, ab) => { ab.bonus = 1; },
+    'a key of 2.2 (cap)': (W, o, ab) => { ab.cap = 600; },
+    'a pay factor': (W, o) => { o[W.mods[0]].pay = 0.7; },
     'factor eased': (W, o, ab) => { o[ab.f[0]].hp = 0.5; },
     'mods eased': (W, o) => { o[W.mods[0]].hp *= 0.5; },
-    'pay of zone 4': (W, o) => { o[W.mods[0]].pay = 1; },
     'mods with an extra key': (W, o) => { o[W.mods[0]].extra = 1; },
     'heat': (W) => { W.heat = 3; },
     'daily': (W) => { W.daily = true; },
@@ -689,10 +544,15 @@ test('abyss snapshots: a forged or inconsistent abyss block restores to null –
   assert.ok(G.restoreWorld(forged(data, () => {})), 'control: untouched');
   assert.ok(G.restoreWorld(forged(data, (W, o) => { o.push(['C', 'abyss', 'zone']); W.zone = [o.length - 1]; })), 'control: the same zone');
   assert.ok(G.restoreWorld(forged(data, (W, o) => { const s = slotOf(o, W, 2); s.hpScale = 1; s.rateMul = 1; })), 'control: block 1 scale');
-  assert.ok(G.restoreWorld(forged(data, (W, o, ab) => { W.credits = A.creditCap; ab.capHit = true; })), 'control: credits at the cap with capHit');
-  // the mini-boss of depth 5 at factor 1 (depths 1–4 bring none); one that came at an earlier depth or by debug: 1 too
-  assert.equal(G.abyssFactors(5).hp, A.curve.hp);
-  assert.ok(G.restoreWorld(forged(data, (W, o) => { slotOf(o, W, 1).hpScale = 1; })), 'control: an earlier depth\'s scale');
+  // the mini-boss of depth 5 carries depth 5's factor; one that came at an earlier depth carries that depth's, and a
+  // debug spawn 1 – in a test run only (this one is: the jumps)
+  assert.equal(W1.dev, true);
+  assert.ok(G.restoreWorld(forged(data, (W, o) => { slotOf(o, W, 1).hpScale = G.abyssFactors(2).hp; })), 'control: an earlier depth’s scale');
+  assert.ok(G.restoreWorld(forged(data, (W, o) => { slotOf(o, W, 1).hpScale = 1; })), 'control: a debug spawn’s scale');
+  if (G.abyssFactors(1).hp !== 1) {
+    assert.ok(G.restoreWorld(forged(data, (W, o, ab) => { ab.dev = false; W.credits = ab.wage; })), 'control: the same run as an honest one');
+    assert.ok(G.restoreWorld(forged(data, (W, o, ab) => { ab.dev = false; W.credits = ab.wage; slotOf(o, W, 1).hpScale = 1; })) === null, 'scale 1 in an honest run, where no depth has it');
+  }
   // identity, not assert.equal: a failing equal printed the whole restored world (about a minute, W's note)
   for (const [name, edit] of Object.entries(cases)) assert.ok(G.restoreWorld(forged(data, edit)) === null, name);
   // a normal run's snapshot with an abyss block, its stream, the abyss zone or a scaled boss slot: null too
@@ -778,6 +638,7 @@ test('abyss debug cheats: every cheat makes an abyss run a test run (summary.aby
     spawnBoss: (w) => G.cheats.spawnBoss(w, 'mini'),
     giveChest: (w) => G.cheats.giveChest(w),
     abyssDepth: (w) => G.cheats.abyssDepth(w),
+    abyssPact: (w) => G.cheats.abyssPact(w),
   };
   // main.js binds every export of cheats.js for the debug panel and __vr: each one is in the table
   assert.deepEqual(Object.keys(G.cheats).filter((k) => typeof G.cheats[k] === 'function').sort(), Object.keys(calls).sort());

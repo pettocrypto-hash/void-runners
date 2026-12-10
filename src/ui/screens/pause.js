@@ -18,7 +18,8 @@
 // 'toggle', NEUSTART armed 'tap' → confirmed 'start', RUN AUFGEBEN armed 'tap' → confirmed 'close'.
 // 2.2 A DER ABGRUND (A2-SCHNITTSTELLE.md §3): opts.abyss (main.js pauseOptions in an abyss run, models.normAbyssPause:
 // { depth, warden, best }) adds 'DER ABGRUND · TIEFE 7' under the run line – with 'WÄCHTER' while the depth's warden is
-// due or alive (the abyss clock stands) and the best depth before this run; without it the pause is as before.
+// due or alive (the abyss clock stands) and the best depth before this run; without it the pause is as before. 2.3:
+// + wageText (the wage so far) and pacts (their marks) in a line below it.
 
 import { icon } from '../icons.js';
 import { createArmer, esc, fmtDur, fmtInt, fmtPct, h, now, nudge } from '../dom.js';
@@ -98,17 +99,24 @@ export function createPause(layer, ctx) {
 
   /**
    * 2.2 A: an abyss run – the depth now ('DER ABGRUND · TIEFE 7'), 'WÄCHTER' while its warden is due or alive, and the
-   * best depth before this run (is-ahead once this run is deeper).
+   * best depth before this run (is-ahead once this run is deeper); 2.3 C/D: below it the wage so far ('Lohn 175 · 1 Pakt
+   * +20 %') and the pacts taken (their icons in their colours).
    */
   function abyssLine() {
     const a = normAbyssPause(opts.abyss);
     if (!a) return '';
+    const pacts = a.pacts
+      .map((m) => `<span class="vr-pause-pact" style="--p:${m.color}" title="${esc(m.name)}">${icon(m.icon, null, { glow: false })}</span>`)
+      .join('');
     return (
       `<div class="vr-pause-abyss${a.warden ? ' is-warden' : ''}${a.best > 0 && a.depth > a.best ? ' is-ahead' : ''}">${icon('down', null, { glow: false })}` +
       `<span>${t('DER ABGRUND · TIEFE {0}', a.depth)}</span>` +
       (a.warden ? `<i aria-hidden="true">·</i><b class="vr-pause-warden">${t('WÄCHTER')}</b>` : '') +
       (a.best > 0 ? `<i aria-hidden="true">·</i><span>${t('Beste Tiefe {0}', `<b>${a.best}</b>`)}</span>` : '') +
-      '</div>'
+      '</div>' +
+      (a.wageText || pacts
+        ? `<div class="vr-pause-wage">${a.wageText ? `${icon('credits', null, { glow: false })}<span>${esc(a.wageText)}</span>` : ''}${pacts ? `<span class="vr-pause-pacts" aria-label="${esc(t('Pakte: {0}', a.pacts.map((m) => m.name).join(', ')))}">${pacts}</span>` : ''}</div>`
+        : '')
     );
   }
 

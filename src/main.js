@@ -178,6 +178,8 @@ const PICK_GUARD = 0.22; // s after cards (re)appear in which taps are ignored (
 const BOT_PICK_DELAY = 0.3;
 const PORTAL_DELAY = 0.22; // s: the portal-enter flash plays before „NOCH EINE MINUTE?" opens
 const BOT_PORTAL_DELAY = 0.7;
+const PACT_DELAY = 0.45; // 2.3 D: s – the warden's death, its wage and the fall play before „PAKT DES ABGRUNDS" opens
+const BOT_PACT_DELAY = 0.7;
 const DEATH_DELAY = 1.0; // s death explosion in slow motion before the results (or the revive offer)
 const DEATH_SLOWMO = 0.25;
 const EXTRACT_DELAY = 1.0; // s: implosion (0.42 s) + white flash, then the results
@@ -404,8 +406,8 @@ let priceRetryAt = -Infinity; // performance.now() of the last such ask
 
 let scene = 'boot'; // 'boot' | 'menu' | 'run' | 'results'
 let world = null;
-// 'menu' | 'play' | 'levelupWait' | 'levelup' | 'portalWait' | 'portal' | 'end' | 'revive' | 'reviveAd'
-// | 'results' | 'interstitial'
+// 'menu' | 'play' | 'levelupWait' | 'levelup' | 'portalWait' | 'portal' | 'pactWait' | 'pact' (2.3 D) | 'end' | 'revive'
+// | 'reviveAd' | 'results' | 'interstitial'
 let phase = 'boot';
 let phaseT = 0;
 let ended = null; // { world, revives, summary, reward, notes } of the ended run: credited + saved once (commitRun)
@@ -997,6 +999,15 @@ function abyssGateOf(ab) {
   return Math.ceil(Math.max(1, ab.depth | 0) / block);
 }
 
+/**
+ * 2.3 S1/B: the abyss clock (ab.clock) at which depth `d` starts – game/abyss.js depthStart (CONFIG.abyss.every s a
+ * depth, CONFIG.abyss.fast.every from depth fast.from: the same clock as the server's abyssMinTime). Depth d ends at
+ * abyssDepthStart(d + 1).
+ */
+function abyssDepthStart(d) {
+  return sim.depthStart(d);
+}
+
 /** Can audio play this song (2.0: the file-only songs need their file)? Direct call: syncAudio asks per frame. */
 function songAvailable(track) {
   if (audio === null || typeof audio.has !== 'function') return false;
@@ -1128,7 +1139,7 @@ function prefetchDailySong() {
 /** An overlay covers the run or the results: the music dips (§15.1). */
 function duckWanted() {
   if (overlayDepth > 0) return true;
-  if (scene === 'run') return paused || phase === 'levelup' || phase === 'portal' || phase === 'revive' || phase === 'reviveAd';
+  if (scene === 'run') return paused || phase === 'levelup' || phase === 'portal' || phase === 'pact' || phase === 'revive' || phase === 'reviveAd';
   return scene === 'results' && phase === 'interstitial';
 }
 
@@ -1181,9 +1192,14 @@ function syncAbyssAudio(dt) {
   const look = A !== null && isObj(A.look) ? A.look : null;
   const ab = look !== null && scene === 'run' && world !== null && isObj(world.abyss) ? world.abyss : null;
   const block = A !== null && Number(A.block) > 0 ? Number(A.block) : 5;
-  const every = A !== null && Number(A.every) > 0 ? Number(A.every) : 120;
   let x = -1;
-  if (ab !== null) x = ab.gate > 0 ? 1 : clamp(((+ab.clock || 0) - every * block * (abyssGateOf(ab) - 1)) / (every * block), 0, 1);
+  if (ab !== null) {
+    // 2.3 B: the block's span on the depth clock (its depths are shorter from CONFIG.abyss.fast.from)
+    const g = abyssGateOf(ab);
+    const b0 = abyssDepthStart(block * (g - 1) + 1);
+    const b1 = abyssDepthStart(block * g + 1);
+    x = ab.gate > 0 ? 1 : clamp(((+ab.clock || 0) - b0) / (b1 - b0), 0, 1);
+  }
   if (x < 0 ? musicDepthSent >= 0 : musicDepthSent < 0 || Math.abs(x - musicDepthSent) >= MUSIC_DEPTH_STEP || (x === 1) !== (musicDepthSent === 1)) {
     musicDepthSent = x;
     audioCall('setMusicDepth', x < 0 ? null : x);
@@ -1197,7 +1213,7 @@ function syncAbyssAudio(dt) {
   const lead = warden !== null && Number(warden.alarm) > 0 ? Number(warden.alarm) : 0;
   if (lead > 0 && !(ab.gate > 0) && depth > 0 && depth % block === 0 && world.state === 'playing') {
     const g = Math.ceil(depth / block);
-    if (g !== abyssAlarmGate && every * depth - (+ab.clock || 0) <= lead) {
+    if (g !== abyssAlarmGate && abyssDepthStart(depth + 1) - (+ab.clock || 0) <= lead) {
       abyssAlarmGate = g;
       audioCall('cue', 'abyssAlarm');
     }
@@ -1227,9 +1243,8 @@ function syncAudio(dt) {
     // 2.2 A: no zone boss time in the abyss – each depth boss's song is decoded BOSS_SONG_LEAD s before its depth ends
     const ab = world.abyss;
     const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
-    const every = isObj(CONFIG.abyss) && Number(CONFIG.abyss.every) > 0 ? Number(CONFIG.abyss.every) : 120;
     const g = abyssGateOf(ab);
-    if (g !== abyssSongGate && (ab.gate > 0 || ((ab.depth | 0) % block === 0 && every * ab.depth - ab.clock <= BOSS_SONG_LEAD))) {
+    if (g !== abyssSongGate && (ab.gate > 0 || ((ab.depth | 0) % block === 0 && abyssDepthStart(ab.depth + 1) - ab.clock <= BOSS_SONG_LEAD))) {
       abyssSongGate = g;
       audioCall('prepare', zoneBossSong(world));
     }
@@ -3983,6 +3998,9 @@ function leaveRunScreens() {
   pauseWanted = false;
   ui.hideLevelUp();
   ui.hidePortal();
+  // 2.3 D review: the pact dialog too – a menu or a new run over an open offer (the dev tools' start, a NEUSTART) left
+  // „PAKT DES ABGRUNDS" standing over the next scene, its cards dead (decidePact knows only the run that waits)
+  ui.call('hidePact');
   ui.hideResults();
   hideReviveUI();
   hideMoveHint();
@@ -4156,7 +4174,8 @@ function saveRunSnapshot() {
   if (scene !== 'run' || !world || ended !== null || botEnabled || typeof sim.snapshotWorld !== 'function') return;
   if (keptRunWaits && world.runId !== keptRunId) return; // a run of this session never replaces the waiting one
   const s = world.state;
-  if (s !== 'playing' && s !== 'levelup' && s !== 'portal') return; // ended runs are credited (commitOnLeave)
+  // ended runs are credited (commitOnLeave); 2.3 D: an open pact offer is kept with the run (it opens again)
+  if (s !== 'playing' && s !== 'levelup' && s !== 'portal' && s !== 'pact') return;
   const t0 = performance.now();
   let rec;
   try {
@@ -4891,6 +4910,82 @@ function botPortal() {
   else ui.hidePortal(); // botPortal applied the decision itself: updateFlow follows the new state
 }
 
+// --- 2.3 D: DER ABGRUND's pact after a warden („PAKT DES ABGRUNDS") ------------------------------
+
+/**
+ * The pact dialog's model (ui/models.normPact) from the run's offer (world.abyss.offer) and CONFIG.abyss.pacts: a card
+ * per pact (its name, bad and good side, the wage it adds), the wage so far and the pacts taken. null: nothing offered.
+ */
+function pactModel(w) {
+  const A = isObj(CONFIG.abyss) ? CONFIG.abyss : null;
+  const ab = w && isObj(w.abyss) ? w.abyss : null;
+  const P = A !== null && isObj(A.pacts) ? A.pacts : null;
+  if (ab === null || P === null || !Array.isArray(ab.offer)) return null;
+  const step = isObj(A.wage) && Number(A.wage.pact) > 0 ? Number(A.wage.pact) : 0;
+  const pct = Math.round(step * 100);
+  const cards = [];
+  for (const id of ab.offer) {
+    const p = typeof id === 'string' && Object.prototype.hasOwnProperty.call(P, id) && isObj(P[id]) ? P[id] : null;
+    if (p === null) continue;
+    cards.push({ id, name: p.name, bad: p.bad, good: p.good, wage: pct > 0 ? t('+{0} % Lohn', pct) : '', icon: p.icon, color: p.color });
+  }
+  if (cards.length === 0) return null;
+  const taken = Array.isArray(ab.pacts) ? ab.pacts : [];
+  return {
+    kicker: t('PAKT DES ABGRUNDS'),
+    title: t('Ein Pakt für die Tiefe?'),
+    note: t('Er gilt bis zum Ende des Runs. Jeder Pakt hebt deinen Lohn.'),
+    cards,
+    noneText: t('Kein Pakt'),
+    wageText: metaCall('views', 'abyssWageText', ab.wage, taken.length) || '',
+    taken: metaCall('abyss', 'pactMarks', taken) || [],
+  };
+}
+
+function showPactScreen() {
+  phase = 'pact';
+  phaseT = 0;
+  input.reset();
+  const model = pactModel(world);
+  const opened = model !== null && ui.has('showPact') && ui.call('showPact', model, { onPick: (id) => decidePact(id), onNone: () => decidePact(null) }) === true;
+  if (opened) audioCall('cue', 'abyssPact');
+  // no dialog in this build (or nothing it can show): no pact – the run never waits on a question nobody sees
+  else if (!botEnabled) decidePact(null);
+}
+
+/** The pact taken (its id) or none (null) – sim.choosePact; the run goes on (the golden portal's time starts now). */
+function decidePact(id) {
+  const w = world;
+  if (!w || w.state !== 'pact' || (phase !== 'pact' && phase !== 'pactWait')) return;
+  ui.call('hidePact');
+  let ok = false;
+  try {
+    ok = sim.choosePact(w, typeof id === 'string' ? id : null) === true;
+  } catch (err) {
+    reportError(err, 'choosePact');
+  }
+  if (w !== world) return;
+  // an id the offer does not hold (never from the dialog): no pact then, so the run cannot hang on its offer
+  if (!ok && w.state === 'pact') safe(() => sim.choosePact(w, null), 'choosePact');
+  if (w.state === 'playing') {
+    phase = 'play';
+    phaseT = 0;
+    input.reset();
+    requestSlowMo(RESUME_SLOWMO, RESUME_RAMP); // like after the last card: the dialog still fades out
+    flushAutoPause();
+  }
+}
+
+function botPactPick() {
+  let id = null;
+  try {
+    id = typeof sim.botPact === 'function' ? sim.botPact(world) : null;
+  } catch (err) {
+    reportError(err, 'botPact');
+  }
+  decidePact(typeof id === 'string' ? id : null);
+}
+
 // --- death: rewarded revive offer -------------------------------------------------------------
 // After the Phönix (sim) a death may offer one rewarded revive per run: not in the daily (fair
 // leaderboard), not after RUN AUFGEBEN, never for the bot. The run is credited only once the
@@ -5136,14 +5231,17 @@ function fallbackSummary(w) {
     s.weekly = typeof w.weekly.week === 'string' ? w.weekly.week : '';
     s.mutators = Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : [];
   } else if (w.rules && typeof w.rules.id === 'string' && w.rules.id) s.relic = w.rules.id;
-  // 2.2 A: an abyss run keeps its markers as getRunSummary writes them – progression books it as one (credit cap, heat
-  // stays, no zone record) and onlinePath keeps it off v1. Never booked from here (commitRun: real = false), it only
-  // marks the results
+  // 2.2 A: an abyss run keeps its markers as getRunSummary writes them – progression books it as one (2.3 C: the wage's
+  // bound instead of the credit cap, heat stays, no zone record) and onlinePath keeps it off v1. Never booked from here
+  // (commitRun: real = false), it only marks the results. 2.3 C / D: the wage and the pacts ride along for the results
+  // card (tests/abyss-app-2.3.test.mjs compares these fields with getRunSummary's)
   const ab = w.abyss;
   if (isObj(ab)) {
     s.abyss = ab.depth;
     s.abyssBosses = ab.bosses;
-    s.abyssCap = ab.capHit === true;
+    s.abyssCap = false; // 2.3 C: no cap any more – the marker stays (onlinePath, the five markers)
+    s.abyssWage = Number.isInteger(ab.wage) ? ab.wage : 0;
+    s.abyssPacts = Array.isArray(ab.pacts) ? ab.pacts.slice() : [];
     if (ab.dev === true) s.abyssDev = true;
   }
   return s;
@@ -5461,7 +5559,15 @@ function pauseOptions() {
   } else if (world && isObj(world.abyss)) {
     // 2.2 A: the pause names the depth (A2-SCHNITTSTELLE.md §3); NEUSTART stays – an abyss run has no counted attempts
     const best = profile && isObj(profile.abyss) ? profile.abyss.best | 0 : 0;
-    o.abyss = { depth: world.abyss.depth | 0, warden: world.abyss.gate > 0, best };
+    // 2.3 C/D: the wage so far („Lohn 175 · 1 Pakt +20 %") and the pacts taken
+    const pacts = Array.isArray(world.abyss.pacts) ? world.abyss.pacts : [];
+    o.abyss = {
+      depth: world.abyss.depth | 0,
+      warden: world.abyss.gate > 0,
+      best,
+      wageText: metaCall('views', 'abyssWageText', world.abyss.wage, pacts.length) || '',
+      pacts: metaCall('abyss', 'pactMarks', pacts) || [],
+    };
   }
   return o;
 }
@@ -5759,6 +5865,7 @@ function updateFlow(dt) {
       // back in play from outside the normal flow (bot portal decision, a debug revive …)
       if (phase === 'levelup' || phase === 'levelupWait') ui.hideLevelUp();
       if (phase === 'portal' || phase === 'portalWait') ui.hidePortal();
+      if (phase === 'pact' || phase === 'pactWait') ui.call('hidePact');
       if (phase === 'revive' || phase === 'reviveAd') {
         hideReviveUI();
         reviveOffer = false;
@@ -5812,10 +5919,27 @@ function updateFlow(dt) {
     return;
   }
 
+  // 2.3 D: the abyss offers its pacts after a warden – the run waits like for a level-up
+  if (s === 'pact') {
+    if (phase !== 'pact' && phase !== 'pactWait') {
+      if (phase === 'levelup' || phase === 'levelupWait') ui.hideLevelUp();
+      if (phase === 'portal' || phase === 'portalWait') ui.hidePortal();
+      phase = 'pactWait';
+      phaseT = 0;
+      input.reset();
+      return;
+    }
+    phaseT += dt;
+    if (phase === 'pactWait' && phaseT >= PACT_DELAY) showPactScreen();
+    else if (phase === 'pact' && botEnabled && phaseT >= BOT_PACT_DELAY) botPactPick();
+    return;
+  }
+
   if (s === 'dead' || s === 'extracted') {
     if (phase !== 'end' && phase !== 'revive' && phase !== 'reviveAd' && phase !== 'results' && phase !== 'interstitial') {
       if (phase === 'levelup' || phase === 'levelupWait') ui.hideLevelUp();
       if (phase === 'portal' || phase === 'portalWait') ui.hidePortal();
+      if (phase === 'pact' || phase === 'pactWait') ui.call('hidePact');
       if (paused) closePause();
       phase = 'end';
       phaseT = 0;
@@ -5949,7 +6073,10 @@ function onBossSpawned(e) {
 /** 2.2 A: the abyss went a depth down – a toast; a new block's next songs download (music on). */
 function onAbyssDepth(depth) {
   if (!(depth >= 2)) return;
-  ui.toast(t('Tiefe {0} – die Gegner werden stärker', depth), 'warn', { icon: 'down' });
+  // 2.3 B: a depth where a load starts names it („Tiefe 11 · Ion-Sturm und Elite-Rudel", CONFIG.abyss.loadToasts)
+  const loads = isObj(CONFIG.abyss) && isObj(CONFIG.abyss.loadToasts) ? CONFIG.abyss.loadToasts : null;
+  const load = loads !== null && Object.prototype.hasOwnProperty.call(loads, depth) && typeof loads[depth] === 'string' ? loads[depth] : '';
+  ui.toast(load ? t('Tiefe {0} · {1}', depth, load) : t('Tiefe {0} – die Gegner werden stärker', depth), 'warn', { icon: 'down' });
   const block = isObj(CONFIG.abyss) && Number(CONFIG.abyss.block) > 0 ? Number(CONFIG.abyss.block) : 5;
   if (world && isObj(world.abyss) && (depth - 1) % block === 0) prefetchAbyssBlock(world);
   // 2.3 A: the darkness closes in by a step (CONFIG.abyss.look.dark, the renderer's rule): the dark breathes in, just
@@ -6027,12 +6154,9 @@ function announce(events) {
         case 'portalClose':
           hidePortalHint(e.a === 1 || e.a === 2);
           break;
-        // 2.2 A: DER ABGRUND – a new depth, the depth boss (its banner: onBossSpawned), the credit cap
+        // 2.2 A: DER ABGRUND – a new depth, the depth boss (its banner: onBossSpawned). 2.3 C: no credit cap any more
         case 'abyssDepth':
           onAbyssDepth(e.a | 0);
-          break;
-        case 'abyssCap':
-          ui.toast(t('Mehr Credits gibt es in diesem Run nicht'), 'info', { icon: 'credits' });
           break;
         default:
           break;
@@ -6202,7 +6326,7 @@ function frame(realDt, alpha) {
   // garbage, less heat). paused / phase are set synchronously when a screen closes, so drawing
   // resumes on that frame.
   const covered =
-    held || paused || phase === 'levelup' || phase === 'portal' || phase === 'results' || phase === 'revive' || phase === 'reviveAd' || phase === 'interstitial';
+    held || paused || phase === 'levelup' || phase === 'portal' || phase === 'pact' || phase === 'results' || phase === 'revive' || phase === 'reviveAd' || phase === 'interstitial';
   coveredT = covered ? coveredT + realDt : 0;
   if (coveredT < COVER_FREEZE) {
     fx.update(pdt);
@@ -6685,7 +6809,9 @@ function report() {
     weekly: w && isObj(w.weekly) ? w.weekly.week : null, // 2.2 C: the week of a weekly run, and its mutator ids
     mutators: w && isObj(w.weekly) && Array.isArray(w.weekly.mutators) ? w.weekly.mutators.slice() : null,
     // 2.2 A: an abyss run – its depth, its gate (the depth boss due or alive), the test mark and the credit cap
-    abyss: w && isObj(w.abyss) ? { depth: w.abyss.depth, gate: w.abyss.gate, clock: w.abyss.clock, dev: w.abyss.dev === true, capHit: w.abyss.capHit === true, cap: w.abyss.cap } : null,
+    abyss: w && isObj(w.abyss)
+      ? { depth: w.abyss.depth, gate: w.abyss.gate, clock: w.abyss.clock, dev: w.abyss.dev === true, wage: w.abyss.wage, pacts: Array.isArray(w.abyss.pacts) ? w.abyss.pacts.slice() : [], offer: Array.isArray(w.abyss.offer) ? w.abyss.offer.slice() : null }
+      : null,
     popup,
     overlay: overlayDepth,
     runs: statRuns(),
@@ -6873,6 +6999,8 @@ if (DEV_HOST) {
         if (gate > 0) {
           cheatsModule.killAll(w);
           if (w.abyss.gate === gate) break; // its warden did not come (no free boss slot): stop here
+          // 2.3 D: its pacts – the preview takes none (the dialog would cover the look)
+          if (sim.checkPact(w)) sim.choosePact(w, null);
         } else if (cheatsModule.abyssDepth(w, want - w.abyss.depth) === false) break;
       }
       w.events.clear();
@@ -6893,12 +7021,23 @@ if (DEV_HOST) {
       if (ab.depth < last && cheatsModule.abyssDepth(world, last - ab.depth) === false) return null;
       if (ab.gate > 0) return ab.depth;
       const warden = isObj(A.look) && isObj(A.look.warden) ? A.look.warden : {};
-      const skip = A.every * ab.depth - ab.clock - ((Number(warden.alarm) || 0) + 1.5);
+      const skip = abyssDepthStart(ab.depth + 1) - ab.clock - ((Number(warden.alarm) || 0) + 1.5); // 2.3: the fast clock
       if (skip > 0) {
         cheatsModule.skipTime(world, skip); // marks the test run; the director follows the time
         ab.clock += skip; // and the abyss clock with it (still ≤ world.time): the gate is a few seconds away
       }
       return ab.depth;
+    },
+    /**
+     * 2.3 D: the pacts' offer now in the running abyss run (cheats.abyssPact – a test run from then on): the dialog
+     * „PAKT DES ABGRUNDS" opens as after a warden. → the offer ([ids]), or null (no abyss run, not in play, every pact
+     * taken, an offer already open). 2.3 D review: never in the pause or behind another screen (phase 'play' only) – the
+     * cheat makes the run wait at once, and the dialog opened over the pause screen (a warden cannot die there).
+     */
+    abyssPact() {
+      if (scene !== 'run' || !world || !isObj(world.abyss) || world.state !== 'playing' || paused || phase !== 'play') return null;
+      const offer = safe(() => cheatsModule.abyssPact(world), 'cheats.abyssPact');
+      return Array.isArray(offer) ? offer.slice() : null;
     },
   };
 }

@@ -12,6 +12,10 @@
 // size), pickups, enemies → the darkness around the player's light (one pre-rendered hole and four black rects) →
 // rising streaks (the fall) → portal → bosses → the rest as above; after the overlays the new depth's text and block
 // flash and the warden's red pulse (timers of fx.js: abyssFall, abyssOut, abyssPulse).
+// 2.3 B: the abyss's cracks (trails of style 2, hazards.js updateCracks) as a jagged red rift that tears open from its
+// middle and pulses while it warns, molten while live (above the darkness, with every hazard); an enraged warden
+// (world.abyss, a depth boss with e.enraged) wears a red rage crown spinning against its plates (still with reduced
+// motion) on top of every boss's enraged glow.
 // drawMenu() paints the menu backdrop instead (zone background drifting, the selected ship idling).
 //
 // Device-pixel canvas (the caller caps DPR at 2). S = device px per world unit;
@@ -91,6 +95,9 @@ const STORM_WARN = '#fff27a'; // strike warnings (yellow-white: never mistaken f
 const MINE_WARN = '#ff8a2a'; // 2.0 PHALANX mines (orange: a different danger than lightning)
 const STORM_TRAIL = '#c9a7ff'; // fallback trail colour (the WEBER's)
 const STORM_BEAM = '#9fd0ff';
+const CRACK_RED = '#ff2d3d'; // 2.3 B: a crack while it warns
+const CRACK_HOT = '#ffb08a'; // … and its molten core while live
+const CRACK_SEGS = 9; // the rift's corners
 const STORM_EYE = '#9fd0ff';
 // 2.0 skin effects (CONFIG.cosmetics skins[].effect; purely visual)
 const FX_SPARKS = 40; // engine sparks in the run
@@ -437,6 +444,7 @@ export function createRenderer(canvas, opts = {}) {
   let menuTrailColor = '';
 
   let calm = false; // prefers-reduced-motion: gentler closing pulse of the portal
+  let abyssRun = false; // 2.3 B: the frame drawn is an abyss run's (draw): its wardens show their rage
 
   // 2.3 A: the abyss's look (CONFIG.abyss.look) – the floor and the deep of the current block (built once per block and
   // size), the light's hole, the streak pool, the eased light and the fall's text
@@ -2120,7 +2128,8 @@ export function createRenderer(canvas, opts = {}) {
     else if (x > W) x = W;
     if (y < hudTop) y = hudTop;
     else if (y > H) y = H;
-    const beat = 0.55 + 0.45 * Math.cos((1 - v) * life * 13); // ~2 beats a second
+    // ~2 beats a second; 2.3 A review: with reduced motion a steady glow, no beat
+    const beat = calm ? 1 : 0.55 + 0.45 * Math.cos((1 - v) * life * 13);
     const g = sprites.glow(COL.danger);
     const gk = ((180 + 220 * (1 - v)) * S) / g.w;
     ctx.globalCompositeOperation = 'lighter';
@@ -2701,6 +2710,14 @@ export function createRenderer(canvas, opts = {}) {
       ctx.globalAlpha = (0.2 + 0.3 * pulse) * a;
       ctx.setTransform(rk, 0, 0, rk, sx, sy);
       blit(rg);
+      if (zoneBoss && abyssRun) {
+        // 2.3 B: an enraged warden – a red rage crown spinning hard against its plates (standing still with reduced
+        // motion): the rage reads at a glance, also where the dark hides its glow
+        const crown = sprites.dashRing(COL.danger, 12, outerRingPx(baseR));
+        ctx.globalAlpha = (calm ? 0.8 : 0.55 + 0.4 * pulse) * a;
+        spin(calm ? 0 : -time * 4.2, k * 2.5, sx, sy);
+        blit(crown);
+      }
     }
     const speed = (0.45 + 0.4 * phase) * (enraged ? 2 : 1);
     if (phase >= 1) {
@@ -2907,6 +2924,7 @@ export function createRenderer(canvas, opts = {}) {
       if (!h.alive) continue;
       const k = h.kind;
       if (k === 1) drawStrikeWarn(h, h.x * S + ox, h.y * S + oy, h.r * S);
+      else if (k === 2 && h.style === 2) drawCrack(h, h.x * S + ox, h.y * S + oy, h.x2 * S + ox, h.y2 * S + oy, i);
       else if (k === 2 || k === 3) drawSegment(h, h.x * S + ox, h.y * S + oy, h.x2 * S + ox, h.y2 * S + oy, line, k === 2 ? trailLane : beamLane, i);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2992,6 +3010,54 @@ export function createRenderer(canvas, opts = {}) {
     ctx.globalAlpha = a;
     ctx.setTransform(c * lx, s * lx, -s * coreW, c * coreW, ax, ay);
     blit(line);
+  }
+
+  /**
+   * 2.3 B: a crack in the abyss's ground (a trail of style 2) – its lane (the hitbox's width) glowing red, and a jagged
+   * rift that tears open from the middle while it warns (pulsing; steady with reduced motion), then the whole length
+   * molten while live. The same corners every frame (from its spot), drawn with every hazard above the darkness.
+   */
+  function drawCrack(h, ax, ay, bx, by, i) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len < 0.5) return;
+    const c = dx / len;
+    const s = dy / len;
+    const live = h.t >= h.warn;
+    const k = h.warn > 0 ? (h.t >= h.warn ? 1 : h.t / h.warn) : 1;
+    let a;
+    if (!live) a = (0.4 + 0.45 * k) * (calm ? 1 : 0.65 + 0.35 * Math.sin(time * 14 + i));
+    else {
+      const left = h.life - (h.t - h.warn);
+      const fade = left < 0.4 ? (left > 0 ? left / 0.4 : 0) : 1;
+      a = (calm ? 0.95 : 0.85 + 0.15 * Math.sin(time * 33 + i)) * fade;
+    }
+    if (!(a > 0)) return;
+    const S = view.S;
+    const lane = sprites.beam(live ? CRACK_HOT : CRACK_RED, true);
+    const lx = len / lane.w;
+    const laneW = (h.r * 2 * S * (live ? 1.5 : 1.15)) / lane.h;
+    ctx.globalAlpha = a * (live ? 0.7 : 0.45);
+    ctx.setTransform(c * lx, s * lx, -s * laneW, c * laneW, ax, ay);
+    blit(lane);
+    const seed = (Math.abs(Math.round(h.x * 7 + h.y * 13)) % 997) + 1;
+    const reach = live ? 1 : 0.3 + 0.7 * k;
+    const jag = h.r * S * 0.6;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.strokeStyle = live ? CRACK_HOT : CRACK_RED;
+    ctx.lineWidth = (live ? 2.8 : 1.8) * dpr;
+    ctx.globalAlpha = a;
+    ctx.beginPath();
+    for (let j = 0; j <= CRACK_SEGS; j++) {
+      const v = 0.5 + (j / CRACK_SEGS - 0.5) * reach; // from the middle out
+      const off = j === 0 || j === CRACK_SEGS ? 0 : (((seed * (j * 7919 + 104729)) % 1000) / 1000 - 0.5) * 2 * jag;
+      const px = ax + dx * v - s * off;
+      const py = ay + dy * v + c * off;
+      if (j === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
   }
 
   /** Storm eye: darkens the storm outside the ring; the ring is dashed while it warns, a solid lightning wall when live. */
@@ -3651,6 +3717,7 @@ export function createRenderer(canvas, opts = {}) {
     // 2.3 A: an abyss run has its own ground, darkness and fall (CONFIG.abyss.look); any other run draws as before
     const ab = look !== null && world.abyss && typeof world.abyss === 'object' ? world.abyss : null;
     const abDepth = ab === null ? 0 : ab.depth >= 1 ? ab.depth | 0 : 1;
+    abyssRun = !!world.abyss; // 2.3 B (drawBoss: a warden's rage crown)
     if (ab !== null) drawAbyssBackground(abDepth, camera.x + camera.shakeX, camera.y + camera.shakeY);
     else drawBackground(paletteOf(world), step, camera.x + camera.shakeX, camera.y + camera.shakeY);
     offCount = 0;

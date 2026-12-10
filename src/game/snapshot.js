@@ -45,12 +45,12 @@ import { abyssMods, createWorld } from './world.js';
 import { getPortalSeq, ensurePortalSeq } from './extraction.js';
 import { creditFlow } from './pickups.js';
 import { buildRules, buildWeekRules, rulesEqual, weekOf, WEEK_PAY_MIN } from './rules.js';
-import { ABYSS_ZONE, abyssFactors, abyssGateBoss, abyssMinisDue } from './abyss.js';
+import { ABYSS_ZONE, abyssDepthsPaid, abyssFactors, abyssGateBoss, abyssMinisDue, abyssWageMax, depthStart } from './abyss.js';
 
 export const SNAPSHOT_VERSION = 1;
 
 const SKIP_ROOT = { bot: null }; // world fields replaced by a fixed value (autoplay scratch)
-const STATES = ['playing', 'levelup', 'portal', 'dead', 'extracted'];
+const STATES = ['playing', 'levelup', 'portal', 'pact', 'dead', 'extracted']; // 2.3 D: 'pact' (the abyss's pacts)
 const TYPED = {
   Float64Array,
   Float32Array,
@@ -548,7 +548,7 @@ function sameShape(obj, ref) {
   return true;
 }
 
-const ABYSS_KEYS = ['depth', 'clock', 'gate', 'bosses', 'minis', 'cap', 'capHit', 'stormOn', 'f', 'dev'];
+const ABYSS_KEYS = ['depth', 'clock', 'gate', 'bosses', 'minis', 'wage', 'pacts', 'offer', 'packDue', 'crackT', 'stormOn', 'f', 'dev'];
 const FACTOR_KEYS = ['hp', 'damage', 'rate', 'alive', 'speed'];
 
 /** Equal up to the last bits a floating-point function may differ in between two engines (a WebView update). */
@@ -565,22 +565,59 @@ function plainWithKeys(o, keys) {
 /**
  * 2.2 A: an abyss world continues only as createWorld and the abyss step build one – its block whole and consistent
  * (game/abyss.js: the depth, the clock within the depth or at the end of its block in a gate, the bosses killed and the
- * mini-bosses due for that depth, the cap of this build and credits within it, the storm and the factors of that
- * depth), in the world of ION-STURM at heat 0 (mods as abyssMods builds them), without the daily, a week, a relic or a
- * planned portal or boss, with its own random stream, and the boss slots at their abyss scale. Anything else would play
- * or book another run than the one saved (or a forged one): the shell books it from its saved summary instead.
+ * mini-bosses due for that depth, the storm and the factors of that depth), in the world of ION-STURM at heat 0 (mods
+ * as abyssMods builds them), without the daily, a week, a relic or a planned portal or boss, with its own random
+ * stream, and the boss slots at their abyss scale. Anything else would play or book another run than the one saved (or
+ * a forged one): the shell books it from its saved summary instead.
+ * 2.3 (fail closed like the rest): the clock of 2.3 B (depthStart); the wage (C) a whole number, and in a run that is
+ * no test run all it banked, within what the depths and wardens paid without a pact and with a pact after every
+ * warden (abyssWageMax); the pacts (D) known ids, each once, no more than the wardens killed (a test run: the cheat
+ * __vr.abyssPact deals more); an offer only of known ids not taken, at most CONFIG.abyss.pacts.offer, while the run
+ * waits for it (state 'pact', or 'playing' / 'dead' in between: a revive) and a warden's pact is still to take – and
+ * state 'pact' only with an offer; the elite pack due only from its depth on; the crack timer within (0, every].
  */
 /**
  * 2.2 A: a mini-boss's HP scale in the abyss – the depth factor of a depth it came in (game/bosses.js spawnAbyssBosses:
  * ab.f.hp then, so the current depth or an earlier one), or 1 (a debug spawn, cheats.spawnBoss). Never more.
+ * 2.3 tuning: the curve may start before depth 1 (curve.after below 1), so no depth need have the factor 1 – a debug
+ * spawn's 1 then counts in a test run only (every cheat marks one), and the walk ends where the factors no longer
+ * change (the depths up to curve.after and late.after share one).
  */
-function miniScaleOk(scale, depth) {
-  for (let m = depth; m >= 1; m--) {
-    const h = abyssFactors(m).hp;
-    if (near(scale, h)) return true;
-    if (h === 1) return false; // every earlier depth has 1 as well
-  }
+function miniScaleOk(scale, depth, dev) {
+  if (dev === true && near(scale, 1)) return true;
+  const A = CONFIG.abyss;
+  const first = Math.min(depth, Math.max(1, Math.min(A.curve.after, A.late.after)));
+  for (let m = depth; m >= first; m--) if (near(scale, abyssFactors(m).hp)) return true;
   return false;
+}
+
+/** 2.3 C/D/B: the wage, the pacts and their offer, the pack and the crack timer of abyss block `ab` (see above). */
+function abyssPayOk(world, ab) {
+  const A = CONFIG.abyss;
+  const P = A.pacts;
+  const honest = ab.dev === false;
+  if (!isInt(ab.wage, 0, 1e9) || typeof world.credits !== 'number' || !Number.isFinite(world.credits) || world.credits < 0) return false;
+  if (honest) {
+    const paid = abyssDepthsPaid(ab);
+    const least = paid * A.wage.depth + ab.bosses * A.wage.warden;
+    if (world.credits !== ab.wage || ab.wage < least || ab.wage > abyssWageMax(paid, ab.bosses)) return false;
+  }
+  const known = (id) => typeof id === 'string' && P.order.indexOf(id) >= 0;
+  const list = ab.pacts;
+  if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype || list.length > P.order.length) return false;
+  for (let i = 0; i < list.length; i++) if (!known(list[i]) || list.indexOf(list[i]) !== i) return false;
+  if (honest && list.length > ab.bosses) return false;
+  const offer = ab.offer;
+  if (offer === null) {
+    if (world.state === 'pact') return false;
+  } else {
+    if (!Array.isArray(offer) || Object.getPrototypeOf(offer) !== Array.prototype || offer.length < 1 || offer.length > P.offer) return false;
+    for (let i = 0; i < offer.length; i++) if (!known(offer[i]) || offer.indexOf(offer[i]) !== i || list.indexOf(offer[i]) >= 0) return false;
+    if (world.state !== 'pact' && world.state !== 'playing' && world.state !== 'dead') return false;
+    if (honest && !(list.length < ab.bosses)) return false;
+  }
+  if (typeof ab.packDue !== 'boolean' || (ab.packDue && ab.depth < A.loads.elite.from)) return false;
+  return typeof ab.crackT === 'number' && ab.crackT > 0 && ab.crackT <= A.loads.cracks.every;
 }
 
 function abyssWorldOk(world) {
@@ -590,12 +627,12 @@ function abyssWorldOk(world) {
   const d = ab.depth;
   if (!isInt(d, 1, 1e6) || typeof ab.clock !== 'number' || !Number.isFinite(ab.clock)) return false;
   if (ab.gate === 0) {
-    if (!(ab.clock >= A.every * (d - 1) && ab.clock < A.every * d)) return false;
-  } else if (!(d % A.block === 0 && ab.gate === d / A.block && ab.clock === A.every * d)) return false;
+    if (!(ab.clock >= depthStart(d) && ab.clock < depthStart(d + 1))) return false;
+  } else if (!(d % A.block === 0 && ab.gate === d / A.block && ab.clock === depthStart(d + 1))) return false;
   if (!(typeof world.time === 'number' && ab.clock <= world.time)) return false;
   if (ab.bosses !== Math.floor((d - 1) / A.block) || ab.minis !== abyssMinisDue(d)) return false;
-  if (ab.cap !== A.creditCap || typeof world.credits !== 'number' || !(world.credits >= 0 && world.credits <= ab.cap)) return false;
-  if (ab.capHit !== world.credits >= ab.cap || ab.stormOn !== d >= A.stormFrom || typeof ab.dev !== 'boolean') return false;
+  if (ab.stormOn !== d >= A.stormFrom || typeof ab.dev !== 'boolean') return false;
+  if (!abyssPayOk(world, ab)) return false;
   const f = abyssFactors(d);
   for (const k of FACTOR_KEYS) if (!near(ab.f[k], f[k])) return false;
   if (world.zone !== A.zone || world.zoneIndex !== ABYSS_ZONE || world.heat !== 0 || world.daily !== false) return false;
@@ -614,7 +651,7 @@ function abyssWorldOk(world) {
       // a depth boss lives only in its gate, at its block's scale
       const g = ab.gate > 0 ? abyssGateBoss(ab.gate) : null;
       if (g === null || s.type !== g.type || !near(s.hpScale, g.hpScale) || !near(s.rateMul, g.rateMul)) return false;
-    } else if (s.rateMul !== 1 || !miniScaleOk(s.hpScale, d)) return false;
+    } else if (s.rateMul !== 1 || !miniScaleOk(s.hpScale, d, ab.dev)) return false;
   }
   return true;
 }
@@ -657,9 +694,13 @@ export function restoreWorld(data) {
     if (!sameShape(world, template) || !sameShape(world.player, template.player)) return null;
     if (world.abyss !== null) {
       if (!abyssWorldOk(world)) return null;
+      // 2.3 D: the run owns its pact list and its offer. A hand-made save may point them at a live CONFIG array
+      // (['C', …]: restored as that object) – choosePact pushes onto the list, which would then grow the config.
+      world.abyss.pacts = world.abyss.pacts.slice();
+      if (world.abyss.offer !== null) world.abyss.offer = world.abyss.offer.slice();
     } else {
-      // a normal run: no abyss stream, not the abyss's zone, and every boss slot at scale 1
-      if (world.rngAbyss !== null || world.zone === CONFIG.abyss.zone) return null;
+      // a normal run: no abyss stream, not the abyss's zone, every boss slot at scale 1 – and no pact to choose (2.3 D)
+      if (world.rngAbyss !== null || world.zone === CONFIG.abyss.zone || world.state === 'pact') return null;
       for (const s of world.bossState.slots) if (s.hpScale !== 1 || s.rateMul !== 1) return null;
     }
     // 2.2 relics: a relic run continues only with exactly the rules this game builds for its relic – changed or

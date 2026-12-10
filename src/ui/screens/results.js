@@ -287,7 +287,8 @@ export function weeklyCardHtml(w) {
  * 2.2 A: the abyss card (models.normAbyssResult of views.abyssResultModel(reward.abyss)) in the daily card's look, in the
  * abyss violet and with the frame of the best depth: the headline ('Ausgestiegen in Tiefe 14' / 'Gefallen in Tiefe 14')
  * with 'Neue beste Tiefe!', the depth large with the time and (not a new best) the best depth, then the title and frame
- * of the best depth, the next title and – only when the run reached it – the credit cap ('Credit-Grenze erreicht (600)').
+ * of the best depth, the next title, 2.3 C the wage ('Lohn 450 · 2 Pakte +40 %') and D the marks of the pacts taken (in
+ * their colours, in order).
  */
 export function abyssCardHtml(a) {
   if (!a) return '';
@@ -299,7 +300,8 @@ export function abyssCardHtml(a) {
     line('title', 'medal', a.titleText) +
     (a.frameText ? `<li class="vr-rab-frame${a.frame ? ' fr-' + a.frame : ''}"><i class="vr-rab-sw" aria-hidden="true"></i><span>${esc(a.frameText)}</span></li>` : '') +
     line('next', 'down', a.nextText) +
-    line('cap', 'credits', a.capText);
+    line('wage', 'credits', a.wageText) +
+    pactMarksLi(a.pacts);
   // 2.3 A: the card in the abyss's look – cracked dark ground in the colour of the depth's block (a.color: a plain colour
   // from the normaliser), the depth big behind it (decoration: the score line says it)
   const blk = safeColor(a.color) || '#b06bff'; // a plain colour only: it goes into a style attribute
@@ -384,6 +386,15 @@ function goalHtml(g, from) {
     `<span class="vr-goal-t"><small>${t('Nächstes Ziel')}</small><span>${text}</span>` +
     '<span class="vr-goal-bar" aria-hidden="true"><i class="is-gain"></i><i class="is-before"></i></span></span></div>'
   );
+}
+
+/** 2.3 D: the pacts an abyss run took (normalized marks) as one line of chips – '' without any. */
+function pactMarksLi(list) {
+  if (!Array.isArray(list) || list.length === 0) return '';
+  const chips = list
+    .map((m) => `<span class="vr-rab-pact" style="--p:${m.color};--p-rgb:${hexToRgb(m.color)}">${icon(m.icon, null, { glow: false })}<b>${esc(m.name)}</b></span>`)
+    .join('');
+  return `<li class="vr-rab-pacts" aria-label="${esc(t('Pakte: {0}', list.map((m) => m.name).join(', ')))}">${chips}</li>`;
 }
 
 /** Row attributes: its sound (data-sfx) and its entrance delay (--d), see ROW_START_MS / ROW_GAP_MS. */

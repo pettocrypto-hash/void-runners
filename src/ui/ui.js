@@ -10,6 +10,7 @@
 //   ui.showShop(model, { onBuy(kind, id), onSelectCharacter(id), onClose });  ui.updateShop(model);  ui.hideShop();
 //   ui.showSettings(settings, { onSetting(key, value), onClose, onDebug? });  ui.hideSettings();
 //   ui.showPortal(model, { onExtract, onContinue });  ui.hidePortal();
+//   ui.showPact(model /* models.normPact */, { onPick(id), onNone }) → opened;  ui.hidePact();   (2.3 D, the abyss)
 //   ui.showBossBanner(name, kind, title?);                           // non-blocking, ~2.2 s
 //   ui.showHint(id, text, { kind: 'drag' | 'arrow' });  ui.hideHint(id);
 //   ui.toast(text, kind);   // 'info' | 'good' | 'warn' | 'epic'
@@ -44,7 +45,7 @@
 // then call the callback, so a callback that also calls hide*() is harmless. While a screen is
 // open, only the topmost one gets keys (1/2/3/R, Enter/Space, Escape, ←/→); everything else
 // passes through. Stack (top first): update · offer · login · settings · shop | pass | daily | missions |
-// collection | mastery | relics | achievements · pause · portal · revive · results · level-up · menu.
+// collection | mastery | relics | achievements · pause · portal · pact · revive · results · level-up · menu.
 // Toasts wait while a screen other than the menu is open (hidden by CSS, timers held) and show
 // afterwards; the results screen, NEUSTART and RUN AUFGEBEN drop them, so nothing carries over.
 
@@ -59,6 +60,7 @@ import { createMenu } from './screens/menu.js';
 import { createShop } from './screens/shop.js';
 import { createSettings } from './screens/settings.js';
 import { createPortal } from './screens/portal.js';
+import { createPact } from './screens/pact.js';
 import { createDaily } from './screens/daily.js';
 import { createMissions } from './screens/missions.js';
 import { createLogin } from './screens/login.js';
@@ -176,6 +178,7 @@ export function createUI(root, options) {
   const levelUp = createLevelUp(layers.screens, ctx);
   const results = createResults(layers.screens, ctx);
   const portal = createPortal(layers.screens, ctx);
+  const pact = createPact(layers.screens, ctx); // 2.3 D: DER ABGRUND's pact after a warden
   const pause = createPause(layers.screens, ctx);
   const shop = createShop(layers.screens, ctx);
   const settings = createSettings(layers.screens, ctx);
@@ -194,12 +197,13 @@ export function createUI(root, options) {
   const update = createUpdate(layers.screens, ctx); // 2.2: Google Play's update prompt (app only)
   const sheets = [pass, daily, missions, collection, mastery, relics, achievements, ranking]; // opaque hub screens (like the shop)
   // topmost first
-  const keyOrder = [update, offer, login, settings, shop, ...sheets, pause, portal, revive, results, levelUp, menu];
+  const keyOrder = [update, offer, login, settings, shop, ...sheets, pause, portal, pact, revive, results, levelUp, menu];
   const byName = {
     settings,
     shop,
     pause,
     portal,
+    pact,
     results,
     levelup: levelUp,
     levelUp,
@@ -217,7 +221,7 @@ export function createUI(root, options) {
     offer,
     update,
   };
-  const overlays = [levelUp, results, pause, portal, shop, settings, revive, ...sheets, login, offer, update];
+  const overlays = [levelUp, results, pause, portal, pact, shop, settings, revive, ...sheets, login, offer, update];
 
   /** A screen other than the menu is open: toasts wait, the menu pauses its animations. */
   function overlayOpen() {
@@ -362,6 +366,13 @@ export function createUI(root, options) {
     hidePortal() {
       portal.hide();
     },
+    /** 2.3 D: the abyss's pact dialog – false when the model offers no pact (the caller declines then). */
+    showPact(model, o) {
+      return pact.show(model, o);
+    },
+    hidePact() {
+      pact.hide();
+    },
     showBossBanner(name, kind, title, kicker) {
       banner.show(name, kind, title, kicker);
     },
@@ -485,7 +496,7 @@ export function createUI(root, options) {
     },
     isBlocking,
     /**
-     * 'menu' | 'shop' | 'settings' | 'portal' | 'levelup' | 'results' | 'pause' | 'revive' |
+     * 'menu' | 'shop' | 'settings' | 'portal' | 'pact' | 'levelup' | 'results' | 'pause' | 'revive' |
      * 'daily' | 'missions' | 'login' | 'collection' | 'mastery' | 'relics' | 'achievements' | 'ranking' | 'pass' | 'offer' | 'update'
      */
     isOpen(name) {
@@ -508,6 +519,7 @@ export function createUI(root, options) {
       results.hide();
       pause.hide();
       portal.hide();
+      pact.hide();
       shop.hide();
       settings.hide();
       revive.hide();

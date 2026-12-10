@@ -4030,7 +4030,8 @@
 #app.vr-idle .vr-mine-cta,
 #app.vr-idle .vr-dl-ship > .vr-icon,
 #app.vr-idle .vr-lg-day.is-today::before,
-#app.vr-idle .vr-ps-cell.st-claimable::after {
+#app.vr-idle .vr-ps-cell.st-claimable::after,
+#app.vr-idle .vr-pact-glow {
   animation-play-state: paused;
 }
 
@@ -15151,14 +15152,6 @@ html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
   color: #c6ff4d;
 }
 
-.vr-rab-cap {
-  color: #ffdcae;
-}
-
-.vr-rab-lines .vr-rab-cap > .vr-icon {
-  color: var(--vr-credit);
-}
-
 /* pause: the depth of an abyss run (the daily line's look, violet); the warden's word in the HUD warning's red */
 .vr-pause-abyss {
   display: inline-flex;
@@ -15368,5 +15361,388 @@ html:not(.vr-landscape) .vr-menu.is-tight.is-tighter .vr-abyss-name {
   .vr-dgauge.is-near .vr-dg-warden,
   .vr-dgauge.is-gate .vr-dg-warden {
     animation: none;
+  }
+}
+
+/* ==========================================================================
+   2.3 C/D – DER ABGRUND: the wage on the results card and in the pause, the pacts taken, and the pact dialog
+   „PAKT DES ABGRUNDS" after a warden (screens/pact.js)
+   ========================================================================== */
+
+.vr-rab-wage {
+  color: #ffe8b0;
+}
+
+.vr-rab-lines .vr-rab-wage > .vr-icon {
+  color: var(--vr-credit);
+}
+
+.vr-rab-lines .vr-rab-pacts {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vr-rab-pact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--p, #ff3b5c);
+  background: rgba(var(--p-rgb, 255, 59, 92), 0.12);
+  border: 1px solid rgba(var(--p-rgb, 255, 59, 92), 0.5);
+}
+
+.vr-rab-pact .vr-icon {
+  font-size: 12px;
+}
+
+.vr-rab-pact b {
+  font-weight: 800;
+}
+
+.vr-pause-wage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8b0;
+}
+
+.vr-pause-wage > .vr-icon {
+  font-size: 13px;
+  color: var(--vr-credit);
+}
+
+.vr-pause-pacts {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.vr-pause-pact {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--p, #ff3b5c);
+  border: 1px solid var(--p, #ff3b5c);
+  box-shadow: 0 0 6px var(--p, #ff3b5c);
+}
+
+/* the dialog: the run's dark with a red breath behind it, two cards side by side, „Kein Pakt" under them */
+.vr-pact {
+  z-index: 2;
+}
+
+.vr-pact .vr-backdrop {
+  overflow: hidden;
+  background: linear-gradient(rgba(4, 0, 4, 0.86), rgba(4, 0, 4, 0) calc(var(--vr-sat) + 150px)),
+    radial-gradient(95% 60% at 50% 46%, rgba(150, 14, 38, 0.44), rgba(28, 3, 12, 0.92) 58%, rgba(4, 1, 4, 0.97));
+}
+
+.vr-pact-glow {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 560px;
+  height: 560px;
+  margin: -280px 0 0 -280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--vr-red-rgb), 0.3), rgba(var(--vr-red-rgb), 0) 62%);
+  animation: vrPactBreath 2.4s ease-in-out infinite;
+}
+
+@keyframes vrPactBreath {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.94);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.vr-pact-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(var(--vr-sat) + 18px) calc(var(--vr-sar) + 16px) calc(var(--vr-sab) + 16px) calc(var(--vr-sal) + 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.vr-pact-in::-webkit-scrollbar {
+  display: none;
+}
+
+.vr-pact-head {
+  margin-top: auto;
+  text-align: center;
+  animation: vrRise 0.4s ease-out both;
+}
+
+.vr-pact-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  color: #ffd0d8;
+  background: rgba(var(--vr-red-rgb), 0.16);
+  border: 1px solid rgba(var(--vr-red-rgb), 0.6);
+}
+
+.vr-pact-kicker .vr-icon {
+  font-size: 15px;
+  color: #ff6b84;
+}
+
+.vr-pact-title {
+  margin-top: 10px;
+  font-family: var(--vr-font-head);
+  font-size: 34px; /* fallback without container units */
+  font-size: clamp(26px, 9cqw, 42px);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-wrap: balance;
+  text-shadow: 0 0 4px #fff, 0 0 14px rgba(var(--vr-red-rgb), 0.9), 0 0 34px rgba(120, 0, 30, 0.7);
+  animation: vrTitleIn 0.55s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+.vr-pact-sub {
+  max-width: 330px;
+  margin: 8px auto 0;
+  font-size: 13px;
+  line-height: 1.38;
+  color: #e6c4cc;
+}
+
+.vr-pact-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.vr-pact-cards.is-one {
+  grid-template-columns: minmax(0, 250px);
+  justify-content: center;
+}
+
+.vr-pact-slot {
+  display: flex;
+  min-width: 0;
+  animation: vrRise 0.42s calc(0.1s + var(--i, 0) * 0.08s) ease-out both;
+}
+
+.vr-pact-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px 10px 12px;
+  border-radius: 16px;
+  font: inherit;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  background: linear-gradient(180deg, rgba(var(--p-rgb), 0.18), rgba(14, 4, 12, 0.94) 62%);
+  border: 2px solid rgba(var(--p-rgb), 0.72);
+  box-shadow: 0 0 18px rgba(var(--p-rgb), 0.28), inset 0 0 22px rgba(var(--p-rgb), 0.12);
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.vr-pact-card:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.vr-pact-card.is-pressed {
+  transform: scale(0.96);
+}
+
+.vr-pact-card.is-picked {
+  transform: scale(1.04);
+  box-shadow: 0 0 30px rgba(var(--p-rgb), 0.7), inset 0 0 26px rgba(var(--p-rgb), 0.3);
+}
+
+.vr-pact-ico {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 26px;
+  background: rgba(var(--p-rgb), 0.14);
+  border: 1px solid rgba(var(--p-rgb), 0.55);
+}
+
+.vr-pact-name {
+  max-width: 100%;
+  font-family: var(--vr-font-head);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  color: var(--p);
+  text-shadow: 0 0 10px rgba(var(--p-rgb), 0.6);
+}
+
+.vr-pact-bad,
+.vr-pact-good,
+.vr-pact-wage {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.vr-pact-bad .vr-icon,
+.vr-pact-good .vr-icon,
+.vr-pact-wage .vr-icon {
+  flex: none;
+  margin-top: 1px;
+  font-size: 13px;
+}
+
+.vr-pact-bad {
+  color: #ff7d96;
+}
+
+.vr-pact-good {
+  color: #d4ffc4;
+}
+
+.vr-pact-good .vr-icon {
+  color: #7dff9a;
+}
+
+.vr-pact-wage {
+  margin-top: auto;
+  padding-top: 4px;
+  padding-right: 24px; /* the key badge's corner */
+  color: #ffe08a;
+}
+
+.vr-pact-wage .vr-icon {
+  color: var(--vr-credit);
+}
+
+.vr-pact-now {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8b0;
+}
+
+.vr-pact-now > .vr-icon {
+  font-size: 13px;
+  color: var(--vr-credit);
+}
+
+.vr-pact-marks {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.vr-pact-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  border: 1px solid var(--p, #ff3b5c);
+  box-shadow: 0 0 6px var(--p, #ff3b5c);
+}
+
+.vr-pact-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding-top: 16px;
+  animation: vrRise 0.42s 0.24s ease-out both;
+}
+
+.vr-pact-none {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  font-size: 18px;
+  letter-spacing: 0.1em;
+}
+
+.vr-pact-none .vr-icon {
+  color: #ff8aa0;
+}
+
+.vr-pact .vr-btn.is-pressed {
+  transform: scale(0.96);
+}
+
+.vr-pact .vr-btn.is-picked {
+  transform: scale(1.03);
+}
+
+.vr-pact .vr-key {
+  letter-spacing: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-pact-glow {
+    animation: none;
+    opacity: 0.8;
+  }
+
+  .vr-pact-head,
+  .vr-pact-title,
+  .vr-pact-slot,
+  .vr-pact-foot {
+    animation-name: vrFadeIn;
+    animation-duration: 0.2s;
+    animation-delay: 0s;
+    animation-iteration-count: 1;
+  }
+
+  .vr-pact-card {
+    transition: none;
   }
 }
